@@ -6,7 +6,7 @@
 //   pad     standard-mapping gamepad button indices (Xbox names in PAD)
 //   touch   id of the on-screen button (or null when touch uses a gesture or nothing)
 //   label   what to show the player: [keyboard, controller, touch]
-//   scenes  where the row applies: title, play, room, talk, pause, dead, lobbyPause, roomPause, any
+//   scenes  where the row applies: title, play, room, talk, pause, dead, lobbyPause, roomPause, journal, any
 //
 // Same key, different scene = different row (Q is pickaxe in the maze, alternate in a room and
 // close in a conversation); they are meant to stay separate. Handlers ask the table instead of
@@ -54,6 +54,21 @@ export const ACTIONS={
   crouch:row(K('KeyX','ControlLeft','ControlRight'),[PAD.DOWN],'tCrouch',['X','D-pad ↓','Crouch'],['play','room']),
   jump:row(K('Space'),[PAD.A],'tJump',['Space','A','Jump'],['play','room']),
 
+  // ---- the journal (src/journal/). Back opens it in the lobby only; in the maze and rooms it is a button on the pause panel ----
+  journal:row(K('KeyL'),[PAD.BACK],'tJournal',['L','Back','Journal'],['title','play','room']),
+  journalClose:row(K('KeyL','Escape'),[PAD.B],null,['L','B','Close'],['journal']),
+  journalTabPrev:row(K('KeyQ'),[PAD.LB],null,['Q','LB',''],['journal']),
+  journalTabNext:row(K('KeyE'),[PAD.RB],null,['E','RB',''],['journal']),
+  journalPrev:row(K('ArrowLeft','KeyA'),[PAD.LEFT],null,['←','D-pad ←',''],['journal']),
+  journalNext:row(K('ArrowRight','KeyD'),[PAD.RIGHT],null,['→','D-pad →',''],['journal']),
+  // the journal's map (src/journal/maps/): a door room that offers one opens straight on it; on the map, the arrows move it
+  journalMapKey:row(K('KeyM'),[],'tRoomMap',['M','','MAP'],['room','journal']),
+  journalPanUp:row(K('ArrowUp','KeyW'),[PAD.UP],null,['↑','D-pad ↑',''],['journal']),
+  journalPanDown:row(K('ArrowDown','KeyS'),[PAD.DOWN],null,['↓','D-pad ↓',''],['journal']),
+  journalZoomIn:row(K('Equal','NumpadAdd'),[PAD.RT],null,['+','RT',''],['journal']),
+  journalZoomOut:row(K('Minus','NumpadSubtract'),[PAD.LT],null,['−','LT',''],['journal']),
+  journalFind:row(K('Home'),[PAD.A],null,['Home','A',''],['journal']),
+
   // ---- lobby ----------------------------------------------------------------------------------
   titleUse:row(K('KeyE','Enter'),[PAD.X,PAD.RT],'tFlash',['E','X','USE'],['title']),
   studyExit:row(K('KeyQ','Escape','Backspace'),[],null,['Q','',''],['title']),   // leave the planet/orrery study view
@@ -97,6 +112,7 @@ export const ACTIONS={
   talkDown:row(K('ArrowDown','KeyS'),[PAD.DOWN],null,['↓','D-pad ↓',''],['talk']),
   talkPick:row(K('Enter','KeyE','Space'),[PAD.A,PAD.X],null,['Enter','A','Pick'],['talk']),
   talkChoose:row(digits(9),[],null,['1-9','',''],['talk']),
+  talkType:row(K('KeyT'),[],null,['T','',''],['talk']),   // into the "Say something..." box
 
   // ---- pause, lobby and room overlays, death --------------------------------------------------
   pauseResume:row(K('Enter','KeyP'),[PAD.A,PAD.START],null,['Enter','Menu','Resume'],['pause']),
@@ -132,6 +148,7 @@ export const ACTIONS={
   navigate:row([],[],null,['Arrow keys','D-pad','Tap an option'],['room']),
   navigateHorizontal:row([],[],null,['←/→','D-pad ←/→','Tap an option'],['room']),
   look:row([],[],null,['Mouse or ←/→','Right stick','Drag to look'],['room']),
+  fly:row(K('KeyH'),[],null,['H','',''],['room']),   // temporary: src/aritor/fly.js
 };
 
 // Rebinding hook: replace fields of rows. Unknown ids are ignored.

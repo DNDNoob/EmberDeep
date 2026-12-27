@@ -22,7 +22,7 @@
 import {VOICE_LINES} from './voice-lines.js';
 import {clampMM as clamp} from './lib/math.js';
 import {voice as browserTts} from './ai/local-ai.js';
-import {kokoroVoice} from './ai/kokoro-voices.js';
+import {kokoroVoice,browserOnly} from './ai/kokoro-voices.js';
 import {droidChatter} from './lib/droid.js';
 
 export {VOICE_LINES};
@@ -194,6 +194,7 @@ async function liveTry(text,speaker,voice,pos,ticket,id,range){
     if(buf)return start(buf,id||null,speaker,pos,ticket,range);
     if(want.get(speaker)!==ticket)return null;
   }
+  if(!voice&&browserOnly(speaker))return null;   // no voice server has a voice for them: don't ask one, line after line
   if(roomVoice){   // in a room whose host shares its voices: the host's voice server next
     const buf=await roomSynth(text,speaker,voice);
     if(buf)return start(buf,id||null,speaker,pos,ticket,range);

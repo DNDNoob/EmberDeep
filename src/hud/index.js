@@ -20,11 +20,12 @@ import prizes from './prizes.js';
 import keys from './keys.js';
 import wallet from './wallet.js';
 import party from './party.js';
+import ears from './ears.js';
 import fps from './fps.js';
 import map from './map.js';
 import {hudG} from './dom.js';
 
-export const HUD_PANELS=[depth,hearts,meters,shards,weapon,pet,scout,prizes,keys,wallet,party,fps,map].sort((a,b)=>a.order-b.order);
+export const HUD_PANELS=[depth,hearts,meters,shards,weapon,pet,scout,prizes,keys,wallet,party,ears,fps,map].sort((a,b)=>a.order-b.order);
 export {hudG,hudCache,setText,setHTML,setW} from './dom.js';
 export {drawMap} from './map.js';
 export function drawPanels(ctx){

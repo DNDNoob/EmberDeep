@@ -13,6 +13,7 @@ import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {makeSurfaces} from './textures.js';
+import {tolerantCompile} from './lib/compile-async.js';
 import {openRoom,newRoomCode,cleanCode} from './net.js';
 import {createLastRun} from './last-run.js';
 import {createVoice} from './voice.js';
@@ -29,6 +30,7 @@ import {EMOTES,emotePose,BPM as EMOTE_BPM} from './emotes.js';
 import {drawForm,formOf} from './forms/index.js';
 import {avatarColors,avatarDef,hubVisitor,localAvatar,mirrorPortrait} from './avatars/index.js';
 import {drawNpc,gripDebug,characterDef} from './characters/index.js';
+import {createNpcTalk,NO_EARS_HINT} from './npc-talk.js';
 import {animalHitEffects,MOOSE_SPIKE_PRICE} from './moose-defense.js';
 import {mooseModel,scoutGooseModel} from './assets/creatures.js';
 import {stillwoodWarm,stillwoodWarmState} from './stillwood.js';
@@ -39,6 +41,13 @@ import {handleMessage,queuedInLift} from './mp/index.js';
 import {RESEARCH_UNLOCKS,RESEARCH_MOBS,ROOM_RESEARCH,hallArchiveId,newResearchArchive,readResearchArchive,researchPercent,
   creditResearch,validResearchPhoto,isResearchType,researchMob,researchTarget,researchEventName,researchBoss,trialMob} from './mob-research.js';
 import {createPhone} from './phone.js';
+import {UPG,levelFrom} from './upgrades.js';
+import {createJournal,JOURNAL_TABS} from './journal/index.js';
+import {speciesById} from './journal/nature-species.js';
+import {createSketcher} from './journal/studio.js';
+import {ASSETS} from './assets/index.js';
+import {loadBody} from './assets/shared-person.js';
+import {aritorLook} from './assets/aritor-people.js';
 import {DOOR_FIELDWORK,canSeeFieldSubject,readFieldwork,fieldworkEntry,documented,understood} from './door-fieldwork.js';
 import {createPhoneCalls} from './phone-calls.js';
 import {roomMobExhibit} from './room-mob-exhibits.js';
@@ -68,6 +77,7 @@ const {speak,sayKnown,playLine,sayText,stopSpeaker,initNpcVoice,bindNpcVoiceUi,N
 import {initMusic,useStore,updateMusic,setVolumes,getVolumes,onVolumes,music} from './music.js';
 import {createMenuRoom,onLiftPlatform,roomDoorReach} from './menu-room.js';
 import {appearanceChoice,appearanceField,normalizeAppearance} from './player-appearance.js';
+import {faceCode,readFaceSave} from './player-face.js';
 import {jacketColors} from './jacket.js';
 import {createSettingsScreen,createTerminalSession} from './shared-terminal.js';
 import {createFabricationPanel,fetchFabricationAsset,fabricateTextProp,fabricatorAvailable} from './fabrication.js';
@@ -113,7 +123,7 @@ const phoneSettings=document.querySelector('.phone-settings');
 phoneSettings.append(...[...document.querySelectorAll('#pause [data-shared-settings]')].map(row=>row.cloneNode(true)));
 const phoneRoomSettings=document.createElement('div');
 phoneRoomSettings.className='phone-settings';
-phoneRoomSettings.append($('mpPause').querySelector('.voiceSel').closest('.row').cloneNode(true));
+{const row=$('micRow').cloneNode(true);row.removeAttribute('id');phoneRoomSettings.append(row)}
 const phoneHostControls=new Map();
 for(const id of ['hostOpts','brainOpts']){
   const row=$(id).cloneNode(true);row.removeAttribute('id');
@@ -150,6 +160,7 @@ try{
   renderer=new THREE.WebGLRenderer({canvas,antialias:Q===0&&!SAFE,alpha:false,stencil:false,powerPreference:WANT_GTX&&!SAFE?'high-performance':'default'});
   if(pixelRatio!==1)renderer.setDrawingBufferSize(width,height,pixelRatio);
 }catch(e){renderer=null}
+if(renderer)tolerantCompile(renderer); // compileAsync that survives a material disposed while it waits
 // Reading a shader's log forces the driver to finish compiling it right there, freezing the frame. Leave it to ?debug, so shaders
 // compile in parallel (renderer.compileAsync, behind the loading screens) instead of stalling the first frames of play.
 if(renderer)renderer.debug.checkShaderErrors=/[?&]debug\b/.test(location.search);
@@ -184,6 +195,9 @@ const AV=EYE/0.84;   // scale of the humanoid player avatars: the avatar's eyes 
 const defaultPlayerColor=[0.62,0.32,0.2];
 let playerLook=normalizeAppearance(store.get('appearance',0));
 function setPlayerLook(look){playerLook=look;store.set('appearance',look)}
+// the mirror's Lifelike tab (src/player-face.js): a save of its own, so the look above and what other players see stay as they are
+let playerFace=readFaceSave(store.get('face',null));
+function savePlayerFace(change){playerFace={...playerFace,...change};store.set('face',{style:playerFace.style,face:faceCode(playerFace.face)})}
 const savedJacketColor=store.get('jacketColor',appearanceChoice(playerLook,appearanceField.cloak));
 let playerJacketColor=Number.isInteger(savedJacketColor)&&savedJacketColor>=0&&savedJacketColor<jacketColors.length?savedJacketColor:0;
 function setPlayerJacketColor(color){playerJacketColor=color;store.set('jacketColor',color)}
@@ -1569,6 +1583,19 @@ function buildProp(pr,F){
    including ones added later: genFloor picks one with the door's seeded rng, so every player agrees on it.
    'wood' is the plain fallback for an unknown look. Stone jambs, lintel and the "used" state are shared code below. */
 const DOOR_LOOKS={
+  // the Door Between: pale marble, three rings one inside another, and a small purple light at the keyhole
+  aritor:{
+    leaf(f){
+      slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.72,0.69,0.63,4]);
+      for(const z of[-0.225,0.225])slab(f,[0.038,0.515,z],[0.008,0.96,0.016],[0.84,0.8,0.72,4]);
+      for(const y of[0.04,0.99])slab(f,[0.038,y,0],[0.008,0.018,0.47],[0.84,0.8,0.72,4]);
+      for(const [i,R] of[0.19,0.13,0.07].entries())for(let j=0,n=24-i*6;j<n;j++){const a=j/n*Math.PI*2,b=(j+1)/n*Math.PI*2,p=t=>[0.04,0.66+Math.sin(t)*R,Math.cos(t)*R];
+        seg(f,p(a),p(b),0.01,0.01,[0.3,0.27,0.3,4])}
+      slab(f,[0.04,0.4,0.15],[0.008,0.13,0.05],[0.78,0.6,0.26,4]);ball(f,[0.048,0.425,0.15],0.014,[0.55,0.2,1.0,4]);
+      doorKnob(f,[0.82,0.64,0.28,4]);
+    },
+    glow(D,t){return[0.62,0.3,1.0,0.38+0.12*Math.sin(t*1.4+D.ph)]}
+  },
   island:{
     leaf(f){
       slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.42,0.34,0.26,6]);
@@ -2654,16 +2681,6 @@ function drawScout(t,title){
   scoutVisual.userData.pose(t);
 }
 /* ---------- lasting upgrades, bought from the Keeper with gems ---------- */
-const UPG=[
-  {k:'heart',name:'Vitality',desc:'One more heart',cost:[15,30,50]},
-  {k:'lamp',name:'Lamp oil',desc:'Your torch burns 15% slower',cost:[10,20,35]},
-  {k:'lungs',name:'Deep lungs',desc:'Sprinting costs 20% less stamina',cost:[10,20,35]},
-  {k:'band',name:'Bandolier',desc:'Start every run with one more flash bomb',cost:[12,24,40]},
-  {k:'boots',name:'Swift boots',desc:'Move 6% faster',cost:[15,35]},
-  {k:'powder',name:'Bright powder',desc:'Flash bombs reach farther and stun longer',cost:[14,28]},
-  {k:'purse',name:'Lucky purse',desc:'Loose gems are sometimes worth double',cost:[12,26,44]},
-  {k:'wind',name:'Second wind',desc:'Once each run, a killing blow leaves you on one heart',cost:[60]},
-];
 const up=Object.assign({heart:0,lamp:0,lungs:0,band:0,boots:0,powder:0,purse:0,wind:0},store.get('up',null)||{});
 let wallet=Math.max(0,+store.get('wallet',0)||0);
 const maxHp=()=>3+(up.heart|0)+(R.hpBonus|0)+(ps('titan')?1:0);
@@ -2676,7 +2693,7 @@ function fortuneTick(dt){
   if(R.depth<q.depth||P.down||F.boss)return;if((q.t=(q.t||0)+dt)<6)return;
   R.fortune=null;f.come({P,maxHp,gems:n=>{wallet+=n;store.set('wallet',wallet)}});say(f.later,4);sfx('carnMystic');
 }
-const plLevel=()=>1+UPG.reduce((a,u)=>a+(up[u.k]|0),0);
+const plLevel=()=>levelFrom(up);
 const ROMAN=['','I','II','III','IV'];
 let nearNpc=null,talk=null,padHold=0;
 const NPC={
@@ -2709,11 +2726,13 @@ function beginTalk(t){
   if(document.pointerLockElement){talk.relock=true;document.exitPointerLock()}
   clearPrompt();$('talk').classList.remove('hidden');
   touch.mx=touch.my=0;touch.stickId=null;touch.lookId=null;touch.jump=touch.crouch=false;$('stickBase').style.display=$('stickKnob').style.display='none';
+  if(talk.npc)npcTalk.opened(talk);
+  $('talkSay').value='';$('talkSay').blur();
   sfx('pick');buildTalk();
 }
 function closeTalk(){
   if(state!=='talk')return;
-  const re=talk&&talk.relock;if(talk&&talk.npc)stopSpeaker(NPC_SPEAKER[talk.npc.type]||talk.npc.type);talk=null;state='play';padHold=performance.now()+350;P.jumpQ=0;
+  const re=talk&&talk.relock;if(talk&&talk.npc)stopSpeaker(NPC_SPEAKER[talk.npc.type]||talk.npc.type);npcTalk.closed(talk);$('talkSay').blur();talk=null;state='play';padHold=performance.now()+350;P.jumpQ=0;
   $('talk').classList.add('hidden');if(INV.el)INV.el.classList.add('hidden');POT.hudK='';
   if(re&&!touch.on)lock();
 }
@@ -2760,13 +2779,18 @@ function buildTalk(){
     if(!n.used)o.push({label:'Take the gift',sub:['A flash bomb','A flask of oil','A pouch of 8 gems'][n.gift],cost:'free',fn:()=>{
       n.used=true;if(n.gift===0)P.flash++;else if(n.gift===1){P.fuel=Math.min(100,P.fuel+50);lowFuelSaid=false}else{wallet+=8;store.set('wallet',wallet)}sfx('gem')}});
   }
+  o.push(...npcTalk.options(talk));
   o.push({label:'Leave',sub:'',cost:'',leave:true,fn:closeTalk});
   paintTalk(T.name,text,o);
-  if(talk.voiced!==text){talk.voiced=text;speak(text,{speaker:NPC_SPEAKER[n.type]||n.type})}
+  // the panel's own words are not spoken over a reply or a greeting
+  if(talk.voiced!==text){talk.voiced=text;if(!talk.chat)speak(text,{speaker:NPC_SPEAKER[n.type]||n.type})}
 }
 function paintTalk(name,text,o){
   talk.opts=o;if(talk.sel>=o.length)talk.sel=o.length-1;
-  $('talkName').textContent=name;$('talkText').textContent=text;
+  const chat=talk.npc&&talk.chat,typed=talk.npc&&NPC[talk.npc.type];
+  $('talkName').textContent=name;$('talkText').textContent=chat?chat.text:text;
+  $('talkYou').textContent=chat&&chat.you?'You: '+chat.you:'';
+  $('talkSayRow').hidden=!typed;
   $('talkPurse').textContent='● '+wallet+' gems · Level '+plLevel();
   const box=$('talkOpts');box.innerHTML='';
   o.forEach((q,i)=>{if(q.head){const h=document.createElement('div');h.className='tgrp';h.textContent=q.head;box.appendChild(h)}
@@ -2774,13 +2798,28 @@ function paintTalk(name,text,o){
     d.innerHTML='<span>'+(i<9?(i+1)+'. ':'')+q.label+(q.sub?'<small>'+q.sub+'</small>':'')+'</span><span class="cost">'+q.cost+'</span>';
     d.addEventListener('click',e=>{e.stopPropagation();talk.sel=i;pickTalk()});box.appendChild(d)});
   const se=box.querySelector('.sel');if(se&&se.scrollIntoView)se.scrollIntoView({block:'nearest'});
-  $('talkHint').textContent=isTouchUi()?'Tap a choice':isPadUi()?'D-pad or stick to choose · A to pick · B to leave':'Up and Down to choose · Enter to pick · Esc to leave';
+  $('talkHint').textContent=isTouchUi()?'Tap a choice':isPadUi()?'D-pad or stick to choose · A to pick · B to leave':'Up and Down to choose · Enter to pick · '+(typed?controlLabel('talkType','keyboard')+' to type · ':'')+'Esc to leave';
 }
 function pickTalk(){
   if(!talk)return;const q=talk.opts[talk.sel];if(!q)return;
   if(q.off||!q.fn){sfx('seal');return}
-  q.fn();if(talk)buildTalk();
+  const t=talk;q.fn();if(!q.say&&!q.leave&&talk===t)npcTalk.used(t,q);
+  if(talk)buildTalk();
 }
+// the talk panel's text box: Enter says it; Esc leaves the box first, then the panel
+function sayTyped(){
+  const box=$('talkSay'),words=box.value.trim();
+  if(!words){box.blur();return}
+  if(talk&&npcTalk.say(words))box.value='';
+  if(isTouchUi())box.blur();   // put the on-screen keyboard away to show the answer
+}
+$('talkSay').addEventListener('keydown',e=>{
+  e.stopPropagation();
+  if(e.isComposing)return;
+  if(e.code==='Enter'||e.code==='NumpadEnter'){e.preventDefault();sayTyped()}
+  else if(e.code==='Escape'){e.preventDefault();e.currentTarget.blur()}
+});
+$('talkSend').addEventListener('click',e=>{e.stopPropagation();sayTyped()});
 function moveTalk(d){if(!talk)return;const n=talk.opts.length;talk.sel=(talk.sel+d+n)%n;buildTalk()}
 function useHaunted(showGuard=true){
   const h=F.haunted;
@@ -5941,6 +5980,8 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   gemCount:()=>previewStamina?previewStamina.mooseGems:wallet,spendGems:spendRoomGems,rewardGems:rewardRoomGems,
   // ask the AI: the model in this browser first, then the AI helper (tools/mimic_brain.py); resolves to its JSON, or null when neither answers
   brain:(path,body,ms=20000)=>brainPost(path,body,ms),
+  // open talk with a room's own characters: a turn-taker with the AI and voices wired, and the player's spoken words (docs/strange-doors.md)
+  exchange:opts=>npcTalk.roomExchange(opts),onVoice:v=>npcTalk.onVoice(v),
   // a prop built from words by the Fabricator (src/fabrication.js), for a room that furnishes itself: {mesh,scale}, or a rejection
   fabricateProp:prompt=>fabricateTextProp(prompt),fabricatorReady:()=>fabricatorAvailable(),
   // a room's own save slot (emberdeep.<key>, synced with the account like the rest)
@@ -6316,6 +6357,7 @@ for(const [id,op] of [['doorPartyInvite','invite'],['doorPartyPass','pass'],['do
 }
 function beginRoom(kind,onEnd,seed,showProgress=false,prepared){
   const door=DOOR_KINDS[kind]||{};
+  npcTalk.reset();
   state='room';P.away=true;P.vx=P.vz=0;mapBig=false;sprintLatched=false;
   if(door.cinematic)$('toast').style.opacity=0;
   document.body.classList.add('inroom');
@@ -6381,6 +6423,7 @@ function useRoomDoor(){
   if(!enterFromLobby('built',{seed:made.spec.seed,prepared:made,back:{x:door.out.x,z:door.out.z,yaw:door.yaw},release:()=>roomBuilder.release(made)}))roomBuilder.release(made);
 }
 function roomClose(){
+  npcTalk.roomClosed();
   leaveSharedDoor();
   phone.close();fieldVisit=null;fieldworkStatus='';
   NR.party=null;NR.peers.clear();NR.events.length=0;
@@ -6871,6 +6914,7 @@ function installFloor(depth,nextFloor,prepared=false,landing=null){
   prepareMazeLighting();
   R.depth=depth;
   if(!archiveRun&&!nextFloor.boss?.research&&depth>deepest&&!(URL_DEPTH&&depth===R.startDepth)){deepest=depth;store.set('deepest',deepest)}
+  npcTalk.reset();
   if(F?.npcs)for(const npc of F.npcs)disposeGpuRig(npc);
   R.xray=0;R.guide=0;GD.have=false;GD.key='';F=nextFloor;bossReset();syncLatchMarks();spawnRiddler(F);
   if(mobRecorder)showMobRecorder(null);
@@ -7017,7 +7061,7 @@ function startFromMenu(seed,depth){
   if(!loading)startRun(seed,depth,false,true);
 }
 function enterRun(seed,sd,floor,landing,liftTrip){
-  phone.close();
+  phone.close();void resumeMic();
   sharedFieldwork=MP.guest&&MP.run?.seed===seed?readFieldwork(MP.run.fieldwork):MP.host?readFieldwork(personalFieldwork):{};
   const research=MP.guest&&MP.run?.seed===seed?readResearchArchive(MP.run.research):null;
   mobResearch=research?.slice()||newResearchArchive(MP.guest?'':randSeed()+'-'+Date.now().toString(36));
@@ -7068,12 +7112,13 @@ function toTitle(keepParty=false){
   bossReset();
   if(archiveRun){finishArchive();return}
   if(loading)closeLoading();
+  npcTalk.reset();
   endWallClip();
   roomLeave();clearRanger();glFallEnd();GL.queued=null;
   if(MP.on&&keepParty!==true)mpLeave(false);
   liftVisits.clear();liftResume=liftJourney=false;
   state='title';potHide();if(CRAWL.el)crawlHud(false);
-  ['pause','dead','hud','map','talk'].forEach(id=>$(id).classList.add('hidden'));talk=null;clearPrompt();
+  ['pause','dead','hud','map','talk'].forEach(id=>$(id).classList.add('hidden'));talk=null;clearPrompt();setText('earLine','');
   $('toast').style.opacity=0;
   showHub(true);
   showBest();
@@ -7158,7 +7203,7 @@ function die(){
   if(archiveRun){state='dead';queueMicrotask(finishArchive);return}
   if(loading)closeLoading();
   if(activeStation)closeStation();
-  endWallClip();
+  endWallClip();npcTalk.reset();
   roomLeave();GL.queued=null;R.xray=0;R.guide=0;POT.ps={};BS.dance=null;danceHide();
   if(MP.on&&!MP.wiping){mpDown();return}
   state='dead';clearPrompt();potHide();
@@ -7840,7 +7885,7 @@ const AVATAR_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,face,AV,get ID3(){re
   exhibitModel,EYE,localPose:()=>localAvatarPose(),meId:()=>MP.on?MP.id:'me',localColor:()=>localPlayerColor(),look:()=>playerLook,wear:()=>PZ.bits()};
 // the NPCs (src/characters/): the Keeper, Ilse, Brakk, Pat, the salesman, the gremlin, the tickle monster, the Brewer and the Smith. CHAR_CTX hands them the draw
 // primitives, the live floor/talk/studio/quality state they read, the wheel and brew state, and the sculpt plumbing (keeperReady/keeperWarm, drawRecipe).
-const CHAR_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,face,get ID3(){return ID3},get F(){return F},get Q(){return Q},get talk(){return talk},get studio(){return STUDIO},
+const CHAR_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,face,get ID3(){return ID3},get F(){return F},get Q(){return Q},get talk(){return talk},speaks:n=>npcTalk.speaks(n),get studio(){return STUDIO},
   classic:NPC_CLASSIC,WOF,PAT_PARTY,POT,keeperReady,keeperWarm,drawRecipe};
 const drawPlayer=(p,t,rev,et)=>avatarDef('player').draw(p,t,rev,et,AVATAR_CTX);
 const drawTpose=(f,t)=>avatarDef('tpose').draw(f,t,AVATAR_CTX);
@@ -7957,6 +8002,15 @@ $('copyBtn').addEventListener('click',()=>{const el=$('mpLinkIn');try{navigator.
 /* ---------- chat: text in a box, voices in the maze ---------- */
 const VOX=createVoice(()=>ac);
 const callVoice=createVoice(()=>ac);
+// open talk with the maze's characters, typed or out loud (src/npc-talk.js)
+const npcTalk=createNpcTalk({store,get keys(){return keys},get touch(){return touch},VOX,NPC_SPEAKER,speak,stopSpeaker,say:(t,s)=>say(t,s),mpSend:(m,to)=>mpSend(m,to),
+  get F(){return F},get P(){return P},get R(){return R},get MP(){return MP},get BRAIN(){return BRAIN},
+  brainPost:(...a)=>brainPost(...a),los:(...a)=>los(...a),talk:()=>talk,paint:()=>{if(state==='talk'&&talk)buildTalk()},
+  state:()=>state,loading:()=>!!loading,chatOpen:()=>chatOpen,phoneBusy:()=>phoneCalls.usingMic,nearNpc:()=>nearNpc,
+  upstairs:()=>aboveCastleGround()||!!F.haunted&&P.y>1.45,voiceMode:()=>voiceMode,audio:()=>ac,
+  // a room with a voice of its own (the picture house) keeps the microphone to itself
+  roomOpen:()=>ROOMS.active&&!ROOMS.watching&&!roomPaused&&!roomDef(ROOMS.kind)?.voiceKey,
+  myName:()=>myName(),plLevel:()=>plLevel(),maxHp:()=>maxHp(),weaponName:()=>WEAPON[wHeld()]?.name||''});
 const phoneCalls=createPhoneCalls({
   getPeer:id=>MP.peers.get(id)?.greeted?MP.peers.get(id):null,
   peers:()=>[...MP.peers.values()].filter(p=>p.greeted&&mpFresh(p)).map(({id,name})=>({id,name})),
@@ -7969,16 +8023,28 @@ $('phoneRing').addEventListener('click',()=>{phone.select('calls');phone.show()}
 let voiceMode=['off','ptt','open'].includes(store.get('voice','off'))?store.get('voice','off'):'off';
 MP.prox=!!store.get('prox',true);MP.mimicOn=!!store.get('mimic',true);
 function mpCfg(){return {k:'cfg',prox:MP.prox,mimic:MP.mimicOn}}
+let voiceAsk=0;
 // turn the microphone on or off for this room
 async function mpVoiceSet(mode){
   voiceMode=mode;store.set('voice',mode);
   document.querySelectorAll('.voiceSel').forEach(el=>el.value=mode);
-  if(mode==='off'){if(VOX.send&&MP.room)MP.room.removeStream(VOX.send);VOX.disable();return}
+  const ask=++voiceAsk;
+  if(mode==='off'){if(VOX.send&&MP.room)MP.room.removeStream(VOX.send);npcTalk.micOff();VOX.disable();return}
   initAudio();
   const had=!!VOX.stream;
-  if(!await VOX.enable(mode)){say('No microphone, or permission was refused',3);document.querySelectorAll('.voiceSel').forEach(el=>el.value='off');voiceMode='off';return}
+  const got=await VOX.enable(mode);
+  if(ask!==voiceAsk)return;   // switched again while the browser was still asking: the later choice stands
+  if(!got){say('No microphone, or permission was refused',3);document.querySelectorAll('.voiceSel').forEach(el=>el.value='off');voiceMode='off';return}
   if(!had&&MP.on&&MP.room)MP.room.addStream(VOX.send);
-  if(!had)say(mode==='ptt'?'Voice on: hold C to talk':'Voice on: your microphone is open',3);
+  if(!npcTalk.canListen()&&!earHintSaid){earHintSaid=true;say((had?'':mode==='ptt'?'Voice on: hold C to talk. ':'Voice on. ')+NO_EARS_HINT,5)}
+  else if(!had)say(mode==='ptt'?'Voice on: hold C to talk':'Voice on: your microphone is open',3);
+}
+let earHintSaid=false;
+// a mic left on in an earlier visit is opened again for a solo run, only where the browser already allows it (no new prompt)
+async function resumeMic(){
+  if(voiceMode==='off'||VOX.stream||MP.on||!npcTalk.canListen())return;
+  try{if((await navigator.permissions.query({name:'microphone'})).state!=='granted')return}catch{return}
+  if(voiceMode!=='off'&&!VOX.stream&&!MP.on)await mpVoiceSet(voiceMode);
 }
 function mpVoiceTick(dt){
   if(!MP.on){if(VOX.on)VOX.transmit(false);return}
@@ -8238,17 +8304,25 @@ function riddleApply(m){
 }
 // one ask of the AI: the model in this browser first, then the host's AI when a guest's host shares it, then the AI helper (BRAIN.url),
 // then the browser's model again even if it was slow (a slow answer beats a stock line); null when none answers
-async function brainPost(path,body,ms=20000){
-  const here=await askInBrowser(browserText,path,body).catch(()=>null);
-  if(here)return here;
+// signal: give up. noWait (someone is talking and waiting): a browser model still loading is not waited for, and the helper is
+// only asked when it is turned on, so null comes back at once when nothing can answer
+async function brainPost(path,body,ms=20000,{signal,noWait=false}={}){
+  if(noWait&&localAiEnabled()&&browserText.state==='off')browserText.warm();
+  const browser=!noWait||browserText.state==='ready';
+  const here=browser?await askInBrowser(browserText,path,body,{signal}).catch(()=>null):null;
+  if(here||signal?.aborted)return here;
   if(MP.guest&&aiRelay.hostShares().brain){   // a room whose host shares its AI: the host's helper next
-    const j=await aiRelay.ask(path,body,ms);
+    const j=await untilAbort(aiRelay.ask(path,body,ms),signal);
     if(j)return j;
   }
-  const j=await helperPost(path,body,ms);
-  if(j)return j;
-  return browserText.usable()?null:askInBrowser(browserText,path,body,{force:true}).catch(()=>null);
+  if(!noWait||BRAIN.on){const j=await helperPost(path,body,ms,signal);if(j)return j}
+  if(signal?.aborted||!browser)return null;
+  return browserText.usable()?null:askInBrowser(browserText,path,body,{force:true,signal}).catch(()=>null);
 }
+const untilAbort=(p,signal)=>!signal?p:signal.aborted?Promise.resolve(null):new Promise(done=>{
+  const cut=()=>done(null);signal.addEventListener('abort',cut,{once:true});
+  p.then(v=>{signal.removeEventListener('abort',cut);done(v)},cut);
+});
 // the Fabricator's planner asks this computer's AI helper when it's turned on, or when this browser's model gives scrambled answers
 useFabricationHelper({on:()=>BRAIN.on,ask:async(path,body,signal)=>{
   try{
@@ -8270,13 +8344,14 @@ async function systemBrain(body){
 // where the lobby's listener stands, in the maze's yaw convention (the lobby faces (sin yaw, -cos yaw))
 const lobbyListener=()=>{const p=hub.presence;return {x:p.x,z:p.z,yaw:p.yaw-Math.PI/2}};
 // one ask of this computer's AI helper (BRAIN.url) only
-async function helperPost(path,body,ms=20000){
-  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);
+async function helperPost(path,body,ms=20000,signal){
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms),cut=()=>ac.abort();
+  signal?.addEventListener('abort',cut,{once:true});
   try{
     const r=await fetch(BRAIN.url+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ac.signal});
     const j=r.ok?await r.json():null;BRAIN.ok=!!j;return j;
-  }catch{BRAIN.ok=false;return null}
-  finally{clearTimeout(t)}
+  }catch{if(!signal?.aborted)BRAIN.ok=false;return null}
+  finally{clearTimeout(t);signal?.removeEventListener('abort',cut)}
 }
 function riddleSpeak(s){
   if(!s.riddle||s.said||s.state===2||s.tries>=3)return;
@@ -8499,8 +8574,75 @@ $('brainUrl').addEventListener('change',()=>{BRAIN.url=$('brainUrl').value.trim(
 
 /* ---------- input ---------- */
 const keys={};
+/* ---------- the journal (src/journal/): while it is open this player is held just as the pause panel holds them ---------- */
+let journalHeld=null;
+// The models the journal sketches: a person as the market builds them (their simple look if the lifelike body will not load in time),
+// and a creature as the Mob Archive's glass case holds it.
+async function journalModel(spec){
+  if(spec.kind==='mob'){
+    if(!Object.hasOwn(ROOM_MOBS,spec.id)&&!RESEARCH_MOBS.some(m=>hallArchiveId(m)===spec.id)&&spec.id!=='groundskeeper')return null;
+    const life=mobLife(spec.id),fresh=!Object.hasOwn(ROOM_MOBS,spec.id)&&spec.id!=='groundskeeper';
+    life.pose(1,0);
+    // only what was built for this sketch is given back; a material other scenes share keeps its program
+    return {object:life.group,frame:'full',dispose(){life.group.traverse(o=>{o.geometry?.dispose();if(fresh)o.material?.dispose()})}};
+  }
+  if(spec.kind==='nature'){
+    const s=speciesById(spec.id);if(!s)return null;
+    const object=ASSETS[s.asset].build({...s.opts});object.userData.pose?.(1,{});
+    // the plants' leaf materials and the sheet they are cut from are shared: only this sketch's geometry is given back
+    return {object,frame:'full',plant:s.kind==='plant',...s.view,dispose(){object.traverse(o=>o.geometry?.dispose())}};
+  }
+  // one of Aritor's townspeople, as the street draws them; no portrait at all rather than the wrong one
+  if(spec.look?.model==='aritor-person'){
+    const look=aritorLook(spec.look.seed,spec.look);
+    if(!await Promise.race([loadBody('aritor-'+look.body),new Promise(ok=>setTimeout(ok,8000,false))]))return null;
+    const object=ASSETS['aritor-person'].build({...spec.look});object.userData.pose?.(1,{});
+    if(look.head)object.getObjectByName('head')?.scale.setScalar(look.head);   // a child's
+    return {object,frame:'bust',skin:new THREE.Color(...look.skin).getHex(),ownSkin:true,dispose(){object.traverse(o=>{if(o.isMesh)o.material?.dispose?.()})}};
+  }
+  const look={...spec.look};let kind=look.model||'market-person',shared=false;
+  if(kind==='shared-person'){
+    shared=await Promise.race([loadBody(look.body||'man'),new Promise(ok=>setTimeout(ok,8000,false))]);
+    if(!shared)kind='market-person';
+  }
+  const object=ASSETS[kind].build(look);object.userData.pose?.(1,{});
+  return {object,frame:kind==='camel'?'full':'bust',skin:kind==='camel'?null:object.userData.skin,
+    // a shared body's shapes belong to everyone wearing it; its materials are this person's own
+    dispose(){object.traverse(o=>{if(!o.isMesh)return;o.material?.dispose?.();if(!shared)o.geometry.dispose()})}};
+}
+// where the player stands in a room that has a map in the journal (the room's journalMap(); see docs/journal.md "Maps")
+function roomPlace(){return state!=='title'&&ROOMS.active&&ROOMS.state()?.journalMap?.()||null}
+const journal=createJournal(document.body,{tabs:JOURNAL_TABS,read:k=>store.get(k,null),write:(k,v)=>store.set(k,v),sfx:n=>sfx(n),
+  sketch:renderer?createSketcher(()=>renderer,journalModel):null,
+  here:roomPlace,
+  live:()=>state!=='title'&&!lobbyVisit?{depth:R.depth,floor:floorTag(),gems:R.gems,shards:P.shards,time:R.time}:null,
+  canUse:()=>['title','play','pause','room'].includes(state)&&!loading&&!archiveRun&&!activeStation&&!chatOpen&&!phone.open&&!shipNameDone&&
+    !(state==='title'?hub.intro?.active:P.down||P.ko),
+  onOpen(){
+    if(lobbyPaused)lobbyPauseHide(false);   // the lobby's small pause box gives way to the book
+    const from=state==='pause'?'pause':state==='room'&&roomPaused?'roomPause':state;
+    journalHeld={from,depth:R.depth,kind:ROOMS.kind,lock:!!document.pointerLockElement};
+    if(from==='play')state='pause';else if(from==='room')roomPaused=true;else if(from==='title')lobbyPaused=true;
+    pausedAt=performance.now();freeInput();W.hold=false;initAudio();
+    if(document.pointerLockElement){usingLock=false;document.exitPointerLock()}
+  },
+  onClose(why){
+    const h=journalHeld;journalHeld=null;
+    if(h.from==='play'&&state==='pause')state='play';else if(h.from==='room')roomPaused=false;else if(h.from==='title')lobbyPaused=false;
+    pausedAt=performance.now();
+    if(why==='user'&&h.lock&&!touch.on)lock();
+  }});
+// it shuts by itself when what it was opened over has gone: a death or a fall, a new floor, the title, leaving a room, loading
+function journalWatch(){
+  const h=journalHeld;if(!h)return;
+  const gone=loading||h.from!=='title'&&(P.down||P.ko)||
+    (h.from==='title'?state!=='title'||!lobbyPaused||!!activeStation:h.from==='play'||h.from==='pause'?state!=='pause'||R.depth!==h.depth:state!=='room'||!roomPaused||ROOMS.kind!==h.kind);
+  if(gone)journal.close('auto');
+}
+$('journalBtn').addEventListener('click',()=>journal.open());
+(window.requestIdleCallback||(f=>setTimeout(f,800)))(()=>journal.build());
 // The scene the binding table is asked about: the game state, with the lobby and room pause overlays as their own scenes.
-const inputScene=()=>lobbyPaused?'lobbyPause':roomPaused?'roomPause':state;
+const inputScene=()=>journal.isOpen?'journal':lobbyPaused?'lobbyPause':roomPaused?'roomPause':state;
 const ap=(id,e)=>actionPressed(id,e,inputScene());
 addEventListener('keydown',e=>{
   if(shipNameDone){
@@ -8509,6 +8651,7 @@ addEventListener('keydown',e=>{
   }
   if(loading){if(e.code==='Tab'||e.code==='Enter'||e.code==='Space')e.preventDefault();return}
   if(state==='dead'&&!$('shadeReturnBtn').hidden&&(e.code==='Tab'||e.target===$('shadeReturnBtn')&&['Enter','NumpadEnter','Space'].includes(e.code)))return;
+  if(state==='pause'&&e.target===$('journalBtn')&&['Enter','NumpadEnter','Space'].includes(e.code))return;   // the button's own press
   if(phone.open&&(e.code==='Escape'||actionPressed('phone',e)&&!isTypingTarget(e.target))){
     e.preventDefault();if(!e.repeat)phone.close(true);return;
   }
@@ -8554,6 +8697,8 @@ addEventListener('keydown',e=>{
   if(e.ctrlKey&&(state==='play'||state==='room')&&['walkForward','walkBack','walkLeft','walkRight'].some(id=>ap(id,e)))e.preventDefault();
   if(roomMode==='table'&&['Backspace','Enter','NumpadEnter','Escape'].includes(e.code))e.preventDefault();
   if(e.repeat)return;
+  if(actionPressed('journal',e,state)&&journal.open()){e.preventDefault();return}
+  if(state==='room'&&actionPressed('journalMapKey',e,state)&&roomPlace()&&journal.open('map')){e.preventDefault();return}
   if(actionPressed('pause',e)&&openIntroSettings()){e.preventDefault();return}
   if(!e.repeat&&actionPressed('doorParty',e)){
     if(doorLocalReady()&&doorInvites.size){e.preventDefault();doorControl('join');return}
@@ -8562,6 +8707,7 @@ addEventListener('keydown',e=>{
   if((e.code==='Tab'||e.target?.closest?.('#doorPartyActions,#doorPartyJoin')&&['Enter','NumpadEnter','Space'].includes(e.code))&&doorLocalReady()&&doorInvites.size)return;
   if(actionPressed('camera',e,state)){
     if(state==='title'&&hub.intro?.toggleCamera())return;
+    const own=state==='room'&&ROOMS.state()?.cycleView?.();if(own){say(own,1.4);return}
     setCameraView(nextCameraView(cameraView));
     say(CAMERA_VIEWS[cameraView],1.4);
     return;
@@ -8611,6 +8757,7 @@ addEventListener('keydown',e=>{
   }else if(state==='talk'&&talk&&talk.inv)invKey(e);
   else if(state==='talk'){
     if(ap('talkClose',e))closeTalk();
+    else if(ap('talkType',e)){e.preventDefault();if(talk.npc&&!$('talkSayRow').hidden)$('talkSay').focus()}
     else if(ap('talkUp',e))moveTalk(-1);
     else if(ap('talkDown',e))moveTalk(1);
     else if(ap('talkPick',e))pickTalk();
@@ -8780,6 +8927,8 @@ document.addEventListener('touchstart',()=>{if(P.hug)grannyMash()},{capture:true
   btn('tLure',()=>{useMoose(true)});
   btn('tTalk',()=>{touch.talk=true},()=>{touch.talk=false});
   btn('tChat',()=>{chatOpenBox()});
+  btn('tJournal',()=>journal.open());
+  {const b=document.createElement('div');b.id='tRoomMap';b.className='tbtn';b.textContent='MAP';b.setAttribute('aria-label','Map');$('touch').appendChild(b);btn('tRoomMap',()=>{journal.open('map')})}
   $('quitBtn').addEventListener('click',toTitle);
   $('retryBtn').addEventListener('click',()=>startFromMenu(R.seed,R.startDepth));
   document.addEventListener('contextmenu',e=>{if(touch.on)e.preventDefault()});
@@ -8813,6 +8962,12 @@ function pollPad(){
   const lx=curve(gp.axes[2]||0),ly=curve(gp.axes[3]||0);
   pad.lx=lx*(0.45+0.55*Math.abs(lx))*sens;pad.ly=ly*(0.45+0.55*Math.abs(ly))*sens;
   if(gp.buttons.some((_,i)=>B(i))||pad.mx||pad.my||lx||ly)noteDevice('controller');
+  if(journal.isOpen){
+    const axes={lx:pad.lx/(sens||1),ly:pad.ly/(sens||1),zoomIn:padMatch('journalZoomIn',B)?1:0,zoomOut:padMatch('journalZoomOut',B)?1:0};
+    pad.mx=pad.my=pad.lx=pad.ly=0;pad.roomButtons.length=0;journal.pad(hit,axes);
+    for(let i=0;i<gp.buttons.length;i++)pad.prev[i]=B(i);
+    return;
+  }
   if(lobbyPaused||roomPaused){
     if(ph('overlayResume')||(lobbyPaused&&ph('lobbyResumeAlt')))lobbyPaused?lobbyPauseHide(false):roomPauseHide(false);
     else if(roomPaused&&ph('quitToTitle'))toTitle();
@@ -8864,6 +9019,7 @@ function pollPad(){
     if(hub.fabrication.editing&&hit(1))hub.fabrication.cancel();
     if(hub.fabrication.editing&&hit(3))hub.fabrication.rotate();
     if(hub.fabrication.editing&&(hit(14)||hit(15)))hub.fabrication.resize(hit(14)?-.1:.1);
+    if(ph('journal'))journal.open();
     if(ph('titleCamera'))hub.intro?.toggleCamera();
     if(ph('pause'))lobbyPauseShow(true);   // ship settings when the intro is up, else the lobby pause
     else if(ph('titleUse'))hub.interact();
@@ -8919,7 +9075,15 @@ function setHum(){
   if(b!==humB){humB=b;humG.gain.setTargetAtTime(b,ac.currentTime,0.02)}
   if(h!==hvB){hvB=h;hvG.gain.setTargetAtTime(h,ac.currentTime,0.5)}
 }
-function toggleMute(){muted=!muted;store.set('muted',muted);if(master)master.gain.value=muted?0:0.55;say(muted?'Sound off':'Sound on',1)}
+function toggleMute(){muted=!muted;store.set('muted',muted);if(master)master.gain.value=muted?0:0.55;say(muted?'Sound off':'Sound on',1);syncMuteBadge()}
+// the lasting "Sound off" badge: called on load, on toggle and from the 100 ms timer (device and room changes)
+function syncMuteBadge(){
+  const b=$('muteBadge');
+  if(b.hidden===muted)b.hidden=!muted;
+  if(!muted)return;
+  const key=state==='room'&&roomDef(ROOMS.kind)?.voiceKey?'':controlLabel('mute'),text=key?'Sound off ('+key+')':'Sound off';
+  if(b.textContent!==text)b.textContent=text;
+}
 const shipVoiceBuffers=new Map();
 let currentShipVoice=null,shipVoiceTurn=0;
 async function playShipVoice(id){
@@ -10030,7 +10194,7 @@ function selfCheck(){
 // The panels live in src/hud/ (one file each, registered in src/hud/index.js; docs/hud.md). drawHUD only loops over them, reading the game through HUD_CTX.
 const HUD_CTX={get F(){return F},get P(){return P},get R(){return R},get MP(){return MP},get GL(){return GL},get state(){return state},get wallet(){return wallet},
   get mapBig(){return mapBig},get fpsShown(){return fpsShown},get rs(){return rs},touch,ROOMS,WEAPON,mooseLures,
-  maxHp,plLevel,wHeld,mpHudLine,isTouchUi,isPadUi,ps,potSeen,mpShown,prizes:PZ};
+  maxHp,plLevel,wHeld,mpHudLine,isTouchUi,isPadUi,ps,potSeen,mpShown,earLine:()=>npcTalk.earLine(),prizes:PZ};
 function drawHUD(){drawHudPanels(HUD_CTX)}
 
 /* ---------- main loop ---------- */
@@ -10039,6 +10203,7 @@ function step(now){
   const raw=Math.max(0,(now-last)/1000);last=now;
   const dt=Math.min(raw,0.05);
   pollPad();
+  journalWatch();
   if(mobRecorder&&(mobRecorder.until!==null&&mobRecorder.until<=R.time||P.down||P.ko||state==='dead'||state==='title'))showMobRecorder(null);
   phoneCalls.tick();
   const phoneAvailable=canUsePhone();
@@ -10053,7 +10218,7 @@ function step(now){
   const moving=state==='play'||state==='room'||state==='title';
   if(moving!==wasPlaying){wasPlaying=moving;document.body.classList.toggle('playing',wasPlaying)}
   roomWatch();
-  if(state==='room'){prepareDoorRoom();if(!roomPaused)ROOMS.update(dt,roomInput());else if(MP.on)ROOMS.update(dt,NOIN);if(state==='room'){if(roomDef(ROOMS.kind)?.cinematic)document.body.classList.toggle('room-cinematic',ROOMS.controlMode()==='none');$('fade').style.opacity=ROOMS.fade();$('roomCross').classList.toggle('on',ROOMS.aimed());mirrorBtns()}}
+  if(state==='room'){prepareDoorRoom();if(!roomPaused)ROOMS.update(dt,roomInput());else if(MP.on)ROOMS.update(dt,NOIN);if(state==='room'){if(roomDef(ROOMS.kind)?.cinematic)document.body.classList.toggle('room-cinematic',ROOMS.controlMode()==='none');$('fade').style.opacity=ROOMS.fade();$('roomCross').classList.toggle('on',ROOMS.aimed());mirrorBtns();if(touch.on)document.body.classList.toggle('room-map',!!ROOMS.state()?.journalMap)}}
   else if(ROOMS.watching){ROOMS.update(dt,NOIN);$('fade').style.opacity=ROOMS.fade()}
   const live=()=>!archiveRun?.mastery&&(state==='play'||(MP.on&&(state==='pause'||state==='talk'||state==='room'&&!lobbyVisit)));   // a lobby room has no floor to simulate
   // a fake hang: nothing moves for you, though the room carries on
@@ -10100,7 +10265,7 @@ function frameBody(now){
   if(raw>0&&raw<0.5)frameEma+=(raw-frameEma)*0.1;
   resize();   // size the canvas and the composer from the very first frame, not after the loading screen (a late first resize stalls on everything queued)
   if(loading&&loading.index<loading.stages.length)return;
-  mpVoiceTick(Math.min(raw,0.1));chatTick();
+  mpVoiceTick(Math.min(raw,0.1));chatTick();npcTalk.tick();
   if(state==='play'&&!STUDIO&&!loading)adapt(raw);
   const parkHold=!!GL.park&&GL.park.show!=='maze';
   setHum();const roomSound=state==='room'&&!loading&&ROOMS.state()?.ambience;updateAmbience(Math.min(raw,0.1),roomSound?{F:{ambience:roomSound},state:'play'}:{F,state,hold:GL.frz>0||!!GL.fall||P.away||parkHold,listener:P});
@@ -10126,7 +10291,11 @@ function frameBody(now){
     mpTags();
   }
 }
+$('muteBadge').addEventListener('pointerdown',e=>e.preventDefault());   // a click must not leave focus on it
+$('muteBadge').addEventListener('click',e=>{e.stopPropagation();e.currentTarget.blur();initAudio();if(muted)toggleMute()});
+syncMuteBadge();
 setInterval(()=>{
+  syncMuteBadge();
   renderDoorControls();
   if(!document.hidden)return;
   const now=performance.now();
@@ -10177,7 +10346,8 @@ const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,
   floorTypeName,
   sampleFloor:memoFloor,prepareLanding:preparedLanding,landingGlimpse,passingLook,onLeavePanel:()=>closeStation(),createVisitor:peer=>hubVisitor(peer,AVATAR_CTX),
   appearance:{getLook:()=>playerLook,setLook:setPlayerLook,getName:myName,getColor:localPlayerColor,
-    getJacketColor:()=>playerJacketColor,setJacketColor:setPlayerJacketColor,editName:editShipName,buildPortrait:(look,baseColor,wearingJacket)=>mirrorPortrait(look,baseColor,wearingJacket,AVATAR_CTX)}});
+    getJacketColor:()=>playerJacketColor,setJacketColor:setPlayerJacketColor,editName:editShipName,
+    renderer,getStyle:()=>playerFace.style,setStyle:style=>savePlayerFace({style}),getFace:()=>playerFace.face,setFace:face=>savePlayerFace({face}),buildPortrait:(look,baseColor,wearingJacket)=>mirrorPortrait(look,baseColor,wearingJacket,AVATAR_CTX)}});
 hub.setKeepsakes(PZ.ownedHome());
 const shipNameForm=$('shipNameForm'),shipName=$('shipName');
 let shipNameDone=null,shipNameRelock=false;
@@ -10273,7 +10443,8 @@ function readFabricationRecords(values){
   if(!Array.isArray(values)||values.length>FABRICATION_LIMIT)return null;
   const records=[],ids=new Set();
   for(const value of values){
-    const place=readFabricationPlacement(value,{allowPreviousBay:true});
+    const place=readFabricationPlacement(value,{allowPreviousBay:true,others:records});
+    if(!place&&readFabricationPlacement(value,{allowPreviousBay:true}))continue;   // a prop from an older bay that today's full bay has no room for
     if(!place||!validFabricationPlacementId(value.id)||ids.has(value.id)||!fabricationSpotFree(place,records))return null;
     const walkAt=Number.isSafeInteger(value.walkAt)&&value.walkAt>=0?value.walkAt:0;
     ids.add(value.id);records.push({...place,id:value.id,walkAt});
@@ -11898,7 +12069,7 @@ const MP_CTX={
   chatLine,claimResearchDrop,hostedFabrication,collect,die,doorClientRecv,doorHostRecv,drawFieldwork,earnMobResearch,finishMastery,finishMooseSacrifice,fizzMe,
   flashStun,glRecv,grannyGrab,grannyLet,grannyWoozy,hub,hurt,koUp,mimicCopySet,mimicEat,mimicSay,mobEncounterCredit,mobEventInRange,mobEventSaved,
   mobPhotoResult,mobStage,mobVisible,mooseLures,mpApplyRun,mpDescend,mpFresh,mpSend,mpSendRun,mpSys,mpTitle,mpVoiceUI,openDoor,openMastery,
-  latchOpenNet,phone,phoneCalls,pkApply,potBurst,potLand,publishFabrication,publishLiftSelection,readFabricationRecords,fabricationNotice,riddleApply,riddleJudge,rangerBurst,rangerDefeat,rangerReceipts,rangerRewards,recordMobPhoto,
+  latchOpenNet,npcTalk,phone,phoneCalls,pkApply,potBurst,potLand,publishFabrication,publishLiftSelection,readFabricationRecords,fabricationNotice,riddleApply,riddleJudge,rangerBurst,rangerDefeat,rangerReceipts,rangerRewards,recordMobPhoto,
   reportedResearchSubject,requestLiftDeparture,requestMobRecorder,researchId,resetSharedLift,ringsSnap,ringsStart,ringsWarn,
   routeResearchTrial,rrApply,rrShow,rrValid,rumble,saveFieldwork,say,selectLiftDepth,setBlk,setMobRecorder,sfx,sharedLift,showMobRecorder,
   slugDrop,slugNew,slugOn,spiderEaten,sprayMooseHit,startMooseLure,startSharedLift,syncResearchDrops,terminalSession,triggerCastleHatch,
@@ -11920,6 +12091,6 @@ const MP_CTX={
   get sharedFieldwork(){return sharedFieldwork},set sharedFieldwork(v){sharedFieldwork=v},
   get state(){return state}
 };
-window.__game={mazePiece,mazeMob,mazeBoss,PZ,prizeView,prizeDef,doorPreload,npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={mazePiece,mazeMob,mazeBoss,PZ,prizeView,prizeDef,journal,npcTalk,doorPreload,npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);

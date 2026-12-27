@@ -1,0 +1,456 @@
+# Aritor (door room `aritor`)
+
+The full-size city of Aritor on Koran Lake: a strange-door room with a renderer of its own in `src/aritor/`, built from the island's pieces
+(`docs/island.md`) and streamed around the player. No bitmaps, no model files: the city is one seeded plan, and everything drawn comes from it.
+
+## World frame
+
+Meters. x east, y up, **z south** (north is -z), as on the island: azimuth 0 = -z, 90 = +x. y 0 is the lake at mean level.
+The traced map is 4 m a pixel, 1850 x 1725: `x=(px-1070)*4`, `z=(py-760)*4`. So x runs -4280..3120 and z -3040..3860.
+The plan's grid covers a square: `WORLD={x0:-4352,z0:-3584,size:7680}` (60 x 60 chunks of 128 m, 1920 x 1920 cells of 4 m).
+Outside the square everything is lake or backdrop.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `config.js` | Every number somebody may want to change: world frame, quality table, palette, opening date, hours |
+| `agravosk-system.js` | The orbits: `skyAt(t)`, dates, eclipses, tide. Pure |
+| `hours.js` | The dial: turns a step count into a date and the state of the sky (`skyState(step)`) |
+| `map.js` | The traced map: coast, ring road, avenues, stream, wall, landmarks, districts. Data only |
+| `plan.js` | Heights, distance to shore, streets, squares, building lots, lanterns, trees, colliders, all from `map.js` and a seed. Pure |
+| `plan-worker.js`, `plan-load.js` | Runs the plan in a worker (inlined by `build.mjs`), or in slices on the page |
+| `ground.js` | The land: the island's clip grid over the plan's height map, with paving, grass, sand, cliffs |
+| `material.js` | The one material every building, landmark and prop is drawn with, its instanced version and its shadow version |
+| `roomlight.js` | The room boxes, windows, furniture and people the indoor light reads (see "Indoor light") |
+| `sacred.js` | The art of the temples, painted at load time in slices: the gods' windows, the sky vault and dome, the Origin relief, the Koshid friezes. Two atlases |
+| `palace-front.js` | The palace's stair, terrace and doors as something to walk on; the rest of the palace stays solid |
+| `indoors.js` | What is left out while the eye is inside a store or home: the city but for what shows through the front openings, people out there, most shadow redraws |
+| `houses.js` | Ordinary buildings: detailed ones for near chunks, instanced ones for everything farther. In a near chunk the small things are drawn within 42 m and the middling ones (`k.mid`) within 115 m (High). `sideWorks` dresses the side and back walls by quarter, `TRADES` says what a quarter's shops deal in |
+| `stream.js` | Which chunk is at which level, what to build next, within a time budget. Pure logic plus callbacks |
+| `land.js` | The hills, and how the city is cut into them: graded streets, level lots, stair lanes, terraces. Pure |
+| `stonework.js` | The dry-stone terraces and the stair lanes with side walls, rails and plants, built into the near chunks by `houses.js` |
+| `town.js` `harborGoods` | Cranes, cargo, net racks and upturned skiffs along the quays and piers, each with its solid |
+| `places.js` | Puts landmarks, squares, bridges, quays, boats and farm islands from `src/assets/aritor-*.js` where the plan says |
+| `life.js` | People, carts, animals, boats: what moves. The plain townspeople are lifelike and swap detail by distance (`LIFELIKE`; `docs/npc-base.md`, "Aritor's crowd") |
+| `world.js` | `createAritor()` prepares it all step by step; `render()` draws a frame |
+| `city.js` | `createCity()`: plan, world, houses, trees, stream, places and life as one object; `build` in slices, `update`, `render`, `warm`, `setHour`/`goHour`, `dispose` |
+| `sercie.js` | Sercie Tower's ground plan: crag, terrace, bridge, stairs, decks, solids, people's spots; the plan, the model and the journal's map all read it. Pure |
+| `walk.js` | Where one may walk (`createWalk(P)`) and the ring-road tally (`createRing(P)`). Pure |
+| `events/` | Street events and curiosities (see "Street events") |
+| `people/book.js`, `people/lines.js` | Who the townspeople are (names, ties, factions, habits) and what they say. Pure |
+| `people/society.js` | Gossip and reputation at work: talk, remarks, alms, stall theft, event news, the law's notices. No THREE |
+| `people/talk.js`, `people/chat.js`, `people/everyday.js` | Open talk: personas, who hears the player, memories, everyday lines. Pure |
+| `people/watch.js`, `people/posters.js` | The guards' minds (recognize, chase, catch) and the WANTED posters on the notice boards |
+| `room.js` | The visit: walking, door, dial, date, sounds, Mob Archive |
+
+Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `aritor-sercie.js`, `aritor-props.js`, `aritor-boats.js`, `aritor-life.js`.
+
+### Sercie Tower
+
+The seat of the stone wielders stands on a crag in the bay (`SERCIE` in `map.js`), its middle 138 m off the cliff, midway between the palace and the
+tip of the peninsula. `ROADS` has the avenue from Gado's Thoroughfare to the forecourt at the bridge head. `sercie.js` is the one source of its
+shape, in the tower's own frame (y 0 the terrace, -z toward the city): the plan lifts the lake bed inside `foot(a)` into rock, so shore, foam and
+boats keep off it, and lays the decks and solids; `src/assets/aritor-sercie.js` draws the same numbers in four sections (`rock`, `bridge`,
+`halls`, `tower`), each with three levels; `LANDMARKS.sercie` is the whole, which `air.js` flies round. The tower is shut inside.
+Move or reshape it there and nowhere else. `node tools/aritor_sercie_test.mjs` walks it.
+
+## The plan object
+
+`buildPlan(seed,{tick}) -> P` (pure, no THREE, no DOM; typed arrays transferable from the worker; `planQueries(P)` adds the functions back).
+
+- Grids, 1920 x 1920, index `j*N+i`, sample at the cell center (`x=x0+(i+0.5)*4`):
+  `height` Float32 (m; lake bed negative, at least -30 offshore), `shore` Float32 (signed distance to the waterline, land positive, m),
+  `cover` Uint8 x4 (r paving kind weight: 0 none .. 255 paved; g garden/grass; b woods floor; a cliff rock),
+  `road` Uint8 x2 (r closeness to a main road: 255 on it, falling to 0 over 24 m past its edge; g 255 marble plaza), `glow` Uint8 (faddras light pooled on the ground, from every lantern).
+- `heightAt(x,z)`, `shoreAt(x,z)`, `coverAt(x,z)`: bilinear, exactly as the GPU filters the same texture. **What is walked on is what is drawn.**
+- `lots`: Float32Array, stride 12: `x,z,y(ground, lowest corner),w(along the street),d(depth),yaw,floors,style,seed(0..1),district,chunk,flags`.
+  The front (door) faces local -z turned by yaw. `style` 0 common plaster, 1 stone, 2 noble marble, 3 slum timber, 4 warehouse, 5 villa, 6 ministry tower, 7 workshop.
+  `lotsOf[chunk] = [start,count]`: lots are sorted by chunk. chunk = `cj*60+ci`.
+- `places`: named landmarks `{id,x,z,y,yaw,...}`: palace, barbitseum, library, college buildings, tega, oboras, gate, wall towers and segments, bell towers, square, mosaic, door, dial, spring, waterfall, bridges, quays, wells, fountains, markets, schools.
+- `lanterns` (Float32 x,y,z,yaw), `trees` (x,y,z,scale,kind,seed), `props` per chunk (`{kind,x,y,z,yaw,seed}`), `isles` (farm islands), `boats` (routes).
+- `decks`: walkable tops above the ground: `{x,z,yaw,w,d,y0,y1,rail}`, y0 at local -z and y1 at +z (a ramp or stairs when they differ).
+- `solids`: `{x,z,yaw,w,d,top}` oriented boxes, or `{x,z,r,top}` posts, hashed by chunk in `solidsOf(chunk)`; lots are solids too.
+- `ring`: the center line of Gado's Thoroughfare as points with cumulated length, for the achievement and the carts.
+
+## Town life (`town.js`)
+
+- `P.districtAt(x,z)` is the one definition of the quarter. Each quarter has its own washes, roofs, shutters and awning cloth (`DISTRICT_LOOK`
+  in `material.js`; a window `kind` carries `8*(district+1)`), paving (`PAVING` in `ground.js`), a landmark (a `townmark` place, drawn as a
+  `mark` prop) and gateways (`gateway` props) where a main road enters it.
+- `P.markets` `{x,z,y,yaw,w,d,trade,district,nook?}`: squares reserved before the streets are laid; stalls stand in clusters and are
+  covered at night (`places.js`).
+- `P.stores`: the walk-in shops and taverns (`stores.js`). Their lot has `FLAG.store`, no lot solid, and `houses.near` builds it only from
+  `storeTop(s)` up, calling `storeGround(kit,store)` for the ground floor.
+- `spot` props `{act,x,y,z,yaw,who?}`: where somebody stands or sits (facing -z turned by yaw); drawn by nobody, peopled by `life.js`.
+- `P.beats` `[{pts:[x,z,...],kind:'city'|'royal'}]`: closed patrol walks.
+- Irregularity: setbacks and small turns (plan), `FLAG.stair` outside stairs (plan solid, `houses.js`), jutting upper floors (`houses.js`),
+  trees and ruins in the odd corners.
+
+## Stores: shops and taverns one walks into
+
+`plan.js` picks them (`P.stores`, `town.js`); `stores.js` (pure) is the one floor plan each is drawn, walked and lit from: `storePlan(s)`,
+`layoutStores` (thin wall solids with a door gap, furniture solids, floor and doorstep decks, `spot` props), `storeTop(s)`, `P.storeAt(x,z)`.
+`src/assets/aritor-interiors.js` builds them: `storeGround(kit,store)` (front, sign, walls, floor, ceiling; merged into the house chunk) and
+`storeFurniture` (streamed by `interiors.js` within 45 m, in slices). Indoor faces carry `mt.w = 2*room + shade`: `material.js` lights them
+with daylight through the shadow maps and only their own room's lamps (`uRoomLamp`), with no street glow or haze, so nothing leaks through a
+wall; `uRoomBox` treats people in the nearest store the same way. `node tools/aritor_store_test.mjs` walks into every store and every room.
+
+A store is not one hall: `p.rooms` (front at most 8 x 7 m in a shop, 10 x 9 in a tavern; workroom or kitchen behind; office, bed corner or snug
+beside; storeroom or barrels behind that) joined by `p.doors` in real inner walls; `storeBlocks(p)` is everything else, solid. Front openings
+exist only where a room is behind them (`p.blind` is shuttered). Items are placed by `stores.js` so that the ways between doors stay clear:
+`{k,x,z,L,D,yaw,side,solid}`, drawn in their own frame by `DRAW[k]` in `aritor-interiors.js`. `p.arr` (0-2) is the arrangement; a tavern's wall
+pieces come from its sign's picture (`tavernTheme`). A spot may carry `carry` (the barmaid's tray).
+
+## Homes: the ordinary houses one walks into
+
+Every other lot whose ground allows it (about 96%) can be entered; its door stays in the street picture, shut. `homes.js` (pure) holds
+`frontOf(lot)` (the bays the facade draws, shared with `houses.js`), the cheap per-lot test `homeOf` (floor above the land inside, a step of
+at most 1.05 m from the street, 2.5 m of headroom), ten layouts as data (`LAYOUTS`, chosen by style and district) and `homePhysics`. A layout takes a footprint of its
+lot (the rest stays the neighbor's, solid) and cuts it into two to five rooms with inner walls and doorways (open, curtained, or with a
+door standing open). `ROOMS` says what stands in each kind of room and who is at it; `householdFor` picks who lives there and `BRINGS`
+what they add. A piece with a solid is only placed if every doorway of its room can still be reached. Small things (crockery, food, linen,
+tools, toys, wall hangings) are `assets/aritor-housewares.js`: `thing(B,name,R,x,y,z,s,yaw)` on the brush of `aritor-interiors.js`.
+Residents are lifelike people: acts `lie` (asleep, the cover is drawn in the night mesh), `floor` and `knit` are in `person-acts.js`. `home-stream.js` builds a house (`assets/aritor-homes.js`) within 40 m of its door, a slice a frame,
+then swaps the lot's one solid box (`P.lotSolid`) for its walls in one step, and drops it past 70 m, never while you are inside. A door
+swings open as you walk up: the merged house's leaves (marked `fc.x<0`) are hidden through `uGone` and two hung leaves are drawn instead,
+so the near chunk is never rebuilt. Rooms are drawn, lit and lived in only while the door is open or you are inside. Windows indoors are
+`GLASS` with `mt.y<0`. Upstairs is a shut door. `node tools/aritor_homes_test.mjs`.
+
+## Civic buildings (`src/aritor/civic/`)
+
+The plan reserves level ground for each entry of `civic-sites.js` and lists it in `P.places` as `{id:'civic',site,x,z,y,yaw,w,d}`
+(`town.js reserveCivic`). A building is one descriptor whose `id` is that site's id. To add one: copy `_template.js`, fill it in, and add it
+to the list in `civic/index.js`. Nothing else changes. `layout.js` (pure) turns it into solids, floors, people's spots and seats; `places.js`
+draws the outside at three distances; `stream.js` builds the inside as one comes near; `roomlight.js` and `indoors.js` light and cull it.
+`node tools/aritor_civic_test.mjs` walks into every room from the street and out again.
+
+- Frame: x along the street, z into the site, the front toward -z, y over the floor. Keep inside `size`.
+- Two levels: a room, door or window takes `y` (its floor). Under 2.5 it is a split level reached by `steps` (the dungeon's lodge over its
+  cells, which is also how to make a cellar). From 2.5 up it is a true upstairs, over other rooms:
+  give the flight a `steps` entry from 0 to that height, and mark upstairs items and spots `lv:<height>`. The floor and ceiling open over the flight.
+- A tall hall: a high block and a room with a high `h`; `dome:<rise>` swells its ceiling. Outside, `X.dome` in `exterior`.
+- An open yard: `walls` (a wall may run at a slant; `bare:true` is solid but not drawn), `out:true` items and spots, `yard:true` if it has fewer than
+  four rooms. A yard keeps the sky's light. `screen:{poly,h,gap}` names a high ring of wall round it: `indoors.js` then leaves out what stands
+  behind it for whoever is inside. `turf:true` on the site (`civic-sites.js`) gives grass instead of paving.
+- `yardlamps:[[x,y,z,strength]]` light the ground outside after dark like the street's lanterns; `perches:[{x,z,yaw,y,seat}]` are seats of the
+  yard that no item makes (the playhouse's tiers).
+- Water one can wade in: `pools:[{x0,x1,z0,z1,color,bed,band,rim,steam,glow,stairs}]`. The floor is cut, a tiled bed lies 0.5 m down, `water.js` draws
+  the surface and the steam (two draws a building). `steams` is steam without water. People stand in it with `y:-0.5`.
+- `bare:{mat,color}` on a room leaves its vault or dome unpainted.
+- Its own furniture, without touching shared files: `furniture:{name:{size:[w,d,h],seats:[..],draw(B,it,H)}}`; `H` is `furnitureHelpers`.
+- Shared furniture: `DRAW` (and `ITEMS` for footprints). Outside helpers, `X` in `exterior(X,lod)`, from `exteriorKit` in
+  `assets/aritor-civic.js`: `buttress, tower, gateArch, arch, crenels, colonnade, dome, stairs, bars, banner, lantern, sign, chimney, hill`.
+  `X.hill` is a generator: `*exterior` and `yield*X.hill(...)`. Do long work in pieces so no build slice passes 8 ms.
+- People keep their hours by `chance`. Doors do not close by the hour.
+- The jail: `P.jail={cells:[{x,y,z,yaw,door,empty}],release,openCell(i),shutCell(i)}`, the empty open cell first.
+
+### Temples (`civic/temples.js`)
+
+Four houses in one file: noble (white marble, gilt, two needles), old (a stone square under a dome with an open eye), market (striped brick, aisles,
+bell tower), south (small, limewashed). Each has the seven windows, Eloyan's round one, a painted sky, altar, side chapel and priests' room.
+
+- A window with `pane:'tega'` is stained glass (`sacred.js` `PANES`; three times as high as wide, round for `eloyan`; `plain`, `plain2` for side
+  rooms). `roomlight.js` hands the pane on with the opening, and the sun lays its picture on the floor, moving with the hour. A `skylights` entry
+  `{x,z,y,r,pane}` does it from above. At most 14 openings are lit at once.
+- Overhead: `vault:<rise>` with `ribs:[z..]`, or `paint:'dome'|'tinted'` with `drum`, `dome`, `eye`, `domeRibs`. A block whose flat roof would cut
+  through a dome takes `eye:{x,z,r}`; nothing in `exterior` may cross the inside either. `still:true` dims the plain daylight so the glass tells.
+- `arch:true` rounds a door's head; `platforms` are raised floors; furniture is in `assets/aritor-temple-kit.js` (`sacredKit`).
+- Lettering is Koshid from the texts only (`hymn`, `hymn2`, `glory` in `sacred.js`). Do not make up more.
+
+### The council (`civic/council.js`)
+
+`HALL_DEFS` in `civic/index.js` are rooms inside a landmark (`at:'palace'`): no site and no outside. `palace-front.js` swaps the palace's one solid for
+its stair, terrace, columns and doors and leaves a hole for these rooms; all else stays shut, and nothing in the game speaks of what is behind it.
+The way: bronze doors (`gate`, which swing as one comes near), great hall, crossing, passage, then the round chamber (`round:true`) under tinted glass.
+The nine sit on the back half, three of each house, by day only. The test walks it from the forecourt.
+
+### Bathhouse, playhouse, cemetery
+
+Furniture is in `assets/aritor-bath-kit.js`, `aritor-stage-kit.js` and `aritor-grave-kit.js`. Bathers are adults, all of them in linen (`OUTFITS.bather`).
+The actors rehearse in plain clothes at midday and in the afternoon and play at sunset and dusk (`chance` by the hour). Names on graves are drawn
+from the city's name lists; none is a character of the texts. The texts do not say how the dead are treated: graves in the earth and a resting
+room are a guess.
+
+### Rooms under the ground (`civic/under.js`, `DEEP_DEFS`)
+
+A descriptor with `at:<site>`, `deep:true` and `down:<m>` is a floor of its own below that site: `P.deep`, `P.under(x,z,foot)` and `P.civicAt(x,z,y)`
+answer only for feet that are down there, so nobody above meets it. The building over it lists `holes`, each in a windowless room, and the one
+below the same rectangles as `mouths`, with `steps` between. Rooms take `light:2.5` (no day at all) or `3` (cold light of its own); `cave:true` is rock
+(`caveSkin` in `assets/aritor-deep-kit.js`). Keep every ceiling under the land; the test checks it. It is found, never told: no sign, map entry,
+journal line, Update Log post or remark may speak of it.
+
+## Indoor light (material.js, roomlight.js)
+
+- **Room ids.** A building has a base id 1..8 (`roomId`/`homeRoom`; 5..8 taverns): builders mark faces `mt.w = 2*base + shade` and lamps
+  `w = base*16 + strength` (strength below 8). Inner room k of `rooms` is id `base+8*k`; `roomlight.js` and the shader work it out from
+  where a lamp or a face is. A lamp lights only its own inner room, so give every inner room a lamp.
+- **Room boxes.** `storePlan(s).rooms` / `homePlan(h).rooms` = `[{x0,x1,z0,z1,h}]` in the building's frame, index k, `h` the ceiling
+  (optional). The corners, the floor edge and the ceiling edge are shaded from these; without them the whole footprint is one room.
+- Windows and the door of the front (k = 0) give the daylight: sun patches, sky fill and shafts. Furniture in `items` with a footprint
+  gets a contact shadow on the floor, people too. Nothing else is needed from the builders.
+
+## Signs, notice boards, curiosities
+
+`src/aritor/signs.js` (pure but for the painting) holds every name and lays them all on one canvas atlas painted at load; `material.js` draws
+a face with material id `SIGN` (16) from it, so a sign is just a quad in whatever mesh it belongs to (`signFace(kit,key,x,y,z,w,h)`, facing -z).
+`nameStores` gives each store its `sign` key (taverns by quarter, no name twice). Store fronts are lettered by `storeGround`, gateways and
+guardhouses by their models, everything else by `sign` props placed by `signsAndCurios` (`town.js`), which also fills
+`P.boards [{id,x,y,z,yaw,w,h}]` (blank notice boards; y the panel's middle) and `P.curios [{id,kind,x,y,z,yaw}]`.
+
+## The climb, the cliffs and the gardens
+
+- The palace stands at y 80 on the bay cliffs. `map.js` `RISE` gives the climb: the ground falls from the forecourt (y 70) and from every high cliff top
+  inland at `grade`, capped near the harbor (`quay`). Main roads stay under 7%. Banks steeper than about 18% near the palace get trees, not streets or lots.
+- A cliff face is a ramp across the exact shore distance with noise on it, so it follows the coast, not the 4 m grid. `ground.js` pushes
+  buttresses out of it (outward only; the material is still read at the unmoved place) and paints the beds, which fade out before they could
+  draw as stripes. Steep rock takes no shadow-map shadow (the map's unbroken face cuts teeth into it).
+- **The view from the door:** `plan.js` `over(x,z,r)` is the height a thing may reach inside the opening from the arrival beach, as wide at
+  every distance as the palace's 400 m looks from there (6.2 degrees). Inside it unbuilt ground is turf, lots lose floors or are left out,
+  trees are kept small and no lantern stands in front of the palace from the door; the woods path runs beside the line of sight. A new tall
+  thing must stay out of it (the plan test casts rays across the whole width).
+
+## The hills
+
+`HILLS` in `map.js`: each has a long side for streets and a steep green flank (`face`, `short`), and a `crown` radius nobody builds on. On top stands
+a grove, a bell tower (`BELLS`) or a `mark`: `rotunda`, `citadel`, `beacon` (`CROWNS` in `aritor-monuments.js`, place id `hillmark`, seen from
+everywhere). Slopes over 27% get no streets or lots; `SCARPS` are bluffs of 10-20 m. Nothing may stand higher than the palace's ground (80 m).
+`ground.js` paints a bank by where it is: turf with treads and scars, rock ledges on open hills, a dry-stone wall in the town.
+Statues are one-piece stone or metal: `mt.y` below zero on marble, stone, gadinium or wiver faces is `carved()` in `material.js` (streaks, lichen, patina).
+
+## Greenery (trees.js, greenery.js)
+
+`createTrees` also plants a small tree in every planter and market ring (the props draw only the stone) and owns
+`createGreenery`: the island's grass (`grassField` in `island/plants.js`, with its own site shader) over a 128 m map of where
+grass may stand, rebuilt a few rows a frame as the player walks and blank under every solid, lot, deck, stall, bed and stream;
+and the island's plants (`islandPlant` in `assets/aritor-plants.js`) with reeds, ivy, weeds, pots, roots and a few palms
+(the palace gardens and, rarely, a great house). Placement is by hashing, the same every time, and nothing has a solid.
+
+## The mesh format
+
+Everything solid, from a palace to a bucket, is a `BufferGeometry` with an index and:
+`position` (3), `normal` (3), `uv` (2, **meters** along the surface), `color` (3, linear albedo),
+`mt` (4): x material id, y parameter, z seed 0..1, w ambient shade 0..1;
+`fc` (4): windows: x bay width in m (0 = none), y floor height, z wall height, w kind (0 plain, 1 shuttered, 2 arched, 3 tall palace, 4 slit, 5 shopfront below).
+On a windowed wall uv starts at the wall's lower left corner seen from outside.
+
+Material ids: 0 plaster, 1 cut stone, 2 marble, 3 roof tile, 4 timber, 5 gadinium (pale gold metal), 6 cloth (y = how far wind moves it), 7 dark glass,
+8 faddras (glows red), 9 still or circling water, 10 leaves (y = wind), 11 lead or slate roof, 12 rough rock, 13 wiver (bluish metal), 14 skin/hide, 15 painted,
+17 stained glass and 18 painted or carved murals (uv into the atlases of `sacred.js`; 18 reads `mt.y`: 0 paint and gold leaf, 1 relief, 2 a picture of light).
+
+Marble (id 2) reads `mt.y`: 0 blocks on walls and floors and one piece elsewhere, 0..1 a fluted shaft (the width of a flute, 2πr/count), 2 a carved
+frieze with gadinium behind it, 3 inlaid floors and coffered ceilings, below 0 a weathered statue. Fluted shafts and coffers glow warm at night, as if from braziers.
+
+## Distance
+
+- **Near** (chunk level 2): `houses.near(chunk)` builds one merged mesh; props, people, colliders live here.
+- **Mid and far** (levels 1 and 0): every lot is an instance in a tile mesh, always loaded. The vertex shader reads the chunk's level from a 60 x 60 texture and
+  collapses instances whose chunk is drawn nearer, so nothing can overlap, vanish or pop in at the horizon.
+- Only near chunks and landmarks cast shadows. Farther streets are shaded by a rule: the lower part of a wall darkens as the sun sinks.
+
+## Light at night
+
+Lantern light on ground and walls comes from the plan's `glow` texture (fading with height above ground), scaled by `uGlowK`; the twelve nearest lanterns are real lamps.
+Lanterns have pull-down shades: `shade` 0..1 lowers the shade and dims that light near an eclipse, when faddras burns too bright.
+
+## Hours and dates
+
+`skyState(step)`: a visit starts at step 0 = Sunset, the 17th of Sufin, 3853, the day after that month's eclipse (so Oboras's tide
+walk, on the 18th at sunset, falls on the second evening; Kalon still glows, and the lantern shades hang about three quarters down). Steps go Sunset, Dusk, Night, Eclipse, Midday, Late afternoon, then around again.
+Eclipse moves the calendar to the 16th of the next winter month whose eclipse is seen by day; Midday after it is the 16th of the next summer month.
+A party shares the step count, so everyone has the same date and hour. There are no stars: the system sits behind a black veil.
+
+Gado and Kalon are drawn by one enlargement at every hour (`drawnSizes` in `hours.js`, about 2.5x; a low sun swells and Kalon with it, and in the dark hour both are about 4x), so Kalon
+always stands about 1.6 times as wide. In the dark hour it covers Gado wholly: a dark ember disc, a thin uneven red ring, and Gado's pale corona
+about the sun behind it. Under the floating date stands `quarterLine` (`agravosk-system.js`), and the eclipse of mid Son is named the Wedan Eclipse.
+
+## Sitting (`sit.js`)
+
+Benches (plan, gardens, the statue's ring), curio stools, and the stools, benches, settles, booths and chairs of stores and open homes.
+Press by one looked at to sit (the room's `press` action), press or move to get up. The eye sits 1.15 m over the floor. A new kind of outdoor
+seat can be a plan prop `{kind:'seat',x,y,z,yaw,h}`. Claims are sent to the party as `seat` room events; others are shown crouched on the seat.
+`node tools/aritor_sit_test.mjs`.
+
+## The visit
+
+The room is `aritor` (`src/door-rooms/aritor.js`, the marble door with three rings; in the world it is the Door Between). `loads:true`,
+`preload:false`; `warm` builds the plan while the door sits on a floor. The crawler arrives on the north beach beside the door, facing west into
+the sunset, and leaves by walking back through it. The line in `FOREWORD` shows while the dark lifts, then the date floats up
+(`announce(..., {drift,hold,fade})`), and again whenever the dial turns the day over.
+
+- **Walking** (`walk.js`): ground is the higher of the land and any deck. A step is allowed only if the ground changes by at most 0.55 m, the spot
+  is a deck or gentle land no deeper than 0.9 m, nothing solid holds you, and it is east of the West Wall. The rule reads the same both ways, so
+  the way you came is always open. The jambs, dial, statue and boulders get colliders here.
+- **The dial:** its count of steps is the party's hour (`hostEvent`, kept in `room.shared` for late comers). It only goes forward.
+- **Achievement** `aritorRing`: every 50 m stretch of Gado's Thoroughfare visited on foot, within the road, in one visit.
+- **Metal dragon:** see the end of this page.
+- **Sound:** `aritor-*` soundscapes in `src/ambience.js`, `aritor*` one-shots in `src/sfx/rooms.js`.
+
+Check it with `node tools/aritor_room_test.mjs` (`--node` for the walking half alone, a few seconds; the browser half needs a built `index.html`).
+
+## The people (life.js, aritor-life.js)
+
+Who each of them is, and what they make of the player, is under "Gossip and reputation" below.
+
+- **Kinds** (`CITIZEN_ROLES`): 23 kinds of person with their own clothes, hats and tools; append new ones at the end (the index seeds each look).
+  Far bodies are welded eight to a batch. Skin and hair are marked `mt.y` 1 and 2 (tinted per person, drawn smooth); uniforms and faction robes
+  use `NODYE` so the per-person cloth dye leaves their colors alone. Tools are parts scaled to nothing except in the clip that uses them.
+- **Lifelike**: every kind is in `LIFELIKE` (life.js) and drawn with the crowd's people (`docs/npc-base.md`), seated, at work, at play and
+  carrying; the figures above show until its files have loaded. `life.actor({id,kind,...})` is a person an event moves, `life.near(x,z,r)` who is
+  about (ids from the plan's spots and beats; guards carry `faction`).
+- **City guard**: quartered tabard of deep red and gray, spear and round shield; after dusk one of a pair carries a faddras lantern that lays a
+  pool of light. **King's Guard**: white and gold plate, plume, blue cloak, halberd. Pairs walk `P.beats`; posted ones stand at `guard`/`royal` spots.
+- **Who is where**: by `P.districtAt`, markets and the palace; how full each `spot` is goes by act and hour (`BUSY`). Shops keep only their keeper
+  at night, taverns fill, stalls close.
+- **Walkers** have errands (beside a customer, into a shop or tavern through its door and out again), some go in company (children, servants).
+- **Sound**: `aritor-market/college/villa/tavern/shop` soundscapes; anvils, boots, lute, laughter and hawkers come from where the people are.
+
+## Street events (`src/aritor/events/`)
+
+One descriptor a file (`_template.js`), listed in `index.js`: the ball game, a padayipm with a baker's loaf, a spilled cart, the priests of Gado,
+the lamplighter, the bard's lights, a thief and the guard, a noble's carriage, the Barbitseum's horns, dice in a tavern. The director starts one
+every 1-3 minutes of walking, never the same twice running nor within 80 m of the last, out of sight, and ends it quietly once the player has gone.
+People are `life.actor`; props and animals are `stage.js` (models in `src/assets/aritor-events.js`), drawn in the city's material. A party shares
+one event through the room's messages (`kind:'ev'`; the host keeps the last in `room.shared.ev`): the start and seed, what a player does to it,
+and where things stand according to whoever acted last. What the player does in one is a deed (`onDeed`, third person with `{name}`), and each
+start is news for the neighbors (`onStart`). The ball game always has the same two children, and the spilled cart the same carter. `curios.js` works the
+gadoscope (hold use), flipper books and wishing basin of `P.curios`. `node tools/aritor_events_test.mjs` runs them all headless.
+
+## The metal dragon
+
+One flying machine, hidden in a clearing of the woods west of the path from the beach (`P.den` in `plan.js`: the spot, its trees, a half grown-over
+trail). Walk up to it to climb on; it stays wherever it is set down, and a new visit finds it back in the woods.
+
+- **`src/flight.js`** is flying for any room: a profile of numbers (`METAL_DRAGON`: speeds, turning, climb, a ceiling of a thousand feet) and an
+  `air` of four questions about the world. Another flier is another profile, another room another `air`. No three.js, no DOM.
+- **`src/aritor/air.js`** is the city as that `air`: how high everything stands (houses from their lots, the great buildings read off their own
+  models), where it is level enough to set down on ground or roof, how a rider stands beside it, walking about on a roof (never off its edge).
+  `prepare()` is stepped behind the loading screen. Under a bridge or an arch is not somewhere to fly.
+- **`src/aritor/dragon-ride.js`** is getting on and off, the camera from behind (`S.placeCamera`, asked by `rooms.js`; the camera key swaps it for
+  the saddle through `S.cycleView`), sounds, drawing, and the party.
+- **`src/assets/metal-dragon.js`** is the model (`dragonParts`, `dragonPose`).
+- **Rules:** forward goes where the rider looks, back brakes, nothing held comes to a hover. Use lands at the nearest good spot, and any push of the
+  stick takes over again. No landing on water, on boats or beyond the West Wall. Low things are hopped over and walls slid along, so there is no
+  crash. The lake wind turns it back `EDGE` meters past the city's square. A dragon left on a roof with nobody near goes back to the woods.
+- **Party:** one dragon, one rider. Room event kind `'dragon'` (`on`, `at`, `off`; the host answers a second rider `no`), kept in
+  `room.shared.dragon`; everyone else works out where it is from the rider's own pose.
+- The picture's temporal smoothing follows it (`post.follow` in `src/island/post.js`), or it would smear at speed.
+
+`node tools/aritor_flight_test.mjs` finds it, flies it at random over the town, lands it, walks a roof and plays the party's two sides.
+
+## The market (`src/aritor/trade/`)
+
+Prices move with seasons, wars and shortages; goods are bought and sold at chalk slates by every stall and shop counter, and each market
+square has a price board. See `docs/aritor-trade.md`.
+
+## Gossip and reputation (`src/aritor/people/`)
+
+The city uses the same engines as the desert market (`docs/gossip.md`, `docs/reputation.md`) on one book, `cityBook(P)`: everyone at a keep
+spot, the guards, the first pair of each beat, the sergeants and captains, and a few children and a carter. Ordinary passers-by are nobody in
+particular. `society.js` runs it; `room.js` only builds it, hands it the press and shows its fade. Saved under `'aritor'` as
+`{v:1,gossip,rep,book}` (`book` is the small copy of the people met, for the journal).
+
+Besides the counters and posts there are **seats** (`people/seats.js`, `seatPeople(P)`, the last step of `buildPlan`): outdoor spots that get
+`who` and `named:true`, so `life.js` always peoples them by day. Priests pray (one by the Public Square), scholars read in the College Quarter,
+sercies stand about there, a fruit seller keeps a basket by the Public Square (on the
+guardhouse's leaning spot), and the harbor master, ferryman, Sobellian trader, farmer, laborer and a follower of the bouts have theirs. It uses no
+dice and moves nothing. New kinds `priest`, `scholar`, `sercie`, `worker`; new factions `temple`, `scholars`, `sercies` (none is law). Priests
+have their own voice; sercies have their own hellos and otherwise talk as scholars do. Sercies are the kingdom's stone wielders: they use
+powerstones, guiding the stone's power and having none of their own (a stone can be taken from one), some are healers, they wear dark blue
+robes with white stripes, they serve on the northern front, where acolytes also go, and their seat is Sercie Tower, on its rock in the bay
+("Sercie Tower" below). Lines touch on this lightly and claim nothing more.
+Generated names are Koshan: about a third carry a Holy Name (`HOLY_NAMES`, shared, never by neighbors), and surnames follow a trade or place.
+Person ids are spot ids and stay; a save made earlier keeps its old names in its journal copy until the next visit.
+
+- **Talk:** use while looking at a named person (2.3 m; 3.2 m across a market stall). Each press goes on: who they are, something of theirs,
+  the day's stories they have that the player has not heard (one a press, at most two) and then the town's own news, someone they know, then
+  small talk. Nobody who thinks little of the player tells any news. No panel, and walking away ends it. The hated and enemies of the state are refused.
+  The door, the dial, a curio and a street event's target take the press first.
+- **Remarks:** now and then someone close says something: more often a piece of the day's news, which counts as heard, else something about
+  the player from what they have heard and how the player stands.
+- **Alms:** use on a pauper gives one gem, once a person a visit.
+- **Stalls:** crouch at the customer's side of a stall and use it: something small, worth a gem, once a stall a visit. The keeper and
+  whoever is near may see (not if turned away; night and a tight crowd help). Unseen, it is a crime with no name until someone works it out.
+- **Witnesses:** an unnamed City Guard counts as the nearest post sergeant, an unnamed King's Guard as the royal captain, and passers-by
+  together as one nearby shopkeeper.
+- **News:** a street event that starts near named people becomes something two or three of them talk about; told to the player, it goes in
+  the journal as "Talk of the town". The market's news is not in the gossip web: it travels by word of mouth (`docs/aritor-trade.md`).
+- **The law** (`watch.js`): at level 1 guards keep an eye on you. From level 2 posters go up on the notice boards and one City Guard
+  (two at level 3) runs after you: faster than a walk, slower than a sprint. Get 45 m away or out of sight for 10 s and they give up. Caught,
+  you pay what the purse holds and are set down before a guardhouse. At a guard's post you can pay the bounty yourself. The King's Guard
+  warns at levels 1 and 2 and joins only at level 3. No chase in the first 8 s, while flying, watching or leaving.
+- **Posters** (`posters.js`): one merged mesh over `P.boards`, drawn with the sign material and the poster's own texture (same program, so
+  nothing compiles during play). Use reads one; use again soon after tears it down for the visit.
+
+**Parties:** each player has their own reputation, saved on their own machine, and only the player being chased sees the chase; to the
+others the guard stays where they stood. Spectators have none.
+
+### Open talk (`chat.js`, `talk.js`, `everyday.js`)
+
+Every named person can be talked with, through `src/conversation.js` (`docs/conversations.md`).
+
+- **Personas:** `createPersonas(book)` makes each one from the book and their id: place, story (their details), a plain manner (by kind and
+  traits), opinions, what they know (their ties' notes), two everyday lines a category (`everyday.js`: grown people, children and guards have
+  their own; counters add a line about the trade, priests, scholars, sercies and workers one about their work) and an `about` row for each tie, in the first person. With no AI those lines are the answers.
+- **Out loud:** with the microphone on, named people within 5 feet hear the player (the 3 nearest at most; across a stall's counter counts),
+  not through a store's wall, not a guard giving chase, nobody while flying. They stop, face the player and answer in turn. Unnamed passers-by
+  don't answer. A question after news ("any news?", "heard anything?", "any rumors?") put to someone with an unheard story gets that story,
+  and it goes in the journal. When nobody will talk (hated, or an enemy of the state), whoever was spoken to says so. Children are captions only.
+- **The talk button:** its steps as above (someone talked with on an earlier visit greets from what they remember), then the player asks one of
+  `suggest()`'s questions and they answer. Remarks in passing wait while anybody is talking.
+- **Memory:** saved as `talk` beside gossip and reputation, the 60 most recent people actually talked with. What `/notes` finds goes the
+  market's way: news into the web, facts onto the profile, and kind or rude words as a deed, once a person a visit.
+
+`node tools/aritor_talk_test.mjs` checks the personas and a talk headless.
+
+`life.js` gives this `near(x,z,r)` (with `person` and `yaw`), `borrow(id)` / `giveBack()` (a guard taken out of the drawing and given back),
+`attend(id,x,z,seconds)` (turn to whoever is talking) and `personOf`. `node tools/aritor_society_test.mjs` lives a visit headless.
+
+## Who the crawler is (`src/aritor/self/`)
+
+Who one was in Ari before Aritor, saved under `ariCrawler` (`SELF_KEY`, in the save slot like other progress). It is not the desert market's
+crawler: no stats and no gear. `{v:1, made, at, name, people, answers:{home,work,family,why,want}, language, skill, history,
+ties:[{name,who,note}], secret, by:'ai'|'lines', look}` (plus `seed`, its own starting look, and `own`, the name was typed). A draft is the
+same with `made:false`. `cleanSelf` is the only way in: whatever a save holds comes out safe or not at all.
+
+- `cultures.js`: twelve peoples (`CULTURES`, the ids of `PEOPLES` in `assets/aritor-people.js`, which holds their looks), each with its
+  home language, how townsfolk first take it (`treat`), name parts, five ready answers a question, and the ties and secrets used without
+  the AI; `BACKGROUNDS`, the kinds of work, each with a skill and a contact. Lines here never speak of the night sky or wet weather.
+- `self.js`: the draft and its changes, the limits and the filling in. **Nobody is royalty, one of the Arilon or one of the book's cast**:
+  such claims are refused in words from inside the world (`refusal`), while honest work near them ("cook in the king's kitchen") passes.
+  Names the game makes up also avoid `NAME_BANS` (the townspeople's `BANNED_NAMES`, the cast and the gods).
+- `fillIn` asks the AI helper (task `ariSelf` in `src/ai/forge-tasks.json`, player text quoted as data), checks every field and mixes in
+  ready lines for whatever is missing or unfit. It never fails and never waits more than half a minute.
+- In the city (`people/society.js`, option `self`): the crawler goes by this name, two or three neighbors hear once that somebody new is
+  about (`selfLine`, never the secret), a people is first taken a little more or less warmly (what someone will tell, and a remark or two).
+  Reputation is untouched and nobody is turned away for it.
+- The journal's You tab has it all under "In Aritor", the secret too: it is the player's own book.
+
+`node tools/aritor_self_test.mjs`.
+
+## The threshold
+
+A crawler's first visit (no made `ariCrawler` in the save) does not open on the beach. It opens on still black water under a violet-black
+distance, the marble door behind, a tall mirror and a marble slab ahead (`self/threshold.js`; what stands there is `self/place.js`, the
+writing on the slab `self/slab.js`). The player walks and looks as anywhere else (AGENTS.md "Shared-world interaction"): aim at the slab and
+use it, or tap it. Walking back through the door leaves; the draft is saved as it goes.
+
+- **Pages:** People (twelve, with arrows or by name, and "Choose for me"), Story (the five questions: arrows go through the ready answers,
+  use writes one's own), Face (the mirror's Lifelike sliders, `createFaceTab`), Clothes (figure, dyes, height), Name ("Let the water tell it",
+  then "Step through"). Every page works by aim and press alone, and what is not typed keeps its ready answer.
+- **Typing** is one box in the HUD (`bzSay`, as in the market): Enter keeps, Escape drops, and so do its two buttons. A press or tap while it
+  is open keeps the words first, so a pointer-locked mouse and a controller need no buttons. No key pressed in it reaches the game.
+- **The mirror** shows the person full length, drawn to a picture (the market's simple figure until their files are in). On the Face page the
+  lifelike head and shoulders fill the glass instead.
+- **The look** (`self/look.js`, pure): each people's row in `PEOPLES` makes a starting face, and `lookOf` turns that same face into the tint,
+  hair and face morphs of the body, so both pictures are one person.
+  The figure has one head of hair each, so only shaved, stubble, mustache and beard follow the face there; a dealt look takes the figure
+  whose hair suits it (curls go with the merchant).
+- **In talk** the AI hears the crawler's name, people and work (`selfWhat`, "a Koshan dock hand"), never the secret (`people/chat.js`).
+- **What "Choose for me" keeps:** answers and a name the player wrote. A telling still under way is dropped if the draft changes under it.
+- **Loading:** `S.ready` resolves as soon as the threshold can be drawn, and the city builds behind it in small slices. "Step through" opens at
+  once if the city is up; if not, the slab says it is still waking and it opens by itself. A made crawler, and a watcher, never see any of it.
+- **In a party** the others see somebody still in the threshold as standing by the door.
+
+`node tools/aritor_threshold_test.mjs` (`--node` for the slab alone, which `room_check` runs; the rest needs a built `index.html`; `--shots DIR`
+takes the pictures).

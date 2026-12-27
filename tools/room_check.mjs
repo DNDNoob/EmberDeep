@@ -1,7 +1,7 @@
 // node tools/room_check.mjs  -- static check of the strange-door registry (src/door-rooms/). No browser.
 // For every registered room: required fields, a builder, an achievement list (empty = explicitly none), a door look that exists,
 // every creature it declares is a Mob Archive exhibit with a glass-case model and an o.mob call, and fieldwork specs are complete.
-// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check, voice_check, system_ai_check, bazaar_rules_test, gossip_test, bazaar_walk_test, market_animals_test, crawler_test, market_languages_test, market_stats_test, market_skills_test, market_library_test, market_quests_test, market_combat_test, market_upgrades_test, market_episodes_test, market_places_test and fabricator_local_check.
+// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check, voice_check, system_ai_check, bazaar_rules_test, gossip_test, conversation_test, listen_test, market_talk_test, aritor_talk_test, reputation_test, wanted_poster_test, aritor_people_test, aritor_society_test, aritor_self_test, aritor_threshold_test --node, aritor_trade_test, aritor_merchant_test, aritor_slates_test, journal_test, compile_async_test, lobby_wing_test, bazaar_walk_test, market_animals_test, crawler_test, market_languages_test, market_stats_test, market_skills_test, market_library_test, market_quests_test, market_combat_test, market_upgrades_test, market_episodes_test, market_places_test and fabricator_local_check.
 // Add new door-room logic to the room's descriptor (src/door-rooms/<id>.js) instead of branching on the kind in game.js.
 import {readFileSync,readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -76,7 +76,7 @@ for(const d of ROOM_DEFS){
     else if(spec.room!==d.id)bad(`${at}: ROOM_MOBS.${id}.room is '${spec.room}'`);
     let model=null;try{model=roomMobExhibit(id)}catch(e){bad(`${at}: exhibit model for '${id}' throws: ${e.message}`)}
     if(model&&!model.children.length)bad(`${at}: creature '${id}' has no glass-case model in src/room-mob-exhibits.js`);
-    const spots=[...readdirSync(resolve(root,'src')),...readdirSync(resolve(root,'src/island')).map(f=>'island/'+f)].some(f=>{if(!f.endsWith('.js')||/^(game|room-mobs|room-mob-exhibits|mob-research|news)\.js$/.test(f))return false;const t=src(f);return /\b(?:mob|report\w*)\??\.?\(/.test(t)&&t.includes(`'${id}'`)});
+    const spots=[...readdirSync(resolve(root,'src')),...readdirSync(resolve(root,'src/island')).map(f=>'island/'+f),...readdirSync(resolve(root,'src/aritor')).map(f=>'aritor/'+f)].some(f=>{if(!f.endsWith('.js')||/^(game|room-mobs|room-mob-exhibits|mob-research|news)\.js$/.test(f))return false;const t=src(f);return /\b(?:mob|report\w*)\??\.?\(/.test(t)&&t.includes(`'${id}'`)});
     if(!spots)bad(`${at}: nothing calls o.mob for '${id}' (spot it once on a live visit)`);
   }
 }
@@ -133,6 +133,33 @@ if(bzr.status!==0)bad('bazaar_rules_test failed:\n'+(bzr.stdout+bzr.stderr).trim
 // ---- gossip_test (Gossip: profiles that grow, the web of ties, news passed on by each person's nature, quest leads) ----
 const gsp=spawnSync(process.execPath,[resolve(root,'tools/gossip_test.mjs')],{encoding:'utf8'});
 if(gsp.status!==0)bad('gossip_test failed:\n'+(gsp.stdout+gsp.stderr).trim());
+// ---- reputation_test (standing, factions, unseen crimes, wanted levels, the market's book) and wanted_poster_test ----
+for(const name of ['reputation_test','wanted_poster_test']){
+  const run=spawnSync(process.execPath,[resolve(root,'tools/'+name+'.mjs')],{encoding:'utf8'});
+  if(run.status!==0)bad(name+' failed:\n'+(run.stdout+run.stderr).trim());
+}
+// ---- conversation_test (open talk: who hears and answers, one voice at a time, cleaning, memory) and listen_test (speech from the mic) ----
+for(const name of ['conversation_test','listen_test']){
+  const run=spawnSync(process.execPath,[resolve(root,'tools/'+name+'.mjs')],{encoding:'utf8',timeout:60000});
+  if(run.status!==0)bad(name+' failed:\n'+(run.stdout+run.stderr).trim());
+}
+// ---- aritor_people_test (who lives in Aritor, what they say), aritor_society_test (gossip and reputation at work in the city),
+// aritor_self_test (who the crawler is in Ari) and aritor_threshold_test --node (the slab they say it at),
+// aritor_trade_test (the market's rules) and aritor_slates_test (its slates and boards in the city),
+// aritor_talk_test and market_talk_test (open talk with the city's people and the desert market's) ----
+for(const [name,...args] of [['aritor_people_test'],['aritor_society_test'],['aritor_self_test'],['aritor_threshold_test','--node'],['aritor_trade_test'],['aritor_merchant_test'],['aritor_slates_test'],['aritor_talk_test'],['market_talk_test']]){
+  const run=spawnSync(process.execPath,[resolve(root,'tools/'+name+'.mjs'),...args],{encoding:'utf8',timeout:120000});
+  if(run.status!==0)bad(name+' failed:\n'+(run.stdout+run.stderr).trim());
+}
+// ---- journal_test (the journal: what it reads from the saves, its tabs, escaping and spoilers) ----
+const jrn=spawnSync(process.execPath,[resolve(root,'tools/journal_test.mjs')],{encoding:'utf8'});
+if(jrn.status!==0)bad('journal_test failed:\n'+(jrn.stdout+jrn.stderr).trim());
+// ---- compile_async_test (compileAsync finishes even when a material is disposed while it waits) ----
+const cat=spawnSync(process.execPath,[resolve(root,'tools/compile_async_test.mjs')],{encoding:'utf8',timeout:60000});
+if(cat.status!==0)bad('compile_async_test failed:\n'+(cat.stdout+cat.stderr).trim());
+// ---- lobby_wing_test (the lobby's west hall: rooms you can reach, walls you cannot walk through, props kept from the older bays) ----
+const lwt=spawnSync(process.execPath,[resolve(root,'tools/lobby_wing_test.mjs')],{encoding:'utf8',timeout:60000});
+if(lwt.status!==0)bad('lobby_wing_test failed:\n'+(lwt.stdout+lwt.stderr).trim());
 // ---- bazaar_walk_test (a headless walk through the whole desert market town: streets, squares, stations, a bout, the crowd) ----
 const bzw=spawnSync(process.execPath,[resolve(root,'tools/bazaar_walk_test.mjs')],{encoding:'utf8',timeout:60000});
 if(bzw.status!==0)bad('bazaar_walk_test failed:\n'+(bzw.stdout+bzw.stderr).trim());

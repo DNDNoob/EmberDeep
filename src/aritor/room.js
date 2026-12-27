@@ -1,0 +1,313 @@
+// The visit to Aritor: arriving through the Door Between, walking, the Tryst dial and the date, sounds, the Mob Archive, and the way back.
+// The townspeople's view of the player is people/society.js and what they sell is trade/trade.js, both wired in here. A crawler's first visit
+// starts in the threshold (self/), where they say who they are while the city is built behind it; once made (save key SELF_KEY) the visit
+// opens on the beach.
+// The city itself is city.js; where one may stand is walk.js.
+import * as THREE from 'three';
+import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from '../movement.js';
+import {clamp,smoothstep as ss,TAU} from '../lib/math.js';
+import {spotted} from '../room-mobs.js';
+import {createStage} from './events/stage.js';
+import {announce,hush} from '../wheel-screens.js';
+import {createCity,warmCity} from './city.js';
+import {loadPlan} from './plan-load.js';
+import {createWalk,createRing} from './walk.js';
+import {createSeats} from './sit.js';   // sitting
+import {createFly} from './fly.js';   // [fly] temporary
+import {createAir} from './air.js';
+import {createDragonRide,validDragon} from './dragon-ride.js';
+import {createEvents} from './events/index.js';
+import {createCurios} from './events/curios.js';
+import {createSociety,SAVE_KEY} from './people/society.js';
+import {createPosters} from './people/posters.js';
+import {SAVE_KEY as NEWS_KEY} from './news-book.js';
+import {createNature} from './nature.js';   // the journal's Nature chapter
+import {NATURE_KEY} from '../journal/nature-data.js';
+import {FACES_KEY} from '../journal/faces-data.js';
+import {createTrade,validSalt,validDay,SAVE_KEY as TRADE_KEY} from './trade/trade.js';
+import {createSkills,headStart,SAVE_KEY as SKILLS_KEY} from './skills.js';
+import {createClock} from './clock.js';
+import {cityBook} from './people/book.js';
+import {posterFace} from '../art/wanted-poster.js';
+import {createThreshold} from './self/threshold.js';
+import {SELF_KEY,cleanSelf} from './self/self.js';
+import {skyState} from './hours.js';
+import {FOREWORD,SEED,WORLD} from './config.js';
+import {HARBOR} from './map.js';
+import {toWorld} from './plan.js';
+import {CAMERA} from './world.js';
+
+export {warmCity};
+const EYE=1.6,FIRST_DATE=4.4,STEPS_MAX=1e6;
+export const validStep=n=>Number.isInteger(n)&&n>=0&&n<STEPS_MAX;
+// the arrival looks west along the shore into the sunset, the lake on the right hand and the city behind the left shoulder
+const SPAWN_YAW=-1.3,SPAWN_PITCH=0.04;
+// how far each of the dial's three rings goes round at every step
+const TURN=[TAU/6,TAU*5/12,TAU/4],REST=[0.4,2.3,4.4];
+
+// quiet work waits for idle moments; once somebody stands at a loading screen it stops being polite
+let rush=false;
+const rest=()=>new Promise(r=>!rush&&window.requestIdleCallback?window.requestIdleCallback(()=>r(),{timeout:120}):setTimeout(r));
+
+export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,plan,overrides}){
+  const prev={bg:scene.background,near:main.near,far:main.far,fov:main.fov};
+  scene.background=null;main.fov=CAMERA.fov;main.near=CAMERA.near;main.far=CAMERA.far;
+  const quality=o.low?'low':o.ao?'high':'medium';
+  const S={yaw:SPAWN_YAW,pitch:SPAWN_PITCH,t:0,in:0,fade:1,blur:0,bloom:0,step:0,was:false,ambience:'aritor-shore',world:null};
+  let fly=null;   // [fly]
+  let seats=null,aimedSeat=null;   // sitting
+  let events=null,society=null,trade=null,curios=null,curioStage=null,nature=null,zoom=1,sharedEv=null,sharedSalt=null,sharedBase=null;
+  let air=null,ride=null,sharedDragon=null,sight3=null;   // the metal dragon (dragon-ride.js) and the camera behind it
+  let C=null,walk=null,ring=null,gone=false,entered=false,leaving=0,open=1,shut=0,look=0,dialAt=0,dated='',told=0,bellAt=40,cartAt=0,chirpAt=8,bootAt=0,luteAt=2,laughAt=6,hawkAt=4,harbor=null,spots=null,bells=[];
+  const met=new Set(),angle=REST.slice(),last={x:0,z:0};
+  // who the crawler is; a first visit, watched by nobody, waits in the threshold until they have said (gate)
+  const known=o.load?.(SELF_KEY,null);S.self=(known&&cleanSelf(known))||null;
+  let gate=null,veil=0,prime=false,raised=0,freeBodies=null;
+  const walker=createRoomWalker({o,eye:EYE,x:0,z:0,snap:0.35,
+    collide:b=>{if(!walk)return;if(ride?.roof){air.collide(b,last);return}walk.collide(b,last);
+      // the door is a door: shut, it is solid
+      if(shut>0.5){const d=C.P.place('door'),dx=b.x-d.x,dz=b.z-d.z;if(Math.abs(dx)<0.66&&Math.abs(dz)<0.34){b.z=d.z+(dz<0?-0.34:0.34);last.z=b.z}}
+      const g=walk.ground(b.x,b.z,b.y);if(b.y<g)b.y=g},
+    groundAt:(x,z)=>ride?.roof?air.stand(x,z)??air.stand(last.x,last.z)??walk.ground(x,z):walk?walk.ground(x,z,S.walker?.b.y):0,
+    speedMul:()=>walk&&!ride?.roof?1-0.42*ss(0,-0.9,walk.ground(walker.b.x,walker.b.z)):1,
+    sound:e=>{if(A.watching||!walk)return;if(e.jumped)o.sfx?.('jump');else if(e.landed>0.8||e.step){const b=walker.b,h=C.P.heightAt(b.x,b.z),deck=C.P.deckAt(b.x,b.z),sand=h<2.4&&C.P.shoreAt(b.x,b.z)<20;
+      o.snd(ride?.roof||deck!==null&&deck>h?'islandStone':h<0.05?'islandWade':sand?'islandSand':'islandStone')}}});
+  S.walker=walker;
+  const eye=main.clone();   // the camera is shared with every other room, so what is drawn before anyone walks in uses this one
+  const forward=new THREE.Vector3();
+  const pose=cam=>{const b=walker.b;cam.position.set(b.x,EYE+b.y+bobY(b,walker.scale)-crouchOffset(b,EYE),b.z);cam.rotation.set(S.pitch,-S.yaw,0,'YXZ');cam.updateMatrixWorld()};
+  const put=(x,z,yaw=S.yaw,pitch=S.pitch)=>{seats?.drop();/* sitting */fly?.reset();/* [fly] */if(ride)ride.roof=false;Object.assign(walker.b,{x,z,vx:0,vz:0,vy:0});last.x=x;last.z=z;walker.b.y=walk.ground(x,z);S.yaw=yaw;S.pitch=pitch;C.W.post.cut()};
+
+  const city=createCity({renderer,quality,plan,overrides,pause:rest,slice:()=>rush?24:5,progress:(p,l)=>{raised=p;if(entered&&!gate)o.loading?.(p,l)}});
+  S.city=city;
+  const draw=city.render;
+  const raise=async()=>{
+    const P=plan||await loadPlan({onProgress:p=>{if(entered&&!gate)o.loading?.(p*0.3,'Laying out the city')}});if(gone)return;
+    const door=P.place('door');walk=createWalk(P);ring=createRing(P);
+    last.x=walker.b.x=door.x;last.z=walker.b.z=door.z-1.8;walker.b.y=walk.ground(door.x,door.z-1.8);pose(eye);
+    const step=S.step;
+    fly=createFly(walk,{x:door.x,z:door.z-1.8});   // [fly]
+    air=createAir(P,walk);for(const _ of air.prepare()){await rest();if(gone)return}
+    await city.build({eye:eye.position,step});if(gone||!city.ready)return;
+    C=city;const W=C.W;
+    dialAt=S.step;for(let i=0;i<3;i++){angle[i]=REST[i]+S.step*TURN[i];C.places.dial.turn(i,angle[i])}
+    if(S.step!==step)await C.setHour(S.step);
+    // other visitors are lit by plain lights and drawn over the city
+    W.guestScene=scene;group.add(...W.guestLights);W.guests=()=>group.children.some(c=>c.visible&&!c.isLight&&c.type!=='Object3D')||scene.children.some(c=>c!==group&&c.visible);
+    // street events and curiosities (events/): the city's own people and material, the room's event messages for the party
+    const snd=(n,q)=>o.snd(n,q),stageOf={scene:W.scene,shadowScene:W.shadowScene,materials:C.materials};
+    events=createEvents({P,life:C.life,...stageOf,sfx:snd,send:m=>o.roomEvent?.('ev',m),onDeed:d=>society?.deed(d),onStart:(id,x,z)=>society?.news(id,x,z)});if(sharedEv)events.shared(sharedEv);
+    if(!A.watching&&!gate)settle(P,snd);
+    curioStage=createStage(stageOf);curios=createCurios({P,stage:curioStage,sfx:snd});
+    air.boats=()=>C.places.afloat();
+    ride=createDragonRide({P,walk,air,o,walker,last,...stageOf,...C.materials,snd,send:m=>o.roomEvent?.('dragon',m),cut:()=>C?.W.post.cut()});if(sharedDragon)ride.shared(sharedDragon);
+    C.places.door.setOpen(1);C.update(0.016,eye);
+    seats=createSeats(P,{walk,homes:C.homes,taken:(x,z)=>C.life.near(x,z,0.42).length>0,send:(k,q)=>o.roomEvent?.('seat',q?{x:q.x,z:q.z}:null)});C.life.seatTaken=seats.reserved;   // sitting
+    C.homes.onDoor=(opening,x,y,z)=>o.snd('aritorHouseDoor',{vol:opening?1:0.7});
+    await C.warm(eye);if(gone)return;
+    // the first picture, drawn once ahead of the arrival (from the threshold, in the frame that covers it: see renderFrame)
+    if(gate)prime=true;else firstPicture(W);
+    harbor=HARBOR;
+    spots=P.places.filter(p=>p.id==='spring'||p.id==='waterfall'||p.id==='barbitseum');
+    for(const list of P.props)for(const p of list)if(p.kind==='fountain'||p.kind==='well')spots.push({...p,id:'water'});
+    bells=P.places.filter(p=>p.id==='belltower');
+    if(!gate)S.in=0;S.world=C;
+  };
+  function firstPicture(W){W.shadowAll=true;draw(eye,0.016,320,180);W.shadowAll=false;W.post.cut()}
+  // the townsfolk, the market and the nature finder, once there is somebody for them to know (never while the threshold is up)
+  function settle(P,snd){society=townsfolk(P,snd);trade=market(P,snd);o.roomEvent?.('market',{salt:trade.salt,day:trade.base})
+    nature=createNature({P,trees:C.trees,green:C.trees.green,life:C.life,places:C.places,load:()=>o.load?.(NATURE_KEY,null),
+      save:v=>{if(!A.watching)o.save?.(NATURE_KEY,v)},say:t=>o.say?.(t,3),snd})}
+  // through the door of the threshold: the beach, exactly as a crawler already made arrives
+  function arrive(){
+    freeBodies=gate.dispose({keepBodies:true});gate=S.threshold=null;rush=false;S.walker=walker;S.yaw=SPAWN_YAW;S.pitch=SPAWN_PITCH;S.t=0;S.was=true;S.fade=1;
+    main.fov=CAMERA.fov;main.near=CAMERA.near;main.far=CAMERA.far;main.updateProjectionMatrix();
+    settle(C.P,(n,q)=>o.snd(n,q));pose(main);C.W.post.cut();
+  }
+  // the threshold's frame: the player stands there while the city is built; "Step through" opens it, at once or as soon as the city is up
+  function waiting(dt,input){
+    if(leaving){leaving+=dt;S.fade=ss(0,0.6,leaving);if(leaving>0.65)finish({k:'leave',why:'aritor'});return}
+    gate.update(dt,input);S.fade=0;
+    if(!gate?.stepped)return;
+    if(!S.world){rush=true;gate.waking(raised);return}
+    gate.waking(null);S.fade=veil=Math.min(1,veil+dt/0.9);if(veil>=1)arrive();
+  }
+  if(!S.self&&!A.watching){
+    gate=createThreshold({S,renderer,cam:main,o,A,onStep:self=>{S.self=JSON.parse(JSON.stringify(self))},onBack:()=>{leaving=0.001;o.snd('aritorDoor')}});
+    S.walker=gate.walker;S.threshold=gate;
+    S.ready=gate.ready();
+    raise().catch(e=>{console.error('Aritor could not be built',e);if(!gone)finish({k:'leave',why:'aritor'})});
+  }else S.ready=raise();
+  // gossip and reputation: each visitor's own, kept in their own save
+  let book=null;
+  function townsfolk(P,snd){
+    // the player's own name: the market's crawler is somebody else
+    const plain=o.load?.('name',''),who=(typeof plain==='string'?plain:'').trim().slice(0,16);
+    book=cityBook(P);
+    return createSociety({P,life:C.life,book,
+      // the day's news as it is told (the market keeps it)
+      word:{ask:id=>trade?.word.ask(id)??null,told:(s,id,via)=>trade?.word.told(s,id,via)??'',town:(text,id)=>trade?.word.town(text,id)},saved:o.load?.(SAVE_KEY,null),save:v=>{if(!A.watching)o.save?.(SAVE_KEY,v)},
+      faces:o.load?.(FACES_KEY,null),saveFaces:v=>{if(!A.watching)o.save?.(FACES_KEY,v)},
+      say:(text,s)=>o.say?.(text,s),snd,purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),name:()=>who,self:S.self,
+      // a crawler who has said who they are is drawn on a poster with the face they gave
+      face:()=>posterFace({appearance:o.load?.('appearance',0),jacketColor:o.load?.('jacketColor',0),face:S.self?{style:'lifelike',face:S.self.look.face}:o.load?.('face',null)}),
+      // open talk, by voice and by the talk button (people/chat.js)
+      exchange:o.exchange&&(opts=>o.exchange(opts)),onVoice:o.onVoice&&(voice=>o.onVoice(voice)),
+      put:(x,z,yaw)=>put(x,z,yaw,0),posters:createPosters({P,materials:C.materials,scene:C.W.scene})});
+  }
+  // the market: the player's own purse, goods and skills, one market for the whole party (the first one's salt and day)
+  function market(P,snd){
+    const skills=createSkills({saved:o.load?.(SKILLS_KEY,null),save:v=>{if(!A.watching)o.save?.(SKILLS_KEY,v)},head:headStart(S.self)});
+    return createTrade({P,life:C.life,saved:o.load?.(TRADE_KEY,null),save:v=>{if(!A.watching)o.save?.(TRADE_KEY,v)},salt:sharedSalt,base:sharedBase,
+      sky:Math.floor(skyState(S.step).t),skills,
+      clock:createClock({load:(k,d)=>o.load?.(k,d),save:(k,v)=>{if(!A.watching)o.save?.(k,v)}}),
+      say:(text,s)=>o.say?.(text,s),snd,purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),
+      standing:()=>society.factor,willTrade:()=>society.trades(),book,
+      news:o.load?.(NEWS_KEY,null),saveNews:v=>{if(!A.watching)o.save?.(NEWS_KEY,v)},materials:C.materials,scene:C.W.scene});
+  }
+  // a party's market (an older client sends the salt alone)
+  const salted=(n,d)=>{if(validSalt(n)){sharedSalt=n;sharedBase=validDay(d)?d:null;trade?.setWorld(n,sharedBase)}};
+  S.ready.catch(e=>{console.error('Aritor could not be built',e);if(!gone&&entered)finish({k:'leave',why:'aritor'})});
+  S.renderFrame=(w,h)=>{if(gate){if(prime&&S.world){prime=false;firstPicture(S.world.W)}gate.render();return}if(!S.world){renderer.clear();return}const dt=Math.min(0.1,Math.max(0,S.t-(S.drawn??S.t)));S.drawn=S.t;const c=entered?main:eye;c.updateMatrixWorld();S.world.W.post.follow(ride?.moving?ride.matrix:null,ride?.box);draw(c,dt,w,h)};
+
+  /* ---------- the date ---------- */
+  const floatDate=()=>{const s=skyState(S.step),key=s.title+s.year;if(key===dated)return;dated=key;announce(s.title,s.small+'\n'+s.year,'#c9a24a',{drift:28,hold:2,fade:1.5})};
+  const setStep=(n,quiet)=>{
+    if(!validStep(n)||n===S.step)return;S.step=n;if(!S.world)return;
+    C.goHour(n);if(!quiet&&!gate){o.snd('aritorDial');o.snd('aritorBell',{vol:0.8,n:3})}
+    if(told>1)floatDate();
+  };
+
+  /* ---------- where you are, for the ear ---------- */
+  const near=(p,r)=>Math.hypot(walker.b.x-p.x,walker.b.z-p.z)<r;
+  const along=(pts,x,z)=>{let best=1e9;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);best=Math.min(best,Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t))}return best};
+  // under the ground (civic/layout.js P.under): nobody and nothing of the street reaches down there
+  const below=()=>{const b=walker.b,u=C.P.under?.(b.x,b.z,b.y);return !!u&&b.y<u.b.top.F-1.2};
+  const soundscape=()=>{
+    if(below())return 'cavern';
+    const b=walker.b,P=C.P,night=skyState(S.step).hour===2,shore=P.shoreAt(b.x,b.z),h=P.heightAt(b.x,b.z);
+    if(ride?.riding&&ride.mode!=='landed'&&b.y-h>22)return 'aritor-cliff';
+    if(ride?.roof)return night?'aritor-city-night':'aritor-city';
+    if(P.homeIn)return 'aritor-shop';
+    const roof=P.storeAt?.(b.x,b.z);if(roof)return roof.kind==='tavern'?'aritor-tavern':'aritor-shop';
+    const spot=spots.find(p=>near(p,p.id==='waterfall'?90:p.id==='barbitseum'?260:p.id==='spring'?30:16));
+    if(spot?.id==='waterfall')return 'aritor-falls';
+    if(spot&&spot.id!=='barbitseum')return 'aritor-fountain';
+    if(shore<70&&along(harbor,b.x,b.z)<190)return 'aritor-harbor';
+    if(h>16&&shore<90)return 'aritor-cliff';
+    if(shore<45&&h<5)return night?'aritor-shore-night':'aritor-shore';
+    if(P.coverAt(b.x,b.z)[2]>0.4)return night?'aritor-woods-night':'aritor-woods';
+    if(spot)return 'aritor-arena';
+    const district=P.districtAt?.(b.x,b.z);
+    if(!night&&P.markets?.some(m=>near(m,Math.max(m.w,m.d)*0.7+8)))return 'aritor-market';
+    if(district==='college')return 'aritor-college';
+    if(district==='villa')return 'aritor-villa';
+    const c=(b.z-WORLD.z0)/4|0,busy=P.road[2*(c*1920+((b.x-WORLD.x0)/4|0))]>150;
+    return night?'aritor-city-night':busy?'aritor-busy':'aritor-city';
+  };
+  // bells, carts and the small calls of whatever is close
+  const voices=dt=>{
+    if(below())return;
+    const b=walker.b;
+    if((bellAt-=dt)<0){bellAt=45+Math.random()*60;let d=1e9;for(const t of bells)d=Math.min(d,Math.hypot(t.x-b.x,t.z-b.z));if(d<700)o.snd('aritorBell',{vol:ss(700,40,d),n:1+(Math.random()*3|0)})}
+    if((cartAt-=dt)<0){cartAt=0.45;let d=30;for(const q of C.life.lists.beasts)if(q.on&&q.moving)d=Math.min(d,Math.hypot(q.x-b.x,q.z-b.z));if(d<30)o.snd('aritorCart',{vol:ss(30,4,d)})}
+    if((chirpAt-=dt)<0){chirpAt=4+Math.random()*9;let d=22;for(const q of C.life.lists.padys)if(q.on)d=Math.min(d,Math.hypot(q.x-b.x,q.z-b.z));if(d<22)o.snd('aritorChirp',{vol:ss(22,4,d)})}
+  };
+  // what the people nearby are up to: smiths' hammers, the guard's boots, a lute and laughter at a tavern, a hawker's wordless call
+  const folk=dt=>{
+    if(below())return;
+    const b=walker.b,L=C.life.lists,P=C.P,inside=P.storeAt?.(b.x,b.z),far=(q,r)=>{const d=Math.hypot(q.x-b.x,q.z-b.z);return d<r?ss(r,2,d)*(P.storeAt?.(q.x,q.z)===inside?1:0.3):0};
+    for(const q of L.hits){const v=far(q,28);if(v)o.snd('aritorAnvil',{vol:v})}
+    if((bootAt-=dt)<0){bootAt=0.72;let v=0;for(const g of L.guards)if(g.on&&g.moving)v=Math.max(v,far(g,16));if(v)o.snd('aritorBoots',{vol:v})}
+    if((luteAt-=dt)<0){luteAt=2.2;let v=0;for(const q of L.fixed)if(q.shown&&q.clip==='perform')v=Math.max(v,far(q,26));if(v)o.snd('aritorLute',{vol:v})}
+    if((laughAt-=dt)<0){laughAt=4+Math.random()*9;let v=0;for(const q of L.fixed)if(q.shown&&q.clip==='drink')v=Math.max(v,far(q,18));if(v)o.snd('aritorLaugh',{vol:v})}
+    if((hawkAt-=dt)<0){hawkAt=5+Math.random()*8;if(!inside&&skyState(S.step).hour!==2){let v=0;for(const m of P.markets||[])v=Math.max(v,far(m,45));if(v)o.snd('aritorHawker',{vol:v})}}
+  };
+  // the Mob Archive keeps each kind the first time it is seen well
+  const sight=()=>{
+    if(below())return;
+    const b=walker.b,e={x:b.x,y:EYE+b.y,z:b.z},cp=Math.cos(S.pitch),d=forward.set(Math.sin(S.yaw)*cp,Math.sin(S.pitch),-Math.cos(S.yaw)*cp);
+    const see=(id,yes)=>{if(!met.has(id)&&yes()){met.add(id);o.mob?.(id,SEED)}};
+    for(const id of ['aritor-tidewalker','aritor-padayipm','aritor-bruskav'])see(id,()=>C.life.seen(id,e,d));
+    // the basodors swim under their boats, where only places.js knows them
+    see('aritor-basodor',()=>(C.places.beasts||[]).some(q=>q?.g.visible&&spotted([e.x,e.y,e.z],[d.x,d.y,d.z],[q.g.matrix.elements[12],q.g.matrix.elements[13]+1,q.g.matrix.elements[14]],70,0.85)));
+  };
+
+  const facing=p=>{const dx=p.x-walker.b.x,dz=p.z-walker.b.z,l=Math.hypot(dx,dz)||1;return (dx*Math.sin(S.yaw)-dz*Math.cos(S.yaw))/l>0.45};
+  const aloft=()=>below()||!!fly?.high(walker.b)||!!ride?.riding||!!ride?.roof;   // [fly] the door and the dial are out of reach from up there
+  const atDoor=()=>{const d=C.P.place('door');return !aloft()&&near(d,1.9)&&facing(d)},atDial=()=>{const d=C.P.place('dial');return !aloft()&&near(d,2.2)&&facing(d)};
+  let curious=false;
+  S.aimed=()=>gate?!leaving&&gate.aimed():!!S.world&&!leaving&&(!!aimedSeat/* sitting */||atDoor()||atDial()||!ride?.riding&&!!ride?.near(S.yaw)||curious||!!events?.aimed||!!trade?.aimed||!!society?.aimed);
+  const street=(dt,input,press)=>{
+    const b=walker.b,taken=!!seats?.seat/* sitting */||atDoor()||atDial()||ride.riding||ride.near(S.yaw),me={x:b.x,y:b.y,z:b.z,yaw:S.yaw,pitch:S.pitch,fx:Math.sin(S.yaw),fz:-Math.cos(S.yaw),press:press&&!taken&&!A.watching&&!leaving};
+    const seen=curios.update(dt,me,!!input.press&&!A.watching&&!taken);curious=seen.aimed;if(seen.used)me.press=false;
+    const used=me.press,sky=skyState(S.step),hour=sky.hour;
+    events.update(dt,me,hour);
+    // the price slates, then the townsfolk, get the press only when the door, the dial, a curio and the street event have no use for it
+    const busy=taken||seen.aimed||events.aimed||events.used,crouch=(b.crouchBlend||0)>0.5;
+    trade?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch,press:used&&!busy,crouch},{day:Math.floor(sky.t),hour,watching:A.watching,busy,aloft:aloft()||!!leaving});
+    society?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,fx:me.fx,fz:me.fz,press:used&&!busy&&!trade?.used,crouch},{hour,watching:A.watching,aloft:aloft(),leaving:!!leaving,busy:busy||!!trade?.aimed});
+    // the gadoscope: a narrow view while use is held; looking about stays as it was, only finer
+    zoom+=((seen.zoom?0.18:1)-zoom)*(1-Math.exp(-dt*9));const fov=CAMERA.fov*zoom+ride.fov;if(Math.abs(main.fov-fov)>1e-3){main.fov=fov;main.updateProjectionMatrix()}
+  };
+  S.update=(dt,input)=>{
+    if(!entered){entered=true;if(!gate){rush=true;main.fov=CAMERA.fov;main.near=CAMERA.near;main.far=CAMERA.far;main.updateProjectionMatrix()}}
+    if(gate){waiting(dt,input);return}
+    if(!S.world)return;S.t+=dt;const b=walker.b;
+    air.tide=C.W.tide||0;
+    if(A.watching){fly.reset();/* [fly] */ride.update(dt,S,input,false,true)}
+    let pressed=false;
+    if(!A.watching){
+      let press=!!input.press&&!S.was;S.was=!!input.press;pressed=press;
+      // sitting: moving or pressing gets you up; a press that nothing else wants sits you down
+      if(seats.seat){if(press||Math.hypot(input.mx||0,input.my||0)>0.35||input.jump){seats.stand(b);last.x=b.x;last.z=b.z;walker.pj=!!input.jump;o.snd('cabinCreak',{v:0.25})}press=pressed=false}
+      const free=!seats.seat&&!leaving&&!aloft()&&!atDoor()&&!atDial()&&!ride.near(S.yaw)&&!curious&&!events?.aimed&&!trade?.aimed&&!society?.aimed;
+      aimedSeat=(free||below()&&!seats.seat&&!leaving)&&b.y<walk.ground(b.x,b.z,b.y)+0.2?seats.near(b.x,b.z,Math.sin(S.yaw),-Math.cos(S.yaw),S.pitch,below()||C.P.civicAt(b.x,b.z)?b.y:undefined):null;
+      if(press&&aimedSeat&&seats.sit(aimedSeat,b)){press=pressed=false;aimedSeat=null;o.snd('cabinCreak',{v:0.35})}
+      if(!leaving){lookStep(S,dt,(input.lx||0)*zoom,(input.ly||0)*zoom,MOVE.roomPitch);
+        // [fly] flying or falling takes the body over from the walker, which then must not snap back to where it was
+        if(seats.seat){ride.update(dt,S,input,false,false);walker.pj=!!input.jump;walker.ev=null}   // sitting
+        else if(ride.update(dt,S,input,press&&!atDoor()&&!atDial(),false)){pressed=false;walker.pj=!!input.jump;walker.ev=null}
+        else if(!below()&&fly.step(dt,b,input,S.yaw,C.W.tide||0)){ride.roof=false;last.x=b.x;last.z=b.z;walker.pj=!!input.jump;walker.ev=null}else walker.step(dt,input,S.yaw)}
+      if(press&&!leaving){
+        if(atDoor()){leaving=0.001;o.snd('aritorDoor')}
+        else if(atDial()&&!C.W.changing()){const n=S.step+1;setStep(n);o.roomEvent?.('hour',n)}
+      }
+      if(leaving){leaving+=dt;S.fade=ss(0.35,1.0,leaving);if(leaving>1.05){finish({k:'leave',why:'aritor'});return}}
+    }
+    if(!leaving)S.fade=1-ss(0,2.6,S.t);
+    // first the line, while the dark lifts; then the day
+    if(!told){told=1;announce('',FOREWORD,'#8a63c8',{drift:16,hold:2.4,fade:1.2})}
+    else if(told===1&&S.t>FIRST_DATE){told=2;floatDate()}
+    // the door swings shut behind you, and opens again when you go
+    const d=C.P.place('door'),clear=Math.hypot(b.x-d.x,b.z-d.z)>1.25;
+    const was=open;open=clamp(open+(leaving?dt/0.8:clear&&S.t>1.2?-dt/1.6:0),0,1);shut=1-open;C.places.door.setOpen(open*open*(3-2*open));
+    if(was>0&&open===0)o.snd('islandLatch');
+    // the dial's rings creep round to their places
+    if(dialAt!==S.step){dialAt+=(S.step-dialAt)*(1-Math.exp(-dt*2.6));if(Math.abs(S.step-dialAt)<0.002)dialAt=S.step;for(let i=0;i<3;i++)C.places.dial.turn(i,REST[i]+dialAt*TURN[i])}
+    pose(main);seats.update(dt);if(A.watching){S.low=clamp((S.low||0)+(S.st?dt:-dt)*2,0,1);main.position.y-=(EYE-1.15)*S.low}if(seats.view(main.position)||S.low)main.updateMatrixWorld();   // sitting
+    ride.draw(dt,main.position);sight3=ride.camera(dt,S,main);street(dt,input,pressed);if(!leaving&&society)S.fade=Math.max(S.fade,society.fade);C.update(dt,sight3||main);
+    if((look-=dt)<0){look=0.25;S.ambience=soundscape();
+      if(!A.watching&&!leaving){const e=(sight3||main).matrixWorld.elements;nature?.check(0.25,e[12],e[13],e[14],-e[8],-e[9],-e[10]);sight();if(!ring.done&&!below()&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
+    voices(dt);folk(dt);
+    const label=A.watching?A.label||'':leaving?'':ride.label||(aimedSeat?(o.control?.('press')||'')+' sit':'');   /* sitting */o.hud(A.watching||label?'<small>'+label+'</small>':'');
+  };
+  // the hour is everyone's: the dial's count, wherever it came from. It only ever goes forward.
+  S.partyInput=(kind,data,id)=>{if(kind==='hour'&&validStep(data)&&data>S.step)setStep(data);else if(kind==='ev')events?.recv(data);else if(kind==='dragon')ride?.recv(data,id);else if(kind==='market')salted(data?.salt,data?.day);else if(kind==='seat')seats?.remote(id,data)/* sitting */};
+  S.peerCrouchAt=(x,z)=>seats?.takenBy(x,z)?1:0;   // sitting: others on a seat are shown bent down on it
+  S.partyApply=q=>{salted(q?.market,q?.marketDay);if(q?.dragon){sharedDragon=q.dragon;ride?.shared(q.dragon)}if(q?.ev){sharedEv=q.ev;events?.shared(q.ev)}if(validStep(q?.step)&&q.step>S.step)setStep(q.step,!S.world)};
+  // where the player is, for the journal's map (read only)
+  S.journalMap=()=>C&&!gate&&!A.watching?{id:'aritor',x:walker.b.x,z:walker.b.z,yaw:S.yaw,plan:C.P}:null;
+  S.tap=(nx,ny,camera)=>!!gate&&!leaving&&gate.tap(nx,ny,camera);
+  // (a player still in the threshold is, to everyone else, standing by the door)
+  S.snap=()=>gate?S.world&&{x:+S.world.P.place('door').x.toFixed(2),z:+(S.world.P.place('door').z-1.8).toFixed(2),y:+walk.ground(S.world.P.place('door').x,S.world.P.place('door').z-1.8).toFixed(2),a:SPAWN_YAW,p:0,h:S.step,sd:SEED}:({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),a:+S.yaw.toFixed(3),p:+S.pitch.toFixed(3),h:S.step,st:seats?.seat?1:undefined,/* sitting */sd:SEED,dr:ride?.snap()||undefined});
+  // the view while riding: from behind and above, or from the saddle (rooms.js asks; undefined leaves the player's own choice of view alone)
+  S.placeCamera=cam=>{if(gate)return false;if(!ride?.riding||A.watching)return undefined;if(!sight3)return false;cam.position.copy(sight3.position);cam.quaternion.copy(sight3.quaternion);cam.updateMatrixWorld();return true};
+  S.cycleView=()=>ride?.toggleView()||'';
+  S.peerShown=(id,avatar)=>{if(gate)return false;ride?.seatPeer(id,avatar);return true};
+  S.poseAvatar=(avatar,id)=>ride?.poseAvatar(avatar,id);
+  S.apply=q=>{for(const k of ['x','z','y','a','p'])if(!Number.isFinite(q[k]))return;if(Math.abs(q.x)>8000||Math.abs(q.z)>8000)return;walker.watch(0.1,q.x,q.z,clamp(q.y,-3,700));S.yaw=q.a;S.pitch=clamp(q.p,-1.3,1.3);S.st=!!q.st;/* sitting */last.x=walker.b.x;last.z=walker.b.z;setStep(q.h,true);ride?.apply(q.dr)};
+  S.test={get seats(){return seats},/* sitting */event:id=>events?.direct(skyState(S.step).hour,id),get events(){return events},get society(){return society},get trade(){return trade},step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get air(){return air},get ride(){return ride},get ring(){return ring},met};
+  onClear(()=>{gone=true;rush=false;hush();gate?.dispose();gate=null;freeBodies?.();freeBodies=null;events?.dispose();trade?.dispose();society?.dispose();curios?.dispose();ride?.dispose();ride=sight3=null;curioStage?.dispose();events=society=trade=curios=curioStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
+  return S;
+}

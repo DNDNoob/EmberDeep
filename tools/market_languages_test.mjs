@@ -56,7 +56,7 @@ ok(L.replyLanguage(['dead'],'dead',{}).reply==='dead','a corpse answers in Dead'
 // ---- the market's people: every language has a speaker, and the new folk don't speak Worldspeech
 const spoken=new Set(Object.values(R.PERSONAS).flatMap(p=>p.languages||[]));
 for(const id of IDS)ok(spoken.has(id),'nobody in the market speaks '+id);
-const NAMED=['ossi','teb','ketch','gravel','vernon'];
+const NAMED=['ossi','teb','ketch','gravel','vernon','sabra','dorrin'];
 for(const [pid,P] of Object.entries(R.PERSONAS)){
   ok(Array.isArray(P.languages)&&P.languages.length&&P.languages.every(id=>IDS.includes(id)),pid+' has known languages');
   if(!NAMED.includes(pid))ok(!P.languages.includes('worldspeech'),pid+' should need their own language, not Worldspeech');

@@ -12,12 +12,21 @@ export const KOKORO_VOICES={
   birth_doctor:['am_liam',1.05],birth_nurse:['af_bella',1],ad_announcer:['am_puck',1.2],
   bazaar_scribe:['bm_daniel',0.95],bazaar_ossi:['af_aoede',1.08],bazaar_teb:['bm_lewis',0.88],bazaar_ketch:['bf_alice',0.95],
   bazaar_gravel:['am_fenrir',1],bazaar_vernon:['bm_daniel',0.85],
+  bazaar_sabra:['bf_emma',0.9],bazaar_dorrin:['am_liam',1.08],
   bazaar_narrator:['bm_fable',0.95],bazaar_pib:['am_puck',1.18],bazaar_grukka:['am_onyx',0.9],bazaar_purrline:['af_nicole',0.9],bazaar_rosa:['af_bella',1.1],bazaar_quillon:['am_echo',1.15],bazaar_barley:['bm_george',0.8],bazaar_palm:['bm_fable',0.75],bazaar_pellam:['bm_lewis',0.8],
 };
 const SPARE=['am_michael','af_heart','bm_george','af_bella','am_adam','bf_emma','am_liam','af_kore'];
+// Aritor's townspeople ('aritor:<id>', or 'aritor:f:<id>' / 'aritor:m:<id>' when it is known which voice fits): too many
+// for the table or the voice server, so Kokoro alone speaks them, with a steady pick from the fitting half.
+const HALF={
+  f:['af_heart','af_bella','bf_emma','af_kore','af_sarah','af_nova','bf_isabella','af_river','bf_alice','af_aoede'],
+  m:['am_michael','bm_george','am_adam','am_liam','am_fenrir','bm_lewis','bm_daniel','am_echo','am_eric','bm_fable'],
+};
+export const browserOnly=speaker=>String(speaker).startsWith('aritor:');
 export function kokoroVoice(speaker){
   const s=String(speaker||'narrator');
   if(KOKORO_VOICES[s])return KOKORO_VOICES[s];
   let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;
-  return [SPARE[h%SPARE.length],1];
+  const list=HALF[/^aritor:([fm]):/.exec(s)?.[1]]||SPARE;
+  return [list[h%list.length],1];
 }

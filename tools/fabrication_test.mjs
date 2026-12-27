@@ -88,7 +88,7 @@ const lookAtPrinter=`__game.hub.place(${FABRICATION_DESK.x+2.18},${FABRICATION_D
 const lookAtBay=`__game.hub.place(${FABRICATION_BAY.x-3.03},${FABRICATION_BAY.z},Math.PI/2,-.43); __game.hub.update(1/60)`;
 const oldPlacement={asset:'a'.repeat(64),x:-15.35,z:8.2,yaw:0};
 assert.equal(readFabricationPlacement(oldPlacement),null);
-assert.deepEqual(readFabricationPlacement(oldPlacement,{allowPreviousBay:true}),{...oldPlacement,scale:1});
+assert.deepEqual(readFabricationPlacement(oldPlacement,{allowPreviousBay:true}),{...oldPlacement,x:FABRICATION_BAY.x,z:FABRICATION_BAY.z,scale:1});
 let root;
 if(customSheet){
   const source=fileURLToPath(new URL('./image-to-sdf/',import.meta.url));
@@ -767,9 +767,9 @@ async function testPrinter(url,debugOrigin){
   const working="__game.hub.scene.getObjectByName('Printer deposited layers').visible";
   const nozzle="__game.hub.scene.getObjectByName('Printer nozzle').position.x";
   const output="!!__game.hub.scene.getObjectByName('Printed prop on bed')";
-  await host.evaluate('__game.hub.place(-12.65,2.2,-Math.PI/2,-.065); __game.hub.update(1/60)');
+  await host.evaluate('__game.hub.place(-28.2,-3.9,-Math.PI/2,-.065); __game.hub.update(1/60)');
   assert.equal(await host.evaluate(working),false);
-  await host.shot('printer-by-orrery');
+  await host.shot('printer-in-workshop');
   await guest.evaluate(`${lookAtPrinter}; __game.hub.interact()`);
   assert.equal(await guest.evaluate('__game.activeStation'),'fabrication');
   await until(()=>guest.evaluate("!document.getElementById('fabricationMethod').disabled"),'fabrication service');
@@ -797,7 +797,7 @@ async function testPrinter(url,debugOrigin){
   await until(()=>guest.evaluate("!document.getElementById('fabricationPreview').hidden"),'generated prop');
   await until(()=>host.evaluate(`!${working}&&${output}`),'printer stops and displays the shared result');
   assert(await guest.evaluate(output));
-  await host.evaluate('__game.hub.place(-14.89,.4,-Math.PI/2,-.125); __game.hub.update(1/60)');
+  await host.evaluate('__game.hub.place(-30.44,-5.7,-Math.PI/2,-.125); __game.hub.update(1/60)');
   await host.shot('printer-finished');
   await guest.evaluate("document.getElementById('fabricationPreview').click()");
   await guest.evaluate(lookAtBay);

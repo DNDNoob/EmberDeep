@@ -35,8 +35,7 @@ export function cameraViewRig(){
       const allowed=clearance(eye,offset,distance);
       if(allowed<eyeHeight*0.38)return false;
 
-      savedPosition.copy(camera.position);
-      savedRotation.copy(camera.quaternion);
+      this.save(camera);
       camera.position.addScaledVector(offset,allowed);
       target.copy(eye);
       if(side===1)target.addScaledVector(forward,eyeHeight*2.5);
@@ -44,6 +43,10 @@ export function cameraViewRig(){
       camera.lookAt(target);
       camera.updateMatrixWorld();
       return true;
+    },
+    save(camera){
+      savedPosition.copy(camera.position);
+      savedRotation.copy(camera.quaternion);
     },
     restore(camera){
       camera.position.copy(savedPosition);

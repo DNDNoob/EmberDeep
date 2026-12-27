@@ -1,9 +1,10 @@
 /* ---------- The AI helper's prompts, for the model in the browser ----------
-   The same asks as tools/mimic_brain.py (/pick, /riddle, /judge, /npc, /system), written for the small model that runs on the
+   The same asks as tools/mimic_brain.py (/pick, /riddle, /judge, /npc, /system, /talk, /notes), written for the small model that runs on the
    player's computer. Each returns what the helper's endpoint would return, or null when the browser gave no usable answer,
    so the caller can ask the helper next. Keep these in step with mimic_brain.py when either changes. */
 const clip=(v,n)=>String(v??'').replace(/\s+/g,' ').trim().slice(0,n);
 import FORGE from './forge-tasks.json' with {type:'json'};
+import {cleanWords,cleanName,cleanReply,validRemember,keysOf} from '../conversation.js';
 
 export function pickAsk(q){
   let clips=(Array.isArray(q?.clips)?q.clips:[]).filter(c=>c&&c.key&&c.text).slice(0,12);
@@ -174,14 +175,105 @@ export function forgeAsk(q){
   return {prompt,schema:t.schema,temperature:t.temperature,maxTokens:t.maxTokens,read:o=>o&&typeof o==='object'&&!Array.isArray(o)?o:null};
 }
 
-export const BRAIN_ASKS={'/pick':pickAsk,'/riddle':riddleAsk,'/judge':judgeAsk,'/npc':npcAsk,'/system':systemAsk,'/forge':forgeAsk};
+// Open talk with any character (src/conversation.js talkRequest): plain text and real chat turns, which the small model
+// follows far better than one JSON ask. About 900 tokens at most: every field is clipped and old turns are left out first.
+const TALK_CHARS=3900,TALK_HISTORY=320;
+// text inside the last message's parentheses must not close them early
+function inBrackets(s){
+  let d=0;for(const c of s){if(c==='(')d++;else if(c===')'&&--d<0)break}
+  return d?s.replace(/[()]/g,''):s;
+}
+export function talkAsk(q){
+  const name=clip(q?.name,40),words=cleanWords(q?.words,240);
+  if(!name||!words)return null;
+  const short=clip(q.short,40)||name,role=clip(q.role,100)||'a neighbor',place=clip(q.place,80)||'town';
+  const pl=q.player&&typeof q.player==='object'?q.player:{};
+  const who=cleanName(pl.name)||'friend',what=clip(pl.what,60)||'a visitor';
+  const list=(v,n,len)=>(Array.isArray(v)?v:[]).map(x=>clip(x,len)).filter(Boolean).slice(0,n);
+  const story=clip(q.story,500),manner=clip(q.manner,160),opinions=clip(q.opinions,160),knows=clip(q.knows,350),secret=clip(q.secret,160);
+  const mood=clip(q.mood,40)||'friendly',scene=clip(q.scene,160),nature=clip(q.nature,120),language=clip(q.language,24);
+  // what they were told that bears on these words goes in the last message instead of the system line
+  const all=list(q.remembered,4,100),want=keysOf(words,[who]);
+  const told=all.filter(r=>!r.startsWith('It has been ')&&keysOf(r,[who,'said']).some(k=>want.includes(k))).slice(0,2);
+  const remembered=all.filter(r=>!told.includes(r)),heard=list(q.heard,3,120),facts=list(q.facts,2,200);
+  const system=[`You are ${name}, ${role}. You are having a normal, friendly chat with ${who}, ${what}, in ${place}.`,
+    story?`Your past: ${story}`:'',
+    manner||opinions?`You: ${[manner,opinions].filter(Boolean).join(' ')}`:'',
+    knows?`You know: ${knows}`:'',
+    nature?`Your nature: ${nature}`:'',
+    heard.length?'Gossip you have heard (pass it on only if it fits, and say who told you):\n'+heard.map(h=>'- '+h).join('\n'):'',
+    secret?`You trust ${who}, so if they ask, you may share your secret: ${secret}`:
+      q.keeps?`You keep a secret, but you do not trust ${who} enough yet. If they pry, change the subject.`:'',
+    [scene,remembered.length?`You remember: ${remembered.join(' ')}`:''].filter(Boolean).join(' '),
+    `You feel ${mood} toward ${who}.`,
+    'You speak in plain everyday words, the way a neighbor talks. No poetry, no wise sayings, no comparisons. Keep it friendly for all ages. '+
+      `Never say you are an AI, a model or a game. Call them ${who} or "you", never boy, girl, lad, miss or sir. `+
+      'Say only what you say out loud, with no stage directions.',
+    language?`You are speaking ${language}. Write your words in plain English; the game turns them into ${language} by itself, so never encode, cipher or translate them.`:'',
+  ].filter(Boolean).join('\n');
+  const ov=q.overheard&&typeof q.overheard==='object'?q.overheard:{};
+  const other=cleanWords(ov.text,240),them=cleanName(ov.name)||'Someone';
+  const prefix=`${who} said: `,about=facts.join(' ');
+  const say=words+'\n\n('+[
+    other?`${them} just said: "${inBrackets(other)}". Add something of your own or disagree. Do not repeat it.`:'',
+    about?`About you: ${inBrackets(about)}${/[.!?…]$/.test(about)?'':'.'}`:'',
+    ...told.map(r=>`${who} told you before: "${inBrackets(cleanWords(r.startsWith(prefix)?r.slice(prefix.length):r,100))}".`),
+    `Answer ${who} as ${short}, in the first person. React to what ${who} just said, in one or two short sentences.`,
+    q.askBack?`Then ask ${who} one question about it.`:'',
+    q.again?'Use new words, not anything you said before.':'',
+    'Write only the spoken words: no actions, no narration.'].filter(Boolean).join(' ')+')';
+  // the last turns as real chat turns, newest kept first while they fit
+  const past=(Array.isArray(q.history)?q.history:[]).slice(-8).filter(h=>h&&typeof h==='object')
+    .map(h=>h.who==='npc'?{role:'assistant',content:clip(h.text,160)}:{role:'user',content:cleanWords(h.text,160)}).filter(m=>m.content);
+  while(past.length&&past[past.length-1].role==='user')past.pop();   // words nobody answered: the last message carries the new ones
+  let room=Math.max(TALK_HISTORY,TALK_CHARS-system.length-say.length),from=past.length;
+  while(from>0&&past[from-1].content.length<=room)room-=past[--from].content.length;
+  const turns=[];
+  for(const m of past.slice(from)){const prev=turns[turns.length-1];if(prev&&prev.role===m.role)prev.content+=' '+m.content;else turns.push({...m})}
+  return {
+    messages:[{role:'system',content:system},...turns,{role:'user',content:say}],
+    text:true,temperature:q.again?0.85:0.7,topP:0.9,presence:0.3,maxTokens:90,
+    // a reply with nothing to say in it is {line:''}, so converse asks again
+    read:t=>String(t??'').trim()?{line:cleanReply(t,{name,short,player:who})}:null,
+  };
+}
+
+// after a line is shown: what is worth keeping from the exchange
+export function notesAsk(q){
+  const name=clip(q?.name,40),words=cleanWords(q?.words,240);
+  if(!name||!words)return null;
+  const short=clip(q.short,40),line=clip(q.line,300);
+  const who=cleanName(q.player&&typeof q.player==='object'?q.player.name:'')||'the player';
+  return {
+    prompt:`${who} was chatting with ${name}.\n${who}: "${words}"\n${name}: "${line}"\n`+
+      `Set "warmth" to 1 if ${who} was kind or interesting to talk to, -1 if they were rude or cruel, otherwise 0.\n`+
+      `In "remember" put one short fact about ${who} that ${who} said about themself, starting with "${who}", under 15 words, without he or she. `+
+      `Facts about ${name} do not count. Most of the time there is none: leave it empty.\n`+
+      `If ${who} told something new about themselves or the world that ${name} might pass on, put it in "news" in the third person, under 20 words; otherwise leave it empty. `+
+      `If ${name} told something new about their own life, put it in "fact" in the third person, under 15 words; otherwise leave it empty.\n`+
+      'Answer with JSON only: {"warmth": 0, "remember": "", "news": "", "fact": ""}',
+    schema:{type:'object',properties:{warmth:{type:'integer',enum:[-1,0,1]},remember:{type:'string'},news:{type:'string'},fact:{type:'string'}},
+      required:['warmth','remember','news','fact']},
+    temperature:0.2,maxTokens:120,
+    read:o=>{
+      if(!o||typeof o!=='object')return null;
+      const out={warmth:[-1,0,1].includes(o.warmth)?o.warmth:0,remember:validRemember(o.remember,{words,name,short,player:who}),news:'',fact:''};
+      for(const k of ['news','fact']){const x=String(o[k]??'').replace(/\s+/g,' ').trim();if(x&&x.length<=160&&!/^(none|nothing|n\/a|empty)\.?$/i.test(x))out[k]=x}
+      return out;
+    },
+  };
+}
+
+export const BRAIN_ASKS={'/pick':pickAsk,'/riddle':riddleAsk,'/judge':judgeAsk,'/npc':npcAsk,'/system':systemAsk,'/forge':forgeAsk,'/talk':talkAsk,'/notes':notesAsk};
 
 // ask the browser's model; resolves to the endpoint's answer or null. force: ask even a model handed off for being slow
-// (the last try, after the helper gave nothing)
-export async function askInBrowser(model,path,body,{force=false}={}){
+// (the last try, after the helper gave nothing). signal: give up on it (not held against the model)
+export async function askInBrowser(model,path,body,{force=false,signal}={}){
   const make=BRAIN_ASKS[path];
   const ask=make&&make(body||{});
-  if(!ask||!model.usable(force))return null;
-  const out=await model.json(force?{...ask,force}:ask);
+  if(!ask||signal?.aborted||!model.usable(force))return null;
+  const opts={...ask,...(force?{force}:{}),...(signal?{signal}:{})};
+  let out=null;
+  if(ask.text){try{out=await model.ask(opts)}catch{}}else out=await model.json(opts);
   return out?ask.read(out):null;
 }

@@ -11,6 +11,8 @@
 //   headY       height of the eyes in meters; what the NPC looks up or down at you from (default 0.84)
 //   faceSafe    before anyone talks to it, faces the room's safe rather than the player (the Keeper)
 //   warm        meters: within this range ctx.keeperWarm() starts baking the sculpt
+//   persona     who it is when the player talks with it, typed or out loud: {name,short,role,place,story,manner,opinions,knows,secret,talk,aliases,
+//               everyday,about} (the shape is in src/conversation.js's header). Without one it only has its menu and lines. Read with personaOf(type)
 // The shared idle (drawNpc) runs for every drawn NPC before its draw: it turns the body to face you within 5 m, eases the head to look at you
 // within 6 m (or sways it gently when you are away), breathes (breathe), blinks (blink), and nods and opens the jaw while you talk to it. The
 // state it hands each draw is s={t,ph,dist,br,breath,blink,nod,jaw,talking}.
@@ -35,6 +37,8 @@ export const CHARACTER_IDS=Object.fromEntries(CHARACTER_DEFS.map(d=>[d.id,d]));
 /** The descriptor for a character id ('keeper', 'map', 'delver', 'pat', 'sales', 'crunch', 'tickle', 'brewer', 'smith', 'groundskeeper'). */
 export const characterDef=id=>CHARACTER_IDS[id];
 export {gripDebug} from './keeper.js';
+/** Who this NPC type is in conversation (the shape is in src/conversation.js's header), or null for one that only has its lines. */
+export const personaOf=type=>Object.hasOwn(CHARACTER_IDS,type)&&CHARACTER_IDS[type].persona||null;
 
 /**
  * Update the idle of the NPC `n` toward the eye at (ex,ey,ez) and draw it at clock t, dtR seconds after the last frame. Returns the `out` the draw filled in
@@ -55,7 +59,7 @@ export function drawNpc(n,t,ex,ey,ez,dtR,ctx){
   if(!Number.isFinite(n.hy))n.hy=0;
   if(!Number.isFinite(n.hp))n.hp=0;
   if(def&&def.warm&&dist<def.warm)ctx.keeperWarm();
-  const tk=ctx.talk,talking=tk&&tk.npc===n;
+  const tk=ctx.talk,talking=!!(tk&&tk.npc===n||ctx.speaks?.(n));   // in the talk panel, or answering out loud
   let diff=angDiff(n.yaw,toP);
   if(!seated&&!n.lock&&dist<5&&(Math.abs(diff)>0.45||talking)){const st=turnStep(diff,2.6*dtR);n.yaw+=st;diff-=st}
   const lim=seated?1.25:1.0,wantY=n.lockHead?0:dist<6?clamp(diff,-lim,lim):sway(t,0.35,0.4,n.ph);

@@ -9,7 +9,8 @@ export const createLight=(size)=>{
   const target=new THREE.WebGLRenderTarget(size*2,size*2,{depthTexture:depth,depthBuffer:true,format:THREE.RedFormat,type:THREE.UnsignedByteType});
   const cams=CASCADES.map(()=>new THREE.OrthographicCamera(-1,1,1,-1,0.1,900));
   const U={uSunDir:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Vector3()},uSH:{value:Array.from({length:9},()=>new THREE.Vector3())},uShadow:{value:depth},uShM:{value:CASCADES.map(()=>new THREE.Matrix4())},
-    uShK:{value:new THREE.Vector4()},uEnv:{value:null},uCamPos:{value:new THREE.Vector3()},uTime:{value:0},uFrame:{value:0},uShade:{value:1},uHazeCol:{value:new THREE.Vector3()},uHazeK:{value:1},uWindV:{value:new THREE.Vector3(1,0,0.35)},uLamp:{value:Array.from({length:LAMPS},()=>new THREE.Vector4(0,-99,0,0))},uLampK:{value:0},uNight:{value:0}};
+    uShK:{value:new THREE.Vector4()},uEnv:{value:null},uCamPos:{value:new THREE.Vector3()},uTime:{value:0},uFrame:{value:0},uShade:{value:1},uHazeCol:{value:new THREE.Vector3()},uHazeK:{value:1},uWindV:{value:new THREE.Vector3(1,0,0.35)},uLamp:{value:Array.from({length:LAMPS},()=>new THREE.Vector4(0,-99,0,0))},uLampK:{value:0},uNight:{value:0},
+    uLampCol:{value:new THREE.Vector3(1.0,0.50,0.17)},uFogK:{value:new THREE.Vector4()},uFogCol:{value:new THREE.Vector3()}};   // fog: density, height, noise size, most it hides
   const bias=new THREE.Matrix4().set(0.5,0,0,0.5,0,0.5,0,0.5,0,0,0.5,0.5,0,0,0,1),v=new THREE.Vector3(),right=new THREE.Vector3(),up=new THREE.Vector3(),fw=new THREE.Vector3();
   const L={U,target,cams,size};
   // fit cascade i in front of the camera, snapped to whole texels so edges do not crawl
@@ -30,7 +31,7 @@ float ih(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return f
 float in2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(ih(i),ih(i+vec2(1,0)),f.x),mix(ih(i+vec2(0,1)),ih(i+vec2(1,1)),f.x),f.y);}
 float ifb(vec2 p){return in2(p)*0.5+in2(p*2.03+7.1)*0.27+in2(p*4.1+3.3)*0.15+in2(p*8.3+1.7)*0.08;}`;
 export const LIGHT=`
-uniform vec3 uSunDir,uSunCol,uCamPos,uHazeCol,uWindV;uniform sampler2DShadow uShadow;uniform mat4 uShM[4];uniform sampler2D uEnv;uniform float uTime,uFrame,uShade,uHazeK,uLampK;uniform vec4 uLamp[${LAMPS}];vec3 gP=vec3(0.0,1e4,0.0);
+uniform vec3 uSunDir,uSunCol,uCamPos,uHazeCol,uWindV;uniform sampler2DShadow uShadow;uniform mat4 uShM[4];uniform sampler2D uEnv;uniform float uTime,uFrame,uShade,uHazeK,uLampK;uniform vec3 uLampCol,uFogCol;uniform vec4 uFogK;uniform vec4 uLamp[${LAMPS}];vec3 gP=vec3(0.0,1e4,0.0);
 ${SH_GLSL}
 ${PANO}
 float ign(vec2 p){p+=5.588238*mod(uFrame,32.0);return fract(52.9829189*fract(0.06711056*p.x+0.00583715*p.y));}
@@ -54,7 +55,7 @@ float ggx(float nh,float a){float a2=a*a,d=nh*nh*(a2-1.0)+1.0;return a2/(3.14159
 vec3 lamps(vec3 n,vec3 v,float ro,float wrap,out float sp){
   vec3 s=vec3(0.0);sp=0.0;if(uLampK<0.001)return s;
   for(int i=0;i<${LAMPS};i++){vec3 l=uLamp[i].xyz-gP;float d2=dot(l,l);if(d2>650.0)continue;float k=uLamp[i].w/(d2+0.05)*smoothstep(650.0,200.0,d2);l*=inversesqrt(d2);float nl=max((dot(n,l)+wrap)/(1.0+wrap),0.0);s+=k*nl;sp+=k*nl*min(ggx(max(dot(n,normalize(l+v)),0.0),max(ro*ro,0.03)),12.0)*0.06;}
-  return s*vec3(1.0,0.50,0.17)*uLampK;}
+  return s*uLampCol*uLampK;}
 // opaque surface: albedo, normal, view, roughness, f0, ambient occlusion, sun visibility
 vec3 shade(vec3 al,vec3 n,vec3 v,float ro,float f0,float ao,float vis){
   float nl=max(dot(n,uSunDir),0.0),nv=max(dot(n,v),0.02);vec3 h=normalize(uSunDir+v);float nh=max(dot(n,h),0.0),vh=max(dot(v,h),0.0);
@@ -62,7 +63,7 @@ vec3 shade(vec3 al,vec3 n,vec3 v,float ro,float f0,float ao,float vis){
   vec3 c=al*(uSunCol*nl*vis+skyLight(n)*ao)+uSunCol*vis*nl*sp;
   float Fr=f0+(max(1.0-ro,f0)-f0)*pow(1.0-nv,5.0);vec3 r=reflect(-v,n);
   ao*=ao;float so=clamp(pow(nv+ao,exp2(-16.0*a-1.0))-1.0+ao,0.0,1.0);
-  float ls;c+=al*lamps(n,v,ro,0.0,ls);c+=vec3(1.0,0.50,0.17)*uLampK*ls*(f0*8.0+0.4);
+  float ls;c+=al*lamps(n,v,ro,0.0,ls);c+=uLampCol*uLampK*ls*(f0*8.0+0.4);
   return c+mix(envAt(r,ro),skyLight(r),ro*ro)*Fr*so*smoothstep(-0.5,0.15,r.y);
 }
 // leaves: light comes through from behind, and the waxy top catches the sky
@@ -79,6 +80,11 @@ vec3 haze(vec3 c,vec3 p){
   vec3 d=p-uCamPos;float L=length(d);d/=L;float h0=uCamPos.y,h1=p.y,H=190.0,den=exp(-(h0+h1)*0.5/H);
   vec3 od=vec3(0.00026,0.00036,0.00058)*L*den*uHazeK;vec3 T=exp(-od);vec3 e=d;e.y=abs(e.y)*0.25+0.035;
   vec3 in_=textureLod(uEnv,panoUV(normalize(e)),4.5).rgb;in_=min(in_,vec3(3.0));
-  return c*T+in_*(1.0-T)*0.86;
+  vec3 r=c*T+in_*(1.0-T)*0.86;
+  if(uFogK.x>0.0){   // low mist in banks that drift
+    float a=max(h0,0.0)/uFogK.y,b=max(h1,0.0)/uFogK.y,q=b-a,m=abs(q)<0.01?exp(-a):(exp(-a)-exp(-b))/q;
+    vec2 w=mix(uCamPos,p,min(1.0,140.0/max(L,1.0))).xz*uFogK.z+uTime*vec2(0.021,-0.012);float n=in2(w)*0.65+in2(w*2.7-uTime*0.03)*0.35;
+    float o=min(uFogK.w,1.0-exp(-uFogK.x*L*m*(0.25+1.5*n*n)));r=mix(r,uFogCol,o);}
+  return r;
 }`;
 export const BODY_DEFS={SHTAPS:12};

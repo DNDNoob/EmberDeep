@@ -1,0 +1,133 @@
+// The city's market (docs/aritor-trade.md "The market"): every good's stock fills and empties day by day, seasons and events push the two,
+// and the price only ever follows the stock. Everything is a pure function of (salt, day): the same for a whole party, any day first. Pure.
+import {GOODS,BY_NEED,isGood,districtFactor} from './goods.js';
+import {REGIONS,stateOf} from './regions.js';
+import {worldEvents,eachFactor,regionOutput,regionRoad,touches,eventDef,warmth} from './world-events.js';
+import {hash2,hashStr} from '../../lib/rng.js';
+import {clamp} from '../../lib/math.js';
+
+export const BURN_IN=80;
+const IDS=Object.keys(GOODS),INDEX=new Map(IDS.map((id,i)=>[id,i]));
+const KEEP=24,LUCK_DAYS=9,LUCK=0.11,KEEPER=0.7,SELL_CAP=0.8;
+// how much of a shortfall the other places and the city's own buyers make up, for a good with more than one source
+const FILL=0.25,ENOUGH=[0.15,1.3];
+const SOURCES=IDS.map(id=>Object.entries(GOODS[id].from||{})),NEEDS=IDS.map(id=>Object.entries(GOODS[id].needs||{}).map(([j,share])=>[INDEX.get(j),share]));
+const BLANK=Object.fromEntries(IDS.map(id=>[id,1]));
+const ORDER=BY_NEED.map(id=>INDEX.get(id));
+// slow goods take longer to fill and empty; never so long that the start of the run still shows
+const SLOW=IDS.map(id=>clamp(1.2+GOODS[id].days*0.1,1.4,3.6));
+// what arrives of a good against the usual, from each source's share and how that one is doing (f(region): 1 = usual; the city's own is)
+export function arrival(sources,f){
+  if(!sources.length)return 1;
+  let r=0;for(const [region,share] of sources)r+=share*(region==='city'?1:f(region));
+  return sources.length>1&&r<1?r+FILL*(1-r):r;
+}
+
+// a season's multipliers on one day: full at mid-season, nothing as the seasons turn
+const NO_SEASON={supply:1,demand:1};
+export function seasonFactors(g,w){
+  if(!g.season)return NO_SEASON;
+  const s=g.season[w<0?'winter':'summer'],k=Math.abs(w);
+  return {supply:(s?.supply??1)**k,demand:(s?.demand??1)**k};
+}
+
+// events: false for a world where nothing happens, or (day)->records to say what does (tests)
+export function createMarket({salt=0,events:eventful=true,burnIn=BURN_IN}={}){
+  const seed=hashStr('aritor-market|'+salt),cache=new Map(),happening=new Map(),flows=new Map();
+  const events=day=>{
+    day=Math.floor(day);
+    let e=happening.get(day);
+    if(!e){e=typeof eventful==='function'?eventful(day):eventful?worldEvents(salt,day):[];if(happening.size>400)happening.clear();happening.set(day,e)}
+    return e;
+  };
+  // chance: smooth noise, one knot every LUCK_DAYS, its own for every good
+  const luck=(i,day)=>{
+    const u=day/LUCK_DAYS+hash2(i,-1,seed),k=Math.floor(u),f=u-k,s=f*f*(3-2*f);
+    const a=hash2(i,k,seed),b=hash2(i,k+1,seed);
+    return Math.exp(LUCK*2*(a+(b-a)*s-0.5));
+  };
+  // what a good from a region is, that lands on `day`: made there `days` before, and let through by the road today
+  const landing=(region,id,day)=>regionOutput(events(day-REGIONS[region].days),region,id)*regionRoad(events(day),region);
+  // a day's supply (all but what the inputs allow) and demand, which do not depend on the stock: each day is worked out once
+  function flow(day){
+    let F=flows.get(day);
+    if(F)return F;
+    F={supply:new Float64Array(IDS.length),demand:new Float64Array(IDS.length)};
+    const active=events(day),w=warmth(day),far={};
+    // how each place is doing for this day, asked once: most days most places have nothing the matter with them
+    const place=r=>far[r]||(far[r]={made:events(day-REGIONS[r].days).filter(a=>touches(a,r)),road:regionRoad(active,r)});
+    for(let i=0;i<IDS.length;i++){
+      const id=IDS[i],S=seasonFactors(GOODS[id],w);
+      const R=arrival(SOURCES[i],r=>{const p=place(r);return p.made.length?regionOutput(p.made,r,id)*p.road:p.road});
+      F.supply[i]=S.supply*luck(i,day)*R;F.demand[i]=S.demand;
+    }
+    for(const a of active)eachFactor(a,(id,f)=>F.supply[INDEX.get(id)]*=f,(id,f)=>F.demand[INDEX.get(id)]*=f);
+    if(flows.size>600)flows.clear();
+    flows.set(day,F);
+    return F;
+  }
+  // a day's supply and demand worked out ahead, for whoever has a long run to do in small steps (forecast.js)
+  const warm=day=>{flow(Math.floor(day))};
+  // {id: stock, 1 = what the city usually keeps}
+  function at(day){
+    day=Math.floor(day);
+    let stock=cache.get(day);
+    if(stock){cache.delete(day);cache.set(day,stock);return stock}
+    const s=new Float64Array(IDS.length).fill(1);
+    for(let d=day-burnIn+1;d<=day;d++){
+      const F=flow(d);
+      // what things are made of comes first, so that the makers have today's
+      for(const i of ORDER){
+        let inflow=F.supply[i];
+        for(const [j,share] of NEEDS[i])inflow*=clamp(s[j],ENOUGH[0],ENOUGH[1])**share;
+        s[i]=clamp(s[i]+(inflow-F.demand[i]*Math.sqrt(s[i]))/SLOW[i],0.08,6);
+      }
+    }
+    stock={...BLANK};for(let i=0;i<IDS.length;i++)stock[IDS[i]]=s[i];
+    cache.set(day,stock);
+    if(cache.size>KEEP)cache.delete(cache.keys().next().value);
+    return stock;
+  }
+  // setil before rounding and reputation; pressure: stock the player has taken out here (+, dearer) or put in (-, cheaper)
+  function worth(id,day,district,pressure){
+    const g=GOODS[id],p=clamp(Number(pressure)||0,-1.2,1.2);
+    return clamp(g.base*districtFactor(id,district)*(at(day)[id]*Math.exp(-p))**-g.elastic,g.base*0.4,g.base*4);
+  }
+  const whole=(id,v)=>{const b=GOODS[id].base;return Math.max(1,clamp(Math.round(v),Math.ceil(b*0.4),b*4))};
+  function price(id,day,{district,pressure=0,standing=1}={}){
+    if(!isGood(id))return 0;
+    return whole(id,worth(id,day,district,pressure)*(Number(standing)>0?Number(standing):1));
+  }
+  function sellPrice(id,day,opts={}){
+    if(!isGood(id))return 0;
+    return Math.floor(Math.min(KEEPER*worth(id,day,opts.district,opts.pressure),SELL_CAP*price(id,day,opts)));
+  }
+  function trend(id,day){
+    if(!isGood(id))return 0;
+    const r=worth(id,day)/worth(id,day-6);
+    return r>1.15?2:r>1.04?1:r<0.87?-2:r<0.96?-1:0;
+  }
+  // every place, and how much of what it usually sends is landing today, with what is to blame
+  function shipments(day){
+    day=Math.floor(day);
+    return Object.entries(REGIONS).map(([id,r])=>{
+      let sum=0,all=0;for(const g of r.sends){const share=GOODS[g].from[id];sum+=share*landing(id,g,day);all+=share}
+      const pct=Math.round(sum/all*100),state=stateOf(pct),way=state==='usual'?0:pct<100?1:-1;
+      let cause='',short='',most=0.02;
+      if(way)for(const e of new Set([...events(day-r.days),...events(day)].map(a=>a.id))){
+        const only=d=>events(d).filter(a=>a.id===e),made=only(day-r.days),road=regionRoad(only(day),id);
+        let got=0;for(const g of r.sends)got+=GOODS[g].from[id]*regionOutput(made,id,g)*road;
+        const push=-Math.log(got/all)*way;
+        if(push>most){most=push;cause=eventDef(e).cause;short=eventDef(e).short}
+      }
+      return {id,name:r.name,by:r.by,pct,state,cause,short,sends:r.sends.slice()};
+    });
+  }
+  const change=(id,day)=>Math.round((worth(id,day)/GOODS[id].base-1)*100);
+  function movers(day,n=3){
+    const all=IDS.map(id=>({id,pct:change(id,day)})).sort((a,b)=>b.pct-a.pct);
+    return {up:all.filter(m=>m.pct>0).slice(0,n),down:all.filter(m=>m.pct<0).reverse().slice(0,n)};
+  }
+  const api={salt,at,warm,events,price,sellPrice,trend,movers,shipments};
+  return api;
+}

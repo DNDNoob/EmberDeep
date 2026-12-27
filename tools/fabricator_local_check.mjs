@@ -173,5 +173,40 @@ planner.loading=null;loads.length=0;w=planner.w=fakeLoader('Paris');
 await planner.load();
 assert.equal(planner.state,'ready');assert.equal(loads.length,1);
 console.log('a model that gives scrambled answers is set aside and the AI helper plans');
+// Qwen3 puts an empty think block ahead of its JSON even with thinking off: it is cut off before anyone reads the reply
+const {stripThink}=await import(root+'src/ai/webllm-chat.js');
+const CAPTURED='<think>\n\n</think>\n\n{\"answer\": \"Press Spacebar to jump.\"}';
+const streaming=(...chunks)=>({resetChat(){},interruptGenerate(){},chat:{completions:{async create(){
+  return (async function*(){for(const content of chunks)yield {choices:[{delta:{content}}]}})();
+}}}});
+const chunks=['<th','ink>\n\n</thi','nk>\n\n{"answer": ','"Press Spacebar to jump."}'];
+assert.equal(chunks.join(''),CAPTURED);
+const ask={id:7,model:'Qwen3-1.7B-q4f16_1-MLC',messages:[{role:'user',content:'How do I jump?'}],schema:{type:'object'}};
+const posts=async(parts,m=ask)=>{const out=[];await runChat(streaming(...parts),m,{stop:false},x=>out.push(x));return out};
+assert.deepEqual(JSON.parse((await posts(chunks)).at(-1).text),{answer:'Press Spacebar to jump.'});
+for(const plain of ['{"answer":"Hi"}','  two\nlines\n','a <think> mid-line </think> stays',''])assert.equal(stripThink(plain),plain);
+assert.equal((await posts(['{"answer":','"Hi"}\n'])).at(-1).text,'{"answer":"Hi"}\n','no think block: unchanged');
+assert.equal((await posts(['<think>\nstill think','ing\n'])).at(-1).text,'','a think block that never closes leaves nothing');
+// the first line is the first line of the answer, not of the think block
+const lines=await posts(['<think>\n\n','</think>\n\n','body box\n','lid',' box\n'],{...ask,schema:undefined,firstLine:true});
+assert.deepEqual(lines.map(x=>[x.type,x.text]),[['line','body box\nlid'],['reply','body box\nlid box\n']]);
+// end to end: ChatModel.json() through a fake worker running runChat, and a warning (once) for a reply it can't read
+const chatModel=ai.text,warnings=[],warn=console.warn;
+let parts=chunks;
+chatModel.loading=Promise.resolve();chatModel.state='ready';chatModel.ladder.away=0;
+chatModel.w={postMessage(m){if(m.type==='chat')void runChat(streaming(...parts),m,{stop:false},x=>chatModel.message(x))}};
+console.warn=(...a)=>warnings.push(a.join(' '));
+assert.deepEqual(await chatModel.json({prompt:'How do I jump?',schema:{type:'object'}}),{answer:'Press Spacebar to jump.'});
+chatModel.w={postMessage(m){if(m.type==='chat')setTimeout(()=>chatModel.message({type:'error',id:m.id,error:'Out of memory'}))}};
+assert.equal(await chatModel.json({prompt:'x'}),null);
+assert.equal(warnings.length,0,'a good reply and a failed ask do not warn');
+chatModel.ladder.away=0;
+chatModel.w={postMessage(m){if(m.type==='chat')void runChat(streaming(...parts),m,{stop:false},x=>chatModel.message(x))}};
+parts=['Sure! '+'x'.repeat(200)];
+assert.equal(await chatModel.json({prompt:'x'}),null);
+assert.equal(await chatModel.json({prompt:'x'}),null);
+console.warn=warn;
+assert(warnings.length===1&&warnings[0].includes('Sure! ')&&warnings[0].length<150,'one short warning: '+warnings);
+console.log('the think block is cut off, and an unreadable reply warns once');
 console.log('fabricator local check ok');
 process.exit(0);

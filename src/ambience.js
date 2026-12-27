@@ -423,3 +423,47 @@ export const amb={
     {every:[3,8],vol:[.1,.4],echo:.3,play(a){a.hiss({dur:a.rand(.5,1.1),f:a.rand(500,800),amp:.03})}},{every:[7,16],vol:[.1,.35],play(a){a.tone({type:'square',f:1320,dur:.05,amp:.012});a.tone({type:'square',f:990,dur:.05,amp:.012,when:.09})}}],echo:{time:.22,fb:.3,tone:1800,mix:.35}});
   registerAmbience('carnival-high',{level:1,beds:[{type:'noise',filter:{type:'bandpass',freq:520,q:.45},gain:.13,mod:[{target:'gain',rate:.2,depth:.55,walk:true},{target:'freq',rate:.14,depth:.45,walk:true}]},{type:'noise',filter:{type:'highpass',freq:2400,q:.4},gain:.012,mod:[{target:'gain',rate:.35,depth:.7,walk:true}]}],shots:[]});
 }
+
+/* ---------- Aritor, the city behind the marble door: lake, woods, streets, arena, harbor and falls ---------- */
+{
+  const noise=(type,freq,q,gain,mod)=>({type:'noise',filter:{type,freq,q},gain,mod});
+  const wave=(rate,gain,f)=>noise('bandpass',f,.45,gain,[{target:'gain',rate,depth:.85},{target:'freq',rate,depth:.55}]);
+  const lap=[wave(.13,.07,480),wave(.09,.05,820),noise('lowpass',150,.6,.07,[{target:'gain',rate:.06,depth:.5,walk:true}])];
+  const wind=g=>noise('bandpass',520,.5,g,[{target:'gain',rate:.11,depth:.8,walk:true},{target:'freq',rate:.07,depth:.6,walk:true}]);
+  const leaves=noise('highpass',2800,.4,.012,[{target:'gain',rate:.13,depth:.9,walk:true}]);
+  // a murmur of many people: two vowel bands that swell and wander
+  const murmur=g=>[noise('bandpass',340,1.6,g,[{target:'gain',rate:.9,depth:.6,walk:true},{target:'freq',rate:.7,depth:.4,walk:true}]),noise('bandpass',820,2.2,g*.55,[{target:'gain',rate:1.4,depth:.8,walk:true},{target:'freq',rate:1.1,depth:.35,walk:true}])];
+  const cricket={type:'osc',wave:'sine',freq:4100,gain:.0032,mod:[{target:'gain',rate:3.6,depth:1},{target:'gain',rate:.08,depth:.7,walk:true}]},cricket2={...cricket,freq:3450,gain:.0026,mod:[{target:'gain',rate:2.8,depth:1}]};
+  const bird={every:[5,16],vol:[.15,.7],echo:[.2,.6],play(a){const f=a.rand(1700,3100),k=a.pick([[1,1.3,1.1],[1.2,1],[1,1.05,1.4]]);k.forEach((m,i)=>a.tone({f:f*m,f2:f*m*a.rand(.9,1.14),dur:.12,amp:.03,when:i*.16,att:.02}))}};
+  const hail={every:[6,18],vol:[.15,.6],echo:.3,play(a){const f=a.rand(210,420);a.tone({type:'triangle',f,f2:f*a.rand(1.1,1.35),dur:.22,amp:.03,att:.04});a.tone({type:'triangle',f:f*1.2,f2:f*.85,dur:.28,amp:.025,att:.04,when:.25})}};
+  const hammer={every:[9,26],vol:[.12,.5],echo:.5,play(a){const f=a.rand(900,1600);for(let i=0,n=2+(Math.random()*4|0);i<n;i++)a.ping({f,dur:.25,amp:.03,when:i*.42})}};
+  const horn={every:[18,50],vol:[.25,.8],echo:.7,play(a){const f=a.pick([147,165,196]);a.tone({type:'sawtooth',f,f2:f*1.01,dur:1.5,amp:.022,att:.2});a.tone({type:'sawtooth',f:f*1.5,f2:f*1.5,dur:1.9,amp:.018,att:.25,when:.5})}};
+  const cheer={every:[10,30],vol:[.3,.9],echo:.6,play(a){a.noise({type:'bandpass',f:a.rand(500,800),f2:a.rand(800,1200),q:1.2,dur:a.rand(1.8,3.2),amp:.09,swell:true})}};
+  const creak={every:[4,13],vol:[.2,.7],echo:.2,play(a){a.creak({f:a.rand(110,230),dur:a.rand(.6,1.6),amp:.08})}};
+  const slap={every:[2,7],vol:[.15,.6],play(a){a.plop({f:a.rand(220,480),amp:.1})}};
+  const splash={every:[.25,1.1],vol:[.15,.6],echo:.2,play(a){a.drip({f:a.rand(1100,2600),amp:.08})}};
+  const echo={time:.29,fb:.3,tone:2600,mix:.55};
+  const scape=(key,level,beds,shots=[])=>registerAmbience(key,{level,bed:1,beds,shots,echo});
+  // the districts, and what is heard with a roof overhead (the street comes through low and dull)
+  const gullCry={every:[4,13],vol:[.15,.6],echo:.4,play(a){const f=a.rand(1300,1800);for(let i=0,n=1+(Math.random()*3|0);i<n;i++)a.tone({type:'triangle',f:f*1.25,f2:f*.8,dur:.28,amp:.028,att:.04,when:i*.33})}};
+  const street=g=>[noise('lowpass',300,.7,g,[{target:'gain',rate:.3,depth:.5,walk:true}])];
+  const fire={every:[.12,.7],vol:[.15,.6],play(a){a.noise({type:'bandpass',f:a.rand(900,3200),q:2,dur:a.rand(.02,.07),amp:.07})}};
+  const clink={every:[1.5,6],vol:[.1,.45],echo:.15,play(a){a.ping({f:a.rand(1900,3200),dur:.14,amp:.02})}};
+  scape('aritor-market',1,[wind(.01),...murmur(.05)],[{...hail,every:[2,6]},{...hail,every:[5,12]},{...bird,every:[18,45]}]);
+  scape('aritor-college',.8,[wind(.016),leaves],[{...bird,every:[9,24]},{every:[5,14],vol:[.1,.35],play(a){a.noise({type:'highpass',f:3200,f2:5200,q:.7,dur:.22,amp:.04,swell:true})}}]);
+  scape('aritor-villa',.85,[wind(.03),leaves,leaves],[bird,{...bird,every:[8,20]}]);
+  scape('aritor-tavern',.9,[...murmur(.045),...street(.015)],[fire,clink,{...hail,every:[3,9],echo:.1}]);
+  scape('aritor-shop',.6,[...street(.04),...murmur(.006)],[{every:[7,20],vol:[.1,.4],play(a){a.creak({f:a.rand(140,260),dur:a.rand(.3,.7),amp:.05})}}]);
+  scape('aritor-shore',1,[...lap,wind(.02)],[{...bird,every:[11,30]}]);
+  scape('aritor-shore-night',.9,[...lap,cricket]);
+  scape('aritor-woods',1,[wind(.02),leaves,...lap.map(b=>({...b,gain:b.gain*.25}))],[bird,{...bird,every:[8,22]}]);
+  scape('aritor-woods-night',1,[leaves,cricket,cricket2,wind(.012)],[{every:[12,34],vol:[.2,.5],echo:.5,play(a){const f=a.rand(420,520);a.tone({f,f2:f*.82,dur:.5,amp:.05,att:.08});a.tone({f:f*.95,f2:f*.75,dur:.6,amp:.04,att:.1,when:.65})}}]);
+  scape('aritor-city',.9,[wind(.018),...murmur(.014)],[hail,hammer,{...bird,every:[14,40]}]);
+  scape('aritor-city-night',.8,[wind(.022),cricket2,...murmur(.004)],[{...creak,every:[20,50]}]);
+  scape('aritor-busy',1,[wind(.012),...murmur(.04)],[{...hail,every:[2,7]},hammer]);
+  scape('aritor-arena',1,[wind(.012),...murmur(.03),noise('bandpass',620,.8,.03,[{target:'gain',rate:.14,depth:.9,walk:true}])],[cheer,horn]);
+  scape('aritor-harbor',1,[...lap.map(b=>({...b,gain:b.gain*.55})),...murmur(.012),wind(.022)],[creak,{...creak,every:[6,17]},slap,hail,gullCry]);
+  scape('aritor-cliff',1,[wind(.11),noise('highpass',2400,.4,.014,[{target:'gain',rate:.3,depth:.7,walk:true}]),...lap.map(b=>({...b,gain:b.gain*.35}))],[{...bird,every:[14,36]}]);
+  scape('aritor-fountain',.9,[noise('bandpass',2300,.6,.045,[{target:'gain',rate:.8,depth:.25,walk:true}]),noise('lowpass',420,.6,.05),...murmur(.01)],[splash]);
+  scape('aritor-falls',1,[noise('lowpass',900,.4,.17,[{target:'gain',rate:.4,depth:.12,walk:true}]),noise('bandpass',2400,.4,.05,[{target:'gain',rate:.7,depth:.2,walk:true}]),noise('lowpass',160,.7,.14)],[splash]);
+}

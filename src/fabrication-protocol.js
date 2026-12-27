@@ -1,11 +1,11 @@
 export const FABRICATION_API='/api/fabrication';
 export const FABRICATION_PAGES_URL='https://dndnoob.github.io/EmberDeep/';
-export const FABRICATION_DESK={x:-18.55,z:.4,width:3.35,depth:1.4};
+// the printer and its bay stand in the workshop off the lobby's west hall (src/lobby-plan.js)
+export const FABRICATION_DESK={x:-34.1,z:-5.7,width:3.35,depth:1.4};
 export const FABRICATION_SCREEN={x:.90,y:1.49,z:.71,w:1.34,h:1.0};
-export const FABRICATION_BAY={x:-13.86,z:.4,width:4.72,depth:4.12};
-const previousBay={x:-15.35,z:8.2,width:5.2,depth:4.2};
-export const fabricationBayForPoint=({x,z})=>Math.abs(x-previousBay.x)<=previousBay.width/2&&
-  Math.abs(z-previousBay.z)<=previousBay.depth/2?previousBay:FABRICATION_BAY;
+export const FABRICATION_BAY={x:-29.41,z:-5.7,width:4.72,depth:4.12};
+// where the bay used to be, newest first: props saved there move to today's bay with the same spacing
+const previousBays=[{x:-13.86,z:.4,width:4.72,depth:4.12},{x:-15.35,z:8.2,width:5.2,depth:4.2}];
 export const FABRICATION_LIMIT=8;
 export const FABRICATION_REACH=5;
 export const FABRICATION_PROMPT_LIMIT=240;
@@ -42,13 +42,29 @@ export function fabricationDeskReach(position){
     Math.hypot(position.x-x-FABRICATION_SCREEN.z,Math.max(0,Math.abs(position.z-z)-1.28))<=3.0;
 }
 
-export function readFabricationPlacement(value,{allowPreviousBay=false}={}){
+export function readFabricationPlacement(value,{allowPreviousBay=false,others=[]}={}){
   if(!value||!validFabricationAsset(value.asset)||![value.x,value.z,value.yaw].every(Number.isFinite))return null;
   const {asset,x,z,yaw,scale=1}=value;
   if(!Number.isFinite(scale)||scale<MIN_FABRICATION_SCALE||scale>MAX_FABRICATION_SCALE)return null;
   const fits=b=>Math.abs(x-b.x)<=b.width/2-.55*scale&&Math.abs(z-b.z)<=b.depth/2-.55*scale;
-  if((!fits(FABRICATION_BAY)&&!(allowPreviousBay&&fits(previousBay)))||yaw<0||yaw>=Math.PI*2)return null;
-  return {asset,x,z,yaw,scale};
+  if(yaw<0||yaw>=Math.PI*2)return null;
+  if(fits(FABRICATION_BAY))return {asset,x,z,yaw,scale};
+  const old=allowPreviousBay&&previousBays.find(fits);
+  return old?moveToBay({asset,x,z,yaw,scale},old,others):null;
+}
+
+// The same place in today's bay, or the closest open spot to it when another prop already stands there
+function moveToBay(record,old,others){
+  const bay=FABRICATION_BAY,halfX=bay.width/2-.55*record.scale,halfZ=bay.depth/2-.55*record.scale;
+  const inside=(x,z)=>({...record,x:Math.max(bay.x-halfX,Math.min(bay.x+halfX,x)),z:Math.max(bay.z-halfZ,Math.min(bay.z+halfZ,z))});
+  const wish=inside(bay.x+(record.x-old.x),bay.z+(record.z-old.z));
+  if(fabricationSpotFree(wish,others))return wish;
+  let best=null,near=Infinity;
+  for(let i=0;i<=16;i++)for(let j=0;j<=16;j++){
+    const spot=inside(bay.x+halfX*(i/8-1),bay.z+halfZ*(j/8-1)),d=Math.hypot(spot.x-wish.x,spot.z-wish.z);
+    if(d<near&&fabricationSpotFree(spot,others)){near=d;best=spot}
+  }
+  return best;
 }
 
 export function fabricationSpotFree(point,records){

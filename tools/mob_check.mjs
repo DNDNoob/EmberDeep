@@ -149,7 +149,7 @@ for(const [i,line] of lines.entries()){
 // One descriptor per character, registered in src/characters/index.js. A drawn NPC has draw(n,B,s,out,ctx); a model character (the Groundskeeper)
 // has model() and idle(). game.js must not grow its own buildNpc/buildKeeperSculpt/potBuildBrewer/smithBuild/humanoidFrames back.
 const {CHARACTER_DEFS,characterDef,drawNpc}=await imp('characters/index.js');
-const CH_KNOWN=new Set(['id','draw','model','idle','seated','headY','faceSafe','warm']);
+const CH_KNOWN=new Set(['id','draw','model','idle','seated','headY','faceSafe','warm','persona']);
 const chIds=new Set();
 for(const d of CHARACTER_DEFS){
   const at=`character ${d.id}`;

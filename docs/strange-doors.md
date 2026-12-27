@@ -132,6 +132,11 @@ composer. A room can do the same with these optional pieces:
   buffer's size, in place of the shared scene pass and effects.
 - `S.ambience` names the ambience key to play, and may change as the
   player walks around.
+- `S.placeCamera(cam)` lets a room carry the camera while the player rides
+  something: return true once it is placed (the player's figure is drawn),
+  false to stay in the eye, undefined when it is not riding. `S.cycleView()`
+  answers the camera key meanwhile, with the view's name, and
+  `S.poseAvatar(avatar,id)` leans a figure (no id: the player's own).
 
 Restore every renderer setting you change after each frame, and free all
 targets, textures and geometry in `onClear`.
@@ -317,7 +322,8 @@ to. A room declares which actions it uses (through `roomInput()` and
   Winning the High Striker outright plays `moonshot.js` and starts `meteors.js`; both last until the player leaves the room. A fortune
   (`fortunes.js`) is kept in the run by `o.fortune` and comes true on a later floor. This room shows prompts, meters and
   shouted keys on purpose: it is a set of arcade games, an exception to "No hints".
-
+- Aritor (`aritor`, see `docs/aritor.md`) is a whole city, streamed round the player, with its own renderer. Ordinary
+  walking and USE only: the door on the beach is the way out, and the dial beside it turns the hour for everyone.
 - The island is ordinary walking, with a freestanding door on the beach as
   the way back. Interact works at the door and at one prop.
 
@@ -335,6 +341,20 @@ A room can let players use the Blacksmith weapons they own, through these hooks 
 A room that keeps progress between visits saves it with `o.save('room.<kind>', value)` and reads it with
 `o.load('room.<kind>', fallback)`. Do not save while `A.watching`, `o.archiving()` or `o.previewing()` is true, and read it
 in the first `update`, not in `build` (the player may have changed since the room was built ahead).
+
+## Talking with a room's characters
+
+The game gives a room two hooks for open talk (rules: `docs/conversations.md`). Call them as `o.exchange?.(...)` and
+`o.onVoice?.(...)`; node tests have neither.
+
+- `o.exchange(opts)` returns `createExchange(opts)` (`src/conversation.js`) with the AI asks (`ask`, `notes`), `speak`
+  and `hush` already wired. Pass `memory`, `player`, `scene`, `onLine`, `onState`, `onNotes`, `extra` as usual, and
+  `voiceOf(id) -> {speaker, pos:{x,z}}` (no `speaker` means captions only). The room draws its own captions in `onLine`.
+- `o.onVoice({near(), hear(words), saying()})` returns `off()`. `near()` lists the people within 5 feet
+  (`{id,name,short,aliases,dist (feet),facing,talk,persona}`) and is read a few times a second; the microphone is only
+  listened to while it returns somebody. `hear` gets what the player said. `saying()` returns the lines being said now,
+  so an open mic doesn't hear the characters. Register on the room's first live update, not in `build()`, and call
+  `off()` on dispose. Watchers are not heard. A room with `voiceKey` (the microphone is its own) is never listened to.
 
 ## Preloading
 

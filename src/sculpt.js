@@ -95,7 +95,7 @@ export function* sculptGen(sdf, bounds, cell, opts = {}) {
   const F = new Float32Array(nx * ny * nz), BS = 4, safe = BS * cell * 0.87 * 1.6; // block half diagonal, with slack for non-exact fields
   let tick = 0;
   for (let bk = 0; bk < nz; bk += BS) for (let bj = 0; bj < ny; bj += BS) for (let bi = 0; bi < nx; bi += BS) {
-    if ((++tick & 255) === 0) yield;
+    if ((++tick & (opts.tick ?? 255)) === 0) yield;
     const ek = Math.min(nz, bk + BS), ej = Math.min(ny, bj + BS), ei = Math.min(nx, bi + BS);
     const dc = sdf(x0 + (bi + (ei - bi - 1) / 2) * cell, y0 + (bj + (ej - bj - 1) / 2) * cell, z0 + (bk + (ek - bk - 1) / 2) * cell);
     const far = Math.abs(dc) > safe;

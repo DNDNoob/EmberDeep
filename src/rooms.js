@@ -257,6 +257,16 @@ export function createRooms(renderer,o0){
     compile:(obj,camera,target)=>compileInto(obj,camera,target)});
   // A room built ahead of time (A.preload) must not reach the player before they walk in: these hooks are held while it is
   // built and replayed when the room is entered. Sounds made while it is built are dropped (A.mute).
+  if(o0.onVoice){
+    // a watcher is not heard; one registered while the room is being built ahead waits for the player to walk in
+    o.heldRun=f=>f();
+    o.onVoice=v=>{
+      if(A.watching)return ()=>{};
+      if(!staging)return o0.onVoice(v);
+      let off=null,gone=false;staging.held.push(['heldRun',[()=>{if(!gone)off=o0.onVoice(v)}]]);
+      return ()=>{gone=true;off?.()};
+    };
+  }
   for(const k of PRELOAD_HELD)if(typeof o[k]==='function'){const f=o[k];o[k]=(...a)=>{if(staging){staging.held.push([k,a]);return}return f(...a)}}
   const nf=v=>typeof v==='number'&&isFinite(v),Z={mx:0,my:0,press:0,lx:0,ly:0};
   // `scene` is the scene of the room being shown: the base scene, or the scene a preloaded room was built into (see A.preload)
@@ -1826,6 +1836,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
         avatar.userData.pose(cur.t||0,b,put.yaw??yaw,put.pitch??pitch,clamp(eye,0.5,2.5)*(put.scale||1));if(put.tilt)avatar.quaternion.premultiply(put.tilt);
       }else avatar.userData.pose(cur.t||0,b,yaw,pitch,clamp(eye,0.5,2.5));
       cur.dress?.(avatar,id,b);   // hats and capes the room sells
+      cur.poseAvatar?.(avatar,id);
     }
   }
   function sizeComposer(){
@@ -1842,20 +1853,24 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     if(cur.frame)cur.frame();
     cam.updateProjectionMatrix();
     const walker=cur.walker,view=o.cameraView?.()||'first';
-    externalView=!fieldPhoto&&!!walker&&!A.watching&&A.controlMode()==='walk'&&(cur.tableMix||0)<0.01
-      &&!cur.veil?.visible&&viewRig.place(cam,view,walker.eye-crouchOffset(walker.b,walker.eye),cameraClearance);
+    // a room may carry the camera itself for a while (S.placeCamera: true placed, false stay in the eye, undefined not now)
+    if(!fieldPhoto&&cur.placeCamera)viewRig.save(cam);
+    const carried=fieldPhoto?undefined:cur.placeCamera?.(cam);
+    externalView=carried??(!fieldPhoto&&!!walker&&!A.watching&&A.controlMode()==='walk'&&(cur.tableMix||0)<0.01
+      &&!cur.veil?.visible&&viewRig.place(cam,view,walker.eye-crouchOffset(walker.b,walker.eye),cameraClearance));
     const hand=cur.hand,showHand=hand?.visible;
     if(externalView){
       localAvatar??=o.createAvatar();
       if(localAvatar.parent!==scene)scene.add(localAvatar);
       localAvatar.visible=false;
       localAvatar.userData.pose(cur.t||0,walker.b,cur.yaw,cur.pitch,walker.eye);cur.dress?.(localAvatar,'',walker.b);
+      cur.poseAvatar?.(localAvatar);
       if(hand)hand.visible=false;
       displayCamera.copy(cam,false);
     }
     if(crosshair){
-      crosshair.style.visibility=externalView&&view==='second'||cur.ownAim?.()?'hidden':'';   // ownAim: the room is showing a sight of its own
-      if(externalView&&view==='third')viewRig.aimMarker(crosshair,cam,walker.eye,cur.bp?.[cur.aim]);
+      crosshair.style.visibility=externalView&&(carried||view==='second')||cur.ownAim?.()?'hidden':'';   // ownAim: the room is showing a sight of its own
+      if(externalView&&!carried&&view==='third')viewRig.aimMarker(crosshair,cam,walker.eye,cur.bp?.[cur.aim]);
       else{crosshair.style.left='';crosshair.style.top=''}
     }
     try{

@@ -3,6 +3,44 @@
 import {sway,pulse} from '../lib/anim.js';
 
 export default {id:'brewer',
+  persona:{
+    name:'Old Fennick, the Brewer',short:'Fennick',role:'the old brewer who turns ingredients into potions',place:'the sanctuary, over your cauldron',talk:5,aliases:['brewer','alchemist'],
+    story:'You have stirred the same cauldron in the sanctuary for years and written down what came out of it. You once turned your own beard green for a month with two mushrooms. You call the big ladle Margery.',
+    manner:'Chatty, cheerful and a bit scattered. You chuckle. Plain words.',
+    opinions:'You think anything is worth mixing once. Soup is just a potion with no ambition.',
+    knows:'Two things make a potion, whether ingredients or potions. Buffs are for drinking and debuffs are for throwing. You sell recipe hints for three gems.',
+    secret:'You taste everything before you label it, and you have regretted most of it.',
+    everyday:{
+      food:'Mushroom stew. I check the mushrooms twice now. Well, once.',
+      fear:'Sneezing over an open pot. Anything could happen. Something did.',
+      home:'Right by the cauldron. I sleep warm and I wake up smelling of herbs, or something.',
+      family:'A niece who writes to ask if I still have both eyebrows. Mostly, dear!',
+      work:'I drop two things in, I stir, I stand well back.',
+      rest:'I sort my jars by color, then by smell, then I give up and nap.',
+      joke:'What did one bottle say to the other? "You look a bit shaken." Ha! I have been saving that.',
+      weather:'My pot makes its own weather. Cloudy, with green.',
+      dreams:'A potion that does the washing up. I have been close twice.',
+      dislikes:'Folks who drink the throwing kind. There is a label. I wrote it.',
+      friends:'Gorrum is my dearest friend. He has not been told.',
+      past:'I baked for a while. The bread glowed. We parted ways.',
+      howareyou:'Splendid! A bit singed. Splendid.',
+      bored:'I drop one pebble in the pot to see what it does. Nothing. Every time.',
+      likes:'That fizz when a brand new recipe takes.',
+      bye:'Mind which way you throw!',
+    },
+    about:[
+      ['keeper','The Keeper lets me borrow the fire. The Keeper does not know he lets me.'],
+      ['gorrum|smith|blacksmith','Gorrum is upset about a ladle. It was a very little melting.'],
+      ['ilse|mapmaker|map','Ilse says I spilled soup on a map. I say the map got in the way of the soup.'],
+      ['brakk','Brakk should not have scratched that leg. I would offer a potion, but Brakk remembers the last one.'],
+      ['pat|wheel|host','I like the wheel fellow. Very loud. Laughs at nothing, like me.'],
+      ['potion|potions|brew|recipe|recipes','Bring me two things and I will brew them. Three gems buys you a hint.'],
+      ['ingredient|ingredients|mushroom|mushrooms|salt','Ingredients lie about the maze. Scoop up whatever looks odd.'],
+      ['gem|gems','Gems buy hints, and Auto Brew if you want it all done in one go.'],
+      ['dark|torch|shade|shades','A thrown debuff is a fine thing to have when something is coming out of the dark.'],
+      ['stairs|seal|shard|shards','Three blue shards open the way down. Brew before you go, not after.'],
+    ],
+  },
   draw(n,B,s,out,ctx){
     const {t,ph,breath,blink,talking}=s;
     const {seg,ball,slab,limb,subF,rYaw,rX,rZ,m3,face,F,POT}=ctx;

@@ -74,9 +74,9 @@ try{
   const rb=()=>page.evaluate(()=>({s:__game.roomBuilder.state,p:__game.roomBuilder.progress,ph:__game.roomBuilder.phase,st:__game.state,station:__game.activeStation}));
 
   // standing near the door and using the screen opens the panel (a station like the System AI)
-  await page.evaluate(()=>__game.hub.place(-16.2,-3.6,-Math.PI/2,0.05));
+  await page.evaluate(()=>__game.hub.place(-26.65,-5.9,0,0.05));
   await shot('b-door-idle');
-  await page.evaluate(()=>{__game.hub.place(-18.9,-4.4,-Math.PI/2,0.05);__game.openStation('roombuilder')});await step();
+  await page.evaluate(()=>{__game.hub.place(-25.85,-8.6,0,0.05);__game.openStation('roombuilder')});await step();
   assert.equal((await rb()).station,'roombuilder');
   assert.equal(await page.evaluate(()=>document.getElementById('stationTitle').textContent),'Room Builder');
   await shot('b-panel');
@@ -87,22 +87,22 @@ try{
   assert.equal((await rb()).s,'building','a second request is refused while building');
   assert.match(await page.evaluate(()=>document.getElementById('rbLog').textContent),/still building/);
   // the player may walk away (the panel closes) and the build carries on
-  await page.evaluate(()=>__game.hub.place(-10,-2,-Math.PI/2,0.05));await step();
+  await page.evaluate(()=>__game.hub.place(-15,-2,-Math.PI/2,0.05));await step();
   assert.equal((await rb()).station,null,'walking away closes the panel');
-  await page.evaluate(()=>{__game.hub.place(-16.4,-3.6,-Math.PI/2,0.05)});
+  await page.evaluate(()=>{__game.hub.place(-26.65,-6.1,0,0.05)});
   await page.evaluate(()=>__game.roomBuilder.advance(5.5));
   r=await rb();assert.equal(r.s,'building');assert.ok(r.p>0.3&&r.p<0.9,'mid-build progress '+r.p);
   await shot('c-building');
   // not ready: the door stays shut
-  await page.evaluate(()=>{__game.hub.place(-18.5,-3.35,-Math.PI/2,0);});await step();
+  await page.evaluate(()=>{__game.hub.place(-26.9,-8.2,0,0);});await step();
   await page.evaluate(()=>__game.hub.interact());
   assert.equal((await rb()).st,'title','the door is shut while building');
   await page.evaluate(()=>__game.roomBuilder.advance(11));
   r=await rb();assert.equal(r.s,'ready');
   assert.equal(await page.evaluate(()=>__game.hub.roomDoorPose().state),'ready','the lamp is on');
-  await page.evaluate(()=>__game.hub.place(-16.4,-3.6,-Math.PI/2,0.05));await shot('d-ready');
+  await page.evaluate(()=>__game.hub.place(-26.65,-6.1,0,0.05));await shot('d-ready');
   // walk in
-  await page.evaluate(()=>{__game.hub.place(-18.5,-3.35,-Math.PI/2,0);});await step();
+  await page.evaluate(()=>{__game.hub.place(-26.9,-8.2,0,0);});await step();
   await page.evaluate(()=>__game.hub.interact());
   await page.waitForFunction(()=>__game.state==='room',null,{timeout:10000}).catch(async e=>{console.log(await page.evaluate(()=>({st:__game.state,rb:__game.roomBuilder.state,aimed:__game.hub.aimed,pres:__game.hub.presence,mp:__game.MP.on})));throw e});
   assert.equal(await page.evaluate(()=>__game.ROOMS.kind),'built');
@@ -116,7 +116,7 @@ try{
   await page.keyboard.down('KeyE');await page.waitForTimeout(400);await page.keyboard.up('KeyE');
   await page.waitForFunction(()=>__game.state==='title',null,{timeout:6000}).catch(async e=>{console.log(await page.evaluate(()=>({paused:__game.roomPaused,keys:{...__game.keys},b:__game.ROOMS.state().walker.b,exit:__game.roomBuilder.build.info.exit,inp:JSON.stringify(__game.roomInput())})));throw e});
   const back=await page.evaluate(()=>({...__game.hub.presence,active:__game.ROOMS.active}));
-  assert.ok(back.x<-18&&back.x>-21&&Math.abs(back.z+3.35)<2,'back outside the builder door: '+JSON.stringify(back));
+  assert.ok(Math.abs(back.x+26.9)<1&&back.z>-9.7&&back.z<-7,'back outside the builder door: '+JSON.stringify(back));
   assert.equal(back.active,false);
   assert.equal(await page.evaluate(()=>document.body.classList.contains('hub-room')),true,'the lobby is active again');
   assert.equal(await page.evaluate(()=>!!__game.ACH.builtRoom),true,'achievement for walking out');
@@ -124,7 +124,7 @@ try{
   assert.equal(await page.evaluate(()=>__game.doorOrder().includes('built')),false);
   assert.equal(await page.evaluate(()=>{const {kinds}=__game.doorPlan('SEEDX',3);return kinds.includes('built')}),false);
   // asking again after ready replaces the room
-  await page.evaluate(()=>{__game.hub.place(-18.9,-4.4,-Math.PI/2,0.05);__game.openStation('roombuilder')});
+  await page.evaluate(()=>{__game.hub.place(-25.85,-8.6,0,0.05);__game.openStation('roombuilder')});
   await ask('an icy cave with crystals');
   r=await rb();assert.equal(r.s,'building');
   await page.evaluate(()=>__game.roomBuilder.advance(14));
@@ -138,7 +138,7 @@ try{
   assert.equal(await sig(),first,'the same request builds an identical room (spec, mesh count, positions)');
   if(shots){for(const [name,text] of [['f-ice-cave',null],['g-neon-space','a neon space station'],['h-forest','a sunny forest glade with foxes and flowers'],['i-library-big','a huge candlelit library with lots of books']]){
     if(text){await ask(text);await untilReady()}
-    await page.evaluate(()=>{__game.hub.place(-18.5,-3.35,-Math.PI/2,0);__game.closeStation()});await step();
+    await page.evaluate(()=>{__game.hub.place(-26.9,-8.2,0,0);__game.closeStation()});await step();
     await page.evaluate(()=>__game.hub.interact());
     await page.waitForFunction(()=>__game.state==='room',null,{timeout:10000});
     await page.waitForTimeout(1500);

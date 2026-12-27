@@ -6,13 +6,21 @@
 //     character  build() returns the model (toy-person: the rig's .g group; ranger, groundskeeper: a THREE.Group; keeper: the baked NPC recipe parts, posed by src/characters/keeper.js)
 // New reusable models go in creatures.js / props.js / characters.js in this folder and get a row here. tools/asset_gallery.mjs draws the table;
 // tools/dup_check.mjs fails when a file outside src/assets/ imports one of these builders from anywhere else.
+import * as THREE from 'three';
+import {civicFurnitureModel} from './aritor-civic.js';
 import * as C from './creatures.js';
 import * as P from './props.js';
 import * as H from './characters.js';
 import * as O from './orrery.js';
+import {agravoskOrreryModel} from './agravosk-orrery.js';
 import * as B from './hoverbike.js';
 import * as S from './sdf-mobs.js';
 import * as K from './market.js';
+import * as LH from './lifelike-head.js';
+import * as SP from './shared-person.js';
+import {heldModel} from './held-things.js';
+import {aritorLook,personRecipe} from './aritor-people.js';
+import {stripes} from './aritor-bodies.js';
 import {FURNISHINGS,furnishing} from './furnishings.js';
 import * as R from './room-door.js';
 import * as VX from './voxel-props.js';
@@ -45,6 +53,21 @@ import * as BW from './below.js';
 import * as SW from './show.js';
 import * as CR from './carnival-rides.js';
 import * as PZ from './prizes.js';
+import {lifeModel, citizenModel} from './aritor-life.js';
+import {LANDMARKS as ARITOR_LANDMARKS,skideramTree} from './aritor-landmarks.js';
+import * as AR from './aritor-props.js';
+import * as AB from './aritor-boats.js';
+import * as AT from './aritor-trade.js';
+import * as AG from './aritor-gardens.js';
+import * as AM from './aritor-monuments.js';
+import * as AP from './aritor-plants.js';
+import {Kit,catalogMesh as aritorMesh} from './aritor-kit.js';
+import {EVENT_MODELS} from './aritor-events.js';
+import {metalDragon} from './metal-dragon.js';
+import {adaptPose} from '../lib/anim.js';
+import {storeModel} from './aritor-interiors.js';
+import {houseInside} from './aritor-homes.js';
+import {housewaresModel} from './aritor-housewares.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
 const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
@@ -149,6 +172,7 @@ export const ASSETS = {
   'cave-crystals': {group: 'prop', build: ({seed = 0} = {}) => P.caveModel(P.caveCrystals(seed), glow({color: 0x66d8e8})), note: 'glowing crystal cluster, height 1; The Great Caverns'},
   'glass-tree': {group: 'prop', build: ({variant = 0, seed = 1} = {}) => P.glassTreeModel({kind: P.GLASS_TREE_KINDS[variant % 4], seed, hue: ['aqua', 'lilac', 'ice', 'mint'][variant % 4]}), note: 'Glass Forest tree of cut crystal with its bed of shards: variant 0 birch, 1 spire, 2 willow, 3 sapling; pose(t,{glint})'},
   orrery: {group: 'prop', build: () => O.orreryModel(), note: 'the lobby Kepler-47 orrery: table, brass rings, binary stars, planets, moons and station; pose(t) moves the bodies (src/assets/orrery.js)'},
+  'agravosk-orrery': {group: 'prop', build: () => agravoskOrreryModel(), note: 'the Agravosk system for the lobby orrery: Gado, Ari, Kalon, Tomah, ringed Tega, Vando and Jada on brass rings; pose(day) takes Ari days (src/assets/agravosk-orrery.js)'},
   hoverbike: {group: 'prop', build: () => B.hoverbikeModel(), note: 'rideable hoverbike for surface exploration after exiting the ship; pose(t,{speed,hover})'},
   'sdf-shade': creature(() => S.sdfShadeModel(), 'SDF ray-marched shade; simple body and head'),
   'sdf-slug': creature(() => S.sdfSlugModel(), 'SDF ray-marched slug; elongated body'),
@@ -158,6 +182,7 @@ export const ASSETS = {
   'market-well': {group:'prop',build:()=>K.wellModel(),note:'desert market well: stone curb, crossbeam and bucket'},
   'rope-ring': {group:'prop',build:(o={})=>K.ropeRingModel(o),note:'a fighting ring: posts and rope in a circle with an entrance gap; r, gap, gapAt'},
   'crate-pile': {group:'prop',build:(o={})=>K.cratePileModel(o),note:'stack of trade crates and sacks; seed varies it'},
+  'alms-bowl': {group:'prop',build:()=>K.almsBowlModel(),note:'brass alms bowl with a few coins on a low stone stand (desert market)'},
   'brass-lamp': {group:'prop',build:()=>K.brassLampModel(),note:'small brass oil lamp with a soft glow; pose(t,{glint})'},
   camel: {group:'creature',build:(o={})=>K.camelModel(o),note:'one-humped desert market camel; seed picks the coat, blanket, packs; pose(t,{speed,graze,rest,look}) paces, browses, kneels'},
   donkey: {group:'creature',build:(o={})=>K.donkeyModel(o),note:'desert market donkey with long ears and a shoulder cross; packs; pose(t,{speed,graze,rest,look})'},
@@ -236,6 +261,10 @@ export const ASSETS = {
   ranger: {group: 'character', build: () => H.rangerModel(), note: 'park ranger in primitives; overlook, maze companion, Mob Archive'},
   groundskeeper: {group: 'character', build: () => H.groundskeeperModel(), note: 'the haunted house Groundskeeper: merged green-coat guard with glowing eyes; pose(t,{state,x,z,face}); Mob Archive'},
   'market-person': {group:'character',build:(o={})=>K.marketPersonModel(o),note:'robed desert market person with a head wrap, merged into four meshes; seed picks colors; pose(t,{speed,talk,attack,armUp})'},
+  'lifelike-head': {group:'character',build:(o={})=>LH.lifelikeHeadModel(o.face),note:'a realistic head and shoulders from Google\'s GNM model (models/lifelike/, docs/lifelike-head.md); userData.setFace(face) takes a face from src/player-face.js; empty until its files load; pose(t,{look})'},
+  'shared-person': {group:'character',build:(o={})=>SP.sharedPersonModel(o),note:'the shared 3D NPC bodies (body: man, woman, aritea or ezonai; models/npc-*.glb, see docs/npc-base.md) dressed as market people; colors from a recipe; shows the market person until the file loads; pose(t,{speed,talk,attack,armUp})'},
+  'aritor-held': {group:'prop',build:({kind='basket'}={})=>heldModel(kind),note:'what a townsperson holds or shoulders: basket, sack, bread, stick, mug, broom, hammer, book, lute, bucket, net (HELD_NAMES); the crowd of crowd-person.js fits them to the hands; pose(t)'},
+  'aritor-person': {group:'character',build:(o={})=>{const look=aritorLook(o.seed??1,o);return SP.sharedPersonModel({...personRecipe(look),finish:stripes(look.stripe)})},note:'someone from the streets of Aritor in full detail: seed, people (koshan, attarian, reshavi, braskite, majan, spadillite, nandooran, yorida, grooda, geim, nefarian, maradell), body (carter, merchant, weaver, matron), role (town, merchant, slave); whole crowds that swap detail by distance come from crowd-person.js; pose(t,{speed,talk,attack,armUp})'},
   keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},
   // the hamlet door room (hamlet.js and hamlet-*.js): storybook village, villagers and the night thing
   cottage: {group:'prop',build:(o={})=>M.cottageModel({storeys:(o.variant|0)%2+1,roof:['thatch','slate'][(o.variant|0)>>1&1],...o}),note:'crooked half-timbered cottage (jetty, thatch or slate, shutters, door); pose(t,{lit,shutters,door}); smithy:true adds an open forge'},
@@ -255,7 +284,47 @@ export const ASSETS = {
   'hamlet-remains': {group:'prop',build:(o={})=>hamletRemainsModel(o),note:'a lost villager\'s hat in a drift of straw (role picks the hat)'},
   'night-thing': {group:'creature',build:()=>M.nightThingModel(),note:'the hamlet night thing; pose(t,{speed,state,attack,fallen,limbs,flinch}); userData.limbs'},
   'night-thing-limb': {group:'prop',build:(o={})=>M.nightThingLimb(['armL','armR','legL','legR'][(o.variant|0)%4]),note:'a severed night thing limb lying on the ground; pose(t,{twitch})'},
+  // the living things of Aritor (aritor-life.js): rigid parts the room instances (lifeParts, citizenParts); pose(t,{speed,state}), facing -z
+  'aritor-tidewalker': creature(() => lifeModel('tidewalker'), 'Aritor shore crab-like shellfish, 0.35 m, domed ridged shell; walks sideways'),
+  'aritor-padayipm':   creature(() => lifeModel('padayipm'), 'black masked glider with a ringed bushy tail; state walk/sit/climb/glide'),
+  'aritor-basodor':    creature(() => lifeModel('basodor'), 'armored lake beast, 5 m body and 14 m of rayed fins, harnessed; undulates'),
+  'aritor-bruskav':    creature(() => lifeModel('bruskav'), 'docile shaggy draft beast, 1.9 m at the hump, with yoke; state walk/idle/graze'),
+  'aritor-citizen':    {group: 'character', build: ({role, seed = 3, lod = 0} = {}) => citizenModel({role, seed, lod}), note: 'Aritor townsfolk, guards and children by role (CITIZEN_ROLES) and seed; pose(t,{speed,state:walk/idle/carry/sit/talk/hammer/sweep/draw/drink/perform/guard/...})'},
+  'metal-dragon': {group:'prop',build:()=>metalDragon(),note:'a flying machine of steel plates and gold, 14 m long and as wide, with railings, a steering column and yellow stones; pose(t,{speed}): 0 stands with folded wings, 1 flies; faces -z (dragonParts, dragonPose for a room of its own)'},
+  'aritor-event': {group: 'prop', build: ({kind = 'ball'} = {}) => adaptPose(aritorMesh(EVENT_MODELS[kind]()), () => {}), note: 'the small things of Aritor\'s street events (kind: ball, loaf, gobum, purse, bread, wheel, lamp, pole, firebowl, table, coin)'},
+  // Aritor's walk-in shop or tavern (aritor-interiors.js): front faces -z
+  'aritor-house-inside': {group: 'prop', build: ({style=0, district=0} = {}) => adaptPose(aritorMesh(houseInside({style, district})), () => {}), note: 'Aritor ordinary house ground floor: room, windows, furniture (aritor/homes.js picks the floor plan)'},
+  'aritor-housewares': {group: 'prop', build: ({seed=3} = {}) => adaptPose(housewaresModel({seed}), () => {}), note: 'the small things of Aritor households, all in rows: crockery, food, candles, books, linen, baskets, tools, toys, plants, wall hangings, rugs'},
+  'aritor-store': {group: 'prop', build: ({trade='baker', kind='shop'} = {}) => adaptPose(storeModel({trade, kind}), () => {}), note: 'Aritor ground-floor shop (trade: baker, books, smith, ...) or tavern (kind) with front, sign, interior and furniture'},
+  // Aritor's written signs, notice board and curiosities (aritor-props.js); lettering comes from aritor/signs.js in the city's own material
+  'aritor-civic-furniture': {group: 'prop', build: () => adaptPose(civicFurnitureModel(), () => {}), note: 'every piece of the civic buildings furniture in rows (aritor-civic.js, aritor-civic-kit.js)'},
+  'aritor-sign': {group: 'prop', build: ({key='square', form='stele'} = {}) => adaptPose(aritorMesh(AR.citySign({key, form})), () => {}), note: 'a written sign: form stele (carved marble), post (painted board on two posts) or plate (street plate); key from PLACE_SIGNS'},
+  'aritor-noticeboard': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AR.noticeBoard({seed})), () => {}), note: 'blank wooden notice board under a little roof, scraps at its edges'},
+  'aritor-price-slate': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AT.priceSlate({seed})), () => {}), note: 'blank chalk price slate in a timber frame on a little easel, face 0.95 x 0.75 m (aritor/trade/slates.js writes on it)'},
+  'aritor-price-board': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AT.priceBoard({seed})), () => {}), note: 'weathered market price board on two posts under a little tiled roof, face 2.2 x 1.5 m'},
+  'aritor-ship-board': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AT.priceBoard({seed,size:AT.SHIP_BOARD})), () => {}), note: 'the larger market board for the news of the day, face 2.6 x 1.8 m'},
+  'aritor-curio': {group: 'prop', build: ({kind='gadoscope', seed=1} = {}) => adaptPose(aritorMesh(AR.curio({kind, seed})), () => {}), note: 'Aritor curiosity: gadoscope, flipstall, moondial, gametable, wishbasin, memorial, puppets, washnest (sleeping padayipm), halfstatue, loft (pigeons)'},
+  // Aritor's big buildings seen from outside (aritor-palace.js, aritor-landmarks.js): lod 0 close, 1 mid, 2 skyline; front faces -z
+  'aritor-palace': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.palace.build({seed, lod})), note: 'The Grand Palace, 400 x 300 m: central dome held by three tegastones, wings, pillared steps, gardens, dragon eyrie'},
+  'aritor-barbitseum': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.barbitseum.build({seed, lod})), note: 'Aritor round arena 180 m across: three tiers of arches, five bannered gates, stands, canopy and the Watch Tower'},
+  'aritor-library': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.library.build({seed, lod})), note: 'The Library of Aritor, seven floors with four corner towers, a pillared portico and a dome to 70 m'},
+  'aritor-college': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.college.build({seed, lod})), note: 'Aritor college hall with tiled roof and entrance bay (w, d, floors)'},
+  'aritor-quad': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.quad.build({seed, lod})), note: 'Aritor college lawn with paths, fountain, benches and trees'},
+  'aritor-tega': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.tega.build({seed, lod})), note: 'Aritor Tega School: ten foot wall with ranges built into it, gate, arispring well, skideram tree, training yard'},
+  'aritor-school': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.school.build({seed, lod})), note: 'Aritor another gladiator school like Tega, plainer colors by seed'},
+  'aritor-oboras': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.oboras.build({seed, lod})), note: 'Aritor four-story flat-roofed apartment house with an outside stair and a chair on the roof'},
+  'aritor-belltower': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.belltower.build({seed, lod})), note: 'Aritor 30 m bell tower with an open belfry, three kinds by seed'},
+  'aritor-gate': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.gate.build({seed, lod})), note: 'Aritor the West Wall gate: twin towers and closed doors'},
+  'aritor-walltower': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.walltower.build({seed, lod})), note: 'Aritor round tower of the West Wall (r, h)'},
+  'aritor-sercie': {group: 'prop', build: ({section, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.sercie.build({section, lod})), note: 'Sercie Tower on its crag, with the bridge to it (aritor-sercie.js; section: rock, bridge, halls or tower, all if left out)'},
+  'aritor-wall': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.wall.build({seed, lod})), note: 'Aritor a stretch of the West Wall with a crenellated walk (len, d, h, y, y1)'},
 };
+
+// Aritor's street things and set pieces (aritor-props.js), in the mesh format of docs/aritor.md
+for(const [id,fn,note] of [['aritor-lantern','lantern','pole lantern with a red faddras cube and pull-down shade'],['aritor-wall-lantern','wallLantern','faddras lantern on a wall bracket'],['aritor-wiverwell','wiverwell','stone well where wiver keeps the water circling'],['aritor-arispring','arispring','overflowing arispring fountain'],['aritor-spring','spring','source pool ringed with boulders'],['aritor-waterfall','waterfall','stream dropping 24 m off a cliff into foam'],['aritor-mosaic','mosaic','22 m plaza floor of faddras tiles that glows at night'],['aritor-square','square','public square statue with steps, lamps, planters and benches'],['aritor-planter','planter','stone planter with a trimmed tree'],['aritor-flagpole','flagpole','tall standard with a long pennant of Kosh'],['aritor-lake-birds','flock','round violet lake birds with gold crests, pecking about'],['aritor-garden-wall','gardenWall','garden wall covered in tomalt bark'],['aritor-bench','bench','street bench, timber or marble'],['aritor-barrel','barrel','hooped barrel'],['aritor-crate','crate','braced crate'],['aritor-goods','goods','baskets, sacks and jars of market goods'],['aritor-stall','stall','market stall with striped awning (seed picks the goods)'],['aritor-cart','cart','two-wheeled cart for a bruskav'],['aritor-carriage','carriage',"a noble's carriage for a bruskav"],['aritor-laundry','laundry','washing on a line'],['aritor-banner','banner','banner of Kosh'],['aritor-shore-rock','rock','shore boulder with the tidewalker brown band'],['aritor-bridge','bridge','stone arch bridge'],['aritor-quay','quay','harbor wall with steps and bollards'],['aritor-pier','pier','plank pier on piles'],['aritor-door-between','aritorDoor','the Door Between: marble frame and ringed leaf, alone on the sand'],['aritor-standing-mirror','standingMirror','tall gadinium-framed standing mirror on marble feet; the glass is added by whoever places it'],['aritor-writing-slab','writingSlab','upright marble slab on a plinth, its face left blank to write on'],['aritor-tryst-dial','trystDial','gadinium dial with rings for the sun, Kalon and Tomah'],['aritor-town-mark','townmark','market odds and district landmarks (mark: sacks, dyevat, bellpost, sphere, stable, forge, keel, vats, gazebo, washhouse, nets and more)'],['aritor-guardhouse','guardhouse','city guard post in deep red and gray'],['aritor-gateway','gateway','arch or pair of pillars where a road enters a quarter'],['aritor-stall-cover','stallCover','night tarpaulin over a market stall']])
+  ASSETS[id]={group:'prop',build:({seed,lod}={})=>aritorMesh(AR[fn]({seed,lod})),note};
+for(const [id,fn,note] of [['aritor-lake-ship','ship','lake ship, one or two masts by seed'],['aritor-barge','barge','farm barge heaped with produce'],['aritor-fishing-boat','fishingBoat','small fishing boat'],['aritor-patrol-boat','patrolBoat','Koshan patrol boat with shields and blue pennants'],['aritor-farm-island','isle','floating trestocur farm island, 40 m radius'],['aritor-trestocur','trestocur','trestocur tree with spiraling trunks'],['aritor-ordus','ordus','row of ordus plants: white flowers, green, orange and purple fruit']])
+  ASSETS[id]={group:'prop',build:({seed,lod}={})=>aritorMesh(AB[fn]({seed,lod})),note};
 
 // open-country scenery (landscape.js)
 ASSETS['mountain-range']={group:'prop',build:(o={})=>L.mountainRangeModel(o),note:'snowy ridgelines that ride with the camera as a horizon backdrop; Still Wood, High Meadow'};
@@ -409,3 +478,32 @@ for (const [id, build, note] of [
 ]) ASSETS[id] = {group: 'prop', build: (o = {}) => build(o), note};
 
 export const listAssets = (group) => Object.entries(ASSETS).filter(([, a]) => !group || a.group === group).map(([id, a]) => ({id, group: a.group, note: a.note}));
+// the plants and birds of Aritor on their own, as the journal's Nature chapter sketches them
+for(const [id,build,note] of [
+  ['aritor-pine',({seed=1,lod=0}={})=>AP.plantModel('pine',{seed,lod}),'pine: an umbrella pine or a ragged hill pine'],
+  ['aritor-olive',({seed=1,lod=0}={})=>AP.plantModel('olive',{seed,lod}),'olive with a leaning, twisted trunk'],
+  ['aritor-palm',({seed=1,lod=0}={})=>AP.shaderModel(AP.islandPlant('palm',{seed,lod})),'the city\'s coconut palm'],
+  // wall: the stone it grows over. corner: up the corner of a house and along its side, as ivy does
+  ['aritor-tomalt-vine',({variant=0,lod=0,wall=false,corner=false}={})=>{
+    if(!wall&&!corner)return AP.vinePanel({variant,lod});
+    const G=new THREE.Group().add(aritorMesh(AG.vineWall({corner}))),vine=(v,x,z,yaw,s=1)=>{const p=AP.vinePanel({variant:v,lod});p.position.set(x,0,z);p.rotation.y=yaw;p.scale.setScalar(s);G.add(p)};
+    if(corner){vine(variant,-0.45,-0.02,0,0.95);vine(variant+1,-1.02,0.5,-Math.PI/2,0.7)}
+    else for(const [v,x] of [[variant,-0.85],[variant+1,0.85]])vine(v,x,0,0,0.95);
+    return G;
+  },'tomalt vine: alone, over a run of wall (wall) or up a house corner (corner)'],
+  ['aritor-bed-daisies',({seed=1}={})=>AP.flowerClump({colors:[0,2,4],seed}),'a clump of the white, blue and lilac daisies of the flower beds'],
+  ['aritor-flower-spikes',({seed=1}={})=>AP.flowerClump({spike:true,colors:[3,6],seed}),'a clump of the violet and deep blue spikes of the flower beds'],
+  ['aritor-water-lily',o=>aritorMesh(AG.waterLily(o)),'lily pads and their white flowers'],
+  ['aritor-school-skideram',({lod=0}={})=>{const k=new Kit();skideramTree(k,0,0,lod);return aritorMesh(k.build())},'the schools\' skideram tree: twisted trunk, wide flat crowns'],
+  ['aritor-lake-bird',({seed=4,lod=0}={})=>aritorMesh(AR.flock({seed,lod,n:1})),'one of the violet lake birds with a gold crest'],
+])ASSETS[id]={group:'prop',build:(o={})=>adaptPose(build(o),[]),note};
+// Aritor's monuments and wiverwells (aritor-monuments.js)
+ASSETS['aritor-monument'] = {group: 'prop', build: ({form = 'eloyan', variant, seed = 2, lod = 0} = {}) => aritorMesh(AM.monument({form: variant === undefined ? form : AM.MONUMENTS[variant % AM.MONUMENTS.length], seed, lod})), note: 'Aritor: the gods of Celestion, kings, sercies, beasts, obelisks, reliefs and shrines (form)'};
+ASSETS['aritor-wiverwell'] = {group: 'prop', build: ({form = 'village', variant, seed = 2, lod = 0} = {}) => aritorMesh(AM.monument({form: variant === undefined ? form : AM.WELLS[variant % AM.WELLS.length], seed, lod})), note: 'Aritor: five wiverwells (village, noble, roofed, trough, stepped)'};
+// the public gardens of Aritor (aritor-gardens.js)
+for(const [id,fn,note] of [['aritor-froughter',()=>AP.plantModel('froughter'),'spreading tree with low limbs heavy with white and pale blue bloom'],['aritor-broadleaf',o=>AP.plantModel('broad',o),'full round garden tree'],['aritor-cypress',o=>AP.plantModel('cypress',o),'tall dark cypress'],['aritor-hedge','hedge','clipped hedge (w, d, h)'],['aritor-flowerbed',AP.bedModel,'stone-curbed bed of flowers in two colors (w, d)'],['aritor-urn','urn','marble urn planted with flowers'],['aritor-garden-statue','statue','robed figure on a round step'],['aritor-pool','pool','still pool in a marble rim with lilies (w, d)'],['aritor-tomalt-wall',AP.vineModel,'tall wall covered both sides in tomalt bark (w, hole)'],['aritor-pavilion','pavilion','round domed belvedere on eight columns'],['aritor-balustrade','railing','a run of stone balustrade (w)'],['aritor-pot',()=>AP.shaderModel(AG.plantPot()),'clay doorstep pot'],['aritor-reeds',()=>AP.shaderModel(AP.reedGeometry()),'clump of lake reeds with brown heads'],['aritor-roots',()=>AP.shaderModel(AP.rootGeometry()),'surface roots spreading from a trunk']])
+  ASSETS[id]={group:'prop',build:({seed,lod}={})=>typeof fn==='function'?fn({seed,lod}):aritorMesh(AG[fn]({seed,lod})),note};
+// the tall trees and the shrubs of Aritor (aritor-plants.js)
+// (the stream bank's trestocur has an id of its own: 'aritor-trestocur' is the farm islands', from aritor-boats.js)
+for(const k of AP.TALL_KINDS)if(k!=='froughter')ASSETS[k==='trestocur'?'aritor-bank-trestocur':'aritor-'+k]={group:'prop',build:({seed,lod}={})=>AP.plantModel(k,{seed,lod}),note:'Aritor tall tree: '+(k==='trestocur'?'trestocur on the stream bank':k)};
+ASSETS['aritor-shrub']={group:'prop',build:({kind='rose',variant,plate}={})=>AP.shaderModel(AP.shrubGeometry(variant===undefined?kind:AP.SHRUBS[variant%AP.SHRUBS.length],{plate})),note:'Aritor shrubs and bushes (kind: '+AP.SHRUBS.join(', ')+')'};

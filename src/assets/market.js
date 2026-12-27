@@ -7,9 +7,9 @@ import {painted} from '../lib/materials.js';
 import {adaptPose,bob,sway} from '../lib/anim.js';
 import {mulberry32} from '../lib/rng.js';
 
-const ROBES=[0xe9dcc2,0xc9a46a,0x7a4a2c,0x3d5a80,0xb5442e,0xd8c9a8,0x5f7d4e,0x8a5a8c,0xefe6d2,0x2f3a4a];
-const WRAPS=[0xf3ecdc,0xd6452b,0x2a6fa8,0xe2b23c,0x1e1e22,0x7b3f8c,0xf5f1e6];
-const SKINS=[0x8d5a3b,0xa86f48,0xc68b5e,0x6b4029,0xd9a273,0x5a3521];
+export const ROBES=[0xe9dcc2,0xc9a46a,0x7a4a2c,0x3d5a80,0xb5442e,0xd8c9a8,0x5f7d4e,0x8a5a8c,0xefe6d2,0x2f3a4a];
+export const WRAPS=[0xf3ecdc,0xd6452b,0x2a6fa8,0xe2b23c,0x1e1e22,0x7b3f8c,0xf5f1e6];
+export const SKINS=[0x8d5a3b,0xa86f48,0xc68b5e,0x6b4029,0xd9a273,0x5a3521];
 
 // A market person in a long robe and a head wrap. o: seed (picks the colors), robe, wrap, skin, sash, beard, apron, scale.
 // pose(t,{speed,talk,attack,armUp}): speed 0..1 walks (bob, sway and arm swing), talk nods the head, attack 0..1 swings the right arm,
@@ -49,6 +49,7 @@ export function marketPersonModel(o={}){
   const armL=arm(-1),armR=arm(1);
   root.scale.setScalar(o.scale||1);
   root.userData.parts={head,armL,armR,body:bodyMesh};
+  root.userData.skin=skin;
   root.userData.pose=(t,speed=0,talk=0,attack=0,armUp=0)=>{
     const ph=t*7.5;
     bodyMesh.position.y=bob(ph,0.035*speed);
@@ -144,6 +145,20 @@ export function brassLampModel(){
   const glow=new THREE.PointLight(0xffc870,0.6,2.2,2);glow.position.set(0,0.25,0);root.add(glow);
   root.userData.pose=(t,glint=1)=>{glow.intensity=glint*(0.5+0.3*Math.sin(t*3.1))};
   return adaptPose(root,['glint']);
+}
+
+// An alms bowl: a wide brass bowl with a few coins in it, on a low stone stand. The rim is about 0.62 m up.
+export function almsBowlModel(){
+  const root=new THREE.Group(),b=batch(painted({roughness:0.9}));
+  b.cone(0xb89c74,0,0.2,0,0.27,0.4,0.27);b.box(0xc9b089,0,0.42,0,0.42,0.1,0.42);b.box(0xb89c74,0,0.03,0,0.56,0.06,0.56);
+  root.add(b.mesh());
+  const m=batch(painted({roughness:0.35,metalness:0.75})),brass=0xc89a3a;
+  m.ellipsoid(brass,0,0.52,0,0.2,0.06,0.2);
+  for(let i=0;i<20;i++){const a=i/20*Math.PI*2,a2=(i+1)/20*Math.PI*2;m.pipe(brass,[Math.cos(a)*0.25,0.6,Math.sin(a)*0.25],[Math.cos(a2)*0.25,0.6,Math.sin(a2)*0.25],0.025);
+    m.pipe(brass,[Math.cos(a)*0.25,0.6,Math.sin(a)*0.25],[Math.cos(a)*0.15,0.51,Math.sin(a)*0.15],0.035)}
+  for(const [x,z,y] of[[0,0,0.585],[0.08,0.05,0.575],[-0.07,0.06,0.578],[0.03,-0.09,0.572],[-0.09,-0.04,0.57]])m.ellipsoid(0xf0c84a,x,y,z,0.05,0.012,0.05);
+  root.add(m.mesh());
+  return root;
 }
 
 /* ---------- the market's animals: camels, donkeys and sheep ---------- */

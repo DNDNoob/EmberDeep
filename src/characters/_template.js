@@ -6,6 +6,13 @@ import {sway,pulse} from '../lib/anim.js';
 
 export default {
   id:'template',
+  // persona:{       // who it is when the player talks with it, typed or out loud (shape: the header of src/conversation.js; docs/mobs.md)
+  //   name:'Mo the Ferrier',short:'Mo',role:'the ferry hand',place:'the dock',talk:3,aliases:['ferrier'],
+  //   story:'2-4 concrete sentences with a named person or thing.',manner:'Plain words, no metaphors.',opinions:'...',
+  //   knows:'True things about others and about playing, only what the game already tells players.',secret:'Something harmless.',
+  //   everyday:{food:'I like onion soup.',fear:'...'},        // first person spoken lines, at least 12 categories of EVERYDAY
+  //   about:[['gorrum|smith','He lent me a nail once.']],     // 6-10 rows: words the player says -> a line
+  // },
   // headY:0.84,      // eye height in meters, what it looks up or down at you from
   draw(n,B,s,out,ctx){
     const {t,ph,breath,blink,jaw,nod}=s;

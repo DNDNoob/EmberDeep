@@ -10,3 +10,4 @@ tools/nature-gallery.html
 npc-voices.log
 mimic-brain.log
 mimic-brain.err.log
+__pycache__/

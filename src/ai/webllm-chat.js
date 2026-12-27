@@ -7,6 +7,9 @@
    Every try keeps the grammar: without it the small planner model writes JSON the Fabricator can't build from. */
 export const samplerFault=e=>/grammar matcher rejected|invalid token id|out of range \[0|failed to sample a valid token/i.test(String(e?.message??e));
 const TRIES=3,RETRY_TEMPERATURE=.25;
+/* Qwen3 with thinking off still starts its reply with an empty <think></think> block, ahead of the JSON the grammar made
+   (seen with WebLLM 0.2.86), so the block is cut off the front of every reply. One that never closes leaves nothing. */
+export const stripThink=text=>/^\s*<think>/.test(text)?/^\s*<think>[\s\S]*?<\/think>\s*/.test(text)?text.replace(/^\s*<think>[\s\S]*?<\/think>\s*/,''):'':text;
 export async function runChat(e,m,state,post){
   const started=performance.now();
   let first=0,text='',usage=null,flagged=false,retried=0;
@@ -27,7 +30,10 @@ export async function runChat(e,m,state,post){
           if(!first)first=performance.now();
           text+=d;
           // the Fabricator's planner can often build a prop from the first line alone
-          if(m.firstLine&&!flagged&&text.trim().includes('\n')){flagged=true;post({type:'line',id:m.id,text})}
+          if(m.firstLine&&!flagged){
+            const said=stripThink(text);
+            if(said.trim().includes('\n')){flagged=true;post({type:'line',id:m.id,text:said})}
+          }
         }
         if(chunk.usage)usage=chunk.usage;
         if(state.stop){try{e.interruptGenerate()}catch{}break}
@@ -42,7 +48,7 @@ export async function runChat(e,m,state,post){
   const end=performance.now(),tokens=usage?.completion_tokens??Math.round(text.length/4);
   const decode=usage?.extra?.decode_tokens_per_s;
   const speed=decode>0?decode:first&&end>first?tokens/((end-first)/1000):0;
-  post({type:'reply',id:m.id,text,stopped:state.stop,retried,timing:{first:first?(first-started)/1000:(end-started)/1000,speed,tokens}});
+  post({type:'reply',id:m.id,text:stripThink(text),stopped:state.stop,retried,timing:{first:first?(first-started)/1000:(end-started)/1000,speed,tokens}});
 }
 
 /* A check right after a model loads. On some graphics cards and browsers WebLLM's compiled maths comes out wrong, and every

@@ -4,6 +4,7 @@
 // Every function that rolls takes rng (a ()=>0..1 function, e.g. mulberry32 from src/lib/rng.js) so a test can fix the dice.
 
 import {DEFAULT_LANGUAGE,replyLanguage,understands,isGesture,isReal,languageName} from './market-languages.js';
+import {cleanMemory} from './conversation.js';
 import {bump,bumpIn,bumpSource,addMoment,d20Rolled,hpLost} from './market-stats.js';
 import {SKILL_XP_PER_SUCCESS,skillXpToSpend,poolAfterLevels,earnSkillXp,haggleSkillBonus,healSkillBonus,skillRank,weaponTypeOf,weaponRank,weaponHit} from './market-skills.js';
 import {upgraded,upgradeKind} from './market-forge.js';
@@ -396,6 +397,38 @@ export const PERSONAS={
     topics:{self:['I crawled. I read. I rested. The book is still overdue. || The coffin lid shifts a finger\'s width, and dust sighs out.'],
       market:['In my day the pit was a garden. || A cold breath rises from the stone.'],others:['Vernon. Young, then. Kind. || Something inside the coffin taps twice.'],
       unheard:['Speak to the dead in the tongue of the dead. || The coffin stays silent.']}},
+  // the Market Watch: the captain at the post in the plaza, and the younger guard on patrol (src/market-watch.js)
+  sabra:{languages:['worldspeech','vernonacular'],name:'Captain Sabra',role:'the captain of the Market Watch, who keeps the ledger of fines at the little post in the plaza',
+    story:'Sabra was a toll keeper on a desert road where every traveler swore they had already paid. She followed a runaway fare through a strange door and '+
+      'found a market with no law at all and plenty of arguments. She set a table down in the plaza, wrote three rules in a ledger and has sat by it ever since. '+
+      'She would rather collect a fine than a grudge. She keeps every paid fine crossed out neatly, because a crossed line means it is over.',
+    manner:'Short, fair and unhurried, with a very dry sense of humor; calls people "crawler", quotes her own ledger and never raises her voice.',
+    knows:'Ossi reports everything, mostly things that are not crimes. Mother Ketch saves her a candle for night rounds. Dorrin is keen, runs too fast '+
+      'and is learning when not to.',
+    secret:'One line in the ledger has her own name on it, an old toll she never paid. She has not crossed it out.',
+    topics:{
+      self:['I kept a toll road once. Everyone had already paid. You learn to write things down.',
+        'Three rules. Do not take, do not hurt, do not make me stand up.'],
+      market:['A fine paid is a thing finished. That is the whole secret of a quiet market.',
+        'The market moves every night. The ledger comes with it. I sleep on it to be sure.'],
+      others:['Ossi reports everything. Yesterday it was a suspicious cloud.',
+        'Dorrin is a good guard. He will be a better one when he stops running into pots.'],
+      unheard:['Say it again, crawler. Slowly, so I can write it down.']}},
+  dorrin:{languages:['worldspeech','dervish'],name:'Dorrin',role:'the young guard of the Market Watch who walks a patrol through the street and the plaza',
+    story:'Dorrin grew up in a caravan and learned to sleep with one eye open so nobody took the dates. He joined the Watch because the captain caught him '+
+      'taking dates and offered him a spear instead of a fine. He walks the same round all day and knows which cobble is loose. He wants very much to arrest '+
+      'somebody properly, once, without tripping.',
+    manner:'Eager, polite and a little too official; says "move along" to people who are already moving, then apologizes.',
+    knows:'Captain Sabra sees everything and pretends to see less. Ossi gives him spiced nuts and then asks what he has seen. Teb asks him to light the far lamps.',
+    secret:'He still has the date stone from the day the captain caught him, and keeps it in his sash for luck.',
+    topics:{
+      self:['I walk the round: registry, well, pit and back. Somebody has to, and I like it.',
+        'The captain gave me this spear. I have only dropped it on my own foot twice.'],
+      market:['It is a good market. Mostly people lose things rather than take them.',
+        'The loose cobble is by the well. Watch your step.'],
+      others:['The captain says she is not fond of anyone. She saves me the warm end of the bench.',
+        'Ossi asks what I saw, and then everyone knows what I saw.'],
+      unheard:['Sorry, once more? I was watching a suspicious goat.']}},
 };
 // [topic, the button, what the crawler is taken to have said]
 export const TALK_TOPICS=[['self','Ask about themselves','Tell me about yourself.'],['market','Ask about the market','What is this market like?'],
@@ -410,6 +443,14 @@ export function talkLanguage(c,pid,spoken=DEFAULT_LANGUAGE){
   const P=PERSONAS[pid];if(!P)return null;
   const known=personLanguages(pid),{reply,heardKnown}=replyLanguage(known,spoken,remember(c,P.merchant||pid));
   return {spoken,reply,heardKnown,askModel:isGesture(reply)||understands(c,reply)};
+}
+// the same answer without remembering the language (to lay out a panel, or to see who could chat). plain: they heard the words and
+// answer in words this crawler follows, so the talk can be an open one (src/conversation.js)
+export function peekLanguage(c,pid,spoken=DEFAULT_LANGUAGE){
+  const P=PERSONAS[pid];if(!P)return null;
+  const {reply,heardKnown}=replyLanguage(personLanguages(pid),spoken,{lang:c.npc?.[P.merchant||pid]?.lang});
+  const askModel=isGesture(reply)||understands(c,reply);
+  return {spoken,reply,heardKnown,askModel,plain:askModel&&heardKnown&&!isGesture(reply)&&!isReal(reply)};
 }
 // the request for the local AI: who they are, how they feel about this crawler, the last few lines, what was just asked or said,
 // and, away from Worldspeech, the language of it all
@@ -444,9 +485,25 @@ export function npcHeard(c,pid,asked,line,warmth,visit){
   const P=PERSONAS[pid];if(!P||!line)return;
   const id=P.merchant||pid,mem=remember(c,id);
   mem.log=[...(mem.log||[]),...(asked?[{who:'crawler',text:String(asked).slice(0,160)}]:[]),{who:'npc',text:String(line).slice(0,200)}].slice(-8);
-  const w=Math.sign(+warmth||0),feel=feelingOf(c,id);
+  warmTo(c,pid,warmth,visit);
+}
+// kind or unkind talk moves how they feel a little, and only so far in one visit
+export function warmTo(c,pid,warmth,visit){
+  const id=PERSONAS[pid]?.merchant||pid,mem=remember(c,id),w=Math.sign(+warmth||0),feel=feelingOf(c,id);
   if(w>0&&(visit.up|0)<1){visit.up=(visit.up|0)+1;mem.feel=Math.min(5,feel+1)}
   else if(w<0&&(visit.down|0)<2){visit.down=(visit.down|0)+1;mem.feel=Math.max(-5,feel-1)}
+}
+// What an open conversation (src/conversation.js) reads and writes for someone: the crawler's own record of them in c.npc, so it
+// saves as before, now with what they know about the crawler (about), when they last talked (last) and what was asked (asked).
+// Warmth is the market's to hand out (warmTo), so the conversation can read how they feel but not move it.
+const tidied=new WeakSet();
+export function talkMemory(c,pid){
+  const id=PERSONAS[pid]?.merchant||pid;
+  const read=()=>{const r=remember(c,id);if(!tidied.has(r)){const {log,about,asked,met,last}=cleanMemory(r);Object.assign(r,{log,about,asked,met,last});tidied.add(r)}return r};
+  const view={};
+  for(const k of ['log','about','asked','met','last'])Object.defineProperty(view,k,{enumerable:true,get:()=>read()[k],set:v=>{read()[k]=v}});
+  Object.defineProperty(view,'feel',{enumerable:true,get:()=>feelingOf(c,id),set:()=>{}});
+  return view;
 }
 // without the local AI: the next fixed line for that topic (or a "say that again" for typed words)
 export function npcFallback(c,pid,topic){

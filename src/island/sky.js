@@ -143,8 +143,8 @@ vec4 skyAt(vec3 d){d.y=max(d.y,0.0);vec2 uv=panoUV(d);vec4 a=vec4(0.0),b=a;
   if(uMix<1.0){a=cloudsAt(tA,tHA,d,uGoA);a.rgb+=textureLod(tSA,uv,0.0).rgb*a.a;}
   if(uMix>0.0){b=cloudsAt(tB,tHB,d,uGoB);b.rgb+=textureLod(tSB,uv,0.0).rgb*b.a;}
   return mix(a,b,uMix);}`;
-const TOENV=CARRY+'void main(){o=skyAt(panoDir(vUv));}';
-const SKYVIEW=CARRY+`
+const TOENV='void main(){o=skyAt(panoDir(vUv));}';
+const SKYVIEW=`
 uniform float uTime,uStars;uniform vec3 uSun,uSunRad,uMoon,uMoonRad;uniform mat4 uInvVP;uniform vec3 uCam;uniform vec2 uSunSize;
 float h13(vec3 p){p=fract(p*0.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -166,7 +166,12 @@ void main(){
 const WIND=[0.0420,-0.0235];   // how fast the clouds travel, km per second along x and z
 const BAKE=7,MELT=4;            // seconds to paint the next clouds, and to melt into them
 
-export function createSky(renderer,{width=4096,height=1024,steps=110,noise=128,seed=1,haze=1.0}={}){
+// For another world's sky: `sunSize` is the sun disk's half angle in radians; `dress` {glsl,uniforms} defines vec3 dress(vec3 d,vec3 c,float clear), laid over
+// the painted sky everywhere (the view, reflections and sky light); `over` {glsl,uniforms} defines vec3 over(vec3 d,vec3 c,float clear), drawn on the view only.
+export function createSky(renderer,{width=4096,height=1024,steps=110,noise=128,seed=1,haze=1.0,sunSize=0.006,dress=null,over=null}={}){
+  const carried=dress?CARRY.replace('vec4 skyAt(vec3 d){',dress.glsl+'\nvec4 skyAt(vec3 d){').replace('return mix(a,b,uMix);}','vec4 r=mix(a,b,uMix);r.rgb=dress(d,r.rgb,r.a);return r;}'):CARRY;
+  let view=SKYVIEW.replace('lim=cos(0.0060)','lim=cos('+sunSize.toFixed(5)+')');
+  if(over)view=view.replace('void main(){',over.glsl+'\nvoid main(){').replace('o=vec4(min(c,vec3(600.0)),1.0);','c=over(d,c,al);o=vec4(min(c,vec3(600.0)),1.0);');
   const U={uHaze:{value:haze},tTr:{value:null},tMs:{value:null},tN:{value:null},uSun:{value:new THREE.Vector3(0,1,0)},uE:{value:SUN_E},uCover:{value:0.57},uSteps:{value:steps},uSeed:{value:(seed%97)*1.37},
     uWind:{value:new THREE.Vector2()},uEvo:{value:0},uMoonE:{value:new THREE.Vector3()},uMoon:{value:new THREE.Vector3(0,-1,0)},uPx:{value:new THREE.Vector2()}};
   const tr=rt(256,64),ms=rt(32,32),env=rt(512,256,{wrapS:THREE.RepeatWrapping,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
@@ -179,7 +184,8 @@ export function createSky(renderer,{width=4096,height=1024,steps=110,noise=128,s
   const pT=new Pass(TRANS,{uHaze:U.uHaze}),pM=new Pass(MULTI,{uHaze:U.uHaze,tTr:U.tTr}),pN=new Pass(NOISE3,{uZ:{value:0}}),pP=new Pass(PANOFRAG,U,{outs:'layout(location=0) out vec4 o;layout(location=1) out vec2 o2;'}),pA=new Pass(AIRFRAG,U),pH=new Pass(HEIGHTS,{t:{value:null},uPx:{value:new THREE.Vector2(1/900,1/220)}});
   const C={tA:{value:null},tB:{value:null},tHA:{value:null},tHB:{value:null},tSA:{value:null},tSB:{value:null},uMix:{value:0},uGoA:{value:new THREE.Vector2()},uGoB:{value:new THREE.Vector2()}};
   const V={...C,uTime:{value:0},uStars:{value:0},uSun:{value:new THREE.Vector3(0,1,0)},uSunRad:{value:new THREE.Vector3()},uMoon:U.uMoon,uMoonRad:{value:new THREE.Vector3()},uInvVP:{value:new THREE.Matrix4()},uCam:{value:new THREE.Vector3()},uSunSize:{value:new THREE.Vector2()}};
-  const pV=new Pass(SKYVIEW,V),pX=new Pass(TOENV,C);
+  Object.assign(C,dress?.uniforms);Object.assign(V,C,over?.uniforms);
+  const pV=new Pass(carried+view,V),pX=new Pass(carried+TOENV,C);
   U.tTr.value=tr.texture;U.tMs.value=ms.texture;U.tN.value=n3.texture;
   const S={env,view:pV,viewU:V,busy:false,painted:0,fade:1,sh:Array.from({length:9},()=>new THREE.Vector3()),sunCol:new THREE.Vector3(),moonCol:new THREE.Vector3(),horizon:new THREE.Vector3()};
   const tiles=Math.max(16,Math.round(width*height/32768)),cols=16,rows=Math.max(1,Math.round(tiles/cols));let tile=0,ready=false,clock=0,owed=0,gone=false;
@@ -190,10 +196,10 @@ export function createSky(renderer,{width=4096,height=1024,steps=110,noise=128,s
   const airT=mu=>{let od=[0,0,0];const RG=6360,RT=6460,r=RG+0.01,mm=Math.max(mu,-0.02);const t=-r*mm+Math.sqrt(Math.max(0,r*r*(mm*mm-1)+RT*RT)),n=64;
     for(let i=0;i<n;i++){const u=(i+0.5)/n,x=t*u*u,dt=t*2*u/n,h=Math.max(0,Math.sqrt(r*r+x*x+2*r*mm*x)-RG),dr=Math.exp(-h/8),dm=Math.exp(-h/1.2)*U.uHaze.value,oz=Math.max(0,1-Math.abs(h-25)/15);
       [5.802,13.558,33.1].forEach((R,k)=>{od[k]+=(R*1e-3*dr+4.44e-3*dm+[0.65,1.881,0.085][k]*1e-3*oz)*dt})}return od.map(v=>Math.exp(-v))};
-  S.setSun=(sun,moon,moonE=0)=>{
+  S.setSun=(sun,moon,moonE=0,tint=[0.55,0.72,1.0])=>{
     U.uSun.value.copy(sun).normalize();U.uMoon.value.copy(moon).normalize();
     const k=Math.min(1,Math.max(0,(sun.y+0.012)/0.03)),t=airT(sun.y);S.sunCol.set(t[0],t[1],t[2]).multiplyScalar(SUN_E*k*k*(3-2*k));
-    const m=airT(moon.y),mk=Math.min(1,Math.max(0,moon.y/0.05));U.uMoonE.value.set(0.55,0.72,1.0).multiplyScalar(moonE*mk*Math.PI);S.moonCol.set(m[0]*0.55,m[1]*0.72,m[2]*1.0).multiplyScalar(moonE*mk);
+    const m=airT(moon.y),mk=Math.min(1,Math.max(0,moon.y/0.05));U.uMoonE.value.set(...tint).multiplyScalar(moonE*mk*Math.PI);S.moonCol.set(m[0]*tint[0],m[1]*tint[1],m[2]*tint[2]).multiplyScalar(moonE*mk);
     pT.render(renderer,tr);pM.render(renderer,ms);
   };
   // what the eye sees now: sun disk, moon disk, stars (the baked panorama may already be on its way to another hour)

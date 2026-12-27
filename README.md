@@ -33,7 +33,7 @@ The Settings terminal lists up to five save files, with New game, Load and Delet
 ## Chat, voice and the mimic
 
 - **Text chat:** press Enter (or T) in a shared game. On a phone, use the CHAT button.
-- **Voice chat:** choose Push to talk (hold C, or the TALK button) or Open mic, either on the title screen or in the pause menu. The host decides whether voices fade with distance and get muffled behind walls.
+- **Voice chat:** set Microphone to Push to talk (hold C, or the TALK button) or Open mic, either on the title screen or in the pause menu. Characters standing close hear you too. The host decides whether voices fade with distance and get muffled behind walls.
 - **The mimic:** while your mic is live, your browser cuts what you say into short clips and shares them with the room. The host's game sends out a creature that wears one player's look and name tag and plays their clips near someone else. If it reaches you, its chest splits open. A flash bomb drives it off, and the minimap never shows it, so check where your friend really is. The host can turn it off.
 - Clips live only in the browsers in the room and are gone when you leave. `docs/mimic-brain.md` describes the optional local-AI line picker.
 
@@ -126,7 +126,7 @@ Declaring an exception: `MODES` next to `KINDS` in `createRooms` (`src/rooms.js`
 
 ## Fabrication terminal
 
-The lobby's **3D Fabricator** sits to the right of the orrery as you face it. Enter a decorative prop prompt at the printer's control screen. The print head moves while the job runs, and the finished prop appears on the bed. Choose **Preview in bay** and aim at an open spot in front of the printer. Use the **Size** slider or the **− / +** keys to resize. **Auto size** restores the starting size estimated from the description. Press **R** to rotate, **E** to place, or **Esc** to cancel. The placement controls also work with touch. In a shared room, the host validates the prop's size and position and synchronizes both with players who join later. Props carry per-vertex colors from their text recipe or reference views. Older saved meshes use a neutral material and their original scale.
+The lobby's **3D Fabricator** stands in the workshop off the west hall (`src/lobby-plan.js` holds the floor plan of that side of the lobby). Enter a decorative prop prompt at the printer's control screen. The print head moves while the job runs, and the finished prop appears on the bed. Choose **Preview in bay** and aim at an open spot in front of the printer. Use the **Size** slider or the **− / +** keys to resize. **Auto size** restores the starting size estimated from the description. Press **R** to rotate, **E** to place, or **Esc** to cancel. The placement controls also work with touch. In a shared room, the host validates the prop's size and position and synchronizes both with players who join later. Props carry per-vertex colors from their text recipe or reference views. Older saved meshes use a neutral material and their original scale.
 
 On a WebGPU computer, enable **Run AI on this computer**, open the Fabricator and choose **Text only**. The browser downloads and caches the planner weights on first use. Once loaded, it plans and bakes text props locally. Short prompts ask for four visible parts, their shapes, a color and mounting faces in one constrained answer. Shared geometry rules fit the parts together and apply dimensions, offsets, repetitions and cuts. A failed inference does not start another model call on the server.
 

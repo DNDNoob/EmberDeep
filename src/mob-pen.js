@@ -3,14 +3,14 @@ import {worldSign} from './archive-hall.js';
 import * as mats from './lib/materials.js';
 import {clampMM as clamp} from './lib/math.js';
 
-// The lobby's Creature Pen: a railed ring on the east side of the lobby, in front of the big window, where the creatures you
+// The lobby's Creature Pen: a railed ring in a room of its own off the west hall (src/lobby-plan.js), where the creatures you
 // have discovered roam at full size. Walk in through the gap in the rail and they come over to size you up, and now and
 // then lunge at you. They cannot hurt you. Facing one and pressing Use starts its Mob Archive encounter for real (nothing
 // you carry is lost there, as in the archive).
 //
 // menu-room.js places it and feeds it the Mob Archive entries (sync); game.js lends the models through mobLife(id), the same
 // models the Mob Archive's glass cases use, so a creature never needs a second model here.
-export const PEN={x:12.4,z:2.4,r:3.35,gate:Math.PI,gateHalf:0.4,max:8};
+export const PEN={x:-32.65,z:7.5,r:3.35,gate:Math.PI/2,gateHalf:0.4,max:8};   // gate: north, toward the room's door
 const RAIL=0.28;
 const proxy=new THREE.MeshBasicMaterial({visible:false});
 const unit=new THREE.BoxGeometry();
@@ -30,7 +30,7 @@ export function createMobPen(parent,{mobLife,scale=1,sfx=()=>{},random=Math.rand
   disk.position.y=0.03;group.add(disk);
   const curb=new THREE.Mesh(new THREE.TorusGeometry(PEN.r,0.05,6,64),brass);
   curb.rotation.x=Math.PI/2;curb.position.y=0.07;group.add(curb);
-  // posts and two rails all the way round, except the gate (west, toward the red carpet)
+  // posts and two rails all the way round, except the gate
   const arc=Math.PI*2-PEN.gateHalf*2,start=PEN.gate+PEN.gateHalf;
   for(const [y,radius] of [[0.62,0.035],[1.02,0.045]]){
     const rail=new THREE.Mesh(new THREE.TorusGeometry(PEN.r,radius,6,72,arc),y>0.8?brass:iron);
@@ -41,9 +41,10 @@ export function createMobPen(parent,{mobLife,scale=1,sfx=()=>{},random=Math.rand
     const a=start+arc*i/posts,post=new THREE.Mesh(unit,iron);
     post.scale.set(0.08,1.06,0.08);post.position.set(Math.cos(a)*PEN.r,0.53,-Math.sin(a)*PEN.r);group.add(post);
   }
-  // the sign stands beside the gate, facing the people walking up the lobby
-  const stand=new THREE.Group();
-  stand.position.set(-PEN.r-0.15,0,PEN.r*0.42+0.55);stand.rotation.y=-Math.PI/2;group.add(stand);
+  // the sign stands beside the gate, facing the people who walk in
+  const stand=new THREE.Group(),out=PEN.r*0.78,aside=PEN.r*0.87;
+  stand.position.set(Math.cos(PEN.gate)*out-Math.sin(PEN.gate)*aside,0,-Math.sin(PEN.gate)*out-Math.cos(PEN.gate)*aside);
+  stand.rotation.y=PEN.gate+Math.PI/2;group.add(stand);
   const pole=new THREE.Mesh(unit,iron);pole.scale.set(0.07,1.3,0.07);pole.position.y=0.65;stand.add(pole);
   const sign=worldSign(stand,['CREATURE PEN',''],0,1.55,0.04,1.7,0.5,{font:'600 92px Georgia',subFont:'500 38px "Segoe UI"',background:'#241c18',border:'#a07a4f'});
   const backing=new THREE.Mesh(unit,iron);backing.scale.set(1.78,0.58,0.05);backing.position.set(0,1.55,0.005);stand.add(backing);

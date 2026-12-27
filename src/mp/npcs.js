@@ -1,4 +1,4 @@
-// Walking NPCs the host steers: the gremlin, the salesman and the tickle monster.
+// The NPCs: the walking ones the host steers (the gremlin, the salesman, the tickle monster), and what a character said to a friend.
 // Wire format and rules: docs/multiplayer.md. Everything from game.js arrives through ctx (MP_CTX in game.js).
 import {defineMessages} from './registry.js';
 
@@ -18,6 +18,13 @@ defineMessages('npcs',{
     if(!ctx.TS)ctx.TS=tsNew(m.x,m.z);
     ctx.TS.tx=m.x;ctx.TS.tz=m.z;ctx.TS.tyaw=m.y;ctx.TS.mv=+m.m||0;ctx.TS.pitching=!!m.p;ctx.TS.age=0;
   }},
+  // what a character just answered a friend standing by them: shown and spoken for anyone else close enough (src/npc-talk.js)
+  nsay:{from:'any',
+    validate:m=>Number.isInteger(m.d)&&Number.isInteger(m.i)&&m.i>=0&&m.i<1000&&typeof m.t==='string'&&m.t.length<=16&&typeof m.line==='string'&&m.line.length>0&&m.line.length<=300&&typeof m.n==='string'&&m.n.length<=24,
+    handle(m,from,ctx){
+      const {inRun,here,npcTalk,state}=ctx;
+      if(inRun&&here&&(state==='play'||state==='talk'||state==='pause'))npcTalk.remoteLine(m,from);
+    }},
   tk:{from:'host',handle(m,from,ctx){
     const {inRun,R}=ctx;
     if(!inRun||m.d!==R.depth)return;if(m.end){ctx.TK=null;return}

@@ -5,6 +5,7 @@
 // Weapon ranks use the same curve: 5 XP for each hit with that weapon type, and each rank is +1 to hit with it.
 // Pure: no DOM, no Three.js. Only the market's rules (src/bazaar-rules.js) and the market (src/bazaar.js) use it.
 import {bumpIn} from './market-stats.js';
+import {rankXp} from './lib/math.js';
 
 const checks=what=>'+1 per rank to '+what+' checks.';
 // stat: the market's stat names (STR, DEX, CON, INT, CHA). kind: 'roll' | 'knowledge' | 'trade'
@@ -44,7 +45,7 @@ export const SKILL_XP_PER_SUCCESS=5;   // a passed check with a roll skill
 export const SKILL_XP_PER_TRADE=5;     // a purchase (Barter)
 export const SKILL_XP_PER_LEVEL=100;   // skill XP to spend, for each level gained
 export const SPEND_STEP=10;            // the ledger's small spend, as the app's "+10" button
-export const xpForRank=rank=>{const r=Math.max(0,Math.min(MAX_SKILL_RANK,Math.floor(rank)));return 25*r*(r+1)};
+export const xpForRank=rank=>{const r=Math.max(0,Math.min(MAX_SKILL_RANK,Math.floor(rank)));return rankXp(r)};
 export const MAX_SKILL_XP=xpForRank(MAX_SKILL_RANK);
 export function rankForXp(xp){let r=0;while(r<MAX_SKILL_RANK&&xp>=xpForRank(r+1))r++;return r}
 const clampXp=n=>Math.max(0,Math.min(MAX_SKILL_XP,Math.floor(+n||0)));

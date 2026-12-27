@@ -49,6 +49,10 @@ export const ROOM_MOBS={
   'racing-pig':{name:'Racing Pig',room:'carnival'},
   'lab-robot':{name:'The Caretaker',room:'carnival'},
   follower:{name:'The Torchbearers',room:'carnival'},
+  'aritor-tidewalker':{name:'Tidewalker',room:'aritor'},
+  'aritor-padayipm':{name:'Padayipm',room:'aritor'},
+  'aritor-basodor':{name:'Basodor',room:'aritor'},
+  'aritor-bruskav':{name:'Bruskav',room:'aritor'},
 };
 
 // Same cone the maze uses: in front of the look direction and within maxDist.

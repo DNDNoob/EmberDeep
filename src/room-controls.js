@@ -17,6 +17,7 @@ export function roomActions(keys,buttons,{mode,mouse=false,touchPress=false,touc
     navLeft:(table||choice)&&action('navLeft'),navRight:(table||choice)&&action('navRight'),
     sprint:!!(keyboardSprint||padHeld('sprintHold',buttons)||padHeld('sprintLatch',buttons)),
     ride:action('shipRide')||action('ride'),
+    fly:!table&&!choice&&action('fly'),   // temporary: src/aritor/fly.js
   };
 }
 

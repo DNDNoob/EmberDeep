@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {FABRICATION_MODEL_SIZE,fabricationBayForPoint} from './fabrication-protocol.js';
+import {FABRICATION_BAY,FABRICATION_MODEL_SIZE} from './fabrication-protocol.js';
 import {TAU} from './lib/math.js';
 
 const {clamp,smoothstep}=THREE.MathUtils;
@@ -111,7 +111,7 @@ function segmentClearance(px,pz,ax,az,bx,bz){
 }
 
 export function fabricationPatrol(record,records){
-  const bay=fabricationBayForPoint(record),buffer=.29*record.scale,speed=SPEED*record.scale;
+  const bay=FABRICATION_BAY,buffer=.29*record.scale,speed=SPEED*record.scale;
   let length=0,angle=record.yaw;
   for(let i=0;i<8;i++){
     const direction=record.yaw+i*Math.PI/4,ux=Math.sin(direction),uz=Math.cos(direction);

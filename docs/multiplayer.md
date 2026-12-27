@@ -73,6 +73,15 @@ Senders stay where the feature lives: `mpSend({k:'...',...})` to everyone or
 `mpSend(m,id)` to one player. There is no sender table. `tools/mp_check.mjs`
 fails if a kind is sent with `mpSend({k:'x',...})` but nobody registered `x`.
 
+## What a character said to a friend (`nsay`)
+
+`{k:'nsay', d, t, i, line, n}` (`src/mp/npcs.js`, from `any`): sent by a player when a maze character answers them out of
+their own exchange. `d` floor, `t` the character's type, `i` its index in that floor's NPC list, `line` what it said
+(up to 300 characters), `n` the player's name (up to 24). A friend on the same floor who is within about 2.5 tiles with a
+clear line of sight gets a caption and hears it spoken; while it plays, their own words to that character wait, so nobody
+talks over themself. Every field is checked, and one sender is heard at most once every 1.5 seconds per character. Older
+clients don't know the kind and ignore it. Each player's memory of the character stays their own.
+
 ## The check
 
 `node tools/mp_check.mjs` (run by `tools/room_check.mjs`, so by CI) lists every
