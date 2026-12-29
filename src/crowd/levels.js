@@ -6,7 +6,7 @@
 // of time, unseen, so that stepping closer never waits. A change of level melts over `fade` seconds instead of popping.
 //
 //   const levels=createLevels({cap:6});
-//   levels.update(dt,people,eye,heading)      people: objects with x,y,z and `on`; heading: {x,z} the way the camera looks, optional
+//   levels.update(dt,people,eye,heading)      people: objects with x,y,z and `on` (near: how much their distance counts, 1); heading: {x,z} the way the camera looks, optional
 //   levels.of(p) -> {full,mid,far,slot}       how much of each level shows, 0..1 (full+mid+far is 1), and the full copy's slot or -1
 //
 // A slot is a full copy somebody holds. `onSlot(slot,p)` is called when a person takes one (dress it then) and `onSlot(slot,null)` when it is free.
@@ -34,7 +34,7 @@ export function createLevels(options={}){
     for(const p of people){
       if(!p||p.on===false)continue;
       let S=state.get(p);if(!S)state.set(p,S=fresh());
-      const dx=p.x-eye.x,dy=(p.y||0)-(eye.y||0),dz=p.z-eye.z,d=Math.hypot(dx,dy,dz);
+      const dx=p.x-eye.x,dy=(p.y||0)-(eye.y||0),dz=p.z-eye.z,d=Math.hypot(dx,dy,dz)*(p.near??1);
       S.seen=true;S.d=d;
       // someone just out of sight can wait; someone with a full copy already keeps it unless another is clearly nearer
       const back=heading&&d>1.5&&(dx*heading.x+dz*heading.z)/hl<-0.2*d;

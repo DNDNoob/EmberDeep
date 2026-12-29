@@ -537,7 +537,9 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     yield*groves.build();groves.done();
     // the great buildings' middle level is made before anyone asks
     for(const it of items)if(it.early){const objs=yield*it.make(1);for(const o of objs)vis(o,false);it.built[1]=objs;stats.built++;yield}
-    for(let k=0;k<5;k++)for(const lod of [2,1]){boatGeo(k,lod,false);yield}
+    // the boats at every distance, and what draws them, so none has to be built as it comes near
+    for(let k=0;k<5;k++)for(const lod of [2,1,0]){boatGeo(k,lod,false);yield;if(boats.some(b=>b.kind===k&&b.harness)){boatGeo(k,lod,true);yield}}
+    for(let i=0;i<2;i++){beast(i).g.visible=false;yield}
     ready=true;
   }
   let prep=null,time=0,lamped=false;

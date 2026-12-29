@@ -165,8 +165,9 @@ export function createDragonRide({P,walk,air,o,walker,last,scene,shadowScene,mat
   };
   // the rider leans with it: yours in the view from behind, a friend's in everyone else's
   const leaning=new THREE.Quaternion(),turnBy=new THREE.Quaternion();
-  R.poseAvatar=(avatar,id)=>{const on=id===undefined?R.riding:by!==null&&String(id)===by;avatar.rotation.x=avatar.rotation.z=0;if(!on)return;
-    turnBy.setFromEuler(avatar.rotation);leaning.setFromEuler(E.set(body.pitch*0.8,-body.yaw,-body.roll,'YXZ')).multiply(Q.setFromEuler(E.set(0,body.yaw,0,'YXZ')));avatar.quaternion.copy(leaning).multiply(turnBy)};
+  R.leanOf=(id,out)=>{if(!(id===undefined?R.riding:by!==null&&String(id)===by))return null;
+    return out.setFromEuler(E.set(body.pitch*0.8,-body.yaw,-body.roll,'YXZ')).multiply(Q.setFromEuler(E.set(0,body.yaw,0,'YXZ')))};
+  R.poseAvatar=(avatar,id)=>{avatar.rotation.x=avatar.rotation.z=0;if(!R.leanOf(id,leaning))return;turnBy.setFromEuler(avatar.rotation);avatar.quaternion.copy(leaning).multiply(turnBy)};
   R.seatPeer=(id,avatar)=>{const q=avatar.userData.doorBody;if(by===null||String(id)!==by||!q)return;seatOf(body,seat);Object.assign(q,{x:seat.x,y:seat.y,z:seat.z,vx:0,vz:0,bob:0,crouchBlend:0})};
   R.dispose=()=>{lift();node.removeFromParent();shade.removeFromParent();for(const q of own)q.dispose();for(const q of parts)q.geometry.dispose()};
   R.den=den;R.state=()=>({by,rest:rest.slice(),riding:R.riding,mode:F.mode});

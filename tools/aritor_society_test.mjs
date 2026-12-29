@@ -88,7 +88,7 @@ function keeper(skip=0){
   assert.equal(V.S.talkable(me).kind,'alms');const said=V.press(me);assert.equal(V.gems,0);assert.ok(/gem/.test(said),said);
   assert.equal(V.S.rep.R.deeds.at(-1).k,'charity');assert.ok(V.S.rep.score('crawler')>0,'charity raises it');
   assert.notEqual(V.S.talkable(me)?.kind,'alms','once a person');
-  a.remove();const b=beg(2,0);b.x=a.x;b.z=a.z;const none=V.press(me);assert.ok(/nothing to give/.test(none),none);assert.equal(V.S.rep.R.deeds.length,1);b.remove();
+  a.remove();const b=beg(2,0);b.x=a.x;b.z=a.z;assert.equal(V.S.talkable(me)?.kind,'talk','an empty purse: a word instead');const none=V.press(me);assert.ok(/: "/.test(none),none);assert.equal(V.S.rep.R.deeds.length,1);b.remove();
   console.log('  alms ok');V.end();
 }
 /* ---- the stalls ---- */

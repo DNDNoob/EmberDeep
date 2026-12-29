@@ -70,6 +70,13 @@
   #roomHud .carn-purse span,#roomHud .carn-purse em{padding:5px 12px;border-radius:99px;background:#2a100ee6;border:2px solid #e8b23a;color:#ffe6b0;font-style:normal}
   #roomHud .carn-purse .tick{border-color:#e0453c;color:#fff}
   #roomHud .carn-purse em{border-color:#7a8a9a;color:#c8d4e0}
+  #roomHud .ari-prompt{position:fixed;left:50%;bottom:calc(14vh + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:88vw;padding:5px 16px;border-radius:8px;background:#0c0a12a8;color:#ffe9c4;font-size:17px;letter-spacing:.02em}
+  #roomHud .ari-keys{position:fixed;left:calc(16px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:6px;font-size:14px;letter-spacing:.02em;color:#e8dcc8}
+  #roomHud .ari-keys b{min-width:14px;padding:1px 6px;border:1px solid #cdbfae99;border-radius:4px;background:#0c0a1299;text-align:center;font-weight:600}
+  #roomHud .ari-keys b:not(:first-child){margin-left:8px}
+  /* (the keys give way to the reply list where there is no room beside it) */
+  @media(max-width:900px){#roomHud:has(.talk-list) .ari-keys{display:none}}
+  body.touch #roomHud .ari-prompt{bottom:calc(30vh + env(safe-area-inset-bottom));font-size:15px}
   #roomHud .carn-prompt{position:fixed;left:50%;bottom:19vh;transform:translateX(-50%);display:flex;flex-direction:column;gap:2px;padding:9px 22px;border-radius:10px;background:#2a100ee0;border:2px solid #e8b23a}
   #roomHud .carn-prompt b{font-size:21px;color:#ffd866}
   #roomHud .carn-prompt span{font-size:15px;color:#fff2d6}

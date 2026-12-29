@@ -48,6 +48,7 @@ Outside the square everything is lake or backdrop.
 | `people/book.js`, `people/lines.js` | Who the townspeople are (names, ties, factions, habits) and what they say. Pure |
 | `people/society.js` | Gossip and reputation at work: talk, remarks, alms, stall theft, event news, the law's notices. No THREE |
 | `people/talk.js`, `people/chat.js`, `people/everyday.js` | Open talk: personas, who hears the player, memories, everyday lines. Pure |
+| `people/passers.js` | A name, a trade and a nature for whoever has no entry in the book, so anybody can be talked to. Pure |
 | `people/watch.js`, `people/posters.js` | The guards' minds (recognize, chase, catch) and the WANTED posters on the notice boards |
 | `room.js` | The visit: walking, door, dial, date, sounds, Mob Archive |
 
@@ -407,6 +408,11 @@ the sunset, and leaves by walking back through it. The line in `FOREWORD` shows 
 - **Achievement** `aritorRing`: every 50 m stretch of Gado's Thoroughfare visited on foot, within the road, in one visit.
 - **Metal dragon:** see the end of this page.
 - **Sound:** `aritor-*` soundscapes in `src/ambience.js`, `aritor*` one-shots in `src/sfx/rooms.js`.
+- **On the screen** (`words` in `room.js`): a line near the bottom names what use would do just now ("E talk to Maren", "E sit"), and the bottom
+  left corner keeps the keys of the journal and the map in view (touch has its own buttons; a controller finds both on the pause panel). These
+  only name controls. What a stall's goods, a street event or a curio is about stays for the player to find ("No hints", `docs/strange-doors.md`).
+  While the reply list is open nobody else is offered a word ("talk to …" is hidden), and on a narrow screen (900 px or less) the keys give way to it.
+- **The journal and its map** open here on every kind of visit, the Door Archive's too (elsewhere an archive replay has no journal).
 
 Check it with `node tools/aritor_room_test.mjs` (`--node` for the walking half alone, a few seconds; the browser half needs a built `index.html`).
 
@@ -469,7 +475,7 @@ square has a price board. See `docs/aritor-trade.md`.
 
 The city uses the same engines as the desert market (`docs/gossip.md`, `docs/reputation.md`) on one book, `cityBook(P)`: everyone at a keep
 spot, the guards, the first pair of each beat, the sergeants and captains, and a few children and a carter. Ordinary passers-by are nobody in
-particular. `society.js` runs it; `room.js` only builds it, hands it the press and shows its fade. Saved under `'aritor'` as
+particular until the player turns to them (`passers.js`, "Talk" below). `society.js` runs it; `room.js` only builds it, hands it the press and shows its fade. Saved under `'aritor'` as
 `{v:1,gossip,rep,book}` (`book` is the small copy of the people met, for the journal).
 
 Besides the counters and posts there are **seats** (`people/seats.js`, `seatPeople(P)`, the last step of `buildPlan`): outdoor spots that get
@@ -484,13 +490,17 @@ robes with white stripes, they serve on the northern front, where acolytes also 
 Generated names are Koshan: about a third carry a Holy Name (`HOLY_NAMES`, shared, never by neighbors), and surnames follow a trade or place.
 Person ids are spot ids and stay; a save made earlier keeps its old names in its journal copy until the next visit.
 
-- **Talk:** use while looking at a named person (2.3 m; 3.2 m across a market stall). Each press goes on: who they are, something of theirs,
-  the day's stories they have that the player has not heard (one a press, at most two) and then the town's own news, someone they know, then
-  small talk. Nobody who thinks little of the player tells any news. No panel, and walking away ends it. The hated and enemies of the state are refused.
+- **Talk:** use while looking at anybody (2.3 m; 3.2 m across a market stall), in the same room and on the same floor. They greet and the reply
+  list opens ("Open talk" below); walking away ends it. The hated and enemies of the state are refused, and somebody asleep is left to sleep.
   The door, the dial, a curio and a street event's target take the press first.
+- **Passers-by:** a grown passer-by becomes a lasting person on the first press (`made.js`, "The crowd" under Jobs). Everybody else, and
+  everybody once that list is full or when spoken to aloud (`passers.js`; the reply list opens on them too), is given an entry in the book for the visit: a Koshan name, a role
+  and a line about their work by kind (`WALKS`; add a row for a new kind), traits and one detail, from the hash of who they are. The same body is
+  the same person while it is about; whoever stands at a spot of the plan is the same on every visit. They have no ties and no news, they are
+  hidden from anything that lists `book.people`, and nothing of theirs is saved or put in the journal. `node tools/aritor_passers_test.mjs`.
 - **Remarks:** now and then someone close says something: more often a piece of the day's news, which counts as heard, else something about
   the player from what they have heard and how the player stands.
-- **Alms:** use on a pauper gives one gem, once a person a visit.
+- **Alms:** use on a pauper gives one gem, once a person a visit; after that, or with an empty purse, one talks with them.
 - **Stalls:** crouch at the customer's side of a stall and use it: something small, worth a gem, once a stall a visit. The keeper and
   whoever is near may see (not if turned away; night and a tight crowd help). Unseen, it is a crime with no name until someone works it out.
 - **Witnesses:** an unnamed City Guard counts as the nearest post sergeant, an unnamed King's Guard as the royal captain, and passers-by
@@ -509,19 +519,18 @@ others the guard stays where they stood. Spectators have none.
 
 ### Open talk (`chat.js`, `talk.js`, `everyday.js`)
 
-Every named person can be talked with, through `src/conversation.js` (`docs/conversations.md`).
+Everybody can be talked with, through `src/conversation.js` (`docs/conversations.md`).
 
 - **Personas:** `createPersonas(book)` makes each one from the book and their id: place, story (their details), a plain manner (by kind and
   traits), opinions, what they know (their ties' notes), two everyday lines a category (`everyday.js`: grown people, children and guards have
   their own; counters add a line about the trade, priests, scholars, sercies and workers one about their work) and an `about` row for each tie, in the first person. With no AI those lines are the answers.
-- **Out loud:** with the microphone on, named people within 5 feet hear the player (the 3 nearest at most; across a stall's counter counts),
-  not through a store's wall, not a guard giving chase, nobody while flying. They stop, face the player and answer in turn. Unnamed passers-by
-  don't answer. A question after news ("any news?", "heard anything?", "any rumors?") put to someone with an unheard story gets that story,
+- **Out loud:** with the microphone on, people within 5 feet hear the player (the 3 nearest at most; across a stall's counter counts),
+  not through the wall of a store or a home, not a guard giving chase, nobody while flying. They stop, face the player and answer in turn. A question after news ("any news?", "heard anything?", "any rumors?") put to someone with an unheard story gets that story,
   and it goes in the journal. When nobody will talk (hated, or an enemy of the state), whoever was spoken to says so. Children are captions only.
 - **The talk button** (`replies.js`): they greet (the first time with their name and role; someone talked with on an earlier visit greets from
   what they remember) and a reply list opens low on the screen: three replies (`docs/conversations.md`), then the topics that still have
   something behind them ("Heard any news?": a story first, then the town's talk; "Tell me about yourself"; "Who do you know around here?"),
-  Speak, Say something… and Goodbye. The player keeps looking and walking: number keys, or arrows / d-pad and Use, or a tap; T types. It
+  Speak, Say something… and Goodbye. The player keeps looking and walking: number keys, or arrows / d-pad and Use, or a tap; T types. Use picks a row only while the player is turned to whoever the list is open on; turned to anything else, it shuts the list and does that. It
   shuts on Goodbye, Q / B (Esc too when the page gets it: with the mouse captured it pauses instead), walking off, a press toward something else, a chase or taking flight. The panel shows their latest line, so it
   is not captioned too; others chiming in are. Nobody who refuses to talk gets a list. Remarks in passing wait while anybody is talking.
 - **Memory:** saved as `talk` beside gossip and reputation, the 60 most recent people actually talked with. What `/notes` finds goes the
@@ -563,6 +572,10 @@ same with `made:false`. `cleanSelf` is the only way in: whatever a save holds co
 - In the city (`people/society.js`, option `self`): the crawler goes by this name, two or three neighbors hear once that somebody new is
   about (`selfLine`, never the secret), a people is first taken a little more or less warmly (what someone will tell, and a remark or two).
   Reputation is untouched and nobody is turned away for it.
+- **How they look to others** (`bodies.js`): friends, and the player in the J views and from the dragon's back, see the person made in the
+  threshold, drawn by the city's crowd (`life.guests`), not the crawler's old figure. A party is told each one's people and look once (room event
+  `self`, kept by the host in `room.shared.selves` for late comers). The old figure shows until the crowd's models are in, and for a friend
+  whose game does not say.
 - The journal's You tab has it all under "In Aritor", the secret too: it is the player's own book.
 
 `node tools/aritor_self_test.mjs`.
