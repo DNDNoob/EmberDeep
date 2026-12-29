@@ -60,6 +60,7 @@ try{
     const leave=()=>{
       if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();
       if(g.journal.isOpen)g.journal.close('auto');
+      if(g.leaveAsk.isOpen){g.leaveAsk.close();tick(1)}
       if(g.activeStation)g.closeStation();
       if(g.state==='room')g.roomLeave();
       if(g.talk)g.closeTalk();
@@ -112,7 +113,7 @@ try{
       state:g.state,lobbyPaused:g.lobbyPaused,roomPaused:g.roomPaused,station:g.activeStation||'',
       mode:g.state==='room'?g.ROOMS.controlMode():'',kind:g.state==='room'?g.ROOMS.kind:'',
       toast:document.getElementById('toast').textContent,
-      vis:['pause','talk','dead','lobbyPause','chat','phone','journal'].filter(vis).join(','),
+      vis:['pause','talk','dead','lobbyPause','chat','phone','journal','leaveAsk'].filter(vis).join(','),
       body:[...document.body.classList].filter(c=>c!=='playing').sort().join(' '),
       keys:Object.keys(g.keys).filter(k=>g.keys[k]).join(','),
       ri,jumpQ:+(g.P.jumpQ||0)>0,sel:g.pot.sel,depth:g.R.depth,

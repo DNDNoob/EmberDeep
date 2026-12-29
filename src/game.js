@@ -43,6 +43,7 @@ import {RESEARCH_UNLOCKS,RESEARCH_MOBS,ROOM_RESEARCH,hallArchiveId,newResearchAr
 import {createPhone} from './phone.js';
 import {UPG,levelFrom} from './upgrades.js';
 import {createJournal,JOURNAL_TABS} from './journal/index.js';
+import {createLeaveAsk} from './leave-ask.js';
 import {speciesById} from './journal/nature-species.js';
 import {createSketcher} from './journal/studio.js';
 import {ASSETS} from './assets/index.js';
@@ -8643,8 +8644,56 @@ function journalWatch(){
 }
 $('journalBtn').addEventListener('click',()=>journal.open());
 (window.requestIdleCallback||(f=>setTimeout(f,800)))(()=>journal.build());
+/* ---------- "Leave the game?" ----------
+   Esc in a visit from an archive, and T or controller Back there or on the pause panel, ask before going to the lobby
+   (src/leave-ask.js is the window). It holds what it opened over the way the journal does: alone everything stops, a shared
+   game goes on without this player's input. Buttons that say they leave, and the end of a run, go straight there. */
+let leaveHeld=null;
+const leaveAsk=createLeaveAsk(document,{
+  onShow(){
+    const over=state==='room'&&roomPaused?'roomPause':state;   // over a panel, or a conversation, that panel already holds the game
+    leaveHeld={over,run:archiveRun,depth:R.depth,kind:ROOMS.kind,down:!!(P.down||P.ko),lock:leaveHeld?.lock||!!document.pointerLockElement};
+    if(over==='play')state='pause';else if(over==='room')roomPaused=true;
+    pausedAt=performance.now();freeInput();W.hold=false;
+    if(document.pointerLockElement){usingLock=false;document.exitPointerLock()}
+  },
+  onStay(by){
+    const h=leaveRelease();if(!h)return;
+    if(by==='pad')pad.settle=performance.now()+600;
+    else if(h.lock&&!touch.on&&(h.over==='play'||h.over==='room'))lock();
+  },
+  onLeave(by){
+    leaveRelease();
+    if(by==='pad')pad.settle=performance.now()+600;
+    if(archiveRun)finishArchive();else toTitle();
+  }});
+function leaveText(){
+  if(archiveRun?.mastery&&MP.on)return MP.host?'You will go back to the lobby, and the challenge ends for everyone.':'You will go back to the lobby. Your friends can finish without you.';
+  if(MP.on)return 'You will go back to the lobby and leave your friends\' game. They can keep playing.';
+  return archiveRun||lobbyVisit?'Your visit will end and you will go back to the lobby.':'This run will end and you will go back to the lobby.';
+}
+// lostLock: the mouse was captured until this very press, so it is taken back if the player stays
+function askLeave(lostLock=false){
+  if(leaveAsk.isOpen||loading||journal.isOpen||!['play','room','pause','talk'].includes(state))return;
+  phone.close();if(activeStation==='lift')closeStation();
+  leaveHeld={lock:lostLock};
+  leaveAsk.open(leaveText());
+}
+function leaveRelease(){
+  const h=leaveHeld;leaveHeld=null;if(!h)return null;
+  if(h.over==='play'&&state==='pause')state='play';else if(h.over==='room')roomPaused=false;
+  pausedAt=performance.now();
+  return h;
+}
+// it shuts by itself when what it asked about is over: a friend ended the challenge, the floor changed, the player fell
+function leaveWatch(){
+  const h=leaveHeld;if(!h)return;
+  if(!leaveAsk.isOpen){leaveRelease();return}
+  const now=h.over==='play'?'pause':h.over==='roomPause'?'room':h.over;
+  if(loading||state!==now||archiveRun!==h.run||R.depth!==h.depth||now==='room'&&(!roomPaused||ROOMS.kind!==h.kind)||now==='pause'&&!h.down&&(P.down||P.ko)){leaveAsk.close();leaveRelease()}
+}
 // The scene the binding table is asked about: the game state, with the lobby and room pause overlays as their own scenes.
-const inputScene=()=>journal.isOpen?'journal':lobbyPaused?'lobbyPause':roomPaused?'roomPause':state;
+const inputScene=()=>leaveAsk.isOpen?'leaveAsk':journal.isOpen?'journal':lobbyPaused?'lobbyPause':roomPaused?'roomPause':state;
 const ap=(id,e)=>actionPressed(id,e,inputScene());
 addEventListener('keydown',e=>{
   if(shipNameDone){
@@ -8681,7 +8730,7 @@ addEventListener('keydown',e=>{
     if(!walking||isTextEntry(e.target))return;
   }
   if(archiveRun&&(actionPressed('finishArchive',e)||actionPressed('finishArchiveEsc',e)&&state==='room'&&roomMode!=='table'&&roomMode!=='read')){
-    e.preventDefault();finishArchive();return;
+    e.preventDefault();if(!e.repeat)askLeave();return;
   }
   if((state==='title'||activeStation)&&(e.code==='Tab'||e.target?.closest?.('button')&&(e.code==='Enter'||e.code==='Space')))return;
   if(e.target===$('archiveBack')&&(e.code==='Enter'||e.code==='Space'))return;
@@ -8691,7 +8740,7 @@ addEventListener('keydown',e=>{
     if(go||e.code==='Tab'||e.code==='Space')e.preventDefault();
     if(e.repeat)return;
     if(go){if(lobbyPaused)lobbyPauseHide(true);else roomPauseHide(false)}
-    else if(roomPaused&&ap('quitToTitle',e))toTitle();
+    else if(roomPaused&&ap('quitToTitle',e))askLeave();
     return;
   }
   if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
@@ -8766,7 +8815,7 @@ addEventListener('keydown',e=>{
     else{const i=actionIndex('talkChoose',e,state);if(i>=0&&talk&&i<talk.opts.length){talk.sel=i;pickTalk()}}
   }else if(state==='pause'){
     if(ap('pauseResume',e)||(ap('pauseBack',e)&&performance.now()-pausedAt>300))resume(false);
-    if(ap('quitToTitle',e))toTitle();
+    if(ap('quitToTitle',e))askLeave();
   }else if(state==='dead'){
     if(ap('deadRestart',e))startFromMenu();
     if(ap('deadRetry',e))startFromMenu(R.seed,R.startDepth);
@@ -8807,10 +8856,16 @@ document.addEventListener('pointerlockchange',()=>{
   else if(usingLock){
     usingLock=false;
     if(state==='title'&&!shipNameDone)lobbyPauseShow();
+    else if(state==='room'&&archiveRun)archiveLockLost();
     else if(state==='room')roomPauseShow();
     else pause();
   }
 });
+// Esc with the mouse captured only ever reaches the page as a lost pointer. Not when another window took the focus, and not where the room keeps Esc for itself.
+function archiveLockLost(){
+  if(touch.on||!document.hasFocus()||onMooseTable()||['table','read'].includes(ROOMS.controlMode()))return;
+  askLeave(true);
+}
 const onMooseTable=()=>state==='room'&&ROOMS.kind==='moose'&&ROOMS.state()?.table;
 document.addEventListener('pointerdown',e=>{
   noteDevice(e.pointerType==='touch'?'touch':'keyboard');
@@ -8938,7 +8993,7 @@ document.addEventListener('touchstart',()=>{if(P.hug)grannyMash()},{capture:true
 // optional gamepad
 // Xbox-style controller (standard mapping): sticks move and look, A jump, X/B/RT flash,
 // LT/LB/left-stick click sprint, Y map, Start pause, Back quits to title from a menu
-const pad={mx:0,my:0,lx:0,ly:0,sprint:false,jump:false,prev:[],roomButtons:[],gp:null,id:''};
+const pad={mx:0,my:0,lx:0,ly:0,sprint:false,jump:false,settle:0,prev:[],roomButtons:[],gp:null,id:''};
 function pickPad(){
   const list=navigator.getGamepads?navigator.getGamepads():[];let best=null;
   for(const g of list){if(!g||!g.connected||g.buttons.length<10||g.axes.length<4)continue;if(g.mapping==='standard')return g;if(!best)best=g}
@@ -8964,6 +9019,16 @@ function pollPad(){
   const lx=curve(gp.axes[2]||0),ly=curve(gp.axes[3]||0);
   pad.lx=lx*(0.45+0.55*Math.abs(lx))*sens;pad.ly=ly*(0.45+0.55*Math.abs(ly))*sens;
   if(gp.buttons.some((_,i)=>B(i))||pad.mx||pad.my||lx||ly)noteDevice('controller');
+  if(leaveAsk.isOpen){
+    pad.mx=pad.my=pad.lx=pad.ly=0;pad.roomButtons.length=0;leaveAsk.pad(ph,gp.axes[0]||0,gp.axes[1]||0);
+    for(let i=0;i<gp.buttons.length;i++)pad.prev[i]=B(i);
+    return;
+  }
+  // the press that answered the window is not also a jump: the controller's buttons count again once they are let go
+  if(pad.settle){
+    if(performance.now()<pad.settle&&gp.buttons.some((_,i)=>B(i))){pad.roomButtons.length=0;for(let i=0;i<gp.buttons.length;i++)pad.prev[i]=B(i);return}
+    pad.settle=0;
+  }
   if(journal.isOpen){
     const axes={lx:pad.lx/(sens||1),ly:pad.ly/(sens||1),zoomIn:padMatch('journalZoomIn',B)?1:0,zoomOut:padMatch('journalZoomOut',B)?1:0};
     pad.mx=pad.my=pad.lx=pad.ly=0;pad.roomButtons.length=0;journal.pad(hit,axes);
@@ -8972,7 +9037,7 @@ function pollPad(){
   }
   if(lobbyPaused||roomPaused){
     if(ph('overlayResume')||(lobbyPaused&&ph('lobbyResumeAlt')))lobbyPaused?lobbyPauseHide(false):roomPauseHide(false);
-    else if(roomPaused&&ph('quitToTitle'))toTitle();
+    else if(roomPaused&&ph('quitToTitle'))askLeave();
     for(let i=0;i<gp.buttons.length;i++)pad.prev[i]=B(i);
     return;
   }
@@ -8989,7 +9054,7 @@ function pollPad(){
       }
     }else if(ph('stationLeft')||ph('stationRight'))adjustStationControl(ph('stationLeft')?-1:1);
   }else if(state==='play'){
-    if(archiveRun&&ph('finishArchive')){finishArchive();pad.prev[PAD.BACK]=true;return}
+    if(archiveRun&&ph('finishArchive')){askLeave();pad.prev[PAD.BACK]=true;return}
     if(P.hug&&ph('grannyMash')){grannyMash();pad.prev=gp.buttons.map((_,i)=>B(i));return}
     pad.jump=pd('jump')&&performance.now()>padHold;
     pad.curl=FX.hedge>0&&pd('hedgeCurl');pad.roll=FX.hedge>0&&pd('hedgeRoll');   // the hedgehog borrows LB and the right stick click
@@ -9026,7 +9091,7 @@ function pollPad(){
     if(ph('pause'))lobbyPauseShow(true);   // ship settings when the intro is up, else the lobby pause
     else if(ph('titleUse'))hub.interact();
   }
-  else if(state==='room'&&archiveRun&&ph('finishArchive'))finishArchive();
+  else if(state==='room'&&archiveRun&&ph('finishArchive'))askLeave();
   else if(state==='room'&&ph('pause'))roomPauseShow(true);
   else if(state==='room'&&ph('mash'))ROOMS.mash();
   else if(state==='talk'&&talk&&talk.inv)invPad(hit,gp);
@@ -9037,7 +9102,7 @@ function pollPad(){
     pad.psy=sy;
     if(ph('talkPick'))pickTalk();else if(ph('talkClose'))closeTalk();
   }
-  else if(state==='pause'){if(ph('pauseResume'))resume(false);else if(ph('quitToTitle'))toTitle()}
+  else if(state==='pause'){if(ph('pauseResume'))resume(false);else if(ph('quitToTitle'))askLeave()}
   else if(state==='dead'){if(ph('deadRestart'))startFromMenu();else if(ph('deadRetry'))startFromMenu(R.seed,R.startDepth);else if(ph('quitToTitle')||ph('deadTitle'))toTitle()}
   for(let i=0;i<gp.buttons.length;i++)pad.prev[i]=B(i);
 }
@@ -10206,6 +10271,7 @@ function step(now){
   const dt=Math.min(raw,0.05);
   pollPad();
   journalWatch();
+  leaveWatch();
   if(mobRecorder&&(mobRecorder.until!==null&&mobRecorder.until<=R.time||P.down||P.ko||state==='dead'||state==='title'))showMobRecorder(null);
   phoneCalls.tick();
   const phoneAvailable=canUsePhone();
@@ -12093,6 +12159,6 @@ const MP_CTX={
   get sharedFieldwork(){return sharedFieldwork},set sharedFieldwork(v){sharedFieldwork=v},
   get state(){return state}
 };
-window.__game={mazePiece,mazeMob,mazeBoss,PZ,prizeView,prizeDef,journal,npcTalk,doorPreload,npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={mazePiece,mazeMob,mazeBoss,PZ,prizeView,prizeDef,journal,leaveAsk,startArchive,npcTalk,doorPreload,npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);
