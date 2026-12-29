@@ -9,6 +9,7 @@
 //   door = {group,leaf,setOpen(0..1)}, dial = {group,rings,turn(i,angle)}.
 import * as THREE from 'three';
 import {CHUNKS,QUALITY} from './config.js';
+import {waysideSteps} from '../assets/aritor-wayside.js';
 import {createStream,frameBudget} from './stream.js';
 import {civicExterior} from '../assets/aritor-civic.js';
 import {toWorld,KIND_NAMES,FLAG,LOT} from './plan.js';
@@ -23,6 +24,7 @@ import {priceBoard,SHIP_BOARD} from '../assets/aritor-trade.js';
 import {createGroves} from './trees.js';
 import {ARITEA_COURT,COURT_BEDS,COURT_LAMPS,SANCTUARY} from '../assets/aritor-palace.js';
 import {Kit,MAT} from '../assets/aritor-kit.js';
+import {quayWall} from './stonework.js';
 import {lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
 import {mulberry32,hash2} from '../lib/rng.js';
 import {clamp,lerp,TAU} from '../lib/math.js';
@@ -108,20 +110,27 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   };
   const discard=(it,l)=>{if(!it.built[l])return;for(const o of it.built[l])drop(o);it.built[l]=null;stats.disposed++;if(it.shown===l)it.shown=-1};
 
-  /* ---------- the skyline: lod 2 of everything in one mesh, each item a range of its index ---------- */
-  const sky={parts:[],ranges:new Map(),obj:null,full:null,dirty:false,hidden:new Set(),
+  /* ---------- the skyline: lod 2 of everything over one set of buffers, a mesh for each square of 2600 m (what is behind the eye is not
+     drawn), each item a range of its square's index ---------- */
+  const SQ=2600,sky={parts:[],ranges:new Map(),cells:new Map(),hidden:new Set(),
     add(it,g){if(g)this.parts.push([it,own(g)])},
     *build(){
-      let at=0;for(const [it,g] of this.parts){const n=g.index.count;this.ranges.set(it,[at,n]);at+=n}
+      let at=0;const spans=this.parts.map(([it,g])=>{const n=g.index.count,s=[it,at,n];at+=n;return s});
       const g=yield*merge(this.parts.map(p=>p[1]));for(const [,q] of this.parts)free(q);this.parts=[];if(!g)return;
-      this.full=g.index.array.slice();stats.skylineTris=this.full.length/3;own(g);this.obj=mesh(g,false,{cull:false});this.dirty=true;
+      own(g);const I=g.index.array,P=g.attributes.position.array,by=new Map(),v=new THREE.Vector3();stats.skylineTris=I.length/3;
+      for(const s of spans){const k=Math.floor(s[0].x/SQ)+','+Math.floor(s[0].z/SQ);(by.get(k)||by.set(k,[]).get(k)).push(s)}
+      for(const [k,list] of by){const full=new Uint32Array(list.reduce((n,s)=>n+s[2],0)),box=new THREE.Box3();let n=0;
+        for(const [it,s,len] of list){full.set(I.subarray(s,s+len),n);this.ranges.set(it,[k,n,len]);n+=len}
+        for(let i=0;i<n;i++){box.expandByPoint(v.fromArray(P,full[i]*3));if(i%30000===29999)yield}
+        const q=new THREE.BufferGeometry();for(const a in g.attributes)q.setAttribute(a,g.attributes[a]);q.setIndex(new THREE.BufferAttribute(full.slice(),1));q.boundingBox=box;q.boundingSphere=box.getBoundingSphere(new THREE.Sphere());
+        this.cells.set(k,{full,obj:mesh(own(q)),dirty:true});yield}
     },
-    hide(it,v){if(this.hidden.has(it)===v||!this.ranges.has(it))return;v?this.hidden.add(it):this.hidden.delete(it);this.dirty=true},
+    hide(it,v){const r=this.ranges.get(it);if(!r||this.hidden.has(it)===v)return;v?this.hidden.add(it):this.hidden.delete(it);this.cells.get(r[0]).dirty=true},
     flush(){
-      if(!this.dirty||!this.obj)return;this.dirty=false;const I=this.obj.geo.index.array,F=this.full;let n=0,from=0;
-      const skip=[...this.hidden].map(it=>this.ranges.get(it)).sort((a,b)=>a[0]-b[0]);
-      for(const [s,len] of [...skip,[F.length,0]]){I.set(F.subarray(from,s),n);n+=s-from;from=s+len}
-      this.obj.geo.index.needsUpdate=true;this.obj.geo.setDrawRange(0,n);
+      for(const [k,c] of this.cells){if(!c.dirty)continue;c.dirty=false;const I=c.obj.geo.index.array,F=c.full;let n=0,from=0;
+        const skip=[...this.hidden].map(it=>this.ranges.get(it)).filter(r=>r[0]===k).sort((a,b)=>a[1]-b[1]);
+        for(const [,s,len] of [...skip,[k,F.length,0]]){I.set(F.subarray(from,s),n);n+=s-from;from=s+len}
+        c.obj.geo.index.needsUpdate=true;c.obj.geo.setDrawRange(0,n);c.obj.main.visible=n>0}
     },
   };
 
@@ -136,7 +145,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=opt.early&&lod===0?(yield*pieces(g,120)).map(q=>mesh(own(q),true)):[mesh(own(g),lod===0&&opt.shadow!==false)];
       // a piece of the palace seen at its middle level still throws its shadow while the whole is near (plan() below)
       if(opt.anchor&&lod===1){const s=stand(g);s.main.layers.enable(2);objs.push(s)}
-      if(opt.early&&lod===0){for(const o of objs)o.shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.cast&&lod===0){const low=yield*this.geo(1);if(low){const c=caster(own(low));c.main.layers.set(3);objs.push(c)}}if(opt.low&&lod===0)objs[0].shadow?.layers.set(3);if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
+      if(opt.early&&lod===0){for(const o of objs)o.shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.wide&&lod===0){for(const o of objs)o.shadow?.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.cast&&lod===0){const low=yield*this.geo(1);if(low){const c=caster(own(low));c.main.layers.set(3);objs.push(c)}}if(opt.low&&lod===0)objs[0].shadow?.layers.set(3);if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
   // ---- landmarks ----
   const seeded=(p,i)=>({...p,seed:p.seed??(Math.abs(Math.round(p.x*7+p.z*13))%997)+1});
   const stepsDeck=P.decks.find(d=>d.kind==='palacesteps');
@@ -158,15 +167,18 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   // Sercie Tower, its crag and its bridge, each drawn as finely as one is near to it
   for(const p of places('sercie'))for(const [section,z,r,near] of [['rock',0,60,170],['bridge',-92,70,170],['halls',8,36,190],['tower',2,40,230]]){const [x,wz]=toWorld(p,0,z);
     family([p],1,function*(p,lod){const g=yield*LANDMARKS.sercie.steps({...p,lod,section});return yield*place(g,p)},{keep1:true,early:true,x,z:wz,r,...great,d0:Math.min(near,great.d0??near)})}
-  for(const id of ['tega','oboras','gate','quad'])family(places(id),400,landmark,{d0:220,d1:900});
+  for(const id of ['tega','oboras','gate','quad'])family(places(id),400,landmark,{d0:id==='gate'?140:220,d1:900,...(id==='gate'?{shadow:false,cast:true}:{})});
   family(places('college'),500,landmark,{d0:220,d1:1100});
   family(places('school'),300,landmark,{d0:200,d1:800});
   family(places('belltower'),500,landmark,{d0:200,d1:900});
   // the crowns of the hills (assets/aritor-monuments.js)
   family(places('hillmark'),1,function*(p,lod){return yield*place(yield*monumentSteps({form:p.form,seed:3,lod}),p)},{d0:150,d1:900});
-  family([...places('wall'),...places('walltower')],420,landmark,{d0:170,d1:800});
+  family([...places('wall'),...places('walltower')],200,landmark,{d0:120,d1:800,shadow:false,cast:true});
   // the civic buildings (civic/): their outsides
-  family((P.civic||[]).filter(b=>!b.def.at),1,function*(b,lod){const k=new Kit();yield*civicExterior(k,b,lod);const g=yield*k.buildSteps();return yield*place(g,b)},{d0:150,d1:800});
+  const outside=function*(b,lod){const k=new Kit();yield*civicExterior(k,b,lod);const g=yield*k.buildSteps();return yield*place(g,b)};
+  family((P.civic||[]).filter(b=>!b.def.at&&!b.def.yard),1,outside,{d0:150,d1:800,wide:true});
+  // (a yard full of small things: its middle level casts for it)
+  family((P.civic||[]).filter(b=>!b.def.at&&b.def.yard),1,outside,{d0:150,d1:800,shadow:false,cast:true});
   // ---- the plaza and the square ----
   for(const p of places('mosaic'))family([p],1,function*(p,lod){
     // laid on the ground itself, which is not quite level under it
@@ -180,6 +192,12 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   family(places('quay'),380,function*(p,lod){
     const seed=Math.abs(Math.round(p.x*3+p.z))&2047,g=p.pier?A.pier({seed,lod,w:p.w,d:p.d,y:p.y+0.03}):A.quay({seed,lod,w:p.w,d:p.d,y:p.y-(seed%5)*0.006});
     return world(g,p,0)},{d0:200,d1:1100});
+  // ---- the walls that hold the town over the quays (stonework.js) ----
+  family((P.quayWalls||[]).map(q=>({...q,r:q.w/2+4})),1,function*(q,lod){const k=new Kit();quayWall(k,q,Math.min(lod,1));return yield*k.buildSteps()},{d0:130,d1:900});
+  // ---- the older road's ruins, the woods path's flags, the edges of the stream (wayside.js) ----
+  {const far=new Set(['column','lintel','head','hand','wreck','pier']);
+    family((P.wayside||[]).filter(c=>c.parts.some(p=>far.has(p.kind))),46,(c,lod)=>waysideSteps(c.parts,Math.min(lod,1)),{d0:70,d1:420,far:false});
+    family((P.wayside||[]).filter(c=>!c.parts.some(p=>far.has(p.kind))),46,(c,lod)=>waysideSteps(c.parts,Math.min(lod,1)),{d0:46,d1:190,far:false,shadow:false})}
   // ---- wells and fountains (the plan lists them among the chunks' props) ----
   const water=[];for(const c of P.props)for(const p of c)if(p.kind==='well'||p.kind==='fountain')water.push({...p,id:p.kind,r:4});
   const jetGeo=new Map(),jets=[];
@@ -355,14 +373,14 @@ void main(){float t=fract(uTime*dat.x+dat.y);vec3 p=position;p.y+=t*t*14.0+t*16.
     for(const m of meshes){m.frustumCulled=false;m.matrixAutoUpdate=false}
     bands.push({iA,iB,g,sg,cap});
   }
-  lanternBand(0,quality==='low'?220:640,true);lanternBand(1,quality==='low'?1400:3200,false);
+  lanternBand(0,quality==='low'?220:640,true);lanternBand(1,quality==='low'?1400:3200,false);lanternBand(2,quality==='low'?1400:3200,false);   // (from 240 m a post is a few pixels tall)
   const lastFill=new THREE.Vector2(1e9,1e9);
   function fill(eye){
     if(Math.hypot(eye.x-lastFill.x,eye.z-lastFill.y)<8)return;lastFill.set(eye.x,eye.z);
-    const n=[0,0],R=midR;
+    const n=[0,0,0],R=midR;
     for(let j=Math.floor((eye.z-R)/cell);j<=(eye.z+R)/cell;j++)for(let i=Math.floor((eye.x-R)/cell);i<=(eye.x+R)/cell;i++)for(const q of grid.get(i+4096*j)||[]){
       const o=q*4,d=Math.hypot(lanterns[o]-eye.x,lanterns[o+2]-eye.z);if(d>R)continue;
-      let b=d<nearR?0:1;if(b===0&&n[0]>=bands[0].cap)b=1;const B_=bands[b];if(n[b]>=B_.cap)continue;const at=n[b]++*4;
+      let b=d<nearR?0:d<240?1:2;if(b===0&&n[0]>=bands[0].cap)b=1;const B_=bands[b];if(n[b]>=B_.cap)continue;const at=n[b]++*4;
       B_.iA.array.set([lanterns[o],lanterns[o+1],lanterns[o+2],1],at);B_.iB.array.set([lanterns[o+3],(q*0.137)%1,0,0],at);
     }
     bands.forEach((b,i)=>{b.g.instanceCount=n[i];if(b.sg)b.sg.instanceCount=n[i];b.iA.needsUpdate=b.iB.needsUpdate=true});
@@ -451,7 +469,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
   /* ---------- boats ---------- */
   const KINDS=[h=>B.ship({seed:1,lod:h}),h=>B.ship({seed:2,lod:h}),h=>B.barge({lod:h}),h=>B.fishingBoat({seed:3,lod:h}),h=>B.patrolBoat({lod:h})];
   const boatGeo=(kind,lod,harness)=>tpl(`boat${kind}.${lod}.${harness?1:0}`,()=>harness?[B.ship,B.ship,B.barge,B.fishingBoat,B.patrolBoat][kind]({seed:kind===1?2:kind===3?3:1,lod,harness}):KINDS[kind](lod));
-  const boats=[];
+  const boats=[],fleet=new Map();   // fleet: the distant boats of one kind and level are one instanced mesh
   const addBoat=o=>{const m=new THREE.Mesh(undefined,materials.solid),s=new THREE.Mesh(undefined,materials.shadow);m.visible=s.visible=false;m.matrixAutoUpdate=s.matrixAutoUpdate=false;group.add(m);shadowGroup.add(s);
     boats.push({m,sm:s,lod:-1,phase:boats.length*1.7,speed:0,...o})};
   {
@@ -482,7 +500,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
   const bm=new THREE.Matrix4(),bq=new THREE.Quaternion(),bp=new THREE.Vector3(),one=new THREE.Vector3(1,1,1),eu=new THREE.Euler();
   const sailing=[],HULL=[[12.5,22.5],[9,17],[8,3.6],[3.8,6.4],[9.5,14]];   // by kind: half its length, its masthead
   function sail(t,eye,tide,budget){
-    const team=[];sailing.length=0;
+    const team=[];sailing.length=0;for(const f of fleet.values())f.main.count=0;
     for(const b of boats){
       let x=b.x,z=b.z,yaw=b.yaw;
       if(b.route){const s=b.s+b.speed*t;const a=along(b,s+9),ax=a.x,az=a.z,c=along(b,s-9),dx=ax-c.x,dz=az-c.z;const m=along(b,s);x=m.x;z=m.z;yaw=Math.atan2(-dx,-dz)}
@@ -492,12 +510,12 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
         // a level not built yet waits its turn: one a frame
         const key=`boat${b.kind}.${lod}.${b.harness?1:0}`;
         if(lod<0){b.m.visible=false;b.lod=lod}
-        else if(shared.has(key)||budget.boats-->0){const g=boatGeo(b.kind,lod,b.harness);b.m.geometry=g;b.sm.geometry=g;b.lod=lod;b.m.visible=true}
+        else if(shared.has(key)||budget.boats-->0){const g=boatGeo(b.kind,lod,b.harness);b.m.geometry=g;b.sm.geometry=g;b.lod=lod}
       }
-      b.sm.visible=b.m.visible&&d<120;
-      if(!b.m.visible)continue;
+      const shownFar=b.lod>0;b.m.visible=b.lod===0;b.sm.visible=b.m.visible&&d<120;
+      if(b.lod<0)continue;
       const w=b.phase+t*0.9;eu.set(Math.sin(w*1.1)*0.014,yaw,Math.sin(w)*0.028,'YXZ');
-      bm.compose(bp.set(x,tide+Math.sin(w*1.3)*0.08,z),bq.setFromEuler(eu),one);b.m.matrix.copy(bm);b.m.matrixWorldNeedsUpdate=true;
+      bm.compose(bp.set(x,tide+Math.sin(w*1.3)*0.08,z),bq.setFromEuler(eu),one);if(shownFar){const key=b.kind+'.'+b.lod+'.'+(b.harness?1:0);let f=fleet.get(key);if(!f){f=mesh(boatGeo(b.kind,b.lod,b.harness),false,{count:boats.length,cull:false});f.main.count=0;fleet.set(key,f)}f.main.setMatrixAt(f.main.count++,bm);f.main.instanceMatrix.needsUpdate=true}else{b.m.matrix.copy(bm);b.m.matrixWorldNeedsUpdate=true}
       if(b.sm.visible){b.sm.matrix.copy(bm);b.sm.matrixWorldNeedsUpdate=true}
       if(b.harness&&b.route&&d<450)team.push([d,b,x,z,yaw]);
     }
