@@ -15,7 +15,8 @@ import {createSlab,wrap} from '../src/aritor/self/slab.js';
 import {newSelf,cleanSelf,setSex,QUESTIONS} from '../src/aritor/self/self.js';
 import {CULTURES,firstNames,cultureOf} from '../src/aritor/self/cultures.js';
 import {defaultLook,cleanLook,lookOf,offers,bodiesFor,sexOf,BODIES,DYES} from '../src/aritor/self/look.js';
-import {personRecipe} from '../src/assets/aritor-people.js';
+import {personRecipe,aritorLook} from '../src/assets/aritor-people.js';
+import {HAIR_CUTS} from '../src/assets/figure-hair.js';
 import {readFace,faceCode,EYE_COLORS,SKIN_TONES,HAIR_STYLES,BEARDS} from '../src/player-face.js';
 import {mulberry32} from '../src/lib/rng.js';
 
@@ -133,6 +134,18 @@ const all=list=>list.map((_,i)=>i);
       if(!beard)assert.equal(face().beard,0);
     }
   }
+}
+{ // the figure wears the hairstyle that was picked: each sex's own, on each of their figures
+  for(const [sex,figures] of [['m',['carter','merchant','robe']],['f',['weaver','matron','gown']]])for(const body of figures)for(let hair=0;hair<HAIR_STYLES.length;hair++){
+    const L=defaultLook('koshan',3,sex),f=readFace(L.face);f.hair=hair;
+    const R=personRecipe(lookOf({people:'koshan',look:{...L,body,face:faceCode(f)}})),what=sex+' '+body+' '+HAIR_STYLES[hair].name;
+    assert.equal(R.hairStyle,hair?HAIR_STYLES[hair].mesh||'buzz':undefined,what);
+    assert.ok(!R.hairStyle||HAIR_CUTS.includes(R.hairStyle),what+': a style the figure can make');
+    assert.equal(R.hide.includes('Hair'),true,what+': the hair the body came with is put away');
+    assert.equal(R.hide.includes('HairCap'),!hair,what+': the close cap stays under a style');
+  }
+  const town=personRecipe(aritorLook(7,{body:'weaver'}));assert.ok(!('hairStyle' in town)&&!town.hide.includes('Hair'),'townspeople keep their own');
+  console.log('  the figure\'s hair: every style, on every figure either sex can pick');
 }
 { // the face is kept for each sex, and coloring goes across
   const s=newSelf(mulberry32(41)),b=createSlab({self:s,rng:mulberry32(42),ask:()=>new Promise(()=>{})});

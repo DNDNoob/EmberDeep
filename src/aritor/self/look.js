@@ -1,6 +1,6 @@
 // How a crawler of Aritor looks: the saved `look` {v,face,body,cloth,second,over,height}, the starting one each people deals, and what it
 // becomes for the full-length person. The face is a code of src/player-face.js; the lifelike head is drawn from it directly, and lookOf() turns
-// the same face into the tint, hair and the nine NPC_FACES morphs of the body, so both pictures are one person. Pure (node loads it).
+// the same face into the tint, hair color and style, and the nine NPC_FACES morphs of the body, so both pictures are one person. Pure (node loads it).
 //   DYES, BODIES                 what the clothes page offers; cloth, second and over are indexes into DYES
 //   bodiesFor(sex) sexOf(body)   the figures of a man ('m') or a woman ('f'), and whose a figure is
 //   offers(sex,field)            what a face field offers them: the allowed choice indexes, false (no such row), or null (everything)
@@ -8,9 +8,9 @@
 //                                reads as that sex and a woman's figure follows her age
 //   femaleBody(age)              the dress a woman of that face age (0..1) is dealt: the shawl figure is an older woman
 //   cleanLook(v,people,sex)      a safe look from anything a save holds; with sex, one that is offered to them
-//   lookOf(self)                 an aritorLook()-shaped object for personRecipe(), plus eyes (hex), ears ('pointed'|''), mustache (no beard) and shaved
+//   lookOf(self)                 an aritorLook()-shaped object for personRecipe(), plus eyes (hex), ears ('pointed'|''), mustache (no beard), shaved, and hairStyle (assets/figure-hair.js; none when shaved)
 import {PEOPLES,ARITOR_BODIES} from '../../assets/aritor-people.js';
-import {SKIN_TONES,HAIR_COLORS,EYE_COLORS,FACE_FIELDS,STOPS,faceField,randomFace,faceCode,readFace} from '../../player-face.js';
+import {SKIN_TONES,HAIR_COLORS,HAIR_STYLES,EYE_COLORS,FACE_FIELDS,STOPS,faceField,randomFace,faceCode,readFace} from '../../player-face.js';
 import {mulberry32,hashStr} from '../../lib/rng.js';
 import {clamp} from '../../lib/math.js';
 
@@ -100,5 +100,5 @@ export function lookOf(self){
   return {seed,people,body:L.body,role:'town',skin:lin(SKIN_TONES[f.skin].color),hair,cloth:dye(L.cloth),second:L.body==='gown'?dye(L.cloth):dye(L.second),
     over:L.body==='gown'?dye(L.cloth):over,trouser:lin(0x4a3c30),sash:lin([0x9a3a22,0xb0802c,0x2c5a5a,0x7a2a3a,0xb89a5c][L.over%5]),face,smile:.1,
     beard:B.sex==='m'&&f.beard>1,mustache:f.beard===2,extra:true,scale:(B.sex==='m'?.955:1)*(.93+.14*L.height),wear:L.body==='robe'?['UnderRobe']:[],
-    eyes:EYE_COLORS[f.eyeColor].color,ears:f.ears?'pointed':'',shaved:f.hair<2};
+    eyes:EYE_COLORS[f.eyeColor].color,ears:f.ears?'pointed':'',shaved:!f.hair,...(f.hair?{hairStyle:HAIR_STYLES[f.hair].mesh||'buzz'}:{})};
 }

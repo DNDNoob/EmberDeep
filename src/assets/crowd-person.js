@@ -27,6 +27,7 @@ import {createLevels} from '../crowd/levels.js';
 import {islandLit} from '../island/standard.js';
 import {PERSON_ACTS} from './person-acts.js';
 import {heldThing,HELD_NAMES} from './held-things.js';
+import {longHairShape} from './figure-hair.js';
 import {sharedPersonModel,personMotion,loadBody,releaseBody,giveBack,canLoad,NPC_FACES} from './shared-person.js';
 import {ARITOR_BODIES,personRecipe,aritorLook} from './aritor-people.js';
 import {DERIVED,deriveBody,STRIPE_GLSL,WORN,stripes} from './aritor-bodies.js';
@@ -97,6 +98,14 @@ function thingsGeometry(things){
   }
   const attr=(n,a,k)=>g.setAttribute(n,new THREE.BufferAttribute(a,k));
   attr('position',P,3);attr('normal',N,3);attr('color',C,3);attr('aPart',part,1);attr('skinIndex',J,4);attr('skinWeight',Wt,4);g.setIndex(index);
+  return g;
+}
+
+// a picked long hairstyle on the light copies (figure-hair.js): drawn the way a held thing is, dyed by the look's hair
+function locksGeometry(skin){
+  const src=longHairShape(skin.skeleton.bones.map(b=>b.name),skin.skeleton.boneInverses),g=new THREE.InstancedBufferGeometry();
+  for(const n in src.attributes)g.setAttribute(n,src.attributes[n]);g.setIndex(src.index);
+  g.setAttribute('aPart',new THREE.BufferAttribute(new Float32Array(src.attributes.position.count).fill(SLOTS.indexOf('hair')|1<<4),1));
   return g;
 }
 
@@ -209,6 +218,10 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
     if(island)islandLit(mat,island.U,{taps:island.taps,inside:island.inside});
     const B={g,n:0,cast:0,show:0,A:at('iA'),B:at('iB'),C:at('iC'),mesh:new THREE.Mesh(g,mat)};B.meshes=[B.mesh];B.gs=g;
     group.add(B.mesh);B.mesh.frustumCulled=false;B.mesh.matrixAutoUpdate=false;B.mesh.visible=false;B.mesh.receiveShadow=!island;g.instanceCount=0;own.push(g,mat);K.held=B;
+    // long hair on the light copies, for a player who picked it: one more draw a body only while one is seen
+    {let skin=null;scene.traverse(m=>{if(m.isSkinnedMesh)skin??=m});const g=locksGeometry(skin),at=n=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(max*4),4);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(n,a);return a};
+      const L={g,gs:g,n:0,cast:0,show:0,A:at('iA'),B:at('iB'),C:at('iC'),mesh:new THREE.Mesh(g,mat)};L.meshes=[L.mesh];
+      group.add(L.mesh);L.mesh.frustumCulled=false;L.mesh.matrixAutoUpdate=false;L.mesh.visible=false;L.mesh.receiveShadow=!island;g.instanceCount=0;own.push(g);K.locks=L}
     kinds.set(body,K);
   }
   // the full person holds a mesh of their own on the bone, in the same light
@@ -242,7 +255,8 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
   const form=m=>Object.entries(m.geometry.attributes).map(([k,a])=>k+a.array.constructor.name+a.itemSize+a.normalized).sort().join();
   function join(H,body){
     H.joined=true;H.mouth=[];const by=new Map();
-    H.model.traverse(m=>{if(!m.isSkinnedMesh)return;if(MOUTH.test(m.material.name))H.mouth.push(m);
+    H.model.traverse(m=>{if(!m.isSkinnedMesh)return;m.castShadow=false;   // (a person built late, waiting for a hairstyle, too)
+     if(MOUTH.test(m.material.name))H.mouth.push(m);
       if(m.visible&&!m.geometry.morphAttributes.position?.length){const k=m.material.name+form(m);(by.get(k)||by.set(k,[]).get(k)).push(m)}});
     for(const [k,L] of by){
       if(L.length<2)continue;const key=body+k+L.map(m=>m.name),inv=L[0].skeleton.boneInverses;
@@ -328,6 +342,7 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
       const out=heading&&at.d>3&&((p.x-eye.x)*heading.x+(y+0.9-eye.y)*hy+(p.z-eye.z)*heading.z)/hl<(edge>OUT?Math.max(OUT*at.d,edge*at.d-1.1):OUT*at.d);
       (out?behind:at.d<fineShadow?fine:rest).push(p);
       // what is in their hands: a tool while at work, else what they carry
+      if(p.look.hairStyle==='long'&&!p.look.shaved&&at.full<0.5&&!out){const L=kinds.get(p.look.body).locks;put(L,p,S,y,0,2,false);if(L.n)L.C.array[L.n*4-1]=1;L.show=L.n}
       const thing=(S.walk<0.5&&act&&PERSON_ACTS[p.act].hold)||(!act||S.walk>=0.5?p.carry:null)||null,H=at.slot>=0?heroes[at.slot]:null;
       if(thing&&at.full<0.5&&!out){const K=kinds.get(p.look.body);put(K.held,p,S,y,0,2,false);if(K.held.n)K.held.C.array[K.held.n*4-1]=HELD_NAMES.indexOf(thing)+1;K.held.show=K.held.n}
       if(H){H.model.visible=at.full>0&&!out;if(!H.joined&&H.model.userData.shared())join(H,p.look.body);
@@ -343,7 +358,7 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
     // the fine copies that cast come first in their batch, the simple ones that only cast come last in theirs
     for(const p of fine)putBoth(p,1);for(const p of rest)putBoth(p,2);for(const p of rest)putBoth(p,3);for(const p of behind)putBoth(p,4);
     let draws=0;
-    for(const K of kinds.values())for(const n in K){const B=K[n],far=n==='far',seenN=far?B.show:B.n,castN=far?B.n:n==='held'?0:B.cast;
+    for(const K of kinds.values())for(const n in K){const B=K[n],far=n==='far',seenN=far?B.show:B.n,castN=far?B.n:n==='held'||n==='locks'?0:B.cast;
       B.g.instanceCount=island?seenN:B.n;if(B.gs!==B.g)B.gs.instanceCount=castN;B.meshes[0].visible=(island?seenN:B.n)>0;if(B.meshes[1])B.meshes[1].visible=castN>0;for(const m of B.meshes)if(m.visible)draws++;
       if(B.n)for(const a of [B.A,B.B,B.C]){a.clearUpdateRanges();a.addUpdateRange(0,B.n*4);a.needsUpdate=true}}
     if(fresh)looks.needsUpdate=true;

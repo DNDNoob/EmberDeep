@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import {aritorDoorParts,standingMirror,writingSlab,MIRROR,SLAB,DOOR} from '../../assets/aritor-props.js';
 import {catalogMesh} from '../../assets/aritor-kit.js';
 import {sharedPersonModel,loadBody,releaseBody} from '../../assets/shared-person.js';
+import {HAIR_CUTS,loadFigureHair} from '../../assets/figure-hair.js';
 import {personRecipe} from '../../assets/aritor-people.js';
 import {lookOf,BODIES} from './look.js';
 import {SLAB_SIZE} from './slab.js';
@@ -103,7 +104,7 @@ export function createPlace(renderer){
   let person=null,body='',shown='',spin=0,time=0,wait=0,dirty=true,was=false,gone=false;
   const used=new Set();
   function show(self){
-    const L=lookOf(self),k=JSON.stringify([L.body,L.skin,L.hair,L.cloth,L.second,L.over,L.face,L.beard,L.mustache,L.scale,L.eyes,L.ears,L.shaved,L.wear]);
+    const L=lookOf(self),k=JSON.stringify([L.body,L.skin,L.hair,L.cloth,L.second,L.over,L.face,L.beard,L.mustache,L.scale,L.eyes,L.ears,L.shaved,L.hairStyle,L.wear]);
     if(k===shown)return;shown=k;body=L.body;used.add('aritor-'+L.body);
     const next=sharedPersonModel(recipeOf(self));drop(person);person=next;turntable.add(person);dirty=true;
   }
@@ -129,6 +130,8 @@ export function createPlace(renderer){
       finally{renderer.setRenderTarget(was_)}
       await Promise.all(jobs);
       for(const b of BODIES)if(!gone)loadBody('aritor-'+b.id)
+      // and every hairstyle, one at a time, so a pick shows on the figure at once
+      const idle=globalThis.requestIdleCallback||(fn=>setTimeout(fn,200)),rest=[...HAIR_CUTS],next=()=>{const s=rest.shift();if(s&&!gone)loadFigureHair(s).catch(()=>{}).then(()=>idle(next))};idle(next);
     },
     /** keepBodies: the city that stays is drawn from these files too, so their place on the graphics card is kept until the returned
      *  release() is called (when the whole room is left). */
