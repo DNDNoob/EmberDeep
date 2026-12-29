@@ -26,6 +26,7 @@ import {createBardShow} from './bardshow/show.js';   // the Bard's first appeara
 import {fireShow} from '../assets/aritor-fireshow.js';
 import {createCurios} from './events/curios.js';
 import {createWash} from './wash.js';
+import {tapsNear} from './nimroot-houses.js';
 import {createSociety,SAVE_KEY} from './people/society.js';
 import {createVisit,jobBoard,loadFolk} from './jobs/visit.js';
 import {dateOf} from './agravosk-system.js';
@@ -280,6 +281,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(district==='college')return 'aritor-college';
     if(district==='villa')return 'aritor-villa';
     const busy=P.roadAt(b.x,b.z)>150;
+    if(!busy&&tapsNear(P,b.x,b.z).some(q=>near(q,2.6)))return 'aritor-fountain';   // a tap running in a quiet street (nimroot-houses.js)
     return night?'aritor-city-night':busy?'aritor-busy':'aritor-city';
   };
   // bells, carts and the small calls of whatever is close

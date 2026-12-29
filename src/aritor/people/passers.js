@@ -35,7 +35,7 @@ export const WALKS={
 // what is talked of where they are: a civic building's own words (`def.words`: {servant,bench,wait} of {role?,work?,lines}), for somebody at one of its
 // spots, or null. Those who wait their turn (`say:'wait'`) have words of their own.
 export function placeTalk(P,o){
-  for(const b of P.civic||[]){if(!b.def.words||Math.hypot(b.x-o.x,b.z-o.z)>16)continue;
+  for(const b of P.civic||[]){if(!b.def.words||Math.hypot(b.x-o.x,b.z-o.z)>Math.max(16,b.w))continue;
     const q=b.spots.find(q=>Math.hypot(q.x-o.x,q.z-o.z)<0.3);if(q)return b.def.words[q.say||(q.who==='servant'?'servant':'bench')]||null}
   return null;
 }

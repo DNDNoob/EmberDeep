@@ -44,6 +44,9 @@ export default nimroot({
   windows:[pane('l',-15.7,-10.6,1.5,1.4),pane('l',-15.7,-6.8,1.5,1.4),pane('r',15.7,-10.6,1.5,1.4),pane('r',15.7,-6.8,1.5,1.4),pane('l',-15.7,-2.4,1.2,1.75),pane('l',-15.7,2.4,1.2,1.75),pane('r',15.7,-2.4,1.2,1.75,{cool:true}),pane('r',15.7,2.4,1.2,1.75,{cool:true}),pane('r',15.7,9.4,1.4,1.2)],
   skylights:[{x:0,z:2,y:8.6,r:0.85,pane:'plain'},{x:-11.75,z:1.9,y:4.8,r:0.55,pane:'plain'},{x:11.9,z:0.8,y:4.8,r:0.6,pane:'plain2'}],
   pools:POOLS,steams:[{x0:-3,x1:3,z0:9.4,z1:12,y:0.3,steam:1.5}],
+  words:{servant:{role:'a bath attendant',work:'I carry towels, mind the lamps and keep the floors dry, or dry enough.',lines:['Warm pool, hot pool, cold pool. In that order, and slowly.','Every drop you sit in came through the nimroot. It is clean before it ever meets the stone.','The nimroot seed sleeps in the quiet room. Too near the furnace and it would die, too near the cold pool and it would sulk.','People ask what the spike in the seed is for. It tells the root to stay the size it is.','Mind the wet stone by the arch.']},
+    fire:{role:'the stoker here',work:'I feed the furnace, so that everybody else can sit in warm water.',lines:['Two loads by noon, two more by dusk.','They keep the nimroot seed well away from me. Too much heat and it dies.','Warm in winter, this job. Warm in summer, too.']},
+    bench:{lines:['I come for the heat and stay for the talk.','The cold pool first, my mother said. My mother was wrong.','Sweet, this water. That is the nimroot.','One more minute. I said that a while ago.','Nobody looks important in a linen wrap. I find that restful.']}},
   furniture:{...kit('thing','rug','washstand','bookcase','cushion'),...bathKit('dado','mosaic','spout','hotstone','ledge','massage','oils','niches','towels','boiler','woodpile','jars','leavings','pierced','stars'),...sacredKit('pillar','posy')},
   items:[
     // the way in: a sun in little stones, the keeper's desk, a fountain to rinse one's hands
@@ -72,7 +75,7 @@ export default nimroot({
     // to lie down after
     ...[8.7,10.4].map(x=>({k:'cot',x,z:11.1})),{k:'rug',x:10.8,z:8.6,w:4,d:2.2,c:[0.05,0.13,0.14]},{k:'table',x:13.6,z:11.4,w:1.6},{k:'chair',x:13.6,z:10.4,yaw:PI},{k:'bench',x:14.9,z:8.9,yaw:PI/2,w:2},{k:'thing',t:'fruitbowl',x:13.3,z:11.4,y:0.8},{k:'thing',t:'jug',x:14,z:11.4,y:0.8},{k:'posy',x:8.0,z:7.0,s:1.8},{k:'thing',t:'painting',x:7.66,z:9.4,yaw:-PI/2,y:1.9}],
   perches:[...[-1.8,0.2,2.2].map(x=>({x,z:-1.42,yaw:PI,y:-0.5,seat:0.5})),{x:-3.42,z:0.2,yaw:-PI/2,y:-0.5,seat:0.5},{x:3.42,z:2.0,yaw:PI/2,y:-0.5,seat:0.5},{x:-9.18,z:0.8,yaw:PI/2,y:-0.5,seat:0.5},{x:9.28,z:3.2,yaw:-PI/2,y:-0.5,seat:0.5}],
-  spots:[S('stand',2.6,-11.45,PI,'keeper',WORK),S('stand',-1.4,-11.0,0.6,'servant',DAY),
+  spots:[S('stand',2.6,-11.45,PI,'keeper',WORK,{say:'servant'}),S('stand',-1.4,-11.0,0.6,'servant',DAY),
     B('stand',-7.4,-9.9,PI-0.4,'m',FEW),B('sit',-9.0,-8.68,0,'f',SOME),B('sit',-11.0,-7.92,PI,'m',SOME),S('sweep',-13.4,-9.4,1,'servant',FEW),
     S('keep',9.95,-6.7,PI/2,'servant',DAY),B('lie',9.0,-6.7,0,'m',SOME,{y:0.22}),B('sit',5.4,-11.55,PI,'f',SOME),B('talk',13.2,-9.4,1.2,'f',FEW),
     // round the warm pool, and in it
@@ -80,7 +83,7 @@ export default nimroot({
     B('sit',5.8,4.6,PI/2,'m',SOME),B('sit',-3.0,-3.58,PI,'f',FEW),
     B('sit',-9.18,2.6,PI/2,'m',DAY,WET),B('sit',-14.32,1.2,-PI/2,'m',SOME,WET),B('stand',-11.6,1.9,0.8,'f',SOME,WET),B('sit',-10.8,-3.58,PI,'f',SOME),
     B('stand',12.2,1.4,PI,'m',SOME,WET),B('sit',9.28,1.6,-PI/2,'f',DAY,WET),B('sit',-2.6,11.86,0,'m',SOME),B('sit',2.6,11.86,0,'m',FEW),
-    S('load',-10.0,9.1,PI,'porter',WORK,{y:0}),S('sit',-9.4,7.6,0.4,'porter',FEW),B('lie',8.7,11.1,0,'f',FEW,{y:0.02}),B('sit',14.9,8.9,PI/2,'m',SOME)],
+    S('load',-10.0,9.1,PI,'porter',WORK,{y:0,say:'fire'}),S('sit',-9.4,7.6,0.4,'porter',FEW,{say:'fire'}),B('lie',8.7,11.1,0,'f',FEW,{y:0.02}),B('sit',14.9,8.9,PI/2,'m',SOME)],
   lamps:[[0,3.0,-8.6,1.5],[-12.6,3.0,-8.4,1.2],[-7,3.0,-8.4,1.2],[7.6,3.0,-8.8,1.2],[12,3.0,-8.8,1.2],[0,3.9,2,2.4],[-4.6,2.6,0.4,1.0],[4.6,2.6,3.6,1.0],[-11.3,2.8,-2.3,1.7],[8.7,2.9,-2.6,1.4],[-10.6,0.7,9.8,2.2,1],[-2.3,2.4,10.3,0.9],[11,2.8,9.4,0.8]],
   *exterior(X,lod){
     const {k,B}=X,C=[0.57,0.46,0.31],plaster=(q=1)=>k.mat(0,{color:C.map(v=>v*q),seed:0.42}),TEAL=[0.055,0.19,0.18];

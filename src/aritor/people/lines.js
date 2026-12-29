@@ -113,7 +113,7 @@ const PASSING={
     cold:L('Don\'t linger.|Trouble on two legs, there.'),hated:L('Keep walking. Faster.|I\'d love an excuse.'),wanted:L('Wait. I know that face.|You there!'),enemy:L('There! Stop that one!|To arms! It\'s them!')},
   royal:{plain:L('Keep off the steps.|Mind the line.|No loitering on the forecourt.'),warm:L('Good day, {n}.'),dear:L('The watch salutes you, {n}.|Pass freely, {n}.'),watched:L('You are observed.|Do not test the forecourt.'),
     cold:L('Move on.'),hated:L('You are not welcome here.'),wanted:L('That one. Mark them.'),enemy:L('Enemy at the palace!')},
-  tavern:{plain:L('Stew\'s on!|Mind the step on your way in.|Who drank my good cup?|A thirsty day, this.'),warm:L('{n}! Come and wet your throat.|Don\'t be a stranger, {n}.'),
+  tavern:{plain:L('Stew\'s on!|Mind the step on your way in.|Who drank my good cup?|A thirsty day, this.|The nimroot is running sweet today!'),warm:L('{n}! Come and wet your throat.|Don\'t be a stranger, {n}.'),
     dear:L('{n}! There\'s a bowl with your name on it!|Best company in the city, going right past my door!'),watched:L('Watch yourself, {n}. Ears everywhere.'),cold:L('Keep walking, love. No credit.'),
     hated:L('Don\'t even look at my door.'),wanted:L('Not here, not here, not here.|Bar the door, would you?'),enemy:L('Shutters! Get the shutters!')},
   noble:{plain:L('Such a crush today.|The gadinium has not been polished.|One cannot get good help.'),warm:L('Charmed, {n}.|A fine day to you, {n}.'),dear:L('Do dine with us sometime, {n}.|The celebrated {n}!'),

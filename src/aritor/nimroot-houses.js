@@ -3,7 +3,7 @@
 // seed of the plan knows about it.
 //   rootOf(P,i)      a house's run down an outside wall, or null: {side, at, use, x,z,y, g}   side 0 the front (at: from the viewer's left),
 //       -1, 1 a side wall (at: from the front); use 'basin'|'bucket'; x,z,y the tap in the world; g the ground there. Kept in P.rootCache
-//   tapsNear(P,x,z)  the taps of the houses round a point: [{x,y,z,r,tap}] as wash.js wants them
+//   tapsNear(P,x,z)  the taps of the houses round a point: [{x,y,z,r,h,tap}] as wash.js wants them (h: the water over the ground)
 import {FLAG,LOT} from './plan.js';
 import {lotAt,frontOf} from './homes.js';
 import {partyOf} from './links.js';
@@ -36,6 +36,6 @@ function taken(P,l,x,z,r){
 }
 export function tapsNear(P,x,z){
   const out=[],L=P.lots;for(const c of new Set([[-9,-9],[9,-9],[-9,9],[9,9]].map(([a,b])=>chunkAt(x+a,z+b)))){if(c<0)continue;const [s,n]=P.lotsOf[c]||[0,0];
-    for(let i=s;i<s+n;i++){const o=i*LOT;if(Math.abs(L[o]-x)+Math.abs(L[o+1]-z)>L[o+3]+L[o+4]+6)continue;const q=rootOf(P,i);if(q)out.push({x:q.x,z:q.z,y:q.g+0.8,r:q.r,tap:q.use})}}
+    for(let i=s;i<s+n;i++){const o=i*LOT;if(Math.abs(L[o]-x)+Math.abs(L[o+1]-z)>L[o+3]+L[o+4]+6)continue;const q=rootOf(P,i);if(q)out.push({x:q.x,z:q.z,y:q.g+(q.use==='basin'?0.47:0.24),r:q.r,h:q.use==='basin'?0.47:0.24,tap:q.use})}}
   return out;
 }
