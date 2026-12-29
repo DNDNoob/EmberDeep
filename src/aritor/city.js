@@ -87,7 +87,8 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
     copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);IN.update(dt,W.time,e,W,frame);HM.update(dt,e,frame);CV.update(dt,e,frame);IS.update(dt,e,frame);RL.update(dt,e);W.indoor=ID.update(e);cam.getWorldDirection(view);view.edge=edgeOf(cam);PL.update(dt,W.time,e,W,frame,view);FE?.update(dt,e,W,frame,L);CA?.update(dt,e,W,L);QV.update(dt,e,W);L.update(dt,W.time,e,W,look??view,view.edge);
   };
   C.render=(cam,dt,w,h)=>W&&W.render(cam,dt,w,h,null);
-  C.warm=cam=>W.warm(cam);
+  // (the full people of the crowd are only there to be warmed)
+  C.warm=async cam=>{await W.warm(cam);L?.crowd.primed()};
   // at once (behind a loading screen or for tests); during play the sky takes a few seconds to change
   C.setHour=v=>W?.setSky(at(v));
   C.goHour=v=>W?.goSky(at(v));

@@ -261,7 +261,7 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
   // compiled in the background (`compile`, from the scene; the light copy stands in), and one material of each kind is kept for as long as the
   // crowd is, because three.js throws a shader away with its last material and the next person met would wait for it all over again.
   const kept=new Map();
-  const signOf=m=>{const q=m.material,g=m.geometry;return [q.type,q.customProgramCacheKey(),q.side,q.alphaTest>0,q.transparent,q.vertexColors,...['map','normalMap','roughnessMap','metalnessMap','aoMap','alphaMap','envMap'].map(k=>q[k]?1:0),
+  const signOf=m=>{const q=m.material,g=m.geometry;return [q.type,q.customProgramCacheKey(),q.side,q.alphaTest>0,q.transparent,q.vertexColors,...['map','normalMap','roughnessMap','metalnessMap','aoMap','alphaMap','envMap'].map(k=>q[k]?1:0),...['sheen','clearcoat','iridescence','transmission','anisotropy'].map(k=>q[k]>0?1:0),
     ...Object.keys(g.attributes).sort(),g.morphAttributes.position?.length|0,m.isSkinnedMesh?1:0].join()};
   const hold=model=>model.traverse(m=>{if(!m.isMesh||m.material===held)return;const k=signOf(m);if(!kept.has(k))kept.set(k,m.material)});
   const known=model=>{let all=true;model.traverse(m=>{if(all&&m.isMesh&&m.material!==held&&!kept.has(signOf(m)))all=false});return all};
@@ -301,7 +301,7 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
   const seen=new Set();
   // edge: the cosine of the angle from the heading to the picture's corner, when the scene knows it: whoever is wholly outside is not drawn
   function update(dt,people,eye,heading,edge=0){
-    if(gone||!kinds.size)return stats;let fresh=false;if(primers[0]?.parent)for(const m of primers){m.removeFromParent();hold(m)};
+    if(gone||!kinds.size)return stats;let fresh=false;;
     const here=people.length>max?[...people].filter(p=>p.on!==false).sort((a,b)=>(a.x-eye.x)**2+(a.z-eye.z)**2-(b.x-eye.x)**2-(b.z-eye.z)**2).slice(0,max):people;
     seen.clear();for(const p of here)if(p.on!==false&&p.look&&kinds.has(p.look.body))seen.add(p);
     for(const [p,S] of state)if(!seen.has(p)){rows.push(S.row);state.delete(p)}
@@ -357,12 +357,14 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
     return true;
   }
   // One full person of each body, unseen, so a scene that compiles and draws everything in it ahead of time (Aritor's W.warm) has their shaders and
-  // pictures on the card before anyone comes near. They leave the scene at the first update and are kept, so nothing is thrown away again.
+  // pictures on the card before anyone comes near. They stay in the scene until it says that is done (`primed`), and are kept, so nothing is
+  // thrown away again.
   const primers=[];
   async function prime(pause=()=>new Promise(r=>setTimeout(r)),wait=8000){
     const t0=performance.now();while(!gone&&fullReady.size<bodies.length&&performance.now()-t0<wait)await pause();
     for(const b of fullReady){if(gone)return;const m=heroOf(aritorLook(1,{body:b}));m.model.visible=false;group.add(m.model);primers.push(m.model);await pause()}
   }
+  function primed(){for(const m of primers)if(m.parent){m.removeFromParent();hold(m)}}
   function dispose(){gone=true;levels.clear();for(const m of primers)drop(m);for(const m of kept.values())m.dispose();kept.clear();for(const o of own)o.dispose();for(const g of joins.values())g?.dispose();for(const s of sources)giveBack(s);for(const b of fullReady)releaseBody('aritor-'+b);for(const H of heroes)if(H)H.things={};group.removeFromParent();shadowGroup.removeFromParent()}
-  return {group,shadowGroup,casters,load,prime,update,dispose,stats,levels,heroes,get ready(){return kinds.size===bodies.length},fullReady};
+  return {group,shadowGroup,casters,load,prime,primed,update,dispose,stats,levels,heroes,get ready(){return kinds.size===bodies.length},fullReady};
 }

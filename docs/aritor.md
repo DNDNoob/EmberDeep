@@ -493,7 +493,8 @@ Person ids are spot ids and stay; a save made earlier keeps its old names in its
   the day's stories they have that the player has not heard (one a press, at most two) and then the town's own news, someone they know, then
   small talk. Nobody who thinks little of the player tells any news. No panel, and walking away ends it. The hated and enemies of the state are refused.
   The door, the dial, a curio and a street event's target take the press first.
-- **Passers-by** (`passers.js`): somebody with no entry in the book is given one the first time the player turns to them: a Koshan name, a role
+- **Passers-by:** a grown passer-by becomes a lasting person on the first press (`made.js`, "The crowd" under Jobs). Everybody else, and
+  everybody once that list is full or when spoken to aloud (`passers.js`), is given an entry in the book for the visit: a Koshan name, a role
   and a line about their work by kind (`WALKS`; add a row for a new kind), traits and one detail, from the hash of who they are. The same body is
   the same person while it is about; whoever stands at a spot of the plan is the same on every visit. They have no ties and no news, they are
   hidden from anything that lists `book.people`, and nothing of theirs is saved or put in the journal. `node tools/aritor_passers_test.mjs`.
