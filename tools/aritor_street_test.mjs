@@ -39,7 +39,8 @@ ok(mounts>50&&!off,`mounted guards ${mounts}, out of the saddle ${off}`);ok(twos
 {const a=S.asking.find(a=>a.where==='temple'&&a.bowl);go(a.x+2,a.z+2);run(0.5);const b=L.near(a.x,a.z,0.6).find(o=>o.kind==='beggar');ok(b,'somebody sits by the temple steps');
   const f=L.lists.fixed.find(o=>o.id===b?.id),clip=f?.clip,yaw=f?.yaw;L.attend(b.id,eye.x,eye.z,3);run(1);ok(f.clip===clip&&f.yaw===yaw,'spoken to, they stay down')}
 let kids=0,far=0,wall=0,modes=new Set(),jump=0,asked=null;
-for(const p of S.packs.slice(0,6)){go(p.x+6,p.z);if(!P.solidsOf)break;run(0.5);const last=new Map();
+// (what a pack does next is a throw of the dice: six of them, and more until one has asked)
+for(const [i,p] of S.packs.slice(0,18).entries()){if(i>5&&asked)break;go(p.x+6,p.z);if(!P.solidsOf)break;run(0.5);const last=new Map();
   run(60,4,()=>{for(const q of L.urchins.packs.values())modes.add(q.mode);for(const k of L.urchins.list){kids++;const at=last.get(k.id);if(at&&Math.hypot(at[0]-k.a.x,at[1]-k.a.z)>0.35)jump++;last.set(k.id,[k.a.x,k.a.z]);const q=[...L.urchins.packs.values()].find(q=>q.kids.includes(k));if(Math.hypot(k.a.x-q.x,k.a.z-q.z)>q.r+24)far++;if(!asked&&L.urchins.asks(k.id))asked={id:k.id,x:k.a.x,z:k.a.z,d:Math.hypot(k.a.x-eye.x,k.a.z-eye.z)}}})}
 ok(kids>1000,'street children about: '+kids);ok(!far,'they strayed '+far);ok(!jump,'they jumped '+jump);ok(['run','stall','game','ask'].every(m=>modes.has(m)),'what they get up to: '+[...modes]);ok(asked&&asked.d<2.6,'one comes up with a hand out');
 if(L.urchins.list.length){const k=L.urchins.list[0],x=k.a.x,z=k.a.z;L.glad(k.id);run(4);ok(Math.hypot(k.a.x-x,k.a.z-z)>1.5,'given a coin, off they go')}
