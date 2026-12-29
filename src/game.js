@@ -23,7 +23,7 @@ import {RANGER_RETURN} from './ranger-overlook.js';
 import {roomDef} from './door-rooms/index.js';
 import {ACHIEVEMENTS,ACH_LINE} from './achievements.js';
 import {rangerModel} from './assets/characters.js';
-import {TURN_ROOMS,ONCE_ROOMS,createDoorParty,doorLeader,admitToDoor,leaveDoorParty,passDoorTurn} from './door-party.js';
+import {TURN_ROOMS,ONCE_ROOMS,createDoorParty,inheritDoorParty,doorLeader,admitToDoor,leaveDoorParty,passDoorTurn} from './door-party.js';
 import {NEON_PRIZES,neonTier} from './neon-ride.js';
 import {RINGS,ringsRaster,ringsTurn,ringsOptions} from './rings.js';
 import {EMOTES,emotePose,BPM as EMOTE_BPM} from './emotes.js';
@@ -6081,11 +6081,14 @@ const doorLocalOnFloor=()=>MP.on&&['play','pause','talk'].includes(state)&&!load
 const doorLocalReady=()=>doorLocalOnFloor()&&!P.ko&&!P.grab&&!P.hug&&!P.eaten&&!FX.frozen&&!RR;
 const doorPeerOnFloor=p=>p&&p.run&&p.d===R.depth&&performance.now()-p.positionAt<15000&&!p.down&&!p.away;
 const doorPeerReady=p=>doorPeerOnFloor(p)&&!p.ko&&!p.frz;
-const doorEnvelope=(op,fields)=>({k:'sr',op,d:R.depth,seed:R.seed,...fields});
+// The host keeps the record of a floor's doors. An archive visit has no floor behind it, so one of its visitors does (archive visits with friends, below).
+const archiveParty=()=>archiveRun?.party||null;
+const doorKeeper=()=>archiveParty()?archiveParty().keeper:MP.host?MP.id:MP.hostId;
+const doorEnvelope=(op,fields)=>({k:'sr',op,d:R.depth,seed:R.seed,av:archiveParty()?.key,...fields});
 function doorRequest(op,fields){
-  const m=doorEnvelope(op,fields);
-  if(MP.host)doorHostRecv(m,MP.id);
-  else if(MP.hostId)mpSend(m,MP.hostId);
+  const m=doorEnvelope(op,fields),keeper=doorKeeper();
+  if(keeper===MP.id)doorHostRecv(m,MP.id);
+  else if(keeper)mpSend(m,keeper);
 }
 function doorPublish(op,fields,to){
   const m=doorEnvelope(op,fields);
@@ -6259,7 +6262,7 @@ function doorClientRecv(m){
   }else if(m.op==='input'&&doorVisit?.i===m.i&&(doorVisit.isLead||m.all===true)){   // all: a room event the room's def relays to every member
     ROOMS.partyInput(m.kind,m.data,m.id,doorVisit.poses.get(m.id)?.pose);
   }else if(m.op==='credit'&&doorVisit?.i===m.i)doorVisit.credited=true;
-  else if(m.op==='warp')mpDescend(m.n,m.why);
+  else if(m.op==='warp'){if(archiveParty())finishArchive();else mpDescend(m.n,m.why)}
 }
 function leaveSharedDoor(result){
   if(!doorVisit)return;
@@ -6267,12 +6270,14 @@ function leaveSharedDoor(result){
   doorVisit=null;
   doorRequest('leave',{i,ticket,result});
 }
+// a village saved by the others is not your win
+const unearnedWin=(res,credit)=>res.why==='hamlet'&&res.k==='win'&&!credit;
 function partyRoomEnd(res){
   const credit=doorVisit?.credited;
   if(res.k==='warp'){leaveSharedDoor('warp');return}
   leaveSharedDoor(res.why==='rangerOverlook'&&res.k==='rescue'?'rescue':undefined);
   if(res.k==='leave'&&!roomDef(res.why)?.ownLeave)roomClose();
-  else if(res.why==='hamlet'&&res.k==='win'&&!credit)roomClose();
+  else if(unearnedWin(res,credit))roomClose();
   else roomEnd(res);
 }
 function resetDoorParties(){
@@ -6295,7 +6300,7 @@ function prepareDoorRoom(){
   if(!v?.restart)return;
   const keepPosition=v.restart==='turn';
   v.restart=null;
-  ROOMS.restart(archiveRun?.mastery?DOOR_FIELDWORK[v.kind].seed:doorSeed(F.sdoors[v.i]),keepPosition);
+  ROOMS.restart(archiveRun?.mastery?DOOR_FIELDWORK[v.kind].seed:archiveParty()?archiveParty().seed:doorSeed(F.sdoors[v.i]),keepPosition);
   if(v.shared&&(!v.isLead||roomDef(v.kind)?.boardState))ROOMS.shared(v.shared,true);
 }
 function tickDoorParties(raw){
@@ -6303,7 +6308,8 @@ function tickDoorParties(raw){
   const now=performance.now();
   if(doorEntry?.expires<=now)doorEntry=null;
   for(const [i,v] of doorInvites)if(v.expires<=now)doorInvites.delete(i);
-  if(MP.host){
+  tickArchiveParty(now);
+  if(doorKeeper()===MP.id){
     for(const [i,room] of doorParties){
       for(const id of room.members.keys()){
         if(id!==MP.id&&(!MP.peers.has(id)||!mpFresh(MP.peers.get(id)))){
@@ -6323,12 +6329,12 @@ function tickDoorParties(raw){
     rvT=0.1;
     const q=ROOMS.snap(),pose=ROOMS.partyPose();
     doorRequest('frame',{i:doorVisit.i,ticket:doorVisit.ticket,turn:doorVisit.turn,q,pose});
-    if(q)mpSend({k:'rv',d:R.depth,w:ROOMS.kind,q});
+    if(q&&!archiveParty())mpSend({k:'rv',d:R.depth,w:ROOMS.kind,q});
   }
 }
 function doorControl(op){
   if(op==='join'){const i=doorInvites.keys().next().value;requestDoorEntry(i,true);return}
-  if(state!=='room'||!doorVisit||loading)return;
+  if(state!=='room'||!doorVisit||loading||op==='invite'&&archiveParty())return;   // friends come into an archive visit by its door in the lobby
   if(op==='exit'){if(!$('doorPartyExit').hidden){if(archiveRun?.mastery)finishArchive();else roomLeave()}return}
   doorRequest(op,{i:doorVisit.i,ticket:doorVisit.ticket,...(op==='pass'&&roomDef(doorVisit.kind)?.boardState?{q:ROOMS.snap()}:{})});
 }
@@ -6336,10 +6342,10 @@ function renderDoorControls(){
   if(!MP.on&&$('doorPartyActions').hidden&&$('doorPartyJoin').hidden)return;
   const v=state==='room'&&!loading?doorVisit:null,invite=doorLocalOnFloor()?doorInvites.entries().next().value:null;
   $('doorPartyActions').hidden=!v;
-  $('doorPartyInvite').hidden=!v||v.first!==MP.id;
+  $('doorPartyInvite').hidden=!v||v.first!==MP.id||!!archiveParty();
   $('doorPartyPass').hidden=!v||!v.isLead||!TURN_ROOMS.has(v.kind)||v.members.size<2;
   $('doorPartyStart').hidden=!v||!v.isLead||roomDef(v.kind)?.party!=='train'||!!v.train;
-  $('doorPartyExit').hidden=!v||!!archiveRun?.mastery||v.isLead&&(ONCE_ROOMS.has(v.kind)&&!v.done||roomDef(v.kind)?.lockedExit);
+  $('doorPartyExit').hidden=!v||!!archiveRun||v.isLead&&(ONCE_ROOMS.has(v.kind)&&!v.done||roomDef(v.kind)?.lockedExit);
   const status=$('doorPartyStatus');
   const lead=v?.isLead?'Your turn':v?.lead?(MP.peers.get(v.lead)?.name||'Another player')+' is playing':'';
   const label=v&&TURN_ROOMS.has(v.kind)?lead:roomDef(v?.kind)?.party==='train'&&!NR.party?(v.train?'Waiting for the next train':'Boarding the Neon Run'):'';
@@ -7537,6 +7543,7 @@ function mpOpen(code){
   hostedFabrication.tick();
 }
 function mpLeave(endIfDown){
+  if(archiveParty())finishArchive();   // the visit ends with the game it was shared in
   aiRelay.reset();
   hostedFabrication.leave();
   if(doorVisit)roomLeave();
@@ -7625,7 +7632,7 @@ function mpSendRun(to,liftTrip){
     if(it.got&&!it.loc)got.push(i);
     if(it.researchDrop&&!it.got)drops.push([it.researchDrop,it.x,it.z,it.researchType]);
   });
-  if(archiveRun?.mastery)return;
+  if(archiveRun)return;
   mpSend({k:'run',seed:R.seed,d:R.depth,sd:R.startDepth,t:r2(R.time),got,door:F.doorOpen?1:0,pk:(R.pk[R.depth]||[]).slice(0,64),sh:P.shards,ke:P.keys,blk:F.blk|0,liftTrip,research:mobResearch,drops,trialFloor:F.boss?.research,fieldwork:sharedFieldwork,golden:F.sdoors.some(D=>D.golden)?F.sdoors.flatMap((D,i)=>D.golden?[i]:[]):undefined},to);
 }
 function syncResearchDrops(r){
@@ -7687,7 +7694,7 @@ function mpGone(id){
       if(MP.host){hub.intro.releaseCrewSync();mpSend({k:'hi',n:myName(),h:true})}
       mpTitle();
     }
-    else if(state==='title'||!MP.wantJoin){if(loading)closeLoading();mpTitle()}
+    else if(state==='title'||!MP.wantJoin){if(loading&&!archiveParty())closeLoading();mpTitle()}
     else mpElectHost();
   }else mpTitle();
 }
@@ -7704,7 +7711,7 @@ function mpDescend(n,why){
 function mpRecv(m,from){
   const p=mpPeer(from),fromHost=from===MP.hostId;
   p.seen=performance.now();
-  const inRun=state!=='title'&&state!=='dead'&&!(MP.guest&&!MP.wantJoin);
+  const inRun=state!=='title'&&state!=='dead'&&!(MP.guest&&!MP.wantJoin)&&!archiveParty();   // what happens on a floor is nothing to a visitor of the archive
   const here=m.d===R.depth;
   if(state==='title'&&hub.riding&&sharedLift.trip&&m.d===sharedLift.trip.depth&&sharedLift.trip.members.includes(from)
     &&queuedInLift(m.k)&&sharedLift.waiting.length<256){
@@ -7832,7 +7839,7 @@ function mpTick(raw){
   }
   if(MP.host){terminalSession.expire();tickSharedLift()}
   const dt=Math.min(raw,0.25);
-  mimicTick(dt);
+  if(!archiveParty())mimicTick(dt);
   for(const p of MP.peers.values()){
     if(p.x===undefined)continue;
     const k=Math.min(1,dt*12),ox=p.rx,oz=p.rz;
@@ -7845,6 +7852,11 @@ function mpTick(raw){
   // a quiet host for 15 seconds has gone (closed the tab or lost the connection)
   if(MP.guest&&MP.hostId){const h=MP.peers.get(MP.hostId);if(h&&!mpFresh(h)){mpGone(MP.hostId);if(!MP.on)return}}
   tickDoorParties(raw);
+  if(archiveParty()){   // in a Door Archive room, or on the way into one: neither in the lobby nor on a floor
+    MP.pt-=raw;
+    if(MP.pt<=0){MP.pt=0.25;sendArchivePresence()}
+    return;
+  }
   if(state==='title'){
     MP.pt-=raw;
     if(MP.pt<=0){
@@ -8672,6 +8684,7 @@ const leaveAsk=createLeaveAsk(document,{
   }});
 function leaveText(){
   if(archiveRun?.mastery&&MP.on)return MP.host?'You will go back to the lobby, and the challenge ends for everyone.':'You will go back to the lobby. Your friends can finish without you.';
+  if(archiveParty())return 'Your visit will end and you will go back to the lobby. Your friends can carry on without you.';
   if(MP.on)return 'You will go back to the lobby and leave your friends\' game. They can keep playing.';
   return archiveRun||lobbyVisit?'Your visit will end and you will go back to the lobby.':'This run will end and you will go back to the lobby.';
 }
@@ -9761,7 +9774,7 @@ function glStart(k,forced,snapshot){
   return started;
 }
 function glRecv(m,p){
-  if(p.unseen)return;
+  if(p.unseen||archiveParty())return;
   glitchNet(GLITCH_CTX,m,p);
 }
 function glDraw(t,ex,ez,fwx,fwz){for(const d of hooked('draw'))d.draw(GLITCH_CTX,t,ex,ez,fwx,fwz)}
@@ -10298,7 +10311,7 @@ function step(now){
   roomWatch();
   if(state==='room'){prepareDoorRoom();if(!roomPaused)ROOMS.update(dt,roomInput());else if(MP.on)ROOMS.update(dt,NOIN);if(state==='room'){if(roomDef(ROOMS.kind)?.cinematic)document.body.classList.toggle('room-cinematic',ROOMS.controlMode()==='none');$('fade').style.opacity=ROOMS.fade();$('roomCross').classList.toggle('on',ROOMS.aimed());mirrorBtns();if(touch.on)document.body.classList.toggle('room-map',!!ROOMS.state()?.journalMap)}}
   else if(ROOMS.watching){ROOMS.update(dt,NOIN);$('fade').style.opacity=ROOMS.fade()}
-  const live=()=>!archiveRun?.mastery&&(state==='play'||(MP.on&&(state==='pause'||state==='talk'||state==='room'&&!lobbyVisit)));   // a lobby room has no floor to simulate
+  const live=()=>!archiveRun?.mastery&&!archiveParty()&&(state==='play'||(MP.on&&(state==='pause'||state==='talk'||state==='room'&&!lobbyVisit)));   // a lobby room has no floor to simulate
   // a fake hang: nothing moves for you, though the room carries on
   if(GL.frz>0){GL.frz-=raw;if(GL.frz<=0)glUnfreeze();mpTick(raw);return raw}
   if(GL.park){if(state!=='play'&&state!=='pause')glParkEnd(true);else if(glParkTick(raw)&&!MP.on){mpTick(raw);return raw}}   // shared: the world goes on, below
@@ -10886,6 +10899,11 @@ function requestLiftDeparture(id,{depth:requested,shortcut,lobby}){
 function startSharedLift(packet){
   const from=packet.from??0;
   const floorRide=from>0;
+  // the others go down while you are in a Door Archive room: only remember who hosts now, so you can catch up afterwards
+  if(archiveParty()){
+    if(!floorRide&&typeof packet.pilot==='string'&&packet.pilot!==MP.id&&MP.peers.has(packet.pilot)){MP.host=false;MP.guest=true;MP.hostId=packet.pilot;archiveRun.wantJoin=false;mpTitle()}
+    return;
+  }
   const researchLock=floorRide?trialLiftLock():null;
   if(researchLock&&(!researchLock.ready||packet.depth!==researchLock.depth))return;
   if((floorRide?!liftIsOnFloor()||R.depth!==from||R.seed!==packet.seed:state!=='title')||sharedLift.trip||typeof packet.id!=='string'||typeof packet.seed!=='string'||
@@ -11146,7 +11164,7 @@ function useMenuAsset(entry){
     return;
   }
   if(entry.pen&&MP.on){say('Face the creatures for real in a solo game. In a shared game they only roam the pen.',3);return}
-  if(entry.data&&!MP.on)startArchive(entry.kind,entry.id,entry.data);
+  startArchive(entry.kind,entry.id,entry.data);
 }
 function startFromLanding(depth,seed,floor,position,tripId){
   if(loading||state!=='title')return;
@@ -11832,20 +11850,28 @@ function mobLife(id){
   }};
 }
 function startArchive(kind,id,data){
-  if(loading||state!=='title'||MP.on||archiveRun)return;
+  if(loading||state!=='title'||archiveRun||MP.on&&(kind!=='doors'||hub.riding))return;
+  const friend=MP.on?archiveFriend(id):null;
+  if(!data&&!friend)return;   // not discovered yet: only with a friend who is in there
   if(document.pointerLockElement){usingLock=false;document.exitPointerLock()}
   archiveRun={kind,id,wallet,up:{...up}};
-  showLoading('Opening the '+archiveCatalog[kind].title,[['Preparing the replay',()=>{
+  if(MP.on)openArchiveParty(data,friend);
+  const party=archiveParty();
+  showLoading('Opening the '+archiveCatalog[kind].title,[...(party?[['Looking for your friends',()=>findArchiveFriend(id)]]:[]),['Preparing the replay',()=>{
     try{
+      if(party)data=party;
       const roomReplay=kind==='doors'||!!data?.room;
+      if(party&&!party.depth){finishArchive();say('Your friend has left that room.',3);return}
       const seed=roomReplay?'ARCHIVE':data.seed,floor=genFloor(seed,data.depth);
-      enterRun(seed,data.depth,floor);
+      if(party)enterArchiveParty(id,seed,floor);
+      else enterRun(seed,data.depth,floor);
       $('archiveBack').hidden=false;
       if(roomReplay){
         previewStamina={stam:P.stam,winded:P.winded,spikeTraps:P.spikeTraps,mooseGems:wallet};
         // a Door Archive win keeps what the room gave you (archiveDoorEnd); a mob's room replay keeps nothing
         if(kind==='doors')archiveRun.before=archiveHoldings();
         beginRoom(kind==='doors'?id:data.room,kind==='doors'?archiveDoorEnd:finishArchive,data.seed);
+        if(doorVisit?.shared)ROOMS.shared(doorVisit.shared);
         if(kind==='mobs'&&roomDef(data.room)?.mobPose&&data.roomPose)ROOMS.state()?.apply(data.roomPose);
       }else if(kind==='mobs'){
         if(data.preview)data=previewMobEncounter(data);
@@ -11857,6 +11883,125 @@ function startArchive(kind,id,data){
       throw error;
     }
   }]]);
+}
+/* ---------- archive visits with friends ----------
+   In a shared game each Door Archive room has one visit that everybody shares: whoever opens the exhibit while a friend is inside joins them, in the
+   friend's copy of the room. The visit is a door party like those on a floor (requestDoorEntry and below), but nobody is on a floor and the host may
+   be anywhere, so its first visitor keeps the record; when they go, the next one inside takes it over (inheritDoorParty). Visitors tell the lobby
+   where they are with 'lrp' (src/mp/lobby-room.js), and the visit's 'sr' messages carry its key as `av`. See docs/multiplayer.md.
+   party: {key, keeper, seed, depth, inside, join}; join is the friend being asked, until they answer. */
+let archiveVisits=0;
+function openArchiveParty(data,friend){
+  archiveRun.party={key:MP.id.slice(0,20)+'-'+(++archiveVisits),keeper:friend?null:MP.id,seed:data?.seed,depth:data?.depth,inside:false,join:null};
+  archiveRun.wantJoin=MP.wantJoin;MP.wantJoin=false;   // a new run must not pull a visitor out of the room; the lift brings them along later
+  MP.pt=0.25;sendArchivePresence();
+}
+function sendArchivePresence(){
+  const party=archiveParty();
+  mpSend({k:'lrp',room:'archive:'+archiveRun.id,look:playerLook,wear:PZ.bits()||undefined,
+    v:{key:party.key,keep:party.keeper===MP.id,in:party.inside,done:!!doorVisit?.done}});
+}
+// the friend who keeps an open visit to this room: one who is inside already comes first
+function archiveFriend(id){
+  return [...MP.peers.values()].filter(p=>p.visit?.id===id&&p.visit.keep&&!p.visit.done&&mpFresh(p))
+    .sort((a,b)=>b.visit.in-a.visit.in||(a.id<b.id?-1:1))[0]||null;
+}
+// Behind the loading screen: ask the friend inside to let us in. Two who press at the same moment have not heard of each other yet, so everyone
+// listens for a moment first, and then the lower id keeps the visit. With nobody (or no answer) it is a visit of our own.
+async function findArchiveFriend(id){
+  const run=archiveRun,party=run.party;
+  if(party.keeper&&MP.peers.size)await new Promise(done=>setTimeout(done,250));
+  for(let tries=0;tries<3&&archiveRun===run;tries++){
+    const friend=archiveFriend(id);
+    if(!friend||party.keeper&&!friend.visit.in&&friend.id>MP.id)break;
+    party.keeper=null;sendArchivePresence();
+    const joined=await new Promise(done=>{party.join={friend:friend.id,key:friend.visit.key,ticket:++doorTicket,until:performance.now()+15000,again:0,done}});
+    if(joined)return;
+  }
+  if(archiveRun===run)party.keeper=MP.id;
+}
+function tickArchiveParty(now){
+  const party=archiveParty(),join=party?.join;if(!party)return;
+  if(join){
+    const visit=MP.peers.get(join.friend)?.visit;
+    if(now>join.until||!visit?.keep||visit.key!==join.key){party.join=null;join.done(false)}
+    else if(now>=join.again){join.again=now+500;mpSend({k:'sr',op:'join',av:join.key,ticket:join.ticket},join.friend)}
+  }else if(party.inside&&party.keeper===MP.id){
+    if(now>=(party.told||0)){party.told=now+2000;const room=doorParties.get(0);if(room)doorPublish('meta',doorMeta(0,room))}
+  }else if(party.inside)archiveSuccession(party,now);
+}
+// the keeper has walked out or lost the connection: the visitor who came in next keeps the record from here
+function archiveSuccession(party,now){
+  const v=doorVisit,gone=party.keeper,p=MP.peers.get(gone);
+  if(!v)return;
+  if(v.members.has(gone)&&p){
+    if(mpFresh(p)){
+      party.quiet=0;
+      // a room that took long to load here had the keeper give us up: say that we are still in it
+      if(!v.members.has(MP.id)&&now>=(party.told||0)){party.told=now+2000;mpSend({k:'sr',op:'join',av:party.key,ticket:v.ticket},gone)}
+      return;
+    }
+    // not heard for long, or this page was the one that stood still (a heavy room being built): a few more seconds tell which
+    party.quiet||=now;
+    if(now-party.quiet<3000)return;
+  }
+  party.keeper=[...v.members.keys()].find(id=>id!==gone&&(id===MP.id||MP.peers.has(id)))??MP.id;
+  if(party.keeper!==MP.id)return;
+  const room=inheritDoorParty(v,gone);
+  admitToDoor(room,MP.id,v.ticket);
+  doorParties.set(0,room);party.told=0;
+  doorPublish('meta',doorMeta(0,room));sendArchivePresence();
+}
+// a friend at the exhibit asks to come in
+function archiveAdmit(m,from){
+  const party=archiveParty(),mine=party?.key===m.av&&party.keeper===MP.id;
+  if(mine&&!party.inside)return;   // still loading: they ask again
+  const room=mine?doorParties.get(0):null,reply=(op,fields)=>mpSend({k:'sr',op,av:m.av,ticket:m.ticket,...fields},from);
+  if(!room||room.done||!Number.isSafeInteger(m.ticket)){reply('denied');return}
+  if(room.members.has(from)&&room.members.get(from)!==m.ticket)leaveDoorParty(room,from);
+  admitToDoor(room,from,m.ticket);
+  doorPublish('meta',doorMeta(0,room));
+  reply('admitted',{...doorMeta(0,room),shared:room.shared,rs:party.seed,dp:party.depth});
+}
+// every 'sr' message passes here first; true when it was about an archive visit, or came to a visitor of one
+function archiveDoorRecv(m,from){
+  const party=archiveParty(),join=party?.join;
+  if(m.av===undefined)return !!party;
+  if(typeof m.av!=='string')return true;
+  if(m.op==='join')archiveAdmit(m,from);
+  else if(join){
+    if(from!==join.friend||m.av!==join.key||m.ticket!==join.ticket)return true;
+    const ok=m.op==='admitted'&&(m.rs===undefined||Number.isSafeInteger(m.rs))&&Number.isInteger(m.dp)&&m.dp>0&&m.dp<1000&&Array.isArray(m.members);
+    if(!ok&&m.op!=='denied')return true;
+    party.join=null;
+    if(ok){
+      Object.assign(party,{key:m.av,keeper:from,seed:m.rs,depth:m.dp});
+      doorVisit={i:0,ticket:m.ticket,kind:archiveRun.id,poses:new Map(),shared:m.shared,credited:false};
+      updateDoorVisit(m);
+    }
+    join.done(ok);
+  }else if(party&&m.av===party.key){
+    if(party.keeper===MP.id)doorHostRecv(m,from);
+    else if(from===party.keeper&&m.op!=='admitted'&&m.op!=='denied')doorClientRecv(m);
+  }
+  return true;
+}
+// the floor behind the room is never seen: all it holds is the one door
+function enterArchiveParty(id,seed,floor){
+  const party=archiveParty(),joined=doorVisit,{tx,ty}=floor.start;
+  floor.sdoors=[{kind:id,x:tx+.5,z:ty+.5,tx,ty}];
+  doorVisit=null;enterRun(seed,party.depth,floor);
+  party.inside=true;
+  if(joined){doorVisit=joined;return}
+  const room=createDoorParty(id),ticket=++doorTicket;
+  admitToDoor(room,MP.id,ticket);doorParties.set(0,room);
+  doorVisit={i:0,ticket,kind:id,poses:new Map(),shared:null,credited:false};
+  updateDoorVisit(doorMeta(0,room));sendArchivePresence();
+}
+// told in the lobby when a friend walks into a room, so the others know the same door takes them along
+function archiveNews(p){
+  if(state!=='title'||loading||archiveRun||hub.intro?.active||!Object.hasOwn(archiveCatalog.doors.entries,p.visit.id))return;
+  say(p.name+' went into '+(archive.doors[p.visit.id]?archiveCatalog.doors.entries[p.visit.id]:'an archive room')+'. Use the same door to follow.',4);
 }
 function startMastery(id){
   if(!Object.hasOwn(DOOR_FIELDWORK,id)||!understood(personalFieldwork[id]||{})||state!=='title'||loading||hub.riding||archiveRun)return;
@@ -11973,8 +12118,12 @@ function archiveGains(before){
     ward:P.ward&&!before.ward?1:0,potions,ingredients};
 }
 function archiveDoorEnd(res){
-  const run=archiveRun;
-  if(run?.before&&archiveWin(res)){
+  const run=archiveRun,credit=doorVisit?.credited;
+  if(run?.party){
+    leaveSharedDoor(res.k==='warp'?'warp':undefined);
+    if(archiveRun!==run)return;   // a collapsing star has already thrown everyone out
+  }
+  if(run?.before&&archiveWin(res)&&!(run.party&&unearnedWin(res,credit))){
     // the room's own prize, exactly as on a descent; then whatever changed since the door opened is the haul
     try{roomEnd(res)}catch(e){console.warn('archive prize:',e)}
     if(archiveRun===run)run.spoils=archiveGains(run.before);
@@ -12027,12 +12176,16 @@ function packArchiveSpoils(){
 }
 function finishArchive(settled=false){
   if(!archiveRun)return;
-  const {wallet:bank,up:upgrades,mastery,wantJoin,before,spoils}=archiveRun;
+  const {wallet:bank,up:upgrades,id,mastery,party,wantJoin,before,spoils}=archiveRun;
   if(mastery){
     if(!settled&&MP.host)for(const peer of doorVisit?.members.keys()||[])if(peer!==MP.id)
       mpSend({k:'doorStudyResult',id:mastery,seed:R.seed,won:false},peer);
     leaveSharedDoor();
     if(MP.on){MP.wantJoin=wantJoin;MP.run=null}
+  }else if(party){
+    leaveSharedDoor();
+    mpSend({k:'lrp',room:'archive:'+id,out:1});
+    MP.wantJoin=wantJoin;MP.pt=0;
   }
   wallet=bank;
   Object.assign(up,upgrades);
@@ -12049,7 +12202,7 @@ function finishArchive(settled=false){
   // a loss gives back the ingredients the room took or gave; a win keeps them (keepArchiveSpoils)
   if(spoils)keepArchiveSpoils(spoils);
   else if(before)POT.bag.splice(0,POT.bag.length,...before.bag);
-  toTitle(!!mastery);
+  toTitle(!!mastery||!!party);
 }
 $('closeStation').addEventListener('click',()=>closeStation());
 $('shipSettings').addEventListener('click',()=>openIntroSettings());
@@ -12144,7 +12297,7 @@ function guardProbe(steps){
 const MP_CTX={
   prizeNet:(m,from,p)=>PZ.net(m,from,p),
   aiRelay,BS,MIM,systemAi,roomBuilder,get lobbyRoom(){return lobbyRoom},MP,NR,P,POT,R,ROOMS,WOF,acceptFabrication,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
-  chatLine,claimResearchDrop,hostedFabrication,collect,die,doorClientRecv,doorHostRecv,drawFieldwork,earnMobResearch,finishMastery,finishMooseSacrifice,fizzMe,
+  archiveDoorRecv,archiveNews,chatLine,claimResearchDrop,hostedFabrication,collect,die,doorClientRecv,doorHostRecv,drawFieldwork,earnMobResearch,finishMastery,finishMooseSacrifice,fizzMe,
   flashStun,glRecv,grannyGrab,grannyLet,grannyWoozy,hub,hurt,koUp,mimicCopySet,mimicEat,mimicSay,mobEncounterCredit,mobEventInRange,mobEventSaved,
   mobPhotoResult,mobStage,mobVisible,mooseLures,mpApplyRun,mpDescend,mpFresh,mpSend,mpSendRun,mpSys,mpTitle,mpVoiceUI,openDoor,openMastery,
   latchOpenNet,npcTalk,phone,phoneCalls,pkApply,potBurst,potLand,publishFabrication,publishLiftSelection,readFabricationRecords,fabricationNotice,riddleApply,riddleJudge,rangerBurst,rangerDefeat,rangerReceipts,rangerRewards,recordMobPhoto,
@@ -12169,6 +12322,6 @@ const MP_CTX={
   get sharedFieldwork(){return sharedFieldwork},set sharedFieldwork(v){sharedFieldwork=v},
   get state(){return state}
 };
-window.__game={mazePiece,mazeMob,mazeBoss,PZ,prizeView,prizeDef,journal,leaveAsk,startArchive,npcTalk,doorPreload,npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={mazePiece,mazeMob,mazeBoss,PZ,prizeView,prizeDef,journal,leaveAsk,startArchive,archiveDoorEnd,get archiveRun(){return archiveRun},get doorVisit(){return doorVisit},npcTalk,doorPreload,npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);

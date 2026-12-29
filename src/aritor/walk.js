@@ -1,18 +1,16 @@
 // Where one may stand and walk in Aritor, and the ring-road tally. Pure (plan + map data only), so node can walk the city.
 // The one rule that keeps nobody trapped: every step is reversible. Ground may change by at most STEP between two spots, off a deck it
 // must be gentle and no deeper than WADE, and nothing solid may hold you. So whatever way you came is always open again.
-import {WORLD,CHUNK,CHUNKS,chunkAt} from './config.js';
+import {WORLD,LAND,CHUNK,chunkAt,chunkIJ} from './config.js';
 import {toWorld} from './plan.js';
-import {WALL,RING_W} from './map.js';
+import {RING_W} from './map.js';
 
 export const WADE=0.9,RADIUS=0.3,STEP=0.55,SLOPE=1.1;
 
 export function createWalk(P){
-  // the country beyond the West Wall: the closed gate ends the walk, and no gap or shallow gets round it
-  const Z0=WORLD.z0,END=WORLD.size,last=WALL[WALL.length-1];
-  const poly=[[WALL[0][0],Z0-10],...WALL,[last[0]+40,last[1]+260],[last[0]+420,Z0+END+10],[WORLD.x0+END+10,Z0+END+10],[WORLD.x0+END+10,Z0-10]];
-  const inside=(x,z)=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];
-    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
+  // the whole island: the city's square and the country round it (its walls are solid, and its West Gate stands open)
+  const X1=WORLD.x0+WORLD.size+10,Z0=Math.min(WORLD.z0,LAND.z0)-10,Z1=Math.max(WORLD.z0+WORLD.size,LAND.z1)+10;
+  const inside=(x,z)=>x>LAND.x0+4&&x<X1&&z>Z0&&z<Z1;
 
   // solid things the plan draws but does not list: the door's jambs, the dial, the statue and what stands round it, the beach's boulders
   const extra=new Map(),file=(x,z,r)=>{const o={x,z,r,top:P.heightAt(x,z)+4},k=chunkAt(x,z);if(k>=0)(extra.get(k)||extra.set(k,[]).get(k)).push(o)};
@@ -36,10 +34,11 @@ export function createWalk(P){
   const near=(x,z,f,foot)=>{
     const u=P.under?.(x,z,foot);if(u&&foot<u.b.top.F-0.6){for(const s of u.b.solids)f(s);return}   // down there only its own walls count
     P.float?.near(x,z,f);   // (what floats: afloat.js)
+    P.growth?.near(x,z,f);   // (trees, hedges and field walls out in the country: country/growth.js)
     P.coaches?.near(x,z,f);   // (the carriages on the road: carriages.js)
     P.herd?.near(x,z,f);   // (carts, horses and hitching rails: herd.js)
     const i0=Math.floor((x-1-WORLD.x0)/CHUNK),i1=Math.floor((x+1-WORLD.x0)/CHUNK),j0=Math.floor((z-1-WORLD.z0)/CHUNK),j1=Math.floor((z+1-WORLD.z0)/CHUNK);
-    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){if(i<0||j<0||i>=CHUNKS||j>=CHUNKS)continue;const c=j*CHUNKS+i;
+    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const c=chunkIJ(i,j);if(c<0)continue;
       for(const s of P.solidsOf(c))f(s);const e=extra.get(c);if(e)for(const s of e)f(s)}
   };
   // how far a solid pushes a walker at p, or nothing. Low things underfoot do not count.

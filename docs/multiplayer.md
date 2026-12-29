@@ -115,6 +115,24 @@ The lobby's Room Builder door is shared (`src/mp/room-builder.js`, `src/mp/lobby
   `rooms.js`); any receiver clears the sender's frozen lobby avatar (`p.hub=null`), which comes
   back with their next `hub` presence after they leave. Any lobby room can use it.
 
+## Door Archive rooms in a shared game
+
+An exhibit in the Door Archive opens for anybody in the lobby, host or guest, and each room has one visit that everybody shares. It is a door party like
+those on a floor (`src/door-party.js`), so a room needs nothing special: turns, leaders, shared boards and events work as they do in a maze.
+Two things differ, because nobody is on a floor and the host may be anywhere:
+
+- **The keeper.** The first visitor keeps the party's record instead of the host (`doorKeeper()` in `game.js`). When the keeper leaves or drops out, the
+  visitor who came in next rebuilds the record from their own `doorVisit` (`inheritDoorParty`) and carries on.
+- **Finding it.** A visitor sends `lrp` four times a second with `room:'archive:<kind>'` and `v:{key,keep,in,done}`: the visit's key, whether they keep
+  its record, whether they are inside yet, and whether it is over. A player who opens an exhibit asks the friend who keeps an open visit to
+  that room; with none, they start one. If two press at the same moment, the lower id keeps the visit. A player who has not discovered the room
+  can still follow a friend who is in there.
+
+The visit's `sr` messages carry the key as `av`, go to the keeper, and never touch a floor's doors. `join` `{av,ticket}` is repeated until the keeper
+answers `denied` or `admitted`, which has the party (`doorMeta`), `shared`, `rs` (the room's seed) and `dp` (its depth). While `archiveParty()` is set a
+player takes no part in any floor: `inRun` is false for every message, and they send no `p`, `m`, `run` or `rv`. An older client ignores all of it.
+`tools/archive_party_test.mjs` plays it with three pages. Mob and floor replays are still for a game on your own.
+
 ## A shared voxel world
 
 `vox` (`src/mp/voxel.js`) carries the pixel world (`src/voxel/share.js`, docs/voxel.md "Playing together"). It goes straight from one player to the
@@ -144,4 +162,4 @@ second page with `&room=<code>`. `tools/room_builder_mp_test.mjs` is a worked ex
 Multiplayer behavior is covered by the two-page tests: `boss_mp_test`,
 `host_rejoin_test`, `lift_multiplayer_test`, `rings_mp_test`,
 `stillwood_glimpse_test`, `door_party_keys_test`, `neon_party_test`,
-`shared_terminal_test`, `room_builder_mp_test`, `pixel_world_mp_test`.
+`shared_terminal_test`, `archive_party_test`, `room_builder_mp_test`, `pixel_world_mp_test`.

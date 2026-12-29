@@ -5,7 +5,10 @@ uniform sampler2D uShoreT;
 #ifdef LAKE
 // r distance to the waterline (water positive), g ground height, b openness, a how far the waterline moves per meter of tide. r and g come back as of this tide.
 uniform vec4 uMap;uniform float uTide,uSurf;
-vec4 shoreAt(vec2 p){vec2 u=(p-uMap.xy)/uMap.z+0.5;if(any(greaterThan(abs(u-0.5),vec2(0.4995))))return vec4(400.0,-30.0,1.0,0.0);vec4 s=textureLod(uShoreT,u,0.0);s.r-=uTide*s.a;s.g-=uTide;return s;}
+// (the picture may hold a second, coarser block for the land round uMap: its place in meters, and where in the picture it is; uBlockUV.y is what uMap's own takes of the height)
+uniform vec4 uBlock,uBlockUV;
+vec4 shoreAt(vec2 p){vec2 u=(p-uMap.xy)/uMap.z+0.5;if(any(greaterThan(abs(u-0.5),vec2(0.4995)))){vec2 q=(p-uBlock.xy)/uBlock.zw;if(any(greaterThan(abs(q-0.5),vec2(0.4995))))return vec4(400.0,-30.0,1.0,0.0);u=uBlockUV.xy+q*uBlockUV.zw;}else u.y*=uBlockUV.y;
+  vec4 s=textureLod(uShoreT,u,0.0);s.r-=uTide*s.a;s.g-=uTide;return s;}
 const float WT=6.0,WL=9.0;
 #else
 vec4 shoreAt(vec2 p){return textureLod(uShoreT,p/768.0+0.5,0.0);}

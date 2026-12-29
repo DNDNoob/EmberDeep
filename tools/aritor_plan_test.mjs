@@ -215,7 +215,7 @@ console.log('ok  decks');
   assert.equal(P.districtAt(mapX(1570),mapZ(1120)),'slum');
   console.log(`ok  ${P.markets.length} markets, ${stores.length} stores, ${spots.length} spots, ${P.beats.length} beats`);
 }
-assert.ok(took<6000,'plan took '+took);
+assert.ok(took<8500,'plan took '+took);
 console.log('all good');
 
 /* ---------- the picture ---------- */

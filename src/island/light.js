@@ -41,7 +41,7 @@ float sunVis(vec3 p,vec3 n,float dither){
   gP=p;  float s=1.0;const float R[4]=float[4](13.0,42.0,140.0,430.0);
   for(int c=0;c<4;c++){
     vec3 q=(uShM[c]*vec4(p+n*R[c]*0.0022*(1.0-0.6*max(dot(n,uSunDir),0.0)),1.0)).xyz;vec2 e=abs(q.xy-0.5);float m=max(e.x,e.y);
-    if(m<0.485-0.03*dither){
+    if(m<0.485-0.03*dither&&q.z<0.999){   // (what lies past the map's far end is not in shadow: seen from high up, that end can be in the picture)
       float w=(c==0?0.030:c==1?0.055:c==2?0.16:0.5)/(2.0*R[c]),a0=dither*6.2831853,v=0.0;float b=c==0?0.00012:c==1?0.0002:0.00045;
       for(int i=0;i<SHTAPS;i++){float r=sqrt((float(i)+0.5)/float(SHTAPS)),a=float(i)*2.399963+a0;v+=shTap(vec3(q.xy+vec2(cos(a),sin(a))*r*w,q.z-b),c);}
       s=v/float(SHTAPS);break;}

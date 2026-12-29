@@ -93,7 +93,7 @@ export function compass(px){
   return {img:A.canvas,w:240,h:260};
 }
 
-export function cartouche(px,title,hand){
+export function cartouche(px,title,hand,name='Aritor',line='the city upon Koran Lake'){
   const A=sheet(560,240,px,23),g=A.g,panel=[[74,44],[486,40],[492,196],[70,200]];
   A.fill(panel,'240,226,190',0.92);A.wash(panel,'ochre',{a:0.3,loose:0.02,bloom:2,edge:1.2});
   A.edges(panel,{w:2.6,over:0});A.edges([[84,54],[476,50],[481,186],[80,190]],{w:1,over:4,a:0.7});
@@ -106,8 +106,8 @@ export function cartouche(px,title,hand){
     for(const [y,c] of [[92,'moss'],[120,'sienna'],[148,'moss']]){const p=ellipse(X(238),y,12,6,{rot:s*0.5,n:16});A.fill(p,c==='moss'?'96,108,58':'176,108,46',0.8);A.line(p,{w:1.2,echo:false})}
   }
   g.textAlign='center';g.textBaseline='alphabetic';g.fillStyle=rgba(INK,0.96);
-  g.font='92px '+title;g.fillText('Aritor',280,132);
-  g.font='30px '+hand;g.fillText('the city upon Koran Lake',280,172);
+  g.font=(name.length>8?'72px ':'92px ')+title;g.fillText(name,280,name.length>8?126:132);
+  g.font='30px '+hand;g.fillText(line,280,172);
   A.line(spline([[140,146],[210,142],[280,147],[350,142],[420,146]],3),{w:1.6,color:'152,48,44'});
   return {img:A.canvas,w:560,h:240};
 }
