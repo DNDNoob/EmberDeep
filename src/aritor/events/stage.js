@@ -6,7 +6,7 @@ import * as PROPS from '../../assets/aritor-props.js';
 import {ordusBasket} from '../../assets/aritor-isles.js';
 import {lifeParts,poseParts,partMatrices} from '../../assets/aritor-life.js';
 
-const MADE={...EVENT_MODELS,ordus:()=>ordusBasket({seed:2}),crate:()=>PROPS.crate({seed:2}),cart:()=>PROPS.cart({seed:3,load:3}),carriage:()=>PROPS.carriage({seed:2})};
+const MADE={...EVENT_MODELS,ordus:()=>ordusBasket({seed:2}),crate:()=>PROPS.crate({seed:2}),cart:()=>PROPS.cart({seed:3,load:3})};
 const SMALL=new Set(['coin','gobum','loaf','lamp','purse','hearth','padorakCake']);   // too small for a shadow to be worth its draw
 export function createStage({scene,shadowScene,materials}){
   const geo=new Map(),things=new Set(),own=[];

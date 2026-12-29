@@ -2,17 +2,22 @@
 // and how a load is carried. Each act turns some bones over the base motion, so breathing and a glance go on underneath; crowd-person.js
 // bakes the same acts for its light copies. To add one: a row in PERSON_ACTS.
 //
-//   PERSON_ACTS[name] = {span, n, pose(t,A), carry?, hold?}   span: seconds one turn takes; n: frames baked for it; carry: it can be walked
-//                                                            with; hold: what is in the hand meanwhile (held things, crowd-person.js)
-//   createActor(rig,hips) -> act(name,t,weight)              rig: rigOf() of shared-person.js; weight 0..1 eases into the act
+//   PERSON_ACTS[name] = {span, n, pose(t,A), carry?, gait?, hold?}   span: seconds one turn takes; n: frames baked for it; carry: it can be walked
+//                                                            with (gait: how, a name of person-gait.js); hold: what is in the hand meanwhile (held things, crowd-person.js)
+//   createActor(rig,hips,skirt,limbsOf) -> act(name,t,weight)   limbsOf(): the person's createLimbs, or null. rig: rigOf() of shared-person.js; weight 0..1 eases into the act
 //
 // In pose(t,A): arm(side,raise,elbow,out,in) (side 1 left, -1 right; radians, forward and bent are positive), lean(forward,twist),
-// head(down,turn,tilt), leg(side,hip,knee,out), sit(seat) on a seat that high, kneel() on one knee, kneels() on both, knees(bend).
+// limbs(P) puts hands and feet where they are to be (person-limbs.js), only: the bodies it is baked for (left out: every one), exact: the clip
+// is not drawn round into its start, same: drawn from that other act's pictures. head(down,turn,tilt), leg(side,hip,knee,out), sit(seat) on a seat that high, astride(y) with the hips at y, kneel() on one knee, kneels() on both, knees(bend).
 import * as THREE from 'three';
 import {smoothstep as ss,clamp,TAU} from '../lib/math.js';
 import {sway} from '../lib/anim.js';
+import {STYLES,poseOf} from './fight-moves.js';
 
 const sat=(t,k,a=0,b=1)=>ss(a,b,Math.sin(t*k));
+const FIGHTERS=['carter','merchant'],CALLERS=['merchant','carter','robe'];
+const NURSED={hold:{p:[0.09,1.00,0.27]},off:{p:[-0.005,1.115,0.33],wrist:0.1}};
+const fighting=style=>({span:STYLES[style].span,n:Math.round(STYLES[style].span*30),hold:style==='staff'?'quarterstaff':'sword',only:FIGHTERS,exact:true,pose(t,A){A.limbs(poseOf(style,t))}});
 export const PERSON_ACTS={
   // children's play (and anyone's). run and skip: one turn is two steps
   run:{span:0.7,n:16,pose(t,A){const p=t/0.7*TAU;A.lean(0.24);A.head(-0.14,0,0);A.hop(Math.abs(Math.sin(p))*0.06-0.03);
@@ -30,20 +35,23 @@ export const PERSON_ACTS={
   point:{span:4,n:12,pose(t,A){A.arm(-1,1.45+sway(t,0.05,TAU/4*2),0.24,0.06,0.05);A.arm(1,0.05,0.35,0.08);A.head(-0.04,0,0);A.lean(0.04,0.12)}},
   crouch:{span:4,n:12,pose(t,A){A.knees(1.15);A.lean(0.42);A.head(-0.05,sway(t,0.3,TAU/4),0);for(const s of [1,-1])A.arm(s,0.55,0.75,0.08,-0.2)}},
   // carried: these go with walking as well as standing
-  crate:{span:8,n:16,carry:true,pose(t,A){for(const s of [1,-1])A.arm(s,0.3,1.45,0.14,-0.06);A.lean(-0.04)}},
+  crate:{span:8,n:16,carry:true,gait:'load',pose(t,A){for(const s of [1,-1])A.arm(s,0.3,1.45,0.14,-0.06);A.lean(-0.04)}},
   tray:{span:8,n:16,carry:true,pose(t,A){for(const s of [1,-1])A.arm(s,0.1,1.5,0.1,0.06)}},
-  jar:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,1.25,2.0,0.5,-0.35);A.lean(0.05)}},
+  jar:{span:8,n:16,carry:true,gait:'load',pose(t,A){A.arm(-1,1.25,2.0,0.5,-0.35);A.lean(0.05)}},
   book:{span:8,n:16,carry:true,pose(t,A){A.arm(1,0.22,1.55,0.08,-0.55)}},
   lantern:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,0.4,0.9,0.16)}},
   spear:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,0.16,1.15,0.2,0.06)}},
   halberd:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,0.16,1.15,0.2,0.06)}},
   basket:{span:8,n:16,carry:true,pose(t,A){A.arm(1,0.12,1.45,0.14)}},
-  sack:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,1.0,2.05,0.42,-0.25);A.lean(0.1)}},
+  sack:{span:8,n:16,carry:true,gait:'load',pose(t,A){A.arm(-1,1.0,2.05,0.42,-0.25);A.lean(0.1)}},
   bread:{span:8,n:16,carry:true,pose(t,A){for(const s of [1,-1])A.arm(s,0.22,1.4,0.04,-0.35)}},
-  stick:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,0.28,0.55,0.12);A.lean(0.2);A.head(-0.1,0,0)}},
+  // (the arm that holds a stick or a staff is posed by person-gait.js, which sets its tip on the ground)
+  stick:{span:8,n:16,carry:true,gait:'old',pose(t,A){A.lean(0.12,-0.05);A.head(-0.08,0,0)}},
+  // a drover's or carter's goad: a light rod carried low and forward, never leaned on
+  goad:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,0.2,0.75,0.12)}},
   // Oboras and Janadine (aritor/tidewalk/): a walking staff carried, pointed with and leaned on; a hand to the chin, a shake of the head, a
   // deep breath of the lake air
-  staff:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,0.24,1.0,0.17)}},
+  staff:{span:8,n:16,carry:true,gait:'stroll',pose(t,A){A.lean(0.03,0)}},
   staffpoint:{span:4,n:12,hold:'staff',pose(t,A){A.arm(-1,1.2+sway(t,0.04,TAU/4*2),0.3,0.1,0.02);A.arm(1,0.08,0.4,0.1);A.lean(0.1,0.1);A.head(0.06,0,0)}},
   // bent over the staff with the legs nearly straight, so a robe still hangs as a robe; and down on both knees in a long skirt
   stoop:{span:6,n:16,hold:'staff',pose(t,A){A.leg(1,0.22,0.1);A.leg(-1,-0.12,0.05);A.lean(0.82,-0.12);A.arm(-1,1.42,0.52,0.2,0.05);A.arm(1,1.15+sway(t,0.07,TAU/6*2),0.42,0.0,-0.12);A.head(-0.28,0.1,0)}},
@@ -63,6 +71,27 @@ export const PERSON_ACTS={
   bench:{span:8,n:24,pose(t,A){PERSON_ACTS.sit.pose(t,A);A.sit(0.56)}},   // a street bench stands higher than a tavern's
   drink:{span:7,n:32,hold:'mug',pose(t,A){const u=sat(t,0.9,0.55,0.95);A.sit(0.47);A.arm(1,0.5,1.05,0.05,-0.25);
     A.arm(-1,0.42+u*0.5,1.15+u*1.15,0.08,-0.1-u*0.28);A.head(-u*0.2+sway(t,0.05,1.4),sway(t,0.3,0.9),0)}},
+  // on a horse: the hips a meter over the ground they are given, knees to the saddle flaps, the reins in both hands (aritor/herd.js); and on a
+  // cart's or a coach's box with the reins
+  ride:{span:6,n:12,pose(t,A){A.astride(1.0);A.lean(0.05,sway(t,0.03,TAU/6));for(const s of [1,-1])A.arm(s,0.30,0.88,0.08,-0.34);A.head(0.02,sway(t,0.32,TAU/6),0)}},
+  drive:{span:8,n:16,pose(t,A){A.sit(0.47);A.lean(0.16);for(const s of [1,-1])A.arm(s,0.52+sway(t,0.05,TAU/4,s),0.92,0.04,-0.2);A.head(0.02,sway(t,0.22,TAU/8),0)}},
+  // asking: on both knees with the bowl held up; on the ground, the bowl before them, one hand open; the same with a bandaged foot stretched
+  // out; standing on a crutch; and a child's two cupped hands
+  beg:{span:8,n:16,hold:'bowl',pose(t,A){const u=sat(t,TAU/8*1,0.3,0.9);A.kneels();A.lean(0.20+u*0.08);for(const s of [1,-1])A.arm(s,0.72+u*0.16,1.0-u*0.1,0.02,-0.36);A.head(0.30-u*0.42,sway(t,0.12,TAU/8),0)}},
+  begsit:{span:12,n:20,pose(t,A){const u=sat(t,TAU/6,0.2,0.8);A.sit(0.05);A.leg(1,1.15,2.05,0.42);A.leg(-1,1.2,2.1,0.42);A.lean(0.24);A.arm(1,0.55,1.25,0.10,-0.25);A.arm(-1,0.62+u*0.3,0.85-u*0.25,0.12,0.05);A.head(0.26-u*0.36,sway(t,0.2,TAU/12),0)}},
+  begwrap:{span:12,n:20,hold:'wrap',pose(t,A){const u=sat(t,TAU/6,0.4,0.9);A.sit(0.05);A.leg(1,1.52,0.02,0.10);A.leg(-1,1.2,2.1,0.40);A.lean(0.14);A.arm(1,0.10,0.35,0.30);A.arm(-1,0.66+u*0.25,0.8-u*0.2,0.10,0.05);A.head(0.22-u*0.3,sway(t,0.18,TAU/12),0)}},
+  crutch:{span:9,n:16,hold:'crutch',pose(t,A){const u=sat(t,TAU/9,0.2,0.8);A.lean(0.16,0.06);A.leg(1,0.22,0.55);A.leg(-1,0,0.04);A.arm(-1,0.05,0.34,0.07);A.arm(1,0.55+u*0.3,0.95-u*0.2,0.05,-0.05);A.head(0.16-u*0.2,sway(t,0.18,TAU/9),0)}},
+  plead:{span:3,n:16,pose(t,A){const u=(1+Math.sin(t*TAU/1.5))/2;for(const s of [1,-1])A.arm(s,0.80+u*0.12,0.72-u*0.08,0.02,-0.30);A.lean(0.08);A.head(-0.26,sway(t,0.10,TAU/3),sway(t,0.10,TAU/3))}},
+  // two at odds, sword or staff in hand: one clip of all their moves, `at` says where in it (fight-moves.js momentOf). The hurt one goes off
+  // with a cloth round the arm and a hand over it; somebody else has carried the weapons there
+  sword:fighting('sword'),quarterstaff:fighting('staff'),
+  armband:{span:6,n:12,carry:true,gait:'stroll',only:FIGHTERS,pose(t,A){A.lean(0.06);A.head(0.16,0,0.03);A.limbs(NURSED)}},
+  // at a stranger's door: three knocks; and written down in the book on the arm, with a look up now and then
+  knock:{span:2.4,n:36,hold:'book',only:CALLERS,pose(t,A){A.arm(1,0.22,1.55,0.08,-0.55);const u=t%2.4,up=ss(0,0.35,u)*(1-ss(1.5,2.0,u)),k=u>0.4&&u<1.3?Math.max(0,Math.sin((u-0.4)/0.3*TAU))**2:0;A.arm(-1,0.12+up*1.22-k*0.12,0.3+up*1.0-k*0.32,0.06,-0.1*up);A.lean(0.02+up*0.05);A.head(-0.02,0,0.03)}},
+  write:{span:6,n:48,hold:'ledger',only:CALLERS,pose(t,A){const u=t%6,look=ss(4.2,4.6,u)*(1-ss(5.4,5.9,u)),w=(1-look)*(0.6+0.4*Math.sin(u*1.7)),x=u%2.1/2.1;
+    A.arm(1,0.34,1.42,0.10,-0.46);A.arm(-1,0.52-look*0.12+Math.sin(u*TAU*3)*0.012*w,1.30+Math.sin(u*TAU*4)*0.02*w,0.06,-0.62+x*0.14*w);A.head(0.40-look*0.42,-0.06,0);A.lean(0.05)}},
+  // a seller whose loaf has just gone up a wall
+  scold:{span:1.8,n:20,pose(t,A){const u=Math.sin(t/1.8*TAU*3),v=(1+Math.sin(t/1.8*TAU))/2;A.arm(-1,1.75+u*0.16,1.35-u*0.25,0.10,-0.15);A.arm(1,0.30+v*0.2,1.2,0.35,-0.2);A.lean(0.10+v*0.05,u*0.03);A.head(-0.22,sway(t,0.08,TAU/1.8),0)}},
   // at work
   hammer:{span:1.6,n:24,hold:'hammer',pose(t,A){const u=(t/1.6)%1,lift=u<0.6?ss(0,0.6,u):1-ss(0.6,0.72,u);
     A.arm(-1,0.35+lift*1.35,0.7+lift*0.8,0.14);A.arm(1,0.55,0.9,0.05,-0.2);A.lean(0.3-lift*0.14,-lift*0.16);A.head(0.2,0,0)}},
@@ -83,11 +112,22 @@ export const PERSON_ACTS={
   pray:{span:11.4,n:16,pose(t,A){const u=sat(t,0.55,0.2,0.9);A.lean(0.08+u*0.36);A.head(0.3+u*0.15,0,0);for(const s of [1,-1])A.arm(s,0.42,1.55,0.02,-0.55)}},
 };
 
+// carried just as something else is (same: whose pictures they use)
+PERSON_ACTS.blades={...PERSON_ACTS.bread,same:'bread'};PERSON_ACTS.ledgers={...PERSON_ACTS.crate,same:'crate'};PERSON_ACTS.staves={...PERSON_ACTS.spear,same:'spear'};
+
 // skirt: a long skirt hangs from the hips and does not follow the legs, so seated or kneeling the whole person only sinks, legs and hem into
 // the floor (bent legs would come through the cloth)
-export function createActor(rig,hips,skirt=false){
+export function createActor(rig,hips,skirt=false,limbsOf=()=>null){
   const q=new THREE.Quaternion(),e=new THREE.Euler();let w=1;
-  const set=(bone,x,y=0,z=0,order='XYZ')=>rig.ease(bone,q.setFromEuler(e.set(x,y,z,order)),w);
+  // hands and feet by their places: made when first asked for, and eased in from however the body is by then
+  let solve,was=null;const from=new THREE.Vector3(),limbs=P=>{
+    solve===undefined&&(solve=limbsOf());if(!solve)return;
+    if(w>=1)return solve(P);
+    was??=Object.values(rig.J).map(j=>[j.b,new THREE.Quaternion()]);for(const [b,o] of was)o.copy(b.quaternion);from.copy(hips.position);
+    solve(P);for(const [b,o] of was)b.quaternion.copy(o.slerp(b.quaternion,w));hips.position.lerpVectors(from,hips.position,w);
+  };
+  let onTop=false;   // a load bends the back over whatever the walk does with it
+  const set=(bone,x,y=0,z=0,order='XYZ')=>rig.ease(bone,q.setFromEuler(e.set(x,y,z,order)),w),bend=(bone,x,y=0,z=0)=>onTop?rig.turnOn(bone,q.setFromEuler(e.set(x*w,y*w,z*w))):set(bone,x,y,z);
   // the legs' own lengths, so feet come to the ground however a body is built
   const hip=rig.at('thigh_l'),knee=rig.at('calf_l'),ankle=rig.at('foot_l'),ok=hip&&knee&&ankle;
   const H=ok?hip.y:0.9,T=ok?hip.distanceTo(knee):0.42,S=ok?knee.distanceTo(ankle):0.42,a=ok?ankle.y:0.08;
@@ -95,10 +135,10 @@ export function createActor(rig,hips,skirt=false){
   const bends=!!rig.J.skirtP_l;if(bends)skirt=false;   // a skirt with bones of its own sits like anyone (aritor-bodies.js)   // named once, not every frame
   const leg=(s,up,bend,out=0)=>{const n=s>0?L:R;set(n.thigh,-up,out*s,0,'YXZ');set(n.calf,bend);set(n.foot,up-bend);if(bends){set(n.hang,-up,out*s,0,'YXZ');set(n.shin,bend);set(n.shin2,bend)}};
   const sink=m=>{hips.position.y+=(hips.userData.y0-m-hips.position.y)*w};
-  const A={
+  const A={limbs,
     arm(s,raise,elbow,out=0,into=0){const n=s>0?L:R;set(n.upper,-raise,0,out*s);set(n.lower,-(elbow-0.22),0,into*s)},
-    lean(forward,twist=0){set('spine_01',forward*0.5);set('spine_02',forward*0.5,twist*0.5);set('spine_03',0,twist*0.5)},
-    head(down,turn=0,tilt=0){set('neck_01',down*0.4,turn*0.4,tilt*0.4);set('head',down*0.6,turn*0.6,tilt*0.6)},
+    lean(forward,twist=0){if(onTop){bend('spine_01',forward*0.2);bend('spine_02',forward*0.4,twist*0.5);return bend('spine_03',forward*0.4,twist*0.5)}bend('spine_01',forward*0.5);bend('spine_02',forward*0.5,twist*0.5);bend('spine_03',0,twist*0.5)},
+    head(down,turn=0,tilt=0){bend('neck_01',down*0.4,turn*0.4,tilt*0.4);bend('head',down*0.6,turn*0.6,tilt*0.6)},
     leg,
     knees(k){if(k<=0)return;leg(1,k*0.6,k*1.2);leg(-1,k*0.6,k*1.2);sink((T+S)*(1-Math.cos(k*0.6)))},
     sit(seat){
@@ -108,11 +148,12 @@ export function createActor(rig,hips,skirt=false){
       let up=1.5,fwd=0;if(y-a>S)up=Math.acos(clamp((y-a-S)/T,0,1));else fwd=Math.acos(clamp((y-T*Math.cos(up)-a)/S,0,1));
       leg(1,up,up-fwd,0.09);leg(-1,up,up-fwd,0.09);sink(H-y);
     },
+    astride(y){if(skirt)return sink(H-y);leg(1,1.02,0.98,0.40);leg(-1,1.02,0.98,0.40);sink(H-y)},
     kneels(){leg(1,0.06,1.6,0.05);leg(-1,0.1,1.62,0.05);sink(H-(T+0.075))},
     kneel(){if(skirt)return sink(H-0.45);leg(1,1.45,1.45,0.14);leg(-1,0.08,1.66);sink(H-(T+0.09))},
   };
   // flat on the back, head behind where they stood, the hips at height y
   A.lie=y=>{set('pelvis',-Math.PI/2);sink(H-y)};
   A.hop=h=>{hips.position.y+=h*w};
-  return (name,t,weight=1)=>{const act=PERSON_ACTS[name];if(!act||weight<=0)return;w=Math.min(1,weight);act.pose(t,A)};
+  return (name,t,weight=1)=>{const act=PERSON_ACTS[name];if(!act||weight<=0)return;w=Math.min(1,weight);onTop=!!act.carry;act.pose(t,A)};
 }

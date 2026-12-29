@@ -4,6 +4,7 @@ export default {id:'farmersons',title:'Fifty Gadrian Farmersons',tier:'Silver',g
   steps:[
     {kind:'talk',who:'f:courier',text:'Meet the courier in the Public Square',say:'One name. No street, no trade. Ask around, will you? By trade, by street, by anybody who gossips.'},
     {kind:'check',skill:'persuasion',dc:11,text:'Ask around by trade and street which Gadrian expects a parcel',
+      ways:{census:{say:'A parcel? For Gadrian Farmerson? Which? I have over fifty in here and that is last year alone. Grown ones who get parcels, though: there is one by the cloth market, always sending for things. Start with that one. And if it is the wrong one, it narrows it to the rest.'}},
       each:[{who:'dorit',say:'A Gadrian who expects parcels? Not my fish Gadrians. Try the one by the cloth stalls.',fail:'Which Gadrian? Every Gadrian. Buy something.'},
         {who:'maren',say:'The one who eats here has mud on their boots and talks about seed. A farmer, off the islands.',fail:'I do not hand out my regulars.'},
         {who:'anso',say:'There is a Gadrian by the cloth market who orders things. Whether that is your Gadrian, I could not swear.',fail:'I am up to my elbows in dough.'}]},

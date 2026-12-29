@@ -12,7 +12,7 @@ const WELLS=['village','roofed','trough','village','noble','stepped','roofed','v
 // radius and height (kept the same as FOOT in the models)
 export const FOOT={giekin:[1.3,5],warking:[1.3,5.6],sercie:[1,4],gladiator:[1,4],scholar:[1,4],basodor:[2.6,3.6],bruskav:[2.2,3.6],rider:[2.2,4.6],fallen:[2.4,2.6],obelisk:[1.2,9],relief:[2.4,3],bust:[1.1,2.6],shrine:[0.7,2.2],
   village:[1.5,1.1],noble:[2,1.2],roofed:[1.6,3.2],trough:[1.4,2],stepped:[2.6,0.8]};
-for(const g of GODS)FOOT[g]=[1.5,6];
+for(const g of [...GODS,'ari'])FOOT[g]=[1.5,6];   // (Ari stands in the temples only)
 // the tall trees: crown radius and height at scale 1
 export const TALL={poplar:[2,19],spire:[1.3,18],oak:[7.5,17],umbrella:[6,16],froughter:[6,10],skideram:[5,15],trestocur:[4.5,8]};
 

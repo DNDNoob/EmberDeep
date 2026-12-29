@@ -3,14 +3,14 @@
 // talk and the journal know them like anybody; they keep their face (the seed their look is drawn from) and their haunt for this crawler.
 // The save keeps them (cleanGossip drops people the book does not list), and they are put back into the book on load. Pure.
 import {mulberry32,hashStr} from '../../lib/rng.js';
-import {FIRST_A,FIRST_B,SURNAMES,HOLY_NAMES,BANNED_NAMES,WHERE} from './book.js';
+import {FIRST_A,FIRST_B,lastName,HOLY_NAMES,BANNED_NAMES,WHERE} from './book.js';
 import {BRIEF,fair} from '../jobs/made.js';
 
 export const MADE_KEY='ariFolk',MADE_MAX=40;
 // by how they are drawn: what they do
 const TRADES={carter:['a carter'],vendor:['a peddler','a fruit seller'],porter:['a porter'],sailor:['a ferry hand','a net mender'],farmhand:['a picker off the farm islands'],
   noble:['a person of some means'],priest:['a priest of Gado'],scholar:['a scholar'],sercie:['a sercie'],smith:['a smith'],townsman:['a clerk','a dyer','a mason','a baker\'s help'],
-  townswoman:['a seamstress','a cook','a copyist','a lamp trimmer'],waterbearer:['a water carrier'],servant:['a servant'],elder:['somebody who has seen a great deal'],pauper:['somebody between trades'],keeper:['a shop hand'],bard:['a street singer']};
+  townswoman:['a seamstress','a cook','a copyist','a lamp trimmer'],waterbearer:['a water carrier'],servant:['a servant'],elder:['somebody who has seen a great deal'],pauper:['somebody between trades'],beggar:['somebody who asks for coin','a net hauler with a bad back','a mason who fell'],urchin:['a street child','a runner of errands'],keeper:['a shop hand'],bard:['a street singer']};
 const L=s=>s.split('|');
 const FACTS=L('{n} takes the long way home to look at the lake.|{n} has a knee that knows when the wind will turn.|{n} saves a heel of bread for the same stray every day.|{n} is putting setil by for a better pair of boots.|{n} has never once won at dice and keeps playing.|{n} sings on the stairs and denies it.|{n} knows which well has the coldest water.|{n} keeps a gobum stone on the sill for luck.|{n} has walked the whole ring road on a bet.|{n} is teaching a neighbor to read.|{n} mends other people\'s things and never their own.|{n} goes to bed when the lamplighter passes.');
 const SECRETS=L('{n} once ate a neighbor\'s whole pie and blamed the padayipms.|{n} cannot swim and has told everybody otherwise.|{n} writes verses and hides them in a jar.|{n} is afraid of bruskav.|{n} never learned to tie the knot they are paid to tie.|{n} has been sending money to someone who never writes.');
@@ -24,7 +24,7 @@ const said=(v,n)=>{const t=str(v,n);return fair(t)?t:''};
 // the ready-made person for a passer-by: kind and seed say who, the district where
 export function writePerson(book,{n,kind,seed,x,z,district}){
   const R=mulberry32(hashStr('made:'+kind+':'+seed.toFixed(4)+':'+n)),taken=new Set(Object.values(book.people).map(p=>p.name));
-  let first='',name='';for(let i=0;i<30&&(!name||taken.has(name));i++){first=R()<0.3?pick(R,HOLY_NAMES):pick(R,FIRST_A)+pick(R,FIRST_B);if(BANNED_NAMES.includes(first.toLowerCase()))continue;name=first+' '+pick(R,SURNAMES)}
+  let first='',name='';for(let i=0;i<30&&(!name||taken.has(name));i++){first=R()<0.3?pick(R,HOLY_NAMES):pick(R,FIRST_A)+pick(R,FIRST_B);if(BANNED_NAMES.includes(first.toLowerCase()))continue;name=first+' '+lastName(R(),{kind,district})}
   const trade=pick(R,TRADES[kind]||TRADES.townsman),fill=t=>t.replaceAll('{n}',first);
   const facts=[...FACTS].sort(()=>R()-0.5).slice(0,3).map(fill);
   let near=null,d=1e9;for(const [id,p] of Object.entries(book.people)){if(p.made)continue;const q=(p.x-x)**2+(p.z-z)**2;if(q<d){d=q;near=id}}

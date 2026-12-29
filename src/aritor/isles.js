@@ -12,6 +12,7 @@ import {mulberry32,valueNoise2,hash2} from '../lib/rng.js';
 import {WORLD,chunkAt} from './config.js';
 import {planHamlet,furnishHamlet,pathGap} from './hamlet.js';
 import {farmLayout} from './quest-ground.js';
+import {settleFamilies} from './isle-homes.js';
 
 export const DECK=0.8,RIM=3.0,PLOT=17,ROW=2.3,ROWS=7,WAY=0.95;   // a landing's height; the band of woven branches; fields: a plot's side and the row spacing; half a plank way
 export const STAGE={w:15,d:5,out:7};                        // the ferry's landing stage: along the edge, across, and how far off the edge its middle line ends
@@ -183,6 +184,10 @@ function*layout(I){
     const m=great?1500:clamp(R*R/(planted?160:75)|0,3,260);for(let i=0;i<m;i++){if(i%150===149)yield;const a=r()*TAU,q=Math.sqrt(r())*(edge(a)-9),x=Math.cos(a)*q,z=Math.sin(a)*q,s=0.55+r()*r()*(great?1.5:0.9);
       if(L.plotAt(x,z)||L.domes.some(d=>Math.abs(Math.hypot(d.x-x,d.z-z)-d.r)<2.2)||L.domes.some(d=>Math.hypot(d.x-x,d.z-z)<d.r&&s>0.75)||valueNoise2(x/22+phase,z/22,9)<0.42||!okTree(x,z,1.7*s))continue;tree(x,z,s)}
     if(L.home)furnishHamlet(L,L.home,{r,thing,solid,tree})}
+  yield;
+  // ---- the families, last of all: nothing above moves for them
+  const unsolid=o=>{L.solids.splice(L.solids.indexOf(o),1);for(const c of near.values()){const i=c.solids.indexOf(o);if(i>=0)c.solids.splice(i,1)}};
+  yield* settleFamilies(L,{thing,solid,unsolid,deck:o=>{L.decks.push(o);put({list:'decks',o},o.x,o.z,Math.hypot(o.w,o.d)/2+2)}});
   L.top=Math.max(9,...L.domes.map(d=>d.y+d.h+2),...L.hills.map(h=>h.h+15));
   return L;
 }
@@ -197,7 +202,7 @@ const SLAVE=0.55,FOLK=['majan','reshavi','braskite','attarian','spadillite','nan
 export function layoutIsles(P){
   if(P.islesLaid)return;P.islesLaid=true;P.yardLamps=P.yardLamps||[];
   for(const I of P.isles||[]){if(I.r<32&&!I.stop&&!I.farm)continue;const L=isleOf(I);
-    for(const [i,s] of L.spots.entries()){const x=I.x+s.x,z=I.z+s.z,c=chunkAt(x,z);if(c<0)continue;const u=hash2(i,I.n,41),bound=s.who==='farmhand'&&u<SLAVE;
-      P.props[c].push({kind:'spot',afloat:true,...s,x,z,y:L.floor(s.x,s.z)??DECK,seed:u,...(bound&&{who:'pauper',as:{role:'slave',body:u<0.28?'carter':'weaver',dull:s.field?0.86:0.6,people:FOLK[(u*97|0)%6]}})})}
+    for(const [i,s] of L.spots.entries()){const x=I.x+s.x,z=I.z+s.z,c=chunkAt(x,z);if(c<0)continue;const u=hash2(i,I.n,41),bound=!s.kin&&s.who==='farmhand'&&u<SLAVE;
+      P.props[c].push({kind:'spot',afloat:true,...s,x,z,y:L.floor(s.x,s.z)??DECK,seed:s.seed??u,...(s.kin&&{lx:s.x,lz:s.z}),...(bound&&{who:'pauper',as:{role:'slave',body:u<0.28?'carter':'weaver',dull:s.field?0.86:0.6,people:FOLK[(u*97|0)%6]}})})}
     for(const [x,y,z,k] of L.lamps)P.yardLamps.push([I.x+x,y,I.z+z,k])}
 }

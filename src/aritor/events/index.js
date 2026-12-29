@@ -1,8 +1,11 @@
 // The street events of Aritor and the director that starts one now and then. An event is one descriptor a file (see _template.js).
 // A party sees the same one: the start, the seed and whatever a player does to it go through the room's event messages (kind 'ev'), the host
 // keeps the last of them for late comers, and whoever acted last says where things stand.
-//   createEvents({P,life,scene,shadowScene,materials,sfx,send,onDeed,onStart,allow,seed}) -> {update(dt,me,hour),recv(data),shared(rec),aimed,used,dispose}
+//   createEvents({P,life,scene,shadowScene,materials,sfx,send,onDeed,onStart,say,voice,onNews,onLead,allow,seed}) ->
+//     {update(dt,me,hour),recv(data),shared(rec),aimed,used,label,speaking,dispose}
 //   onStart(id,x,z): an event has begun here (news for the neighbors). used: this update's press went to the event
+//   say(text,seconds), voice(line,{speaker,pos}): what is said in the street. onNews(id,x,z,{text,tone}): how it came out (@ in text: where).
+//   onLead(name): somebody told the player what a job may want to know (jobs/engine.js lead). label: what a press would do, for the screen
 //   allow(id): may this one happen here yet (the bard's small evenings wait for his first, bardshow/)
 //   me: {x,y,z,yaw,fx,fz,pitch,press,vx,vz}  (press: the use action went down this frame; fx,fz: the way one looks)
 import ball from './ball.js';
@@ -15,11 +18,13 @@ import thief from './thief.js';
 import carriage from './carriage.js';
 import barbitseum from './barbitseum.js';
 import tavern from './tavern.js';
+import duel from './duel.js';
+import census from './census.js';
 import {createStage} from './stage.js';
 import {freeAt} from './kit.js';
 import {mulberry32} from '../../lib/rng.js';
 
-export const EVENTS=[ball,snatch,spill,procession,lamplighter,bard,thief,carriage,barbitseum,tavern];
+export const EVENTS=[ball,snatch,spill,procession,lamplighter,bard,thief,carriage,barbitseum,tavern,duel,census];
 export const eventDef=id=>EVENTS.find(e=>e.id===id);
 // What the player did that a town would remember: {kind:'steal'|'play'|'return'|'help',to,text,witnesses}. to and witnesses are life ids;
 // text is in the third person with {name} where the player's name goes, since townspeople repeat it. The room hands this to
@@ -27,9 +32,9 @@ export const eventDef=id=>EVENTS.find(e=>e.id===id);
 export function deed(d){}
 const GAP=[60,180],APART=80,AWAY=90;
 
-export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send=()=>{},onDeed=deed,onStart=()=>{},allow=()=>true,seed=(Math.random()*1e9)|0}){
+export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send=()=>{},onDeed=deed,onStart=()=>{},say=()=>{},voice=null,onNews=()=>{},onLead=()=>'',allow=()=>true,seed=(Math.random()*1e9)|0}){
   const stage=createStage({scene,shadowScene,materials}),rand=mulberry32(seed>>>0);
-  let sky=0,cur=null,rec=null,n=0,wait=30+rand()*40,last=null,serial=0,prev=null,clock=0,used=false;
+  let sky=0,cur=null,rec=null,n=0,wait=30+rand()*40,last=null,serial=0,prev=null,clock=0,used=false,label='',spoken=0;
   const me={x:0,y:0,z:0,yaw:0,pitch:0,fx:0,fz:-1,vx:0,vz:0,speed:0,press:false};
 
   // free for somebody to stand: the city's solids, and what the running event has put there
@@ -46,7 +51,10 @@ export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send
       shade(list){const U=materials?.U?.uDown?.value;U?.forEach((u,i)=>u.set(list[i]?.x||0,list[i]?.z||0,list[i]?.v||0))},
       actor(kind,x,z,o={}){const id=`ev${run.n}-${run.own.length}`,spec={id,kind,x,z,...o};
         return own(life?.actor?.(spec)||{...spec,y:ground(x,z),yaw:o.yaw||0,clip:'stand',speed:0,held:null,on:true,lift:0,remove(){}})},
-      prop:name=>own(stage.prop(name)),creature:(kind,x,z)=>own(stage.creature(kind,x,z,ground)),light:color=>own(stage.light(color)),
+      prop:name=>own(stage.prop(name)),
+      // a bruskav before a carriage, with a coachman on the box (herd.js): {x,z,yaw,v,cx,cz,cyaw}
+      team:o=>own(life?.herd?.team?.(o)||{...o,remove(){}}),
+      creature:(kind,x,z)=>own(stage.creature(kind,x,z,ground)),light:color=>own(stage.light(color)),
       wall(x,z,r){run.walls.push({x,z,r})},
       // within reach, and looked at
       target(o,reach,wide=0.55){const dx=o.x-me.x,dz=o.z-me.z,d=Math.hypot(dx,dz);const yes=d<reach&&(d<0.5||(dx*me.fx+dz*me.fz)/d>1-wide);if(yes)run.aimed=true;return yes},
@@ -54,8 +62,13 @@ export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send
       sfx(name,x,z,o={}){const v=heard(x,z);if(v>0)sfx(name,{...o,vol:v*(o.v??1),v:v*(o.v??1)})},
       // from a long way off, and from the right side
       from(name,x,z){const d=Math.hypot(x-me.x,z-me.z)||1,pan=((x-me.x)*-me.fz+(z-me.z)*me.fx)/d;sfx(name,{vol:Math.max(0.15,1-d/1800),pan:Math.max(-1,Math.min(1,pan))})},
+      // said by somebody, heard as far as `far`; mine: it is an answer to the player
+      say(name,line,a,{hold=3,far=14,mine=false}={}){if(!mine&&Math.hypot(a.x-me.x,a.z-me.z)>far)return;spoken=clock+hold;say(name+': "'+line+'"',hold);
+        Promise.resolve(voice?.(line,{speaker:'aritor:'+(/^(weaver|matron|gown|girl|linguist)$/.test(a.look?.body)?'f':'m')+':'+a.id,pos:{x:a.x,z:a.z}})).catch(()=>{})},
+      label(text){label=text},news(text,tone=0){onNews(run.def.id,run.x,run.z,{text,tone})},lead:name=>onLead(name),
       deed(d){onDeed({witnesses:(life?.near?.(me.x,me.z,12)||[]).map(o=>o.id),...d})},
-      act(a){run.mine=true;share({op:'do',n:run.n,a,s:run.def.snap?.(run.ctx)})},
+      // keep: it is told to the others, but whoever says where things stand goes on doing so
+      act(a,keep=false){if(!keep)run.mine=true;share({op:'do',n:run.n,a,...(keep&&{keep:1}),s:run.def.snap?.(run.ctx)})},
     };
   }
   const share=m=>{if(m.op==='start')rec={n:m.n,id:m.id,place:m.place,seed:m.seed,s:null};else if(rec&&m.s)rec.s=m.s;send(m)};
@@ -92,7 +105,7 @@ export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send
   return {
     get current(){return cur},get record(){return rec},
     get aimed(){return !!cur?.aimed},
-    get used(){return used},
+    get used(){return used},get label(){return cur?.aimed?label:''},get speaking(){return clock<spoken},
     direct:(hour,only)=>direct(hour,only),
     update(dt,at,hour){
       clock+=dt;sky=hour;Object.assign(me,{x:at.x,y:at.y,z:at.z,yaw:at.yaw,pitch:at.pitch||0,fx:at.fx,fz:at.fz,press:!!at.press});
@@ -102,7 +115,7 @@ export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send
       if(!cur&&rec&&!rec.done&&Math.hypot(rec.place.x-me.x,rec.place.z-me.z)<AWAY*0.8)begin(rec);
       used=false;
       if(cur){
-        cur.age+=dt;cur.aimed=false;
+        cur.age+=dt;cur.aimed=false;label='';
         if(!cur.over){if(cur.def.tick(cur.ctx,dt))cur.over=dt||1e-3}
         else{cur.over+=dt;cur.def.tick(cur.ctx,dt)}
         stage.update(dt,clock);
@@ -120,7 +133,7 @@ export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send
         // the far ones wait until somebody comes near (update)
         if(Math.hypot(m.place.x-me.x,m.place.z-me.z)<AWAY*0.8)begin(rec);else stop(),rec.done=false;return}
       if(!rec||m.n!==rec.n)return;if(m.s)rec.s=m.s;
-      if(cur&&cur.n===m.n){if(m.op==='do'){cur.mine=false;if(m.a==='kick'||m.a==='throw')cur.ctx.sfx('aritorKick',cur.x,cur.z)}if(m.s&&!(m.op==='sync'&&cur.mine))cur.def.apply?.(cur.ctx,m.s)}
+      if(cur&&cur.n===m.n){if(m.op==='do'){if(!m.keep)cur.mine=false;if(m.a==='kick'||m.a==='throw')cur.ctx.sfx('aritorKick',cur.x,cur.z)}if(m.s&&!(m.op==='sync'&&cur.mine))cur.def.apply?.(cur.ctx,m.s)}
     },
     // what the host kept, for a late comer
     shared(r){if(r&&Number.isInteger(r.n)&&r.n>n&&eventDef(r.id)&&Number.isFinite(r.place?.x+r.place?.z)){n=r.n;rec={n:r.n,id:r.id,place:r.place,seed:r.seed|0,s:r.s||null}}},

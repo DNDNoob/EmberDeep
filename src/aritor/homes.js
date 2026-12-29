@@ -29,6 +29,8 @@ export function frontOf(l){
   if(style===4){span=Math.min(2,nb);door=Math.min(door,nb-span)}
   if(shop){for(let b=0;b<nb;b++)types[b]='shop';if(nb>1)door=frac(seed*5.3)<0.5?0:nb-1;else door=-1}
   const stair=flags&FLAG.stair?(frac(seed*61.7)<0.5?-1:1):0;
+  if(door>=0&&flags&(FLAG.doorA|FLAG.doorB))door=flags&FLAG.doorA?0:nb-span;
+  if(door>=0&&flags&FLAG.doorM)door=(nb-span)>>1;
   if(stair&&door>=0)door=stair<0?nb-span:0;
   if(door>=0){types[door]='door';if(span>1)for(let j=1;j<span;j++)types[door+j]='skip'}
   for(let b=0;b<nb;b++){
@@ -55,13 +57,25 @@ function test(P,i){
   const {w,d,y}=l,at=(lx,lz)=>{const [x,z]=lotToWorld(l,lx,lz);return P.heightAt(x,z)};
   const doorX=w/2-(f.door+f.span/2)*f.bw;if(Math.abs(doorX)>w/2-0.6)return null;
   // the floor: at the facade's doorstep, raised where the land inside stands higher
-  let g=0;for(let j=0;j<f.span;j++)g=Math.max(g,at(w/2-(f.door+j+0.5)*f.bw,-d/2-0.3)-y);
+  let g=-1e9;for(let j=0;j<f.span;j++)g=Math.max(g,at(w/2-(f.door+j+0.5)*f.bw,-d/2-0.3)-y);
   let inside=-1e9;const nx=Math.ceil(w/3),nz=Math.ceil(d/3);
   for(let a=0;a<=nx;a++)for(let b=0;b<=nz;b++)inside=Math.max(inside,at((a/nx-0.5)*w,(b/nz-0.5)*d)-y);
   g=Math.max(g,inside+0.04);
   const floorY=y+g+0.02,rise=floorY-at(doorX,-d/2-1.3),H=l.floors*FLOOR_H,C=Math.min(3.05,H-g-0.08);
   if(rise>1.05||floorY-at(doorX,-d/2-0.3)>1.05||C<2.5)return null;
+  for(const q of [-1,1])if(floorY-Math.min(at(doorX+q*(f.open/2+0.2),-d/2-1.3),at(doorX+q*(f.open/2+0.2),-d/2-0.5))>1.18)return null;
   return {...l,front:f,doorX,open:f.open,g,floorY,C,oh:Math.min(f.oh,C-0.05)};
+}
+
+// where the door of any house meets the street: its sill, the lowest ground before it, and the steps between them (n of them `rise` high under
+// the landing, `tread` deep), all in the world's heights. A house one enters has its sill at its floor, the others at the street
+export function doorstep(P,i,front,home=homeOf(P,i)){
+  const l=lotAt(P,i),f=front||frontOf(l),x=l.w/2-(f.door+f.span/2)*f.bw,h=f.open/2,at=(lx,out)=>{const [a,b]=lotToWorld(l,lx,-l.d/2-out);return P.heightAt(a,b)};
+  let hi=-1e9;for(const q of [-h,0,h])for(const o of [.1,.6])hi=Math.max(hi,at(x+q,o));
+  const landing=.36,sill=home?home.floorY:hi+.04,low=o=>Math.min(at(x-h-.2,o),at(x,o),at(x+h+.2,o));
+  let ground=Math.min(sill-.02,low(.5));const drop=sill-ground;if(drop>.3)ground=Math.min(ground,low(1.3));
+  const n=Math.max(0,Math.ceil((sill-ground)/.175-.3)-(sill-ground<.24?1:0)),rise=n?(sill-ground)/(n+1):.17,tread=n?Math.min(.28,(1.3-landing)/n):.28;
+  return {x,sill,ground,n,rise,tread,landing,open:f.open};
 }
 
 /* ---------- floor plans as data ---------- */

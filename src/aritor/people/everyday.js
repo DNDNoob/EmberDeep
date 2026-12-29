@@ -71,6 +71,29 @@ export const TRADE_WORK={
   tavern:'I keep the house. Pouring, stirring, and hearing everybody\'s troubles twice.',
 };
 // the same for those with a seat of their own, by kind (priest, scholar, sercie) or by id (the hand-written workers)
+// the farm islands' own (isle-homes.js)
+export const EVERYDAY_ISLE={
+  food:L('Fish, beans, and an egg if the hens are in the mood.|Jecooth over the coals, with the skin left on.|Ordus porridge. It is purple. You get used to it.|Flat bread from the hearth, and we all burn our fingers on it.'),
+  fear:L('A long storm out of the east. The whole island lifts and settles.|A hole in the mat nobody has marked. I walk the paths every morning.|Fire. We are reed and thatch out here, and the lake is on the wrong side of the floor.|The eclipse, when the children are not home yet. Then they are, and it is only dark.'),
+  home:L('One room, one hearth, and everybody in it. You are welcome to look in.|Reed walls and a good roof. When the wind drops you can hear the lake under the floor.|My people wove this island before there was a pier to row to.|We have a door that does not shut. Nobody out here has ever asked for one that does.'),
+  family:L('We all sleep under one roof. You learn who talks in the night.|Everybody here is somebody\'s cousin. Mind what you say.|The children belong to the whole island when they are hungry, and to their own house when they are muddy.|Supper is at dusk, round one table. That is the rule, and it is the only one.'),
+  work:L('There is the field, the net and the roof, and one of them always wants doing.|We cut, we carry, and the ferry takes the best of it.|You work with the light out here and stop when it does.|The roots need weaving in along the rim, or the lake takes a bite.'),
+  rest:L('We sit by the fire when the pots are done, and somebody starts a song.|I put my feet through the rim and let the lake have them.|I watch the lamps come on over in the city. From here it is pretty.|I lie down. The island does the rocking.'),
+  weather:L('In a west wind we drift a hand or two, then the roots hold.|You feel the tide in your knees. Up we go, down we go.|Mist sits on us till mid-morning. You find the hens by ear.|After rain the whole island smells of roots.'),
+  dreams:L('A new boat, a dry one.|To see the children learn their letters, and then come home again.|A goat. My house says no.|A second window, on the side where the sun goes down.'),
+  dislikes:L('People who step off the planks and ask why their boots are wet.|Being called a floater, over on the quay.|Padayipms in the seed beds.|A net put away with the knots still in it.'),
+};
+export const EVERYDAY_ISLE_CHILD={
+  food:L('Fish. Fish again. Then an egg!|I pick the crispy bits off the pot.|Ordus, the purple ones. It makes your tongue purple too. Look!'),
+  fear:L('The big holes. I am not scared, I only go round them.|When the island creaks at night. Gran says it is only stretching.|The eclipse. We all sit round the table and hold hands.'),
+  home:L('That one, with the hens in front. The brown hen is mine.|We have one room and I know every bit of it.|Under the floor there is roots, and under the roots there is lake!'),
+  family:L('We all eat together and I sit by the bread.|My grown-ups say I was born wet.|I share a mat. I get the side with the window.'),
+  work:L('I feed the hens and I look for eggs. That is two jobs.|I carry little baskets. The big ones are for bigger.|I am in charge of waving at the ferry.'),
+  rest:L('Jumping where it is bouncy!|I lie on the planks and look for fish in the gaps.|Stories, by the fire. I always ask for the one with the two islands.'),
+  weather:L('When it is windy we go up and down and it tickles.|In the mist we play at being lost.|Sun is good for swimming. Rain is good for swimming too.'),
+  dreams:L('A boat of my own with a red sail.|To ride the ferry all the way round without getting off.|A hen that knows its name.'),
+  dislikes:L('Shoes.|Washing. I was in the lake already!|When the ferry goes and nobody waved.'),
+};
 export const SEAT_WORK={
   priest:'I serve Gado. I say the morning greeting, sit with the sick and sweep the shrine step.',
   scholar:'I study, mostly. I read, I write things down, and I argue about what I wrote.',

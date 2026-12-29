@@ -11,6 +11,8 @@
 //   compile:(object)=>Promise                      compiles an object's shaders for the scene in the background, so nobody waits for them
 //   await crowd.load()                             fetches the light copies, then the full ones; false if there are none (a page from disk)
 //   crowd.update(dt,people,eye,heading[,edge])     people: plain objects the scene keeps, {x,y,z,yaw,look,walk:0..1 or a speed in m/s,talk:0..1,on,lite (never in full)}
+//                                                  (walk says that they are walking; the steps follow the ground they really cover) and gait (one of
+//                                                  person-gait.js), gx,gz (how the ground rises along x and z), march (meters marched, to keep step),
 //                                                  and for what they are doing: act (a name in person-acts.js, at: its clock in seconds) and
 //                                                  carry (a load: basket, sack, bread or stick); and for one a scene directs: gaze (a yaw they turn
 //                                                  their head toward, full copy only) and chat (they may talk as they walk); near: their distance counts
@@ -26,6 +28,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createLevels} from '../crowd/levels.js';
 import {islandLit} from '../island/standard.js';
 import {PERSON_ACTS} from './person-acts.js';
+import {GAITS} from './person-gait.js';
 import {heldThing,HELD_NAMES} from './held-things.js';
 import {longHairShape} from './figure-hair.js';
 import {sharedPersonModel,personMotion,loadBody,releaseBody,giveBack,canLoad,NPC_FACES} from './shared-person.js';
@@ -43,26 +46,32 @@ const fetchBody=body=>{const D=DERIVED[body];if(!D)return read(body);if(!made.ha
 // ---- the motion, as pictures of bones ----
 // each frame is a row, each bone three texels (the rows of its matrix). Walking, standing and talking run on one clock (PACE seconds are one
 // pair of steps); every act of person-acts.js has its own, and a load is baked both standing and walking
-const PACE=2*Math.PI/7.5,CLIPS=[['walk',24,PACE,1,0,null],['stand',56,PACE*14,0,0,null],['talk',56,PACE*14,0,1,null]],WALKING={},STILL={};
-for(const [name,A] of Object.entries(PERSON_ACTS)){
-  if(A.carry){CLIPS.push(['walk:'+name,24,PACE,1,0,name],['stand:'+name,A.n,A.span,0,0,name]);WALKING[name]='walk:'+name;STILL[name]='stand:'+name}
+const PACE=2*Math.PI/7.5,CLIPS=[['stand',56,PACE*14,0,0,null],['talk',56,PACE*14,0,1,null]],WALKING={},STILL={};
+for(const g in GAITS)CLIPS.push(['gait:'+g,g==='place'?16:32,PACE,1,0,null,g]);
+// (what only some bodies do comes last, so the others' pictures end before it)
+for(const [name,A] of Object.entries(PERSON_ACTS).sort((a,b)=>(a[1].only?9-a[1].only.length:0)-(b[1].only?9-b[1].only.length:0))){
+  if(A.same){WALKING[name]='walk:'+A.same;STILL[name]='stand:'+A.same;continue}
+  if(GAITS[name])continue;   // (running is a way of going, not a thing done on the spot)
+  if(A.carry){CLIPS.push(['walk:'+name,28,PACE,1,0,name,A.gait||'walk'],['stand:'+name,A.n,A.span,0,0,name]);WALKING[name]='walk:'+name;STILL[name]='stand:'+name}
   else{CLIPS.push([name,A.n,A.span,0,0,name]);STILL[name]=name}
 }
-const ROWS=CLIPS.reduce((n,c)=>n+c[1],0);
+const doneBy=(body,act)=>!PERSON_ACTS[act]?.only||PERSON_ACTS[act].only.includes(body);
+const rowsOf=body=>{let n=0,all=0;for(const c of CLIPS){all+=c[1];if(doneBy(body,c[5]))n=all}return n};
 function bakeMotion(scene,body){
   const model=scene.clone(true);let skin=null;scene.traverse(m=>{if(m.isSkinnedMesh)skin??=m});
   const names=skin.skeleton.bones.map(b=>b.name),inv=skin.skeleton.boneInverses,bones=names.map(n=>model.getObjectByName(n));
-  const {root,pose}=personMotion(model,'aritor-'+body),W=names.length*3,data=new Float32Array(W*ROWS*4),M=new THREE.Matrix4();
-  const set=(t,speed,talk,act)=>{pose(t,speed,talk,0,0,act,1);root.updateMatrixWorld(true)};
-  const row=(t,speed,talk,act,out,k)=>{set(t,speed,talk,act);bones.forEach((b,i)=>{const e=M.multiplyMatrices(b.matrixWorld,inv[i]).elements,o=i*12;for(let r=0;r<3;r++)for(let c=0;c<4;c++)out[o+r*4+c]+=e[c*4+r]*k})};
+  const {root,pose,gait}=personMotion(model,'aritor-'+body),W=names.length*3,ROWS=rowsOf(body),data=new Float32Array(W*ROWS*4),M=new THREE.Matrix4();
+  const set=(t,speed,talk,act,style)=>{pose(t,speed,talk,0,0,act,1,0,style);root.updateMatrixWorld(true)};
+  const row=(t,speed,talk,act,out,k,style)=>{set(t,speed,talk,act,style);bones.forEach((b,i)=>{const e=M.multiplyMatrices(b.matrixWorld,inv[i]).elements,o=i*12;for(let r=0;r<3;r++)for(let c=0;c<4;c++)out[o+r*4+c]+=e[c*4+r]*k})};
   let at=0;
-  for(const [,n,span,speed,talk,act] of CLIPS)for(let k=0;k<n;k++,at++){
-    const line=new Float32Array(W*4),t=k/n*span,f=speed?0:Math.max(0,(t-span*0.86)/(span*0.14));   // the last stretch of a clip leans into its start
-    row(t+span,speed,talk,act,line,1-f*f*(3-2*f));if(f>0)row(t,speed,talk,act,line,f*f*(3-2*f));data.set(line,at*W*4);
+  for(const [,n,span,speed,talk,act,style] of CLIPS)if(!doneBy(body,act))at+=n;else for(let k=0;k<n;k++,at++){
+    const line=new Float32Array(W*4),t=k/n*span,f=speed||PERSON_ACTS[act]?.exact?0:Math.max(0,(t-span*0.86)/(span*0.14));   // the last stretch of a clip leans into its start
+    row(t+span,speed,talk,act,line,1-f*f*(3-2*f),style);if(f>0)row(t,speed,talk,act,line,f*f*(3-2*f),style);data.set(line,at*W*4);
   }
   // half floats: a millimeter at arm's length is plenty for the copies that are drawn from this, at half the memory
   const half=Uint16Array.from(data,THREE.DataUtils.toHalfFloat),tex=new THREE.DataTexture(half,W,ROWS,THREE.RGBAFormat,THREE.HalfFloatType);tex.needsUpdate=true;
-  return {tex,things:bakeThings(model,set,names,inv)};
+  const strides={};for(const g in GAITS)strides[g]=gait.stride(g);
+  return {tex,strides,shoes:names.flatMap((n,i)=>/^(foot|ball)_/.test(n)?[i]:[]),things:bakeThings(model,set,names,inv)};
 }
 // Held things on this body: each is fitted in the pose that uses it, and then rides one bone. `local` hangs on the full person's bone;
 // `bound` is the same shape in the skin's own space, so the light copies' pictures of bones move it.
@@ -74,10 +83,12 @@ function bakeThings(model,set,names,inv){
     // where it goes: the hand's grip (toward the knuckles), a shoulder, or between both hands
     a.set(0,T.lift,0);
     for(const n of T.holds){const h=model.getObjectByName(n),tip=n.startsWith('hand')&&model.getObjectByName(n.replace('hand','middle_01'));h.getWorldPosition(b);if(tip)b.lerp(tip.getWorldPosition(c),0.7);a.addScaledVector(b,1/T.holds.length)}
-    const local=T.at(a.y);if(!T.worn)local.translate(a.x,a.y,a.z);
+    const local=T.at(a.y);
+    if(T.along){const [p,q]=T.along.map(n=>model.getObjectByName(n).getWorldPosition(new THREE.Vector3()));a.lerpVectors(p,q,0.62);local.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(c.set(0,-1,0),q.sub(p).normalize()))}   // round a limb
+    if(!T.worn)local.translate(a.x,a.y,a.z);
     local.applyMatrix4(M.copy(bone.matrixWorld).invert());
     const bound=local.clone().applyMatrix4(M.copy(inv[i]).invert());
-    things[name]={bone:T.bone,index:i,local,bound};T.dispose();
+    things[name]={bone:T.bone,index:i,local,bound,with:T.with};T.dispose();
   }
   return things;
 }
@@ -86,11 +97,12 @@ const START={};{let r=0;for(const c of CLIPS){START[c[0]]=[r,c[1],c[2]];r+=c[1]}
 const frameOf=(clip,clock,out)=>{const [r,n,span]=START[clip],f=((clock/span)%1+1)%1*n,i=Math.floor(f)%n;out[0]=r+i;out[1]=r+(i+1)%n;out[2]=f-Math.floor(f);return out};
 // all of a body's held things as one shape, each point knowing which thing it is of; a person draws only the points of what they hold
 function thingsGeometry(things){
-  const names=Object.keys(things),count=names.reduce((n,k)=>n+things[k].bound.attributes.position.count,0),g=new THREE.InstancedBufferGeometry(),index=[];
+  // (what goes with a thing, the pen with the ledger, is of it too, on its own bone)
+  const names=Object.keys(things).flatMap(k=>[[k,things[k]],...(things[things[k].with]?[[k,things[things[k].with]]]:[])]),count=names.reduce((n,[,T])=>n+T.bound.attributes.position.count,0),g=new THREE.InstancedBufferGeometry(),index=[];
   const P=new Float32Array(count*3),N=new Float32Array(count*3),C=new Float32Array(count*3),part=new Float32Array(count),J=new Float32Array(count*4),Wt=new Float32Array(count*4);
   let at=0;
-  for(const name of names){
-    const T=things[name],q=T.bound,n=q.attributes.position.count;
+  for(const [name,T] of names){
+    const q=T.bound,n=q.attributes.position.count;
     P.set(q.attributes.position.array,at*3);N.set(q.attributes.normal.array,at*3);C.set(q.attributes.color.array,at*3);
     part.fill(OWN_SLOT|(HELD_NAMES.indexOf(name)+1)<<4,at,at+n);
     for(let i=at;i<at+n;i++){J[i*4]=T.index;Wt[i*4]=1}
@@ -124,7 +136,7 @@ function writeLook(data,row,look){
 // ---- the shaders ----
 // a pattern of dots that never lines up with itself: each level shows on its own share of them, so a change melts instead of popping
 const DOTS='fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))))';
-const PERSON=`attribute vec4 iA,iB,iC;attribute float aPart;attribute vec4 skinIndex,skinWeight;uniform highp sampler2D uMoves,uLooks;varying vec2 vShow;varying vec3 vDye;varying vec4 vRest;
+const PERSON=`attribute vec4 iA,iB,iC;attribute vec2 iD;attribute float aPart;attribute vec4 skinIndex,skinWeight;uniform highp sampler2D uMoves,uLooks;varying vec2 vShow;varying vec3 vDye;varying vec4 vRest;
 #ifdef CHILD
 attribute float aHead;uniform vec3 uNeck;
 #endif
@@ -146,7 +158,7 @@ void person(out vec3 P,out mat3 R){
   vec4 a0=vec4(0.0),a1=a0,a2=a0;ivec4 J=ivec4(skinIndex+0.5);int f0=int(iB.x+0.5),f1=int(iB.y+0.5);
   for(int i=0;i<4;i++){float w=skinWeight[i];if(w<=0.0)continue;int b=J[i];
     a0+=w*mix(boneRow(b,0,f0),boneRow(b,0,f1),iB.z);a1+=w*mix(boneRow(b,1,f0),boneRow(b,1,f1),iB.z);a2+=w*mix(boneRow(b,2,f0),boneRow(b,2,f1),iB.z);}
-  vec4 q=vec4(P,1.0);P=vec3(dot(a0,q),dot(a1,q),dot(a2,q))*iB.w;float c=cos(iA.w),s=sin(iA.w);
+  vec4 q=vec4(P,1.0);P=vec3(dot(a0,q),dot(a1,q),dot(a2,q));P.y+=dot(iD,P.zx)*(1.0-smoothstep(0.15,0.8,P.y));P*=iB.w;float c=cos(iA.w),s=sin(iA.w);
   mat3 Y=mat3(c,0.0,-s,0.0,1.0,0.0,s,0.0,c);P=Y*P+iA.xyz;R=Y*transpose(mat3(a0.xyz,a1.xyz,a2.xyz));
 #ifdef THINGS
   if(worn!=wears)P=vec3(0.0,-1.0e5,0.0);   // of all the things, only the one in their hands
@@ -193,7 +205,7 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
 
   /* ---------- the light copies ---------- */
   function addKind(body,scene){
-    const {tex:moves,things}=bakeMotion(scene,body),K={};own.push(moves);sources.push(scene);thingsOf[body]=things;
+    const {tex:moves,things,strides,shoes}=bakeMotion(scene,body),K={};own.push(moves);sources.push(scene);thingsOf[body]=things;stridesOf[body]=strides;movesOf[body]=moves;shoesOf[body]=shoes;
     for(const k in things)own.push(things[k].local,things[k].bound);
     scene.traverse(m=>{
       if(!m.isSkinnedMesh)return;const far=/^Far/i.test(m.name),src=m.geometry,g=new THREE.InstancedBufferGeometry();
@@ -201,13 +213,13 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
       for(const n of ['position','normal','uv','color','skinIndex','skinWeight','aHead'])if(src.attributes[n]&&!(n==='color'&&!far&&!ours))g.setAttribute(n,src.attributes[n]);
       const part=src.attributes._part||src.attributes._PART;g.setAttribute('aPart',part);g.setIndex(src.index);g.morphAttributes.position=src.morphAttributes.position;
       const faces=far?null:faceTexture(g);g.morphAttributes={};if(faces)own.push(faces);
-      const at=n=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(max*4),4);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(n,a);return a};
+      const at=(n,k=4)=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(max*k),k);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(n,a);return a};
       const o={moves,looks,faces,far,normals:far?null:m.material.normalMap,neck:g.attributes.aHead?scene.userData.neck:null},base={side:THREE.DoubleSide};
       const mat=drawnAs(new THREE.MeshStandardMaterial({...base,roughness:0.86,metalness:0,map:far?null:m.material.map,vertexColors:far||ours}),o);
       if(island)islandLit(mat,island.U,{taps:island.taps,inside:island.inside});
       const dark=drawnAs(island?new THREE.MeshBasicMaterial({...base,colorWrite:true}):new THREE.MeshDepthMaterial({...base,depthPacking:THREE.RGBADepthPacking}),{...o,shadow:true,normals:null});
       // what casts is not quite what shows, so the shadow has a count of its own over the same buffers
-      const B={g,n:0,cast:0,show:0,A:at('iA'),B:at('iB'),C:at('iC'),mesh:new THREE.Mesh(g,mat)};B.meshes=[B.mesh];B.gs=g;
+      const B={g,n:0,cast:0,show:0,A:at('iA'),B:at('iB'),C:at('iC'),D:at('iD',2),mesh:new THREE.Mesh(g,mat)};B.meshes=[B.mesh];B.gs=g;
       if(island){B.gs=new THREE.InstancedBufferGeometry();for(const n in g.attributes)B.gs.setAttribute(n,g.attributes[n]);B.gs.setIndex(g.index);own.push(B.gs);const s=new THREE.Mesh(B.gs,dark);s.layers.set(shadowLayer);shadowGroup.add(s);B.meshes.push(s);casters.push({m:s,A:B.A,r:1.4,y:0.9})}else{B.mesh.castShadow=B.mesh.receiveShadow=true;B.mesh.customDepthMaterial=dark}
       group.add(B.mesh);for(const q of B.meshes){q.frustumCulled=false;q.matrixAutoUpdate=false;q.visible=false}
       g.instanceCount=0;own.push(g,mat,dark);K[far?'far':'mid']=B;
@@ -216,7 +228,7 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
     const g=thingsGeometry(things),at=n=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(max*4),4);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(n,a);return a};
     const mat=drawnAs(new THREE.MeshStandardMaterial({side:THREE.DoubleSide,roughness:0.8,metalness:0,vertexColors:true}),{moves,looks,faces:null,far:true,things:true});
     if(island)islandLit(mat,island.U,{taps:island.taps,inside:island.inside});
-    const B={g,n:0,cast:0,show:0,A:at('iA'),B:at('iB'),C:at('iC'),mesh:new THREE.Mesh(g,mat)};B.meshes=[B.mesh];B.gs=g;
+    const B={g,n:0,cast:0,show:0,A:at('iA'),B:at('iB'),C:at('iC'),D:at('iD',2),mesh:new THREE.Mesh(g,mat)};B.meshes=[B.mesh];B.gs=g;
     group.add(B.mesh);B.mesh.frustumCulled=false;B.mesh.matrixAutoUpdate=false;B.mesh.visible=false;B.mesh.receiveShadow=!island;g.instanceCount=0;own.push(g,mat);K.held=B;
     // long hair on the light copies, for a player who picked it: one more draw a body only while one is seen
     {let skin=null;scene.traverse(m=>{if(m.isSkinnedMesh)skin??=m});const g=locksGeometry(skin),at=n=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(max*4),4);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(n,a);return a};
@@ -225,15 +237,16 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
     kinds.set(body,K);
   }
   // the full person holds a mesh of their own on the bone, in the same light
-  const thingsOf={};
+  const thingsOf={},stridesOf={},movesOf={},shoesOf={};
   const held=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.8,metalness:0,side:THREE.DoubleSide});own.push(held);
   if(island)islandLit(held,island.U,{taps:island.taps,inside:island.inside});
   function handOver(H,body,name){
     if(H.holding===name)return;H.holding=name;
     for(const k in H.things)H.things[k].visible=false;
-    const T=name&&thingsOf[body]?.[name];if(!T||!H.model.userData.shared())return void(H.holding=undefined);
-    let m=H.things[name];if(!m){const bone=H.model.getObjectByName(T.bone);if(!bone)return;m=H.things[name]=new THREE.Mesh(T.local,held);m.receiveShadow=!island;bone.add(m)}
-    m.visible=true;
+    if(!name||!thingsOf[body]?.[name]||!H.model.userData.shared())return void(H.holding=undefined);
+    for(const n of [name,thingsOf[body][name].with]){const T=thingsOf[body][n];if(!T)continue;
+      let m=H.things[n];if(!m){const bone=H.model.getObjectByName(T.bone);if(!bone)return;m=H.things[n]=new THREE.Mesh(T.local,held);m.receiveShadow=!island;bone.add(m)}
+      m.visible=true}
   }
   /* ---------- the full copies ---------- */
   const heroes=[];
@@ -302,17 +315,44 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
   const fa=[0,0,0],fb=[0,0,0];
   function put(B,p,S,y,lo,hi,casts){
     if(!B||B.n>=max)return;const o=B.n++*4,a=B.A.array,b=B.B.array,c=B.C.array,L=p.look;
-    a[o]=p.x;a[o+1]=y;a[o+2]=p.z;a[o+3]=S.yaw;b[o]=S.a;b[o+1]=S.b;b[o+2]=S.k;b[o+3]=L.scale||1;c[o]=lo;c[o+1]=hi;c[o+2]=S.row;
+    a[o]=p.x;a[o+1]=y;a[o+2]=p.z;a[o+3]=S.yaw;b[o]=S.a;b[o+1]=S.b;b[o+2]=S.k;b[o+3]=L.scale||1;B.D.array[o/2]=S.slope.f;B.D.array[o/2+1]=S.slope.s;c[o]=lo;c[o+1]=hi;c[o+2]=S.row;
     let w=(L.extra?1:0)+(L.beard?2:0)+(casts?4:0);if(L.wear)for(const n of L.wear)if(WORN[n])w|=1<<WORN[n];if(L.body==='royal')w|=1<<WORN.Cloak;if(L.body==='royal'||L.body==='guard')w|=1<<WORN.Sword;c[o+3]=w;
   }
   // close by, the finer copy casts the shadow, so it fits the face it falls on; farther off the simple one does
   const fine=[],rest=[],behind=[];
   function putBoth(p,round){
-    const S=state.get(p),at=levels.of(p),K=kinds.get(p.look.body),y=p.y||0,mid=at.full>0||at.mid>0,far=at.far>0,edge=at.full+at.mid;
+    const S=state.get(p),at=levels.of(p),K=kinds.get(p.look.body),y=S.y,mid=at.full>0||at.mid>0,far=at.far>0,edge=at.full+at.mid;
     if(round===1||round===2){if(mid)put(K.mid,p,S,y,at.full,far?edge:2,round===1);if(round===1){K.mid.cast=K.mid.n;if(far){put(K.far,p,S,y,edge,2,false);K.far.show=K.far.n}}else if(far){put(K.far,p,S,y,edge,2,at.d<CAST);K.far.show=K.far.n}}
     else if((round===4||!far)&&at.d<CAST)put(K.far,p,S,y,0,0,true);
   }
-  const seen=new Set();
+  // Steps go by the ground somebody has really covered, whatever moved them, so a foot that is down stays where it is. They start and stop with
+  // the feet passing each other, turn on the spot by stepping, and set their feet on the slope they are on.
+  const near=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b)),passing=c=>{const f=c-Math.floor(c),n=[0.3,0.8,1.3].find(q=>q>=f-1e-6);return n-f};
+  function stepOf(p,S,dt){
+    const run=GAITS[p.act]?p.act:null,size=p.look.scale||1,strides=stridesOf[p.look.body];S.yaw=(p.yaw||0)+(front<0?Math.PI:0);
+    let dx=p.x-S.px,dz=p.z-S.pz;const far=Math.hypot(dx,dz),leapt=far>Math.max(0.6,dt*9),turned=near(p.yaw||0,S.py);S.px=p.x;S.pz=p.z;S.py=p.yaw||0;
+    if(leapt){dx=dz=0;S.y=p.y||0}
+    const sin=Math.sin(S.yaw),cos=Math.cos(S.yaw),on=dx*sin+dz*cos,v=dt>0&&!leapt?Math.hypot(dx,dz)/dt:S.v;S.v+=(v-S.v)*Math.min(1,dt*10);
+    const spin=dt>0?Math.abs(turned)/dt:0;S.turning=Math.max(0,spin>0.45&&!leapt?0.3:S.turning-dt);
+    const free=!p.act&&!p.still,going=(p.walk>0.05||run)&&(S.v>0.06||dt<=0),nudged=!going&&free&&(S.v>0.12||S.turning>0),goal=going||nudged?1:0;
+    // how they go: as they are told, as their load asks, or by how fast it is
+    const pace=(S.walk<1&&p.walk||S.v)/(strides.walk*size),own=S.style&&Math.abs(pace-S.pace)<0.12?S.style:null;
+    const style=nudged?'place':run||PERSON_ACTS[p.carry]?.gait||p.gait||(p.carry&&WALKING[p.carry]?'walk':own&&own!=='place'&&!GAITS_FIXED.has(own)?own:pace<0.76?'stroll':pace>1.8?'run':pace>1.2?'brisk':'walk');
+    if(goal&&(style!==S.style||!S.gait)){S.style=style;S.pace=pace}
+    const clip=!run&&!nudged&&WALKING[p.carry]||'gait:'+(S.style||'walk');
+    if(S.gait!==clip&&(goal||!S.gait)){S.gaitWas=S.gait||clip;S.gx=S.walk>0&&S.gait?0:1;S.gait=clip}else if(S.gx<1)S.gx=Math.min(1,S.gx+dt/0.25);
+    if(goal&&S.walk<=0)S.step=p.march!==undefined?p.march/(strides[S.style||'walk']*size||1):Math.floor(S.step)+(S.step%1<0.5?0.3:0.8);
+    if(goal){const C=strides[S.style||'walk']*size;S.step+=nudged?dt*Math.min(1.5,0.9+spin*0.25):C>0?on/C:0;
+      // in step with whoever marches the same way: a little sooner or later each stride, never at the cost of a planted foot
+      if(p.march!==undefined&&going&&C>0){const off=p.march/C-S.step;S.step+=Math.max(-0.1*dt,Math.min(0.1*dt,off-Math.round(off)))}}
+    else if(S.walk>0){const rest=passing(S.step);S.step+=Math.min(rest,rest*dt/Math.max(dt,S.walk*0.28))}
+    S.walk+=Math.max(-dt/0.28,Math.min(dt/0.24,goal-S.walk));
+    // up a curb in a moment instead of at once; on a slope exactly
+    const y=p.y||0,rise=y-S.y,most=dt*(1+S.v);S.y=Math.abs(rise)>0.7||!goal&&S.walk<=0?y:S.y+Math.max(-most,Math.min(most,rise));
+    // the way the ground lies under them, in their own frame (gx,gz: how it rises along x and z)
+    const stands=p.act&&!run?0:1,f=((p.gx||0)*sin+(p.gz||0)*cos)*stands,s=((p.gx||0)*cos-(p.gz||0)*sin)*stands,k=Math.min(1,dt*9);S.slope.f+=(Math.max(-0.4,Math.min(0.4,f))-S.slope.f)*k;S.slope.s+=(Math.max(-0.3,Math.min(0.3,s))-S.slope.s)*k;
+  }
+  const seen=new Set(),GAITS_FIXED=new Set(['old','load','run','skip','place']);
   // edge: the cosine of the angle from the heading to the picture's corner, when the scene knows it: whoever is wholly outside is not drawn
   function update(dt,people,eye,heading,edge=0){
     if(gone||!kinds.size)return stats;let fresh=false;;
@@ -323,21 +363,23 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
     for(const K of kinds.values())for(const n in K)K[n].n=K[n].cast=K[n].show=0;fine.length=rest.length=behind.length=0;
     const hl=heading?Math.hypot(heading.x,heading.y||0,heading.z)||1:1,hy=heading?.y||0;
     for(const p of seen){
-      let S=state.get(p);if(!S){S={row:rows.pop(),clock:(p.look.seed*0.618%1)*PACE*14,walk:p.walk>0?1:0,talk:p.talk||0,look:null,a:0,b:0,k:0,yaw:0,still:null,was:'stand',x:1,gaze:0};state.set(p,S)}
+      let S=state.get(p);if(!S){S={row:rows.pop(),clock:(p.look.seed*0.618%1)*PACE*14,step:p.look.seed*0.618%1,walk:p.walk>0||GAITS[p.act]?1:0,talk:p.talk||0,look:null,a:0,b:0,k:0,yaw:0,still:null,was:'stand',x:1,gaze:0,
+        px:p.x,pz:p.z,py:p.yaw||0,v:p.walk||0,y:p.y||0,gone:p.gone,turning:0,gait:null,gaitWas:null,gx:1,slope:{f:0,s:0}};state.set(p,S)}
       if(S.look!==p.look){S.look=p.look;writeLook(lookData,S.row,p.look);fresh=true}
-      // the clock runs with the ground under them, so feet don't slide; standing, it runs on its own
-      const v=p.walk||0,goal=v>0.05?1:0,step=dt/0.28;S.walk+=Math.max(-step,Math.min(step,goal-S.walk));S.talk+=Math.max(-step,Math.min(step,(p.talk?1:0)-S.talk));
+      stepOf(p,S,dt);
+      S.talk+=Math.max(-dt/0.28,Math.min(dt/0.28,(p.talk?1:0)-S.talk));
       // the head comes round to whoever they look at, as far as a neck goes
       const turn=p.gaze===undefined||p.gaze===null?0:Math.max(-1.15,Math.min(1.15,Math.atan2(Math.sin(p.gaze-(p.yaw||0)),Math.cos(p.gaze-(p.yaw||0)))));S.gaze+=(turn-S.gaze)*Math.min(1,dt*5);
-      S.clock+=dt*(goal?Math.max(0.55,v*PACE/(ARITOR_BODIES[p.look.body].step||1.1)):1);S.yaw=(p.yaw||0)+(front<0?Math.PI:0);
+      S.clock+=dt;
       // what they do when not walking: their act, else standing with whatever they carry, else standing or talking
-      const act=p.act&&!PERSON_ACTS[p.act]?.carry?STILL[p.act]:undefined,still=act||STILL[p.carry]||(S.talk>0.5?'talk':'stand'),walking=WALKING[p.carry]||'walk',own=act&&p.at!==undefined?p.at:S.clock;
+      const act=p.act&&!GAITS[p.act]&&!PERSON_ACTS[p.act]?.carry&&doneBy(p.look.body,p.act)?STILL[p.act]:undefined,still=act||STILL[p.carry]||(S.talk>0.5?'talk':'stand'),walking=S.gait,own=act&&p.at!==undefined?p.at:S.clock;
       if(S.still!==still){S.was=S.still||still;S.x=S.still?0:1;S.still=still}else if(S.x<1)S.x=Math.min(1,S.x+dt/0.35);
-      if(S.walk>=1){frameOf(walking,S.clock,fa);S.a=fa[0];S.b=fa[1];S.k=fa[2]}
-      else if(S.walk>0){frameOf(still,own,fa);frameOf(walking,S.clock,fb);S.a=fa[fa[2]>0.5?1:0];S.b=fb[fb[2]>0.5?1:0];S.k=S.walk}
+      if(S.walk>=1&&S.gx<1){frameOf(S.gaitWas,S.step*PACE,fa);frameOf(walking,S.step*PACE,fb);S.a=fa[fa[2]>0.5?1:0];S.b=fb[fb[2]>0.5?1:0];S.k=S.gx}
+      else if(S.walk>=1){frameOf(walking,S.step*PACE,fa);S.a=fa[0];S.b=fa[1];S.k=fa[2]}
+      else if(S.walk>0){frameOf(still,own,fa);frameOf(walking,S.step*PACE,fb);S.a=fa[fa[2]>0.5?1:0];S.b=fb[fb[2]>0.5?1:0];S.k=S.walk}
       else if(S.x<1){frameOf(S.was,own,fa);frameOf(still,own,fb);S.a=fa[fa[2]>0.5?1:0];S.b=fb[fb[2]>0.5?1:0];S.k=S.x}
       else{frameOf(still,own,fa);S.a=fa[0];S.b=fa[1];S.k=fa[2]}
-      const at=levels.of(p),y=p.y||0;
+      const at=levels.of(p),y=S.y;
       // nobody sees who stands behind the camera: only their shadow is drawn, the simple one
       const out=heading&&at.d>3&&((p.x-eye.x)*heading.x+(y+0.9-eye.y)*hy+(p.z-eye.z)*heading.z)/hl<(edge>OUT?Math.max(OUT*at.d,edge*at.d-1.1):OUT*at.d);
       (out?behind:at.d<fineShadow?fine:rest).push(p);
@@ -353,14 +395,14 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
           if(H.head!==1)H.model.getObjectByName('head')?.scale.setScalar(H.head);
           const moving=S.walk>0.5,doing=moving?p.carry:act?p.act:p.carry;
           handOver(H,p.look.body,at.full>=0.5?thing:null);
-          H.model.position.set(p.x,y,p.z);H.model.rotation.set(0,S.yaw,0);if(p.lean)H.model.quaternion.premultiply(p.lean);H.model.userData.poseRaw(moving?S.clock:own,S.walk,S.talk*(p.chat?1:1-S.walk),0,0,doing||null,moving?1:act?S.x:1,S.gaze)}}
+          H.model.position.set(p.x,y,p.z);H.model.rotation.set(0,S.yaw,0);if(p.lean)H.model.quaternion.premultiply(p.lean);H.model.userData.poseRaw(own,S.walk,S.talk*(p.chat?1:1-S.walk),0,0,doing||null,moving?1:act?S.x:1,S.gaze,S.style,S.slope,S.step)}}
     }
     // the fine copies that cast come first in their batch, the simple ones that only cast come last in theirs
     for(const p of fine)putBoth(p,1);for(const p of rest)putBoth(p,2);for(const p of rest)putBoth(p,3);for(const p of behind)putBoth(p,4);
     let draws=0;
     for(const K of kinds.values())for(const n in K){const B=K[n],far=n==='far',seenN=far?B.show:B.n,castN=far?B.n:n==='held'||n==='locks'?0:B.cast;
       B.g.instanceCount=island?seenN:B.n;if(B.gs!==B.g)B.gs.instanceCount=castN;B.meshes[0].visible=(island?seenN:B.n)>0;if(B.meshes[1])B.meshes[1].visible=castN>0;for(const m of B.meshes)if(m.visible)draws++;
-      if(B.n)for(const a of [B.A,B.B,B.C]){a.clearUpdateRanges();a.addUpdateRange(0,B.n*4);a.needsUpdate=true}}
+      if(B.n)for(const a of [B.A,B.B,B.C,B.D]){a.clearUpdateRanges();a.addUpdateRange(0,B.n*a.itemSize);a.needsUpdate=true}}
     if(fresh)looks.needsUpdate=true;
     Object.assign(stats,levels.stats);stats.people=seen.size;stats.draws=draws;return stats;
   }
@@ -381,5 +423,7 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
   }
   function primed(){for(const m of primers)if(m.parent){m.removeFromParent();hold(m)}}
   function dispose(){gone=true;levels.clear();for(const m of primers)drop(m);for(const m of kept.values())m.dispose();kept.clear();for(const o of own)o.dispose();for(const g of joins.values())g?.dispose();for(const s of sources)giveBack(s);for(const b of fullReady)releaseBody('aritor-'+b);for(const H of heroes)if(H)H.things={};group.removeFromParent();shadowGroup.removeFromParent()}
-  return {group,shadowGroup,casters,load,prime,primed,update,dispose,stats,levels,heroes,get ready(){return kinds.size===bodies.length},fullReady};
+  // for checks: how somebody is drawn now, and the picture of bones it is read from
+  const probe=p=>({S:state.get(p),moves:movesOf[p.look.body]?.image,mid:kinds.get(p.look.body)?.mid?.g,things:thingsOf[p.look.body]});
+  return {group,shadowGroup,casters,probe,shoes:b=>shoesOf[b],load,prime,primed,update,dispose,stats,levels,heroes,get ready(){return kinds.size===bodies.length},fullReady};
 }

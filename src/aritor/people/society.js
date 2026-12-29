@@ -16,7 +16,7 @@
 import {cleanFaces,cleanFace,FACES_KEPT} from '../../journal/faces-data.js';
 import {gossipWeb,cleanGossip} from '../../gossip.js';
 import {reputation,cleanReputation,tierOf,firstFeeling,priceFactor,willTrade,CRIME_NAMES} from '../../reputation.js';
-import {saveBook,nearestPerson} from './book.js';
+import {saveBook,keepNames,nearestPerson} from './book.js';
 import * as lines from './lines.js';
 import {selfLine,selfWhat} from '../self/self.js';
 import {cultureOf,NEWS,NEWCOMER,treatBand} from '../self/cultures.js';
@@ -54,6 +54,7 @@ const STAGED=/^(tide-.*|bard|job:teller)$/;
 export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say=()=>{},snd=()=>{},purse=()=>0,takeGems=()=>false,giveGems=()=>{},
   name=()=>'',face=()=>null,put=()=>{},adopt=null,onHeard=()=>{},speech=null,faces=null,saveFaces=()=>{},posters=null,now=()=>Date.now(),exchange=null,onVoice=null,self=null,word=null,
   speakRow,listen,unlisten}){
+  if(saved?.book)keepNames(book,saved.book,saved.gossip?.met);
   const people=book.people,person=id=>({...people[id],id});
   const crawler=()=>self?.name||name()||'the Delver';
   const Name=()=>{const n=crawler();return n[0].toUpperCase()+n.slice(1)};
@@ -87,7 +88,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     if(fresh)saveFaces({v:1,faces:Object.fromEntries(seenAs)});
   }
   let t=0,roundAt=0,watching=false,gone=false,fade=0,aimed=null,look=0,talk=null,remarkAt=8,remarkLook=1,remarked='',asked=null;
-  const visit={met:new Map(),alms:new Set(),stalls:new Set(),told:new Set()};
+  const visit={met:new Map(),alms:new Set(),stalls:new Set(),told:new Set(),asked:new Set()};
 
   // who has just arrived: told once for each identity, kept with the save
   const people_=self&&cultureOf(self.people),who=people_?self.at+':'+self.name:'';
@@ -155,12 +156,13 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     const sign=m&&PLACE_SIGNS[m.trade==='fish'?'fishmarket':'m.'+m.trade];
     return sign?'the '+sign[0]:'the '+(PLACE_SIGNS['d.'+districtOf(x,z)]?.[0]||'city');
   }
-  function news(eventId,x,z){
+  // said: {text,tone} in place of the usual words (how it came out), with @ for where
+  function news(eventId,x,z,said=null){
     if(watching||gone)return;
     const close=Object.entries(people).map(([id,p])=>[id,Math.hypot(p.x-x,p.z-z)]).filter(q=>q[1]<=70).sort((a,b)=>a[1]-b[1]).slice(0,rng()<0.5?2:3);
     if(!close.length)return;
-    const n=lines.eventNews(eventId,placeName(x,z));if(!n?.text)return;
-    const key='ev-'+eventId+'-'+Math.round(x)+'-'+Math.round(z)+'-'+G.round;
+    const n=said?.text?{text:said.text.replace('@',placeName(x,z)),tone:said.tone||0}:lines.eventNews(eventId,placeName(x,z));if(!n?.text)return;
+    const key='ev-'+eventId+(said?'-end':'')+'-'+Math.round(x)+'-'+Math.round(z)+'-'+G.round;
     for(const [id] of close)web.learn(id,{key,text:n.text,tone:n.tone});
     persist();
   }
@@ -256,10 +258,10 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   /* ---------- alms ---------- */
   function alms(o,me){
     visit.alms.add(o.id);life.attend?.(o.id,me.x,me.z,4);
-    if(!takeGems(1)){visit.alms.delete(o.id);tell('You have nothing to give. They shrug and wish you well anyway.');return}
-    snd('gem');tell('You give a gem. '+ALMS[Math.floor(rng()*ALMS.length)]);
+    if(!(purse()>=1&&takeGems(1))){visit.alms.delete(o.id);tell('You have nothing to give. They shrug and wish you well anyway.');return}
+    snd('gem');const thanks=lines.THANKS[o.kind]||ALMS;tell('You give a gem. '+thanks[Math.floor(rng()*thanks.length)]);life.glad?.(o.id);
     const witnesses=life.near(me.x,me.z,12).map(q=>q.id);
-    deed({kind:'charity',to:o.person||'',text:'{name} gave a gem to someone begging in the street',witnesses},me);
+    deed({kind:'charity',to:o.person||'',text:o.kind==='urchin'?'{name} gave a gem to the street children':'{name} gave a gem to someone begging in the street',witnesses},me);
   }
 
   /* ---------- the stalls ---------- */
@@ -337,7 +339,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     const sheet=posters?posters.at(me):-1;if(sheet>=0)return {kind:'poster',sheet};
     if(me.crouch){const st=stallAt(me);if(st&&!visit.stalls.has(st.key)&&hourNow!==HOURS.night)return {kind:'steal',st}}
     // (with nothing to give, one can still talk with them)
-    const poor=purse()>=1&&ahead(()=>TALK,o=>o.kind==='pauper'&&!o.id.startsWith('ev')&&!visit.alms.has(o.id));if(poor)return {kind:'alms',o:poor};
+    const poor=purse()>=1&&ahead(()=>TALK,o=>(o.kind==='pauper'||o.kind==='beggar'||o.kind==='urchin'&&life.urchins?.asks(o.id))&&!o.id.startsWith('ev')&&!visit.alms.has(o.id));if(poor)return {kind:'alms',o:poor};
     // whoever is most in front, with a lean toward somebody who has an entry of their own (a customer beside the counter does not hide its keeper)
     const own=o=>!!o.person&&!o.person.startsWith(MARK)&&has(people,o.person);
     const o=ahead(o=>own(o)&&people[o.person].kind==='stall'?STALL_TALK:TALK,o=>own(o)||!after.includes(o.id));
@@ -361,6 +363,9 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   /* ---------- said in passing ---------- */
   function remarks(me){
     if(t<remarkAt||talk||chat.busy||watch.W.chase)return;
+    // those who ask say so, once each
+    const poor=life.near(me.x,me.z,3.4).find(o=>(o.kind==='beggar'||o.kind==='urchin'&&life.urchins?.asks(o.id))&&!visit.alms.has(o.id)&&!visit.asked.has(o.id)&&facing(me,o)>0.3);
+    if(poor){visit.asked.add(poor.id);remarkAt=t+REMARK_GAP*0.4;const L=lines.ASKING[poor.kind];tell('"'+L[Math.floor(rng()*L.length)]+'"');return}
     const score=rep.score('crawler'),close=life.near(me.x,me.z,4).filter(o=>o.person&&has(people,o.person)&&o.person!==remarked&&facing(me,o)>0.4&&P.storeAt?.(o.x,o.z)===P.storeAt?.(me.x,me.z));
     if(!close.length)return;
     const chosen=rng(),welcome=fresh&&welcomes<2&&Math.abs(score)<10;

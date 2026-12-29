@@ -1,7 +1,8 @@
 // The rules of Aritor's jobs (docs/aritor.md "Jobs"): the saved state, taking and giving up, what a step wants, and what counts as doing it.
 // Pure: no THREE, no page, no clock of its own. A job is data (a descriptor in ready/ or quests/, or one made by the AI or the storyteller):
 //   {id,title,tier,giver,paper,steps:[step],folk?:{key:{name,role,kind,at,off}},rewards?,made?}
-//   step: {kind,text,who?,at?,from?,thing?,say?,wait?,fail?,lang?,hours?,quarter?,year?,skill?,dc?,key?,newDay?,back?,each?:[part],inOrder?,tag?}
+//   step: {kind,text,who?,at?,from?,thing?,say?,wait?,fail?,lang?,hours?,quarter?,year?,skill?,dc?,key?,newDay?,back?,each?:[part],inOrder?,tag?,ways?}
+//   ways: {name:{say}}: another way past the whole step, by what somebody met in the street can tell (engine.js lead)
 //   from: carry: press there to take it up (a check is made then), then press at "at" to set it down. inOrder: one part of "each" at a time.
 //   tag: names a step for what it changes in the city (places-state.js)
 //   kind: talk, ask, give (press on a person), find (press on a thing), check (a skill check, on a person or a thing), reach (walk there),

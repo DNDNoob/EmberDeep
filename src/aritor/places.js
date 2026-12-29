@@ -20,6 +20,7 @@ import {stairs} from './sercie.js';
 import * as A from '../assets/aritor-props.js';
 import * as B from '../assets/aritor-boats.js';
 import * as G from '../assets/aritor-gardens.js';
+import {courtSteps} from '../assets/aritor-courts.js';
 import {monumentSteps} from '../assets/aritor-monuments.js';
 import {priceBoard,SHIP_BOARD} from '../assets/aritor-trade.js';
 import {createGroves} from './trees.js';
@@ -156,6 +157,8 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   family((P.civic||[]).filter(b=>!b.def.at&&!b.def.yard),1,outside,{d0:150,d1:800,wide:true});
   // (a yard full of small things: its middle level casts for it)
   family((P.civic||[]).filter(b=>!b.def.at&&b.def.yard),1,outside,{d0:150,d1:800,shadow:false,cast:true});
+  // the walls, gates, arcades and pergolas of the courtyard houses (courts.js)
+  family(P.courts||[],1,function*(c,lod){return yield*place(yield*courtSteps(c,lod),c)},{d0:75,d1:420,far:false,shadow:false,cast:true});
   // ---- the plaza and the square ----
   for(const p of places('mosaic'))family([p],1,function*(p,lod){
     // laid on the ground itself, which is not quite level under it
@@ -219,7 +222,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   const piece=(p,lod)=>{
     const w=dm(p.w),d=dm(p.d),key=(k,make)=>tpl(`g.${p.kind}.${k}.${lod}`,()=>make(lod));
     switch(p.kind){
-      case 'hedge':return key(w+'.'+d,lod=>G.hedge({w,d,h:p.r||1,lod}));
+      case 'hedge':return key(w+'.'+d+'.'+dm(p.r),lod=>G.hedge({w,d,h:p.r||1,lod}));
       case 'flowerbed':{const c=p.seed%6;return key(w+'.'+d+'.'+c,lod=>G.flowerbed({seed:c,w,d,lod}))}
       case 'pool':return key(w+'.'+d,lod=>G.pool({w,d,lod}));
       case 'tomaltwall':{const s=p.seed===1?1:2+p.seed%3;return key(w+'.'+s,lod=>G.tomaltWall({seed:s,w,lod}))}

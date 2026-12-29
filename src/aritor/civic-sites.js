@@ -10,10 +10,10 @@ const S=(id,px,py,w,d,district,name,built=false)=>({id,x:mapX(px),z:mapZ(py),w,d
 export const CIVIC=[
   S('barracks',1188,636,58,46,'market','Barracks',true),
   S('dungeon',1166,628,40,34,'market','Dungeon',true),
-  S('temple-old',540,668,26,34,'old','Temple',true),
-  S('temple-market',1135,728,26,34,'market','Temple',true),
-  S('temple-noble',1062,980,26,34,'noble','Temple',true),
-  S('temple-south',1385,1335,26,34,'south','Temple',true),
+  S('temple-old',540,668,26,34,'old','Temple of Tega',true),
+  S('temple-market',1135,728,26,34,'market','Temple of Vando',true),
+  S('temple-noble',1062,980,26,34,'noble','Temple of Gado',true),
+  S('temple-south',1385,1335,26,34,'south','Temple of Ari',true),
   S('slavemarket',636,826,44,36,'harbor','Slave Market',true),
   S('slavequarters',1545,962,40,30,'slum','Slave Quarters',true),
   S('scholarsguild',962,492,34,28,'college','Scholars Guild',true),
@@ -28,4 +28,7 @@ export const CIVIC=[
     trees:[[-3.6,-17.5,0.56],[3.6,-17.5,0.64],[-3.6,-12.6,0.71],[3.6,-12.6,0.59],[-3.6,-7.7,0.66],[3.6,-7.7,0.73],[-3.6,-1.6,0.61],[3.6,-1.6,0.68],[-8.4,12.6,0.76],[-8.6,17,0.63],[17.6,10.2,0.70],[-15.4,18.6,0.58]]},
   S('playhouse',1432,462,40,40,'arena','Playhouse',true),
   S('inn',362,590,28,26,'gate','Inn',true),
+  S('temple-kalon',1262,1388,26,34,'smith','Temple of Kalon',true),
+  S('temple-tomah',612,872,26,34,'harbor','Temple of Tomah',true),
+  S('temple-fraya',1512,1040,26,34,'slum','Temple of Fraya',true),
 ];

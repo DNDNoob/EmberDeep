@@ -118,7 +118,7 @@ const TRADES={old:['baker','butcher','potter','apothecary','baker'],market:['clo
 export function chooseStores({seed,lots,LOT,KIND_NAMES,markets,heightAt,paved,flag,shopFlag,topOf}){
   const n=lots.length/LOT,cand=[];
   for(let i=0;i<n;i++){
-    const q=i*LOT,x=lots[q],z=lots[q+1],y=lots[q+2],w=lots[q+3],d=lots[q+4],yaw=lots[q+5],style=lots[q+7];if(w<7||d<8||w>24||d>22||style===6)continue;
+    const q=i*LOT,x=lots[q],z=lots[q+1],y=lots[q+2],w=lots[q+3],d=lots[q+4],yaw=lots[q+5],style=lots[q+7];if(w<7||d<8||w>24||d>22||style===6||lots[q+11]&128)continue;   // (128: FLAG.doorM, a house on a court)
     const o={x,z,yaw},[fx,fz]=toW(o,0,-d/2-1.8);if(!paved(fx,fz))continue;
     const door=heightAt(...toW(o,0,-d/2-.4));let lo=1e9,hi=-1e9,top=-1e9;
     for(let a=0;a<=4;a++){const h=heightAt(...toW(o,(a/4-.5)*w,-d/2-.4));lo=Math.min(lo,h);hi=Math.max(hi,h)}

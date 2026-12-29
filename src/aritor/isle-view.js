@@ -63,12 +63,16 @@ const freeShapes=()=>{for(const g of shapes.values())g.dispose();shapes.clear()}
 // where the pieces of rim stand
 const rims=L=>{if(L.rims)return L.rims;const out=[];let a=0,i=0;while(a<TAU-1e-3){const e=L.edge(a),q=Math.min(a+3.5/e,TAU),b=(a+q)/2,m=L.edge(b),p=[Math.cos(a)*e,Math.sin(a)*e],n=[Math.cos(q)*L.edge(q%TAU),Math.sin(q)*L.edge(q%TAU)],yaw=Math.atan2(-(n[1]-p[1]),n[0]-p[0])+Math.PI;
     const near=L.landings.some(o=>{const d=Math.hypot(o.x-Math.cos(b)*m,o.z-Math.sin(b)*m);return d<(o.ferry?3.4:2.9)})||L.gap&&Math.hypot(L.gap.x-Math.cos(b)*m,L.gap.z-Math.sin(b)*m)<3;if(!near)out.push({x:Math.cos(b)*(m-0.7),z:Math.sin(b)*(m-0.7),y:hash2(i,3)*0.2-0.1,yaw,v:i%3,s:0.88+hash2(i,7)*0.35});a=q;i++}return L.rims=out};
-const THING={hut:[(v,l)=>K.islandHut({seed:v,lod:l}),3,75,1],longhut:[(v,l)=>K.islandHut({seed:v+5,lod:l,long:true}),2,85,1],shed:[(v,l)=>K.islandShed({seed:v,lod:l}),2,50,1],rack:[(v,l)=>K.islandRack({seed:v,lod:l}),2,60,1],
-  baskets:[(v,l)=>K.islandBaskets({seed:v,lod:l}),4,28,1],crates:[(v,l)=>K.islandCrates({seed:v,lod:l}),2,35,1],fishbasket:[(v,l)=>K.jecoothBasket({seed:v,lod:l}),2,28,1],stool:[v=>K.islandStool({seed:v}),1,40,0],fire:[v=>K.islandFire({seed:v}),1,70,0],
+// kind: [make(variant,lod), variants, reach, casts and stands in the plain mesh, (reach of the full one, plainer beyond)]
+const THING={hut:[(v,l)=>K.islandHut({seed:v,lod:l}),3,75,1],longhut:[(v,l)=>K.islandHut({seed:v+5,lod:l,long:true}),2,85,1],
+  // the families' (isle-homes.js): huts to walk into, what stands in them, and the blankets over the sleepers
+  home:[(v,l)=>K.islandHut({seed:v,lod:l,open:true}),2,75,1],longhome:[(v,l)=>K.islandHut({seed:v+5,lod:l,long:true,open:true}),1,85,1],inside:[v=>K.islandHutInside({seed:v,baby:!!v}),2,19,0],longinside:[v=>K.islandHutInside({seed:v,baby:!!v,long:true}),2,20,0],
+  cover:[v=>K.islandBlanket({seed:v}),2,13,0],doorlog:[()=>K.islandDoorlog(),1,34,0],shed:[(v,l)=>K.islandShed({seed:v,lod:l}),2,50,1],rack:[(v,l)=>K.islandRack({seed:v,lod:l}),2,60,1],
+  baskets:[(v,l)=>K.islandBaskets({seed:v,lod:l}),2,28,1],crates:[(v,l)=>K.islandCrates({seed:v,lod:l}),1,35,1],fishbasket:[(v,l)=>K.jecoothBasket({seed:v,lod:l}),1,28,1],stool:[v=>K.islandStool({seed:v}),1,40,0],fire:[v=>K.islandFire({seed:v}),1,70,0],
   // the hamlet's own (hamlet.js)
-  oldtree:[(v,l)=>oldTrestocur({seed:v+3,lod:l}),1,95,1],garden:[(v,l)=>K.islandGarden({seed:v,lod:l}),2,46,0],wash:[v=>K.islandWash({seed:v}),1,55,1],nets:[v=>K.islandNets({seed:v}),2,42,0],skiff:[(v,l)=>K.islandSkiff({seed:v,lod:l}),2,60,1],wood:[v=>K.islandWood({seed:v}),1,34,0],
-  jars:[v=>K.islandJars({seed:v}),1,30,0],oven:[v=>K.islandOven({seed:v}),1,48,0],bench:[v=>K.islandBench({seed:v}),1,40,0],root:[v=>K.islandRoot({seed:v}),2,70,1],lamp:[v=>K.islandLamp({seed:v}),1,60,0]};
-const PLAINLY=new Set(['hut','longhut','shed','oldtree','skiff']);   // also in the great island's plain mesh
+  oldtree:[(v,l)=>oldTrestocur({seed:v+3,lod:l}),1,95,1],garden:[(v,l)=>K.islandGarden({seed:v,lod:l}),2,46,0,15],wash:[v=>K.islandWash({seed:v}),1,55,1],nets:[v=>K.islandNets({seed:v}),1,34,0],skiff:[(v,l)=>K.islandSkiff({seed:v,lod:l}),1,60,1],wood:[v=>K.islandWood({seed:v}),1,24,0],
+  jars:[v=>K.islandJars({seed:v}),1,30,0],oven:[v=>K.islandOven({seed:v}),1,48,0],bench:[v=>K.islandBench({seed:v}),1,40,0],root:[v=>K.islandRoot({seed:v}),1,48,1],lamp:[v=>K.islandLamp({seed:v}),1,60,0]};
+const PLAINLY=new Set(['hut','longhut','home','longhome','shed','oldtree','skiff']);   // also in the great island's plain mesh
 
 // one island as the skyline keeps it (places.js), in the island's own frame
 export function*isleFar(L,lod=2){
@@ -84,7 +88,7 @@ export function*isleFar(L,lod=2){
 export function createIsles({P,materials,quality='high'}){
   const q={low:0.62,medium:1,high:1.25}[quality]??1,group=new THREE.Group(),shadowGroup=new THREE.Group();group.name='isles';
   const pair=materials.instanced(2),state=new Map(),stats={isles:0,near:0,worstStep:0,tris:0},still=o=>{o.matrixAutoUpdate=false;return o};
-  let job=null,busy=false;   // busy: something else was done this frame
+  let job=null,busy=false,time=0,was=false;   // busy: something else was done this frame
 
   /* ---------- rings of one kind of thing ---------- */
   // rings: [[reach, make(v), shadow?], ...] near to far; items {x,z,yaw,s,v} (y found when first wanted: at(item)); reach of the last ends it
@@ -109,7 +113,7 @@ export function createIsles({P,materials,quality='high'}){
   /* ---------- one island ---------- */
   const open=I=>{const A={I,L:null,node:still(new THREE.Group()),shade:still(new THREE.Group()),mid:null,layers:null,tiles:new Map(),domes:new Map(),ex:1e9,ez:1e9,tx:1e9,tz:1e9,due:[]};group.add(A.node);shadowGroup.add(A.shade);state.set(I,A);return A};
   const close=A=>{A.gone=true;shut(A);A.mid?.geometry.dispose();A.node.removeFromParent();A.shade.removeFromParent();state.delete(A.I)};
-  const shut=A=>{for(const l of A.layers||[])l.dispose();A.layers=null;for(const t of [...A.tiles.values(),...A.domes.values()]){for(const m of t){m.geometry.dispose();m.removeFromParent()}}A.tiles.clear();A.domes.clear();A.due=[];A.ex=1e9;if(A.mid)thin(A,1e9,1e9)};
+  const shut=A=>{for(const l of A.layers||[])l.dispose();A.hens?.dispose();A.layers=A.hens=null;for(const t of [...A.tiles.values(),...A.domes.values()]){for(const m of t){m.geometry.dispose();m.removeFromParent()}}A.tiles.clear();A.domes.clear();A.due=[];A.ex=1e9;if(A.mid)thin(A,1e9,1e9)};
   // the plain mesh: every part a range of its index, so that what stands in full nearer by can be left out
   function*mid(A){
     const L=A.L=yield*prepareIsle(A.I),R=L.R,parts=[],spans=[],own=[],add=(kind,g,o,...at)=>{parts.push([g,...at]);spans.push([kind,o.x,o.z,g.index.count,o])};
@@ -118,7 +122,7 @@ export function createIsles({P,materials,quality='high'}){
     if(L.home){const g=pathGeo(L);own.push(g);add('paths',g,L.home,0,0,0,0)}
     for(const [i,t] of L.trees.entries())add('tree',tree(i%3,2),t,t.x,t.y,t.z,t.yaw,t.s);yield;
     const rim=rims(L);yield;for(const [i,o] of rim.entries()){if(L.great?i%2:i%3===2)continue;add('rim',shape('rim1.'+o.v,()=>K.islandRim({seed:o.v,lod:1})),o,o.x,o.y,o.z,o.yaw,o.s*(L.great?1.7:1.25));if(i%40===39)yield}
-    for(const d of L.domes){const g=yield*K.islandDomeSteps(d,{lod:1});own.push(g);add('dome',g,d,d.x,d.y,d.z,0)}
+    for(const d of L.domes){const g=yield*K.islandDomeSteps(d,{lod:1});own.push(g);add('dome',g,d,d.x,d.y,d.z,0);if(L.great){const f=yield*K.islandDomeSteps(d,{lod:2});own.push(f);add('fardome',f,d,d.x,d.y,d.z,0)}}
     for(const p of L.plots){const r=ripe(p.h);p.y??=L.heightOf(p.x,p.z)-0.08;add('plot',shape('plot1.'+r,()=>K.ordusPlot({lod:1,ripe:r})),p,p.x,p.y,p.z,p.along?Math.PI/2:0);if(parts.length%200===0)yield}
     yield;
     for(const t of L.things){const k=THING[t.kind];if(k&&k[3]&&(!L.great||PLAINLY.has(t.kind)))add(t.kind,shape(t.kind+'1.0',()=>k[0](0,1)),t,t.x,t.y,t.z,t.yaw)}
@@ -130,14 +134,18 @@ export function createIsles({P,materials,quality='high'}){
   }
   // rings, in meters: trees plain beyond the second, and so on. What a ring draws, the plain mesh leaves out
   // (a little less, so that nothing is missing between two looks)
-  const OUT={tree:120*q-9,rim:70*q-9,plot:150*q-9,hut:66,longhut:76,shed:41,rack:51,stage:81,oldtree:86,skiff:51};
-  function thin(A,x,z){const I=A.mid.geometry.index.array,F=A.full;let n=0;
-    for(const s of A.spans){const out=s.kind==='tile'?A.tiles.has(s.o.key):s.kind==='dome'?A.domes.has(s.o):A.layers&&OUT[s.kind]&&Math.hypot(s.x-x,s.z-z)<=OUT[s.kind];if(out)continue;for(let i=s.from,e=s.from+s.n;i<e;i++)I[n++]=F[i]}
+  const OUT={tree:120*q-9,rim:70*q-9,plot:150*q-9,hut:66,longhut:76,home:66,longhome:76,shed:41,rack:51,stage:81,oldtree:86,skiff:51};
+  const FAR=170,far=(s,x,z,q=FAR)=>Math.hypot(s.x-x,s.z-z)>q&&x<1e8;
+  function thin(A,x,z){const I=A.mid.geometry.index.array,F=A.full;let n=0,odd=0;
+    for(const s of A.spans){const out=s.kind==='tile'?A.tiles.has(s.o.key):s.kind==='dome'?A.domes.has(s.o)||A.L.great&&far(s,x,z):s.kind==='fardome'?!far(s,x,z):A.layers&&OUT[s.kind]&&Math.hypot(s.x-x,s.z-z)<=OUT[s.kind];if(out)continue;
+      // across the great island: a field is its ridges, the rim every other piece
+      let e=s.from+s.n;if(A.L.great&&far(s,x,z)){if(s.kind==='plot')e=s.from+K.RIDGES*(far(s,x,z,560)?0.5:1);else if((s.kind==='rim'||s.kind==='tree'&&far(s,x,z,560))&&(odd^=1))continue}
+      for(let i=s.from;i<e;i++)I[n++]=F[i]}
     A.mid.geometry.setDrawRange(0,n);A.mid.geometry.index.needsUpdate=true}
   function*near(A){
     const L=A.L,g=(x,z)=>L.ground(x,z).h,out=[];
     const put=function*(...a){const l=layer(A,...a);out.push(l);yield*l.open()};
-    yield*put(L.trees.map((t,i)=>({...t,v:i%3})),[[21*q,v=>tree(v,0),true],[120*q,v=>tree(v,1),false]],{variants:3,cap:420});
+    yield*put(L.trees.map((t,i)=>({...t,v:i%3})),[[17*q,v=>tree(v,0),true],[120*q,v=>tree(v,1),false]],{variants:3,cap:420});
     yield*put(rims(L),[[20*q,v=>shape('rim0.'+v,()=>K.islandRim({seed:v}))],[70*q,v=>shape('rim1.'+v,()=>K.islandRim({seed:v,lod:1}))]],{variants:3,cap:90});
     // near squares plant by plant, farther ones whole
     // (their plants are worked out a square at a time, as one comes near)
@@ -152,7 +160,8 @@ export function createIsles({P,materials,quality='high'}){
     yield*put(boards.filter(o=>L.deckAt(o.x,o.z)===null&&!(L.home&&Math.hypot(o.x-L.home.x,o.z-L.home.z)<PLANKLESS)),[[55*q,v=>shape('plank'+v,()=>K.islandPlank({seed:v+1}))]],{variants:3,cap:330,at:o=>g(o.x,o.z)+0.105});
     // ferns, loops of root and reeds, wherever nothing else is (found as one walks)
     out.push(yield*growth(A));
-    for(const kind of new Set(L.things.map(t=>t.kind))){const k=THING[kind];if(!k)continue;const list=L.things.filter(t=>t.kind===kind).map((t,i)=>({...t,v:i%k[1]}));yield*put(list,[[k[2],v=>shape(kind+'0.'+v,()=>k[0](v,0)),k[3]>0]],{variants:k[1],cap:24})}
+    for(const kind of new Set(L.things.map(t=>t.kind))){const k=THING[kind];if(!k)continue;const list=L.things.filter(t=>t.kind===kind).map((t,i)=>({...t,v:t.v??i%k[1]}));yield*put(list,[...(k[4]?[[k[4],v=>shape(kind+'0.'+v,()=>k[0](v,0)),k[3]>0]]:[]),[k[2],v=>shape(kind+(k[4]?'2.':'0.')+v,()=>k[0](v,k[4]?1:0)),k[3]>0]],{variants:k[1],cap:24,every:kind==='cover'?()=>api.night:null})}
+    if(L.fowl.length){const l=layer(A,L.fowl,[[32*q,v=>shape('fowl'+v,()=>K.yardFowl({cock:v>1,peck:!!(v&1)})),true]],{variants:4,cap:16,every:()=>!api.night});yield*l.open();A.hens=l}
     yield*put(L.landings.filter(o=>o.ferry).map(o=>({...o,y:0,s:1})),[[90,()=>shape('stage0',()=>K.ferryStage({})),true]],{cap:2});
     yield*put(L.landings.filter(o=>!o.ferry).map(o=>({...o,y:0,s:1})),[[90,()=>shape('jetty0',()=>K.islandJetty({})),true]],{cap:8});
     for(const t of L.things)if(t.kind==='sign')yield*put([{...t,v:0,s:1.1}],[[120,()=>shape('sign.'+t.key,()=>citySign({key:t.key,form:'painted'})),true]],{cap:1});
@@ -164,13 +173,14 @@ export function createIsles({P,materials,quality='high'}){
     for(let v=0;v<3;v++){shape('rim0.'+v,()=>K.islandRim({seed:v}));shape('rim1.'+v,()=>K.islandRim({seed:v,lod:1}));shape('grow'+v,()=>K.islandGrowth({seed:v}));shape('plank'+v,()=>K.islandPlank({seed:v+1}));yield}
     for(let v=0;v<8;v++){for(let l=0;l<3;l++){shape(`ordus${l}.${v}`,()=>K.ordusRow({seed:v,ripe:v>>1,lod:l}));yield}}
     for(let v=0;v<4;v++){shape('plot0.'+v,()=>K.ordusPlot({ripe:v}));shape('plot1.'+v,()=>K.ordusPlot({lod:1,ripe:v}));yield}
-    for(const kind in THING){const k=THING[kind];for(let v=0;v<k[1];v++){shape(kind+'0.'+v,()=>k[0](v,0));yield}if(k[3])shape(kind+'1.0',()=>k[0](0,1))}
+    for(const kind in THING){const k=THING[kind];for(let v=0;v<k[1];v++){shape(kind+'0.'+v,()=>k[0](v,0));if(k[4])shape(kind+'2.'+v,()=>k[0](v,1));yield}if(k[3])shape(kind+'1.0',()=>k[0](0,1))}
+    for(let v=0;v<4;v++){shape('fowl'+v,()=>K.yardFowl({cock:v>1,peck:!!(v&1)}));yield}
     shape('stage0',()=>K.ferryStage({}));yield;shape('jetty0',()=>K.islandJetty({}));yield;
   }
   function*growth(A){const L=A.L,made=new Map(),n=10;
     // (its list is worked out a square of 16 m at a time)
     const source=(i,j)=>{const k=i*8192+j;let o=made.get(k);if(o)return o;o=[];for(let a=0;a<n;a++)for(let b=0;b<n;b++){const u=i*n+a,v=j*n+b,x=(u+hash2(u,v,1))*HC/n,z=(v+hash2(u,v,2))*HC/n;
-        if(L.dist(x,z)<RIM*0.7||L.plotAt(x,z)||L.toWay(x,z)<WAY+0.35||L.yards.some(y=>Math.hypot(y.x-x,y.z-z)<y.r*0.95)||L.clear&&Math.hypot(L.clear.x-x,L.clear.z-z)<L.clear.r||L.landings.some(y=>Math.hypot(y.in[0]-x,y.in[1]-z)<4.5))continue;const e=L.ground(x,z);if(e.e<0.7)continue;const home=L.home&&Math.hypot(x-L.home.x,z-L.home.z)<46;if(home&&(pathGap(L.home,x,z)<0.25||L.home.pads.some(p=>Math.hypot(p.x-x,p.z-z)<p.r+0.3)))continue;
+        if(L.dist(x,z)<RIM*0.7||L.plotAt(x,z)||L.toWay(x,z)<WAY+0.35||L.yards.some(y=>Math.hypot(y.x-x,y.z-z)<y.r*0.95)||L.clear&&Math.hypot(L.clear.x-x,L.clear.z-z)<L.clear.r||L.landings.some(y=>Math.hypot(y.in[0]-x,y.in[1]-z)<4.5)||L.homes.some(y=>Math.hypot(y.x-x,y.z-z)<y.w*0.66))continue;const e=L.ground(x,z);if(e.e<0.7)continue;const home=L.home&&Math.hypot(x-L.home.x,z-L.home.z)<46;if(home&&(pathGap(L.home,x,z)<0.25||L.home.pads.some(p=>Math.hypot(p.x-x,p.z-z)<p.r+0.3)))continue;
         const w=hash2(u,v,3);o.push({x,z,y:e.h-0.02,yaw:w*40,v:w<0.42?0:w<0.62?1:2,s:(home?0.5:0.75)+hash2(u,v,4)*(home?0.4:0.75)})}if(made.size>60)made.delete(made.keys().next().value);made.set(k,o);return o};
     const l=layer(A,[],[[21*q,v=>shape('grow'+v,()=>K.islandGrowth({seed:v}))]],{variants:3,cap:480,source});yield*l.open();return l;
   }
@@ -186,7 +196,7 @@ export function createIsles({P,materials,quality='high'}){
       const L=A.L,x=eye.x-I.x,z=eye.z-I.z;
       if(L.great){const N=L.cells,S=L.size;for(let j=Math.floor((z-FINE)/S);j<=(z+FINE)/S;j++)for(let i=Math.floor((x-FINE)/S);i<=(x+FINE)/S;i++){const key=i+','+j;if(A.tiles.has(key)||!A.spans.some(s=>s.kind==='tile'&&s.o.key===key))continue;const e=Math.hypot(Math.max(i*S-x,0,x-(i+1)*S),Math.max(j*S-z,0,z-(j+1)*S));
           if(e<FINE)say(e-200,function*(){const g=yield*groundGeo(L,i*N,j*N,(i+1)*N,(j+1)*N,1);if(A.gone)return;const m=still(new THREE.Mesh(g||new THREE.BufferGeometry(),materials.solid));A.node.add(m);A.tiles.set(key,[m]);A.tx=1e9})}}
-      for(const d_ of L.domes){const e=Math.max(0,Math.hypot(d_.x-x,d_.z-z)-d_.r);if(e<48*q&&!A.domes.has(d_))say(e-80,function*(){const g=yield*K.islandDomeSteps(d_,{lod:0});if(A.gone)return;const m=still(new THREE.Mesh(g,materials.solid)),s=still(new THREE.Mesh(g,materials.shadow));for(const o of [m,s]){o.position.set(d_.x,d_.y,d_.z);o.updateMatrix()}s.layers.set(3);A.node.add(m);A.shade.add(s);A.domes.set(d_,[m,s]);A.tx=1e9})}
+      for(const d_ of L.domes){const e=Math.max(0,Math.hypot(d_.x-x,d_.z-z)-d_.r);if(e<30*q&&!A.domes.has(d_))say(e-80,function*(){const g=yield*K.islandDomeSteps(d_,{lod:0});if(A.gone)return;const m=still(new THREE.Mesh(g,materials.solid)),s=still(new THREE.Mesh(g,materials.shadow));for(const o of [m,s]){o.position.set(d_.x,d_.y,d_.z);o.updateMatrix()}s.layers.set(3);A.node.add(m);A.shade.add(s);A.domes.set(d_,[m,s]);A.tx=1e9})}
     }
     return best;
   }
@@ -199,13 +209,17 @@ export function createIsles({P,materials,quality='high'}){
       for(const [d,t] of A.domes)if(Math.hypot(d.x-x,d.z-z)-d.r>100*q){for(const m of t){m.geometry.dispose();m.removeFromParent()}A.domes.delete(d)}
       thin(A,A.ex===1e9?1e9:A.ex,A.ez===1e9?1e9:A.ez)}
   }
+  // hens: a few quick steps, then they stand and peck (all of it from the clock); after dark they roost
+  function scratch(A,eye){const L=A.L;for(const h of L.fowl){h.hx??=h.x;h.hz??=h.z;const T=2.6+h.seed*2.2,u=time/T+h.seed*31,n=Math.floor(u),f=u-n,go=smoothstep(0,0.2,f),a=[hash2(n-1,h.seed*999),hash2(n-1,h.seed*777),hash2(n,h.seed*999),hash2(n,h.seed*777)],[x0,z0,x1,z1]=[a[0],a[1],a[2],a[3]].map(v=>(v-0.5)*1.5);
+      h.x=h.hx+lerp(x0,x1,go);h.z=h.hz+lerp(z0,z1,go);h.yaw=Math.atan2(x0-x1,z0-z1);h.y=L.ground(h.x,h.z).h;h.s=h.cock?1.15:1;h.v=(h.cock?2:0)+(f>0.3&&(f*T*2.4+h.seed)%1<0.55?1:0)}
+    A.hens.fill(eye.x-A.I.x,eye.z-A.I.z)}
   const ride=A=>{const I=A.I,y=P.float.lift(I),[sx,sz]=P.float.tilt(I);for(const g of [A.node,A.shade]){const e=g.matrix.elements;e[1]=sx;e[9]=sz;e[12]=I.x;e[13]=y;e[14]=I.z;g.matrixWorldNeedsUpdate=true}};
   const api={
-    group,shadowGroup,stats,warm,
+    group,shadowGroup,stats,warm,night:false,   // night: the blankets are drawn up
     addTo(scene,shadowScene){scene.add(group);shadowScene.add(shadowGroup)},
     up:I=>!!state.get(I)?.mid,
-    update(dt,eye,frame){busy=false;
-      for(const A of [...state.values()]){const d=gap(A.I,eye);if(d>KEEP&&A.mid){close(A);continue}if(A.layers&&d>DROP)shut(A);if(!A.mid)continue;ride(A);refresh(A,eye,frame)}
+    update(dt,eye,frame){busy=false;time+=dt;if(was!==api.night){was=api.night;for(const A of state.values())A.ex=1e9}
+      for(const A of [...state.values()]){const d=gap(A.I,eye);if(d>KEEP&&A.mid){close(A);continue}if(A.layers&&d>DROP)shut(A);if(!A.mid)continue;ride(A);refresh(A,eye,frame);if(A.hens)scratch(A,eye)}
       stats.isles=state.size;stats.near=[...state.values()].filter(A=>A.layers).length;
       if(!job){const w=want(eye);if(w)job={...w,it:w.gen()}}
       while(job&&!frame?.spent&&!(busy&&frame&&frame.left()<=0)){const s=performance.now(),r=job.it.next();stats.worstStep=Math.max(stats.worstStep,performance.now()-s);if(r.done){job.done?.();job=null;if(frame)frame.spent=true;break}if(!frame||frame.left()<=0)break}

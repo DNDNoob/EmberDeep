@@ -9,7 +9,9 @@ import {CHUNKS,CHUNK,WORLD,PALETTE} from './config.js';
 import {LOT,FLAG} from './plan.js';
 import {chunkAt} from './config.js';
 import {storeTop} from './stores.js';
-import {frontOf,homeOf} from './homes.js';
+import {frontOf,homeOf,doorstep} from './homes.js';
+import {partyOf} from './links.js';
+import {link} from './links-build.js';
 import {storeGround} from '../assets/aritor-interiors.js';
 import {mulberry32} from '../lib/rng.js';
 import {clamp,TAU} from '../lib/math.js';
@@ -121,21 +123,25 @@ function* emitLot(k,P,i,detail,store,home){
   const panel=(s0,s1,y0,y1,out,u0=0)=>k.wall(hw-s0,-hd-out-J,hw-s1,-hd-out-J,y0,y1,u0,0);
   const front=frontOf({w,style,seed,flags,district}),{nb,bw,shop,types,door,span,stair}=front;
   // the street: how high the ground stands along the front
-  const sat=new Set(),gAt=[];for(let b=0;b<nb;b++)gAt.push(Math.max(0,ground(...F((b+0.5)*bw,0.3))));
+  // (each bay stands on its own bit of street, above the house's level or below it; the door on its step)
+  const sat=new Set(),gAt=[];for(let b=0;b<nb;b++)gAt.push(Math.max(ground(...F((b+0.5)*bw,0.3)),store?0:-6));
   // a house one can enter has its door at its floor
-  if(home)for(let j=0;j<span;j++)gAt[door+j]=home.floorY-y-0.02;
-  const gMax=Math.max(...gAt),GT=Math.min(H,store?storeTop(store)-y:Math.max(FLOOR,Math.ceil((gMax+2.75)/FLOOR-0.05)*FLOOR));
+  const step=store||door<0?null:doorstep(P,i,front,home),party=partyOf(P,i),SHUT=party.shut,SIDES=[-1,1].filter(q=>(q<0?SHUT.left:SHUT.right)<0.35),backOpen=SHUT.back<0.5;
+  if(step)for(let j=0;j<span;j++)gAt[door+j]=step.sill-y-0.02;
+  const gMax=Math.max(...gAt),GT=Math.min(H,store?storeTop(store)-y:Math.ceil((gMax+2.75)/FLOOR-0.05)*FLOOR);
 
   // ---- the plinth: stone under whatever stands out over falling ground ----
   const under=(P.foot?P.foot[i]:y)-y;
   if(under<-0.55){const b=under-0.35,o_=0.06;trim(0.6);
-    k.wall(-hw-o_,hd+o_,hw+o_,hd+o_,b,0.05,0,b);k.wall(hw+o_,hd+o_,hw+o_,-hd-o_,b,0.05,0,b);k.wall(-hw-o_,-hd-o_,-hw-o_,hd+o_,b,0.05,0,b);k.wall(hw+o_,-hd-o_,-hw-o_,-hd-o_,b,0.05,0,b);
-    trim(0.75);for(const s_ of [-1,1]){k.box(-hw-0.12,0,s_*hd-0.1,hw+0.12,0.12,s_*hd+0.1,{faces:'wentb'});k.box(s_*hw-0.1,0,-hd,s_*hw+0.1,0.12,hd,{faces:'wentb'})}}
+    k.wall(-hw-o_,hd+o_,hw+o_,hd+o_,b,0.05,0,b);k.wall(hw+o_,hd+o_,hw+o_,-hd-o_,b,0.05,0,b);k.wall(-hw-o_,-hd-o_,-hw-o_,hd+o_,b,0.05,0,b);if(store)k.wall(hw+o_,-hd-o_,-hw-o_,-hd-o_,b,0.05,0,b);
+    trim(0.75);for(const s_ of [-1,1]){if(s_>0||store)k.box(-hw-0.12,0,s_*hd-0.1,hw+0.12,0.12,s_*hd+0.1,{faces:'wentb'});k.box(s_*hw-0.1,0,-hd,s_*hw+0.1,0.12,hd,{faces:'wentb'})}}
 
   // ---- the shell ----
   wallMat();windows(H);
   const low=store?GT:-0.8;   // a store's ground floor is its own (storeGround)
-  if(low<H){k.wall(-hw,hd,hw,hd,low,H,0,low);k.wall(hw,hd,hw,-hd,low,H,0,low);k.wall(-hw,-hd,-hw,hd,low,H,0,low)}
+  // (a party wall is only built where it stands over the neighbor's)
+  const over=(runs,wall)=>{for(const [a,b,h] of runs){const y0=h>1?Math.max(low,h-0.25):low;if(y0<H)wall(a,b,y0)}};
+  over(party.back,(a,b,y0)=>k.wall(-hw+a,hd,-hw+b,hd,y0,H,0,y0));over(party.right,(a,b,y0)=>k.wall(hw,-hd+b,hw,-hd+a,y0,H,0,y0));over(party.left,(a,b,y0)=>k.wall(-hw,-hd+a,-hw,-hd+b,y0,H,0,y0));
   if(GT<H)k.wall(hw,-hd,-hw,-hd,GT,H,0,GT);
   k.win(null);
 
@@ -145,7 +151,7 @@ function* emitLot(k,P,i,detail,store,home){
     if(b)yield;
     const s0=b*bw,sp=t==='door'?span:1,s1=s0+bw*sp,sc=(s0+s1)/2,g=Math.max(gAt[b],gAt[b+sp-1]);
     // below the sill: a footing of stone wherever the hill drops away
-    trim(0.62);fb(s0,-0.8,-0.05,s1,g+0.34,0.09,t==='door'?'we':'went');
+    trim(0.62);fb(s0,Math.min(-0.8,g-0.6,under-0.35),-0.05,s1,g+(t==='door'?0:0.34),0.09,t==='door'?'wen':'went');
     if(t==='window'||t==='blank'){
       wallMat();
       // uv starts a floor up: the material then cuts a window here and no door
@@ -177,9 +183,13 @@ function* emitLot(k,P,i,detail,store,home){
     wallMat(0.85);k.quad([hw-a,g,-hd],[hw-a,g,-hd+depth],[hw-a,g+oh,-hd+depth],[hw-a,g+oh,-hd]);k.quad([hw-z1,g,-hd+depth],[hw-z1,g,-hd],[hw-z1,g+oh,-hd],[hw-z1,g+oh,-hd+depth]);
     k.quad([hw-z1,g+oh,-hd],[hw-a,g+oh,-hd],[hw-a,g+oh,-hd+depth],[hw-z1,g+oh,-hd+depth]);
     // threshold and steps down to the street
-    trim(0.85);const gr=Math.max(-0.2,Math.min(ground(...F(a,0.8)),ground(...F(z1,0.8)),g));
+    trim(0.85);const gr=t==='door'?step.ground-y:Math.min(ground(...F(a,0.8)),ground(...F(z1,0.8)),g);
     k.quad([hw-z1,g+0.02,-hd+depth],[hw-a,g+0.02,-hd+depth],[hw-a,g+0.02,-hd-0.14],[hw-z1,g+0.02,-hd-0.14]);
-    if(t==='door'){const n=clamp(Math.ceil((g-gr)/0.17),0,8);for(let j=0;j<=n;j++)fb(a-0.2-j*0.02,g-0.17*(j+1)-0.1,0,z1+0.2+j*0.02,g-0.17*j,0.34+j*0.27,'wentb')}
+    if(t==='door'){const {n,rise,tread}=step,far=step.landing+n*tread;for(let j=0;j<=n;j++)fb(a-0.2,Math.min(g-rise*(j+1),gr)-0.25,0,z1+0.2,g-rise*j,step.landing+j*tread,'wentb');
+      // cheeks up both sides of a proper flight
+      if(g-gr>0.3){trim(0.95);for(const [c0,c1] of [[a-0.4,a-0.2],[z1+0.2,z1+0.4]]){const X0=hw-c1,X1=hw-c0,lo=gr-0.3,A=g+0.14,B=gr+0.2,zf=-hd-far-0.04,zt=-hd-step.landing;
+        k.quad([X1,B,zf],[X0,B,zf],[X0,A,zt],[X1,A,zt]);k.quad([X1,A,zt],[X0,A,zt],[X0,A,-hd],[X1,A,-hd]);k.quad([X1,lo,zf],[X0,lo,zf],[X0,B,zf],[X1,B,zf]);
+        k.quad([X0,lo,zf],[X0,lo,zt],[X0,A,zt],[X0,B,zf]);k.quad([X0,lo,zt],[X0,lo,-hd],[X0,A,-hd],[X0,A,zt]);k.quad([X1,lo,zt],[X1,lo,zf],[X1,B,zf],[X1,A,zt]);k.quad([X1,lo,-hd],[X1,lo,zt],[X1,A,zt],[X1,A,-hd])}}}
     else fb(a,gr-0.3,0,z1,g+0.02,0.1,'went');
     if(t==='door'){
       // the leaves of the door
@@ -203,7 +213,7 @@ function* emitLot(k,P,i,detail,store,home){
   pavement();
   yield;
   // string course over the ground floor, carried round the sides
-  const band=(y0,h,out,tint=1,all=true)=>{trim(tint);fb(-out,y0,0,w+out,y0+h,out,'wentb');if(all){k.box(-hw-out,y0,-hd,-hw,y0+h,hd,{faces:'wtbs'});k.box(hw,y0,-hd,hw+out,y0+h,hd,{faces:'etbs'});k.box(-hw-out,y0,hd,hw+out,y0+h,hd+out,{faces:'stbwe'})}};
+  const band=(y0,h,out,tint=1,all=true)=>{trim(tint);fb(-out,y0,0,w+out,y0+h,out,'wentb');if(all){if(SHUT.left<0.8)k.box(-hw-out,y0,-hd,-hw,y0+h,hd,{faces:'wtbs'});if(SHUT.right<0.8)k.box(hw,y0,-hd,hw+out,y0+h,hd,{faces:'etbs'});if(SHUT.back<0.8)k.box(-hw-out,y0,hd,hw+out,y0+h,hd+out,{faces:'stbwe'})}};
   if(stair&&!store)outsideStair(stair);
   // the upper floors of some older houses jut out over the street, on the ends of their joists
   if(!store&&(style===0||style===1||style===3)&&floors>=3&&H-GT>2&&fract(seed*37.9)<(district===0||district===8?0.55:district===12||district===1?0.25:0.08)){
@@ -281,31 +291,31 @@ function* emitLot(k,P,i,detail,store,home){
     const Q=mulberry32((fract(seed*77.7)*4294967296)>>>0),qa=(a,b)=>a+(b-a)*Q(),of=A=>A[Q()*A.length|0],nd=Math.max(1,Math.round(d/look.bay)),bd=d/nd,first=Math.round(GT/FLOOR);
     // side coordinates: q which side, t along it from the front, out away from the wall
     const sb=(q,t0,y0,o0,t1,y1,o1,faces='wensb')=>k.box(Math.min(q*(hw+o0),q*(hw+o1)),y0,-hd+t0,Math.max(q*(hw+o0),q*(hw+o1)),y1,-hd+t1,{faces}),gs=(q,t,o=0.3)=>ground(q*(hw+o),-hd+t);
-    const bk=(s0,y0,o0,s1,y1,o1,faces='wetsb')=>k.box(-hw+s0,y0,hd+o0,-hw+s1,y1,hd+o1,{faces}),gb=s=>ground(-hw+s,hd+0.3);   // and the back wall, from its left
+    const bk=(s0,y0,o0,s1,y1,o1,faces='wetsb')=>backOpen&&k.box(-hw+s0,y0,hd+o0,-hw+s1,y1,hd+o1,{faces}),gb=s=>ground(-hw+s,hd+0.3);   // and the back wall, from its left
     // a double door for loads, high on a wall, with its beam, rope and block: at(a0,y0,o0,a1,y1,o1) draws a box on that wall, to(a,out) a point before it
     const loft=(t,y0,at,to)=>{paint(IRON);at(t-0.86,y0-0.1,0,t+0.86,y0+2.25,0.03);wood([0.21,0.13,0.07]);for(const e of [-1,1])at(t+(e<0?-0.76:0.02),y0,0.03,t+(e<0?-0.02:0.76),y0+2.15,0.06);paint(IRON);for(const h of [0.4,1.7])at(t-0.72,y0+h,0.06,t+0.72,y0+h+0.06,0.075);wood();at(t-0.95,y0-0.18,0,t+0.95,y0-0.06,0.5);at(t-0.09,y0+2.45,-0.1,t+0.09,y0+2.67,1.3);
       const [X,Z]=to(t,1.15);k.tube([[X,y0+2.5,Z],[X,y0+qa(0.4,1.3),Z]],0.018,{seg:3,caps:false});paint(IRON);k.cyl(X,y0+2.3,Z,0.12,0.12,0.12,6)};
     const from=k.ni;
     if(style===4||style===1&&district===5){   // stone buttresses, stepping back as they rise
       const tall=style===1,top=tall?H-0.5:Math.min(H-0.8,H*0.72);trim(tall?0.86:0.72);
-      for(const q of [-1,1])for(let b=tall?0:1;b<nd+(tall?1:0);b+=tall?2:1+(nd>7)){const t=clamp(b*bd,0.3,d-0.3),g=gs(q,t)-0.6;if(g<-6)continue;sb(q,t-0.24,g,0,t+0.24,top*0.55,0.42,'wenst');sb(q,t-0.19,top*0.55,0,t+0.19,top,0.24,'wenst');
+      for(const q of SIDES)for(let b=tall?0:1;b<nd+(tall?1:0);b+=tall?2:1+(nd>7)){const t=clamp(b*bd,0.3,d-0.3),g=gs(q,t)-0.6;if(g<-6)continue;sb(q,t-0.24,g,0,t+0.24,top*0.55,0.42,'wenst');sb(q,t-0.19,top*0.55,0,t+0.19,top,0.24,'wenst');
         if(tall&&!roof.flat){sb(q,t-0.16,H-0.1,-0.3,t+0.16,H+0.8,0.1,'wens');k.push({x:q*(hw-0.1),y:H+0.8,z:-hd+t});k.cyl(0,0,0,0.24,0.02,0.85,4);k.pop()}}
       if(tall)for(let b=0;b<=nb;b+=2){const s=clamp(b*bw,0.3,w-0.3),g=gb(s)-0.6;if(g<-6)continue;bk(s-0.24,g,0,s+0.24,top*0.55,0.42);bk(s-0.19,top*0.55,0,s+0.19,top,0.24)}
       if(!tall){for(let b=1;b<nb;b++)if(types[b]!=='door'&&!(types[b-1]==='door'&&span>1)&&!(b===door+1&&span>1)){const s=b*bw,g=Math.min(gAt[b],gAt[b-1])-0.4;fb(s-0.24,g,0,s+0.24,top*0.55,0.34,'went');fb(s-0.19,top*0.55,0,s+0.19,top,0.2,'went')}
         for(let b=1;b<nb;b++){const s=b*bw,g=gb(s)-0.6;if(g<-6)continue;bk(s-0.24,g,0,s+0.24,top*0.55,0.42);bk(s-0.19,top*0.55,0,s+0.19,top,0.24)}
-        if(floors>1&&Q()<0.75){const y0=FLOOR*(floors-1)+0.1;if(y0+2.4<H-0.3)loft((Math.floor(nb*qa(0.2,0.8))+0.5)*bw,y0,bk,(t,o)=>[-hw+t,hd+o])}
+        if(floors>1&&backOpen&&Q()<0.75){const y0=FLOOR*(floors-1)+0.1;if(y0+2.4<H-0.3)loft((Math.floor(nb*qa(0.2,0.8))+0.5)*bw,y0,bk,(t,o)=>[-hw+t,hd+o])}
         // a loading door high on the long side, with its beam
-        if(floors>1&&d>7)for(const q of [-1,1])if(Q()<0.6){const t=(Math.floor(nd*qa(0.3,0.7))+0.5)*bd,y0=Math.round(Math.max(GT,FLOOR)/FLOOR)*FLOOR+0.1;if(y0+2.4>H-0.4)continue;
+        if(floors>1&&d>7)for(const q of SIDES)if(Q()<0.6){const t=(Math.floor(nd*qa(0.3,0.7))+0.5)*bd,y0=Math.round(Math.max(GT,FLOOR)/FLOOR)*FLOOR+0.1;if(y0+2.4>H-0.4)continue;
           loft(t,y0,(...a)=>sb(q,...a),(t,o)=>[q*(hw+o),-hd+t])}}
     }
     if(style===3){   // daub where the boards gave out, a room hung on the wall, and braces to hold it all
       const daub=[[.40,.31,.205],[.33,.24,.15],[.46,.41,.32],[.36,.245,.17],[.30,.325,.295]],mud=of(daub);
       const patch=(ax,az,bx,bz,u0,y0,y1)=>{k.mat(MAT.PLASTER,{color:mud.map(v=>v*(0.8+0.4*Q())),seed});k.win({bay:ax===bx?bd:bw,floor:FLOOR,wall:H,kind:look.kind});k.wall(ax,az,bx,bz,y0,y1,u0,y0);k.win(null)};
       for(let f=first;f<floors;f++)for(let b=0;b<nb;b++)if(Q()<0.42)patch(hw-b*bw,-hd-J-0.02,hw-(b+1)*bw,-hd-J-0.02,b*bw,f*FLOOR,(f+1)*FLOOR-0.16);
-      for(let f=1;f<floors;f++)for(let b=0;b<nd;b++){if(Q()<0.45)patch(hw+0.02,hd-b*bd,hw+0.02,hd-(b+1)*bd,b*bd,f*FLOOR,(f+1)*FLOOR);if(Q()<0.45)patch(-hw-0.02,-hd+b*bd,-hw-0.02,-hd+(b+1)*bd,b*bd,f*FLOOR,(f+1)*FLOOR)}
-      for(let f=1;f<floors;f++)for(let b=0;b<nb;b++)if(Q()<0.4)patch(-hw+b*bw,hd+0.02,-hw+(b+1)*bw,hd+0.02,b*bw,f*FLOOR,(f+1)*FLOOR);
+      for(let f=1;f<floors;f++)for(let b=0;b<nd;b++){if(SHUT.right<0.35&&Q()<0.45)patch(hw+0.02,hd-b*bd,hw+0.02,hd-(b+1)*bd,b*bd,f*FLOOR,(f+1)*FLOOR);if(SHUT.left<0.35&&Q()<0.45)patch(-hw-0.02,-hd+b*bd,-hw-0.02,-hd+(b+1)*bd,b*bd,f*FLOOR,(f+1)*FLOOR)}
+      for(let f=1;f<floors;f++)for(let b=0;b<nb;b++)if(backOpen&&Q()<0.4)patch(-hw+b*bw,hd+0.02,-hw+(b+1)*bw,hd+0.02,b*bw,f*FLOOR,(f+1)*FLOOR);
       wood([0.13,0.085,0.05]);for(let b=1;b<nb;b++)bk(b*bw-0.08,Math.max(-0.4,gb(b*bw)-0.3),0,b*bw+0.08,H,0.06,'wes');for(let f=1;f<=floors;f++)bk(0,f*FLOOR-0.15,0,w,f*FLOOR,0.075);
-      for(const q of [-1,1]){for(let b=0;b<=nd;b++){const t=clamp(b*bd,0.09,d-0.09);sb(q,t-0.08,Math.max(-0.4,gs(q,t)-0.3),0,t+0.08,H,0.06,'wens')}for(let f=1;f<=floors;f++)sb(q,0,f*FLOOR-0.15,0,d,f*FLOOR,0.075)}
+      for(const q of SIDES){for(let b=0;b<=nd;b++){const t=clamp(b*bd,0.09,d-0.09);sb(q,t-0.08,Math.max(-0.4,gs(q,t)-0.3),0,t+0.08,H,0.06,'wens')}for(let f=1;f<=floors;f++)sb(q,0,f*FLOOR-0.15,0,d,f*FLOOR,0.075)}
       if(floors>=2&&nb>1&&Q()<0.55&&!stair){const b=Q()*nb|0,f=Math.min(floors-1,first+(Q()*(floors-first)|0)),a=b*bw+0.12,e=a+bw-0.24,Y=f*FLOOR+0.35,T=Math.min(H-0.45,Y+2.35),o_=0.85;if(f>=first&&T-Y>1.6){
         k.mat(MAT.TIMBER,{color:of([[.27,.19,.115],[.15,.20,.19],[.235,.125,.085],[.34,.28,.20]]),seed:Q()});fb(a,Y,0,e,T,o_,'wensb');wood([0.10,0.065,0.04]);for(const s of [a,e-0.09])fb(s,Y-0.05,o_-0.06,s+0.09,T,o_+0.03,'wensb');
         for(const s of [a+0.1,e-0.1])k.tube([[hw-s,Y-0.85,-hd-J-0.02],[hw-s,Y,-hd-J-o_+0.1]],0.05,{seg:4,caps:false});const m=(a+e)/2;paint([0.02,0.022,0.028]);panel(m-0.34,m+0.34,Y+0.95,Y+1.75,o_+0.012);wood([0.20,0.14,0.085]);fb(m-0.42,Y+0.87,o_,m+0.42,Y+0.95,o_+0.09,'wentb');fb(m-0.03,Y+0.95,o_,m+0.03,Y+1.75,o_+0.03,'wen');
@@ -314,18 +324,18 @@ function* emitLot(k,P,i,detail,store,home){
       if(detail>0&&Q()<0.5){const s=qa(0.3,w-0.3),g=ground(...F(s,1.0));if(H>4)k.mat(MAT.TIMBER,{color:[0.17,0.11,0.07],seed:Q()}),k.tube([[hw-s,g-0.1,-hd-0.55],[hw-s,Math.min(H-1,GT+1.4),-hd-J-0.04]],0.075,{seg:5,caps:false})}   // a prop against the lean of it
     }
     if(style===2){   // the flanks of a great house: flat piers of another marble, a banner of its colors
-      for(const q of [-1,1]){for(let b=0;b<=nd;b++){const t=clamp(b*bd,0.3,d-0.3),g=gs(q,t);k.mat(MAT.MARBLE,{color:PALETTE.marble[b&1?0:2],seed});sb(q,t-0.26,g-0.4,0,t+0.26,H-0.3,0.09,'wens');sb(q,t-0.34,g-0.4,0,t+0.34,g+0.75,0.16,'wenst');sb(q,t-0.34,H-0.75,0,t+0.34,H-0.3,0.17,'wenstb')}
-        if(q>0)for(let b=0;b<=nb;b++){const t=clamp(b*bw,0.3,w-0.3),g=gb(t);k.mat(MAT.MARBLE,{color:PALETTE.marble[b&1?0:2],seed});bk(t-0.26,g-0.4,0,t+0.26,H-0.3,0.09,'wes');bk(t-0.34,g-0.4,0,t+0.34,g+0.75,0.16);bk(t-0.34,H-0.75,0,t+0.34,H-0.3,0.17)}
+      for(const q of SIDES){for(let b=0;b<=nd;b++){const t=clamp(b*bd,0.3,d-0.3),g=gs(q,t);k.mat(MAT.MARBLE,{color:PALETTE.marble[b&1?0:2],seed});sb(q,t-0.26,g-0.4,0,t+0.26,H-0.3,0.09,'wens');sb(q,t-0.34,g-0.4,0,t+0.34,g+0.75,0.16,'wenst');sb(q,t-0.34,H-0.75,0,t+0.34,H-0.3,0.17,'wenstb')}
+        if(q>0&&backOpen)for(let b=0;b<=nb;b++){const t=clamp(b*bw,0.3,w-0.3),g=gb(t);k.mat(MAT.MARBLE,{color:PALETTE.marble[b&1?0:2],seed});bk(t-0.26,g-0.4,0,t+0.26,H-0.3,0.09,'wes');bk(t-0.34,g-0.4,0,t+0.34,g+0.75,0.16);bk(t-0.34,H-0.75,0,t+0.34,H-0.3,0.17)}
         if(detail>0&&nd>1&&Q()<0.5){const t=(1+(Q()*(nd-1)|0))*bd,y1=H-1.0,y0=Math.max(GT+0.2,y1-4.2);paint(IRON);sb(q,t-0.5,y1,0.1,t+0.5,y1+0.06,0.3);cloth(DL.cloth[Q()*2|0],0.08);k.sheet([0,0.5,1].map(v=>[-0.42,0,0.42].map(e=>[q*(hw+0.26),y1-(y1-y0)*v-(v===1&&!e?0.35:0),-hd+t+e])),{wind:(u,v)=>v*0.1})}}}
     // iron ties through the floors, a drainpipe, and vines where nobody passes
-    if(style!==3&&style!==2&&style!==6&&fract(seed*53.3)<0.6){paint([0.055,0.04,0.034]);for(const q of [-1,1])for(let f=1+(floors>4);f<=floors-1;f+=1+(floors>3))for(let b=1;b<nd;b+=2){const t=b*bd,y1=f*FLOOR;sb(q,t-0.035,y1-0.36,0,t+0.035,y1+0.36,0.05,'wens');sb(q,t-0.1,y1-0.1,0,t+0.1,y1+0.1,0.035,'wenstb')}
+    if(style!==3&&style!==2&&style!==6&&fract(seed*53.3)<0.6){paint([0.055,0.04,0.034]);for(const q of SIDES)for(let f=1+(floors>4);f<=floors-1;f+=1+(floors>3))for(let b=1;b<nd;b+=2){const t=b*bd,y1=f*FLOOR;sb(q,t-0.035,y1-0.36,0,t+0.035,y1+0.36,0.05,'wens');sb(q,t-0.1,y1-0.1,0,t+0.1,y1+0.1,0.035,'wenstb')}
       for(let f=1+(floors>4);f<=floors-1;f+=1+(floors>3))for(let b=1;b<nb;b+=2){const t=b*bw,y1=f*FLOOR;bk(t-0.035,y1-0.36,0,t+0.035,y1+0.36,0.05);bk(t-0.1,y1-0.1,0,t+0.1,y1+0.1,0.035)}}
     if(k.ni>from)k.mid.push(from,k.ni);
     if(detail>0&&style!==6){const at=k.ni,plain=style!==2;
-      for(const q of [-1,1]){if(plain&&Q()<0.55){const t=Q()<0.5?0.35:d-0.35,g=gs(q,t,0.15);paint([0.075,0.07,0.062]);k.cyl(q*(hw+0.12),g+0.1,-hd+t,0.05,0.05,H-g-0.25,5,{caps:false})}
+      for(const q of SIDES){if(plain&&Q()<0.55){const t=Q()<0.5?0.35:d-0.35,g=gs(q,t,0.15);paint([0.075,0.07,0.062]);k.cyl(q*(hw+0.12),g+0.1,-hd+t,0.05,0.05,H-g-0.25,5,{caps:false})}
         if(style!==3&&style!==4&&Q()<(style===5||district===5?0.5:0.24)){const b=1+Q()*(nd-1)|0,t=nd>1?b*bd:0.5,g=gs(q,t),top=Math.min(H-0.4,qa(3,8)),col=of(LEAF),stem=[];for(let y1=g-0.1;y1<top;y1+=0.7)stem.push([q*(hw+0.06),y1,-hd+t+Math.sin(y1*1.1+seed*9)*0.28]);
           if(stem.length>2){wood([0.10,0.065,0.035]);k.tube(stem,u=>0.05*(1-u*0.7),{seg:4,caps:false});for(const [n,p] of stem.entries())if(n)leaves(p[0]+q*0.05,p[1],p[2],0.1,0.46,(n>stem.length*0.55?0.75:0.34),detail>1?(n>stem.length*0.55?52:26):10,0.085,col)}}
-        if(q>0&&style!==3&&style!==4&&nb>1&&Q()<(style===5||district===5?0.7:0.3)){const t=(1+(Q()*(nb-1)|0))*bw,g=gb(t),top=Math.min(H-0.4,qa(4,9)),col=of(LEAF),stem=[];for(let y1=g-0.1;y1<top;y1+=0.7)stem.push([-hw+t+Math.sin(y1*1.1+seed*9)*0.28,y1,hd+0.06]);
+        if(q>0&&backOpen&&style!==3&&style!==4&&nb>1&&Q()<(style===5||district===5?0.7:0.3)){const t=(1+(Q()*(nb-1)|0))*bw,g=gb(t),top=Math.min(H-0.4,qa(4,9)),col=of(LEAF),stem=[];for(let y1=g-0.1;y1<top;y1+=0.7)stem.push([-hw+t+Math.sin(y1*1.1+seed*9)*0.28,y1,hd+0.06]);
           if(stem.length>2){wood([0.10,0.065,0.035]);k.tube(stem,u=>0.05*(1-u*0.7),{seg:4,caps:false});for(const [n,p] of stem.entries())if(n)leaves(p[0],p[1],p[2]+0.05,n>stem.length*0.55?0.75:0.34,0.46,0.1,detail>1?(n>stem.length*0.55?52:26):10,0.085,col)}}
         // what stands by a side wall: old jars, a ladder, planks
         if(Q()<0.6&&d>5){const t=qa(1,d-1.5),g=gs(q,t,0.4),kind=Q()*3|0;if(g>-1.2){if(kind===0){wood([0.24,0.165,0.095]);for(const e of [0,0.42])k.tube([[q*(hw+0.75),g,-hd+t+e],[q*(hw+0.04),g+3.1,-hd+t+e]],0.032,{seg:4});for(let r=1;r<9;r++)k.tube([[q*(hw+0.75-r*0.079),g+r*0.345,-hd+t],[q*(hw+0.75-r*0.079),g+r*0.345,-hd+t+0.42]],0.02,{seg:3,caps:false})}
@@ -501,7 +511,7 @@ function* emitLot(k,P,i,detail,store,home){
         prev=row}
     };
     strip([hw,-hd],[-hw,-hd],0,-1,out,Math.max(2,Math.round(w/3)));
-    strip([-hw,-hd-out],[-hw,hd],-1,0,0.4,3);strip([hw,hd],[hw,-hd-out],1,0,0.4,3);
+    if(SHUT.left<0.2)strip([-hw,-hd-out],[-hw,hd],-1,0,0.4,3);if(SHUT.right<0.2)strip([hw,hd],[hw,-hd-out],1,0,0.4,3);
   }
   // washing on a line across a narrow lane, from an upper window to the house opposite
   function washing(){
@@ -541,7 +551,7 @@ function* emitLot(k,P,i,detail,store,home){
     const low=ra(3.2,Math.max(3.3,yy-1.6));wood([0.42,0.32,0.17]);k.tube([[X,yy-0.15,Z],[X,low+0.55,Z]],0.016,{seg:4,caps:false});if(chance(0.6)){k.push({x:X,y:low,z:Z,yaw:ra(0,1)});wood([0.3,0.2,0.1]);k.box(-0.3,0,-0.3,0.3,0.55,0.3);k.pop()}
   }
   function portico(){
-    const sc=(door+0.5)*bw,half=Math.min(w*0.42,Math.max(bw*0.5+1.4,w*0.26)),g=Math.max(0,gAt[Math.max(0,door)]),top=Math.min(H-0.9,g+(floors>2?6.6:4.2)),n=half>3.5?6:4,r=0.26,out=0.95;
+    const sc=(door+0.5)*bw,half=Math.min(w*0.42,Math.max(bw*0.5+1.4,w*0.26)),g=gAt[Math.max(0,door)],top=Math.min(H-0.9,g+(floors>2?6.6:4.2)),n=half>3.5?6:4,r=0.26,out=0.95;
     k.mat(MAT.MARBLE,{color:PALETTE.marble[2],seed});
     for(let j=0;j<n;j++){const s=sc-half+2*half*j/(n-1);if(Math.abs(s-sc)<1.2)continue;const [X,Z]=F(s,out-0.3),h=top-g-0.5;
       fb(s-r*1.5,g-0.8,out-0.3-r*1.5,s+r*1.5,g+0.3,out-0.3+r*1.5);
@@ -733,7 +743,7 @@ export function createHouses({P,materials,quality='high',detail}){
   // ---- what holds the hillside: by chunk ----
   const land=new Map();
   {const file=it=>{const c=chunkAt(it.x,it.z);if(c>=0)(land.get(c)||land.set(c,[]).get(c)).push(it)};
-    for(const q of P.walls||[])file(q);for(const q of P.stairs||[])file({...q,rise:q.y1-q.y0})}
+    for(const q of P.walls||[])file(q);for(const q of P.stairs||[])file({...q,rise:q.y1-q.y0});for(const q of P.links||[])file(q)}
   // ---- near chunks ----
   // a chunk comes in up to four quarters, each with its own bounds (out of sight is out of the draw) and its own distance
   function*near(chunk){
@@ -751,7 +761,7 @@ export function createHouses({P,materials,quality='high',detail}){
     }
     {let q=0;for(const it of land.get(chunk)||[]){
       const t=Q4[(it.x<mx?0:1)+(it.z<mz?0:2)];if(!t.pk){t.pk=packer();t.pk.reserve(est,est*2)}
-      kit.reset();kit.fine=[];kit.mid=[];if(it.rise===undefined)terrace(kit,it);else flight(kit,it,P.heightAt,P.deckAt);t.pk.add(kit);
+      kit.reset();kit.fine=[];kit.mid=[];if(it.kind&&it.look)link(kit,it);else if(it.rise===undefined)terrace(kit,it);else flight(kit,it,P.heightAt,P.deckAt);t.pk.add(kit);
       const R=Math.hypot(it.w,it.d)/2+1;for(const box of [t.box,whole]){box.expandByPoint(p.set(it.x-R,it.y0-4,it.z-R));box.expandByPoint(p.set(it.x+R,it.y1+1,it.z+R))}
       if(++q%2===0)yield}}
     // the untrodden ground between the houses: all of it small things, drawn within a street or two
@@ -791,8 +801,8 @@ export function createHouses({P,materials,quality='high',detail}){
   };
   const hide=chunk=>{const e=shown.get(chunk);if(!e)return;nearGroup.remove(...e.meshes);shadowGroup.remove(...e.shade);shown.delete(chunk)};
   // the small things of a quarter are drawn only within a street or two, the middling ones a few streets farther
-  const fineR={low:34,medium:40,high:42}[quality]??40,midR_={low:85,medium:105,high:115}[quality]??115;
-  const trim=eye=>{for(const e of shown.values())for(const m of e.meshes){const u=m.geometry.userData,d=m.geometry.boundingBox.distanceToPoint(eye),t=d<fineR+(u.tier===2?12:0)?2:d<midR_+(u.tier>=1?12:0)?1:0;if(t!==u.tier){u.tier=t;m.geometry.setDrawRange(0,t===2?Infinity:t?u.mid:u.base)}
+  const fineR={low:30,medium:32,high:33}[quality]??32,midR_={low:85,medium:92,high:96}[quality]??115;
+  const trim=eye=>{for(const e of shown.values())for(const m of e.meshes){const u=m.geometry.userData,d=m.geometry.boundingBox.distanceToPoint(eye),t=d<fineR+(u.tier===2?6:0)?2:d<midR_+(u.tier>=1?8:0)?1:0;if(t!==u.tier){u.tier=t;m.geometry.setDrawRange(0,t===2?Infinity:t?u.mid:u.base)}
     const s=d<6?2:d<24?1:0;if(u.shade&&s!==u.cast){u.cast=s;u.shade.setDrawRange(0,s===2?Infinity:s?u.mid:u.base)}}};
   return {
     group,nearGroup,shadowGroup,levels,near,show,hide,setLevel,update:eye=>{update(eye);trim(eye)},tiles,detail,

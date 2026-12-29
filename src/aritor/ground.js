@@ -23,6 +23,19 @@ vec3 glowAt(vec3 p){if(uGlowK<0.001)return vec3(0.0);vec2 u=(p.xz-${V4}.xy)/${V4
 
 const westOfWall=(x,z)=>{for(let i=1;i<WALL.length;i++){const [ax,az]=WALL[i-1],[bx,bz]=WALL[i];if(z>=Math.min(az,bz)&&z<=Math.max(az,bz))return x<ax+(bx-ax)*(z-az)/(bz-az||1)-14}return x<WALL[WALL.length-1][0]-14&&z>WALL[WALL.length-1][1]};
 
+// Which street a cell of the plan belongs to, so that its paving can be laid along it: r meters from the cell's middle across to the street's middle
+// line, g which way the street runs (radians), b meters along it there (within COURSES, a whole number of courses), a half its width (0: no street near)
+const COURSES=15.12;
+function*laneGrid(P){
+  const F=P.lanes||[],out=new Uint16Array(N*N*4),best=new Float32Array(N*N).fill(5.5),half=THREE.DataUtils.toHalfFloat;
+  for(let n=0;n<F.length;n+=6){const ax=F[n],az=F[n+1],dx=F[n+2]-ax,dz=F[n+3]-az,L=Math.hypot(dx,dz),hw=F[n+4],s=F[n+5];if(L<.01)continue;const ux=dx/L,uz=dz/L,R=hw+6,a=half(Math.atan2(uz,ux)),w=half(hw);
+    const i0=Math.max(0,(Math.min(ax,ax+dx)-R-WORLD.x0)/CELL|0),i1=Math.min(N-1,(Math.max(ax,ax+dx)+R-WORLD.x0)/CELL|0),j0=Math.max(0,(Math.min(az,az+dz)-R-WORLD.z0)/CELL|0),j1=Math.min(N-1,(Math.max(az,az+dz)+R-WORLD.z0)/CELL|0);
+    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const px=WORLD.x0+(i+.5)*CELL-ax,pz=WORLD.z0+(j+.5)*CELL-az,t=px*ux+pz*uz,o=Math.max(0,-t,t-L),d=pz*ux-px*uz,e=Math.hypot(d,o)-hw,k=j*N+i;
+      if(e<best[k]){best[k]=e;const v=(s+t)%COURSES;out[k*4]=half(d);out[k*4+1]=a;out[k*4+2]=half(v<0?v+COURSES:v);out[k*4+3]=w}}
+    if(n%1536===0)yield}
+  return out;
+}
+
 // The plan's grids as textures. A generator, so a caller can breathe between its parts.
 export function*planMapSteps(P){
   const H=P.height,S=P.shore,half=THREE.DataUtils.toHalfFloat,M=N*N,mip={generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter};
@@ -49,6 +62,7 @@ export function*planMapSteps(P){
       const q=d*8/(w/2);if(d<R&&q<best[k]){best[k]=q;way[k]=half((px*dz-pz*dx>0?1:-1)*q)}}}};
   lay(RING,RING_W,true);for(const r of ROADS)lay(r.pts,r.w,false);
   yield;
+  const lane=yield*laneGrid(P);yield;
   // fields: open land beyond the West Wall
   const Q=N/4,field=new Uint8Array(Q*Q*2),pave=new Uint8Array(Q*Q*4);
   for(let j=0;j<Q;j++){for(let i=0;i<Q;i++){const x=WORLD.x0+(i+0.5)*CELL*4,z=WORLD.z0+(j+0.5)*CELL*4,k=(j*Q+i)*2;field[k]=westOfWall(x,z)?255:0;
@@ -59,7 +73,7 @@ export function*planMapSteps(P){
   return {
     height:t(H,THREE.RedFormat,THREE.FloatType),grad:t(g,THREE.RGFormat,THREE.HalfFloatType,mip),shore:t(s,THREE.RGBAFormat,THREE.HalfFloatType),
     cover:t(P.cover,THREE.RGBAFormat,THREE.UnsignedByteType,mip),road:t(P.road,THREE.RGFormat,THREE.UnsignedByteType,mip),glow:t(P.glow,THREE.RedFormat,THREE.UnsignedByteType,mip),
-    way:t(way,THREE.RedFormat,THREE.HalfFloatType),field:dataTex(field,Q,Q,THREE.RGFormat,THREE.UnsignedByteType),pave:dataTex(pave,Q,Q,THREE.RGBAFormat,THREE.UnsignedByteType),
+    way:t(way,THREE.RedFormat,THREE.HalfFloatType),lane:t(lane,THREE.RGBAFormat,THREE.HalfFloatType,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter}),field:dataTex(field,Q,Q,THREE.RGFormat,THREE.UnsignedByteType),pave:dataTex(pave,Q,Q,THREE.RGBAFormat,THREE.UnsignedByteType),
   };
 }
 export function planMaps(P){const it=planMapSteps(P);for(;;){const r=it.next();if(r.done)return r.value}}
@@ -79,6 +93,55 @@ void main(){float c;vec2 p=clipXZ(position,uGridAt,c);vec3 q=vec3(p.x,groundH(p)
   if(k>0.0){vec2 n=normalize(-s),w=p+q.y*vec2(0.31,0.19);float a=in2(w*0.07)-0.5,e=in2(p*0.027+q.y*vec2(0.007,0.005)+3.0)-0.5;q.xz+=n*((a+0.5)*2.2+(e+0.5)*5.0)*k*0.85;}   // outward only: a hollow under the flat top would open a slot
   vP=q;vB=p;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.0);}`;
 
+// Streets: laid along their own middle line, courses across it. laneAt gives meters along (x) and across (y), the half width (z, 0: none) and the
+// street's direction; pave() dresses it: k 0 round setts, 1 dressed slabs; up: how steeply it climbs
+const LANE=`uniform highp sampler2D uLane;
+float laneAt(vec2 p,out vec2 sd,out vec2 dir){
+  vec2 org=${V4}.xy-${V4}.z*0.5,c=(p-org)/${CELL.toFixed(1)}-0.5;ivec2 b=ivec2(floor(c));float best=1e3,hw=0.0;sd=vec2(0.0);dir=vec2(1.0,0.0);
+  for(int j=0;j<2;j++)for(int i=0;i<2;i++){ivec2 q=clamp(b+ivec2(i,j),ivec2(0),ivec2(${N-1}));vec4 t=texelFetch(uLane,q,0);if(t.a<=0.0)continue;
+    vec2 r=p-org-(vec2(q)+0.5)*${CELL.toFixed(1)},u=vec2(cos(t.g),sin(t.g));float d=t.r+r.y*u.x-r.x*u.y,e=abs(d)-t.a;if(e<0.0)e=-100.0*t.a+abs(d);if(e<best){best=e;hw=t.a;sd=vec2(t.b+dot(r,u),d);dir=u;}}
+  return hw;}
+// how much of a pixel w wide lies over a line of half width h at distance x
+float seamAt(float x,float h,float w){return clamp((h-x)/max(w,1e-4)+0.5,0.0,1.0)*min(1.0,2.0*h/max(w,1e-4)+0.15);}
+struct Pave{vec3 c;vec2 n;float ao,ro;};
+Pave pave(vec2 sd,float hw,vec2 dir,vec2 w,vec3 base,float k,float up,float n2,float nf,vec2 xz){
+  float ax=abs(sd.y),wide=step(2.5,hw);Pave P;
+  // laid by hand: the courses waver, a different way each few meters, and sag to the gutter
+  float wob=(in2(xz*0.33)-0.5)*0.16+(in2(xz*1.1+7.0)-0.5)*0.05;
+  float edge=smoothstep(hw-0.40,hw-0.38,ax),gutx=mix(ax,abs(ax-(hw-0.72)),wide),gw=mix(0.20,0.17,wide),gut=1.0-smoothstep(gw-0.02,gw,gutx);
+  // steep streets are laid as a cordonata: long ramped treads, each held by a proud riser stone
+  float cord=smoothstep(0.105,0.125,up)*(1.0-gut),ch=mix(0.21,0.42,k),cw=mix(0.24,0.62,k);
+  if(gut>0.5||edge>0.5){ch=mix(0.63,0.84,edge);cw=8.0;}
+  float s=sd.x+wob*(1.0-gut)*(1.0-edge)*(1.0-0.8*cord),row=floor(s/ch),fs=fract(s/ch),rid=mod(row,floor(${COURSES.toFixed(2)}/ch+0.5));
+  float jog=h22(vec2(rid,floor(hw*7.0))).x,wd=cw*(0.82+0.42*h22(vec2(rid,31.0)).y),a=(sd.y+(in2(xz*0.9+3.0)-0.5)*0.05)/wd+jog,col=floor(a),fa=fract(a);if(gut>0.5||edge>0.5){col=sign(sd.y)*7.0+edge*3.0;fa=0.5;wd=1.0;}
+  vec2 id=vec2(rid,col)+floor(hw*13.0);vec2 h1=h22(id+11.0),h2_=h22(id+47.0);
+  float es=min(fs,1.0-fs)*ch,ea=min(fa,1.0-fa)*wd,jw=mix(0.017,0.011,k)*(0.7+0.9*h2_.y);
+  // each axis is filtered by itself: seen along the street the joints that run with it stay when the others have closed up
+  float js=seamAt(es,jw,w.x),ja=gut>0.5||edge>0.5?0.0:seamAt(ea,jw,w.y),jt=max(js,ja),near=smoothstep(ch*0.75,ch*0.2,w.x)*smoothstep(cw*0.75,cw*0.2,w.y);
+  // stone by stone: shade, a few of another bed, worn hollows, chipped corners
+  vec3 st=base*(1.0+(h1.x-0.5)*mix(0.62,0.52,k)*near)*mix(vec3(1.0),vec3(1.08,0.97,0.86),step(0.72,h1.y)*near)*mix(vec3(1.0),vec3(0.78,0.80,0.83),step(0.86,h2_.x)*near);
+  float grit=in2(xz*31.0),pit=in2(xz*11.0+h1*9.0);st*=1.0+((grit-0.5)*0.34+(pit-0.5)*0.30)*smoothstep(0.06,0.012,max(w.x,w.y))+(in2(xz*3.7+h1*20.0)-0.5)*0.34*near;
+  // relief: crowns rounded over the joints, every stone set a little askew
+  float rnd=mix(0.080,0.045,k),bs=(1.0-smoothstep(0.0,rnd,es))*(fs<0.5?-1.0:1.0),ba=(1.0-smoothstep(0.0,rnd,ea))*(fa<0.5?-1.0:1.0);if(gut>0.5||edge>0.5)ba=0.0;
+  vec2 n=(vec2(bs,ba)*mix(1.15,0.95,k)+(h2_-0.5)*mix(0.42,0.30,k)+(vec2(pit,in2(xz*11.0+4.0))-0.5)*0.55*smoothstep(0.04,0.01,max(w.x,w.y)))*near;
+  // what gathers in the joints: earth where feet fall, moss by the walls and in the shade of the gutter
+  float foot=smoothstep(hw,hw*0.35,ax+(n2-0.5)*1.3),moss=smoothstep(0.56,0.84,n2*0.75+(1.0-foot)*0.42);vec3 dirt=mix(base*0.33,vec3(0.062,0.080,0.026)*(0.7+0.7*nf),moss*0.75);
+  vec3 c=mix(st,dirt,jt*0.92);float ao=mix(1.0,0.42,jt);ao*=1.0-0.22*near*(1.0-smoothstep(0.0,rnd*1.6,min(es,ea)));
+  // a green film over whole stones at the foot of the walls; the middle polished pale by feet
+  c=mix(c,c*vec3(0.70,0.76,0.52),smoothstep(0.60,0.85,moss*(1.0-foot)+(nf-0.5)*0.25)*0.5);c*=mix(0.80,1.10,foot);
+  // wheel tracks, sunk and dark with a bright lip
+  float ro=mix(0.80,0.68,k)-0.10*foot,rx=(ax-0.74-(in2(xz*0.21)-0.5)*0.16),rut=wide*exp(-rx*rx/0.0085)*(0.55+0.45*in2(xz*0.35+sign(sd.y)));c*=1.0-0.34*rut;n.y+=wide*sign(sd.y)*rx*8.0*exp(-rx*rx/0.0085)*0.42;ro-=0.14*rut;
+  // the gutter: a sunk course, wet along its bottom
+  float gin=mix(sd.y,sign(sd.y)*(ax-(hw-0.72)),wide),gd=exp(-gin*gin/(gw*gw*0.8));c*=1.0-0.42*gd;ao*=1.0-0.30*gd;n.y-=gin/gw*0.75*gd;ro=mix(ro,0.34,gd*smoothstep(0.40,0.62,in2(xz*0.4)+0.12));
+  // now and then a drain, a pierced stone in the gutter
+  float dq=mod(sd.x,${COURSES.toFixed(2)})-7.1;if(abs(dq)<0.30&&gutx<0.20&&h22(vec2(floor(xz.x/19.0),floor(xz.y/19.0))).x<0.6){float slot=smoothstep(0.018,0.030,abs(fract(dq/0.12)-0.5)*0.12);float rim=step(0.24,abs(dq))+step(0.15,gutx);c=rim>0.0?base*0.62:mix(vec3(0.006),base*0.5,1.0-slot);n*=0.3;ro=0.6;}
+  // the edge stones: long, pale, a finger higher than the paving
+  c=mix(c,base*mix(1.12,1.24,h1.x)*(1.0-0.5*js),edge*(1.0-0.35*moss));float lip=exp(-pow((ax-(hw-0.39))/0.028,2.0));c*=1.0-0.45*lip*smoothstep(0.09,0.02,w.y);n.y-=sign(sd.y)*lip*0.9*smoothstep(0.09,0.02,w.y);
+  // the risers of a cordonata: every third course (${(COURSES/12).toFixed(2)} m) a long stone stands proud, its tread worn below it
+  if(cord>0.001){float T=${(COURSES/12).toFixed(3)},f=fract(sd.x/T)*T,nose=clamp((0.17-f)/max(w.x,0.01)+0.5,0.0,1.0)*(1.0-edge),fall=exp(-max(f-0.17,0.0)/0.16)*step(0.17,f);float lh=h22(vec2(floor(sd.x/T),floor(sd.y/0.9+jog))).x;
+    c=mix(c,base*(1.18+0.22*lh),nose*cord);c*=1.0-(0.42*fall+0.10*(1.0-nose)*smoothstep(0.4,0.0,f))*cord*(1.0-edge);ao*=1.0-0.3*fall*cord;n.x+=(-0.55*nose+0.35*fall)*cord*(1.0-edge)*smoothstep(0.5,0.1,w.x);}
+  P.c=c;P.n=dir*n.x+vec2(-dir.y,dir.x)*n.y;P.ao=ao;P.ro=clamp(ro,0.2,0.95);return P;}`;
+
 const FS=`${NOISE}${LIGHT}${SHORE}${HGT}${GLOW_GLSL}
 uniform sampler2D uGrad,uCover,uRoad,uWay,uField,uPave,uCaustic;uniform vec4 uSq,uFore;uniform vec2 uSqHalf,uForeHalf;uniform sampler2DArray tCol,tNor;in vec3 vP;in vec2 vB;
 ${MATS_GLSL}
@@ -87,6 +150,7 @@ vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973));q+=dot(q,q
 vec4 stones(vec2 p,float jit){vec2 i=floor(p),f=fract(p);vec2 a=vec2(8.0),b=vec2(8.0),id=vec2(0.0);float da=9.0,db=9.0;
   for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),o=h22(i+g),r=g+0.5+(o-0.5)*jit-f;float d=dot(r,r);if(d<da){db=da;b=a;da=d;a=r;id=i+g;}else if(d<db){db=d;b=r;}}
   vec2 n=normalize(b-a+1e-5);return vec4(dot(0.5*(a+b),n),h22(id+17.0).x,n);}
+${LANE}
 float band1(float x,float a,float b){float w=fwidth(x)+1e-4;return clamp((x-a)/w+0.5,0.0,1.0)*clamp((b-x)/w+0.5,0.0,1.0);}
 void main(){
   // what the ground is, is read where the face was before it was broken out (vB), not where it ended up
@@ -165,10 +229,10 @@ void main(){
   if(dist<42.0){float open=(1.0-beach)*(1.0-cob)*(1.0-cv.g*0.85)*(1.0-rock)*(1.0-main)*(1.0-marble)*smoothstep(42.0,24.0,dist);if(open>0.02)for(int n=0;n<2;n++){float z=n==0?0.62:0.23;vec2 q=p.xz/z+float(n)*17.0,i=floor(q);vec2 h2=h22(i+5.0),h3=h22(i+23.0);
     vec2 d=fract(q)-0.5-(h2-0.5)*0.5;d=mat2(0.8,0.6,-0.6,0.8)*d*vec2(1.0,1.0+h3.y*0.7);float l=length(d),rr=(0.07+0.19*h3.x*h3.x)*(0.55+0.9*in2(d/max(l,0.01)*1.7+h2*40.0)),on=step(0.80-0.34*smoothstep(0.48,0.66,n2),h2.x*0.6+h3.y*0.4+0.1)*open;
     al=mix(al,al*0.55,smoothstep(rr*1.5,rr*0.9,l)*on);float in_=smoothstep(rr,rr*0.82,l)*on;al=mix(al,mix(vec3(0.27,0.235,0.18),vec3(0.21,0.20,0.18),step(0.6,h3.x))*(0.6+0.55*h2.y)*(0.72+0.5*in2(p.xz*31.0)),in_*0.92);bump=mix(bump,d/max(l,0.01)*smoothstep(0.0,rr,l)*0.9,in_);}}
-  if(cob>0.001&&flag<0.999&&main<0.999&&marble<0.999){float size=0.3,fade=smoothstep(size*0.7,size*0.2,px);vec3 base=mix(vec3(0.17,0.145,0.115),vec3(0.27,0.225,0.165),smoothstep(0.3,0.7,nz))*(1.0+(h22(floor(p.xz/vec2(4.3,3.1)+(n2-0.5)*0.8)+3.0).x-0.5)*0.30*smoothstep(3.0,0.8,px));
+  if(cob>0.001&&flag<0.999&&main<0.999&&marble<0.999){float size=0.215,fade=smoothstep(size*0.7,size*0.2,px);vec3 base=mix(vec3(0.17,0.145,0.115),vec3(0.27,0.225,0.165),smoothstep(0.3,0.7,nz))*(1.0+(h22(floor(p.xz/vec2(4.3,3.1)+(n2-0.5)*0.8)+3.0).x-0.5)*0.30*smoothstep(3.0,0.8,px));
     vec3 c=base*(0.86+0.28*n0);vec2 nn=vec2(0.0);float a=0.9;
-    if(fade>0.001){vec4 s=stones(p.xz/size,0.7);float j=smoothstep(0.0,0.11,s.x);vec3 k=base*(0.74+0.55*s.y)*mix(vec3(1.0),vec3(1.1,0.98,0.88),step(0.7,fract(s.y*7.3)));
-      c=mix(c,mix(base*0.68,k*(0.9+0.2*nf),j),fade);c=mix(c,vec3(0.085,0.105,0.035)*(0.7+0.7*nf),(1.0-j)*smoothstep(0.50,0.64,n2)*fade*0.85);nn=s.zw*(1.0-smoothstep(0.0,0.42,s.x))*0.45*fade;a=mix(a,0.68+0.32*j,fade);
+    if(fade>0.001){vec4 s=stones(p.xz/size,0.7);float jn=0.05+0.10*in2(p.xz*2.3),j=smoothstep(jn*0.35,jn,s.x),pt=in2(p.xz*13.0+s.y*40.0);vec3 k=base*(0.70+0.62*s.y)*mix(vec3(1.0),vec3(1.07,0.98,0.89),step(0.7,fract(s.y*7.3)))*(1.0+((pt-0.5)*0.34+(in2(p.xz*33.0)-0.5)*0.30)*smoothstep(0.06,0.012,px));
+      c=mix(c,mix(base*0.36,k*(0.9+0.2*nf),j),fade);c=mix(c,vec3(0.060,0.076,0.026)*(0.7+0.7*nf),(1.0-j)*smoothstep(0.56,0.74,n2)*fade*0.8);nn=(s.zw*(1.0-smoothstep(0.0,0.40,s.x))*1.05+(vec2(fract(s.y*31.7),fract(s.y*57.3))-0.5)*0.42+(vec2(pt,in2(p.xz*13.0+9.0))-0.5)*0.5*smoothstep(0.04,0.01,px))*fade;a=mix(a,(0.48+0.52*j)*(0.82+0.18*smoothstep(0.0,0.3,s.x)),fade);
       // the edge gives out a stone at a time, never as a blur
       cob=mix(cob,step(0.08+0.84*fract(s.y*13.7),cob),smoothstep(0.2,0.8,fade));}
     c*=1.0-0.25*smoothstep(0.55,0.8,ifb(p.xz*0.31+4.0));al=mix(al,c,cob);bump=mix(bump,nn,cob);ro=mix(ro,0.72,cob);ao=mix(ao,a,cob);}
@@ -182,23 +246,30 @@ void main(){
     if(fade>0.001){float j=smoothstep(0.006,0.035,e);vec3 s=base*(0.76+0.48*k)*(0.9+0.2*ifb(p.xz*4.0+k*30.0))*mix(vec3(1.0),vec3(1.10,0.96,0.84),step(0.68,fract(k*5.7)))*mix(vec3(1.0),vec3(0.9,0.95,1.04),step(0.8,fract(k*9.3)));
       // here and there a stone gone and packed with cobbles, and grass along the joints out of the way of feet
       float lost=step(0.955,fract(k*17.3));s=mix(s,base*(0.55+0.6*in2(p.xz*17.0)),lost);
-      c=mix(base,mix(mix(base*0.62,vec3(0.085,0.105,0.035)*(0.7+0.7*nf),smoothstep(0.5,0.62,n2)*0.9),s,j),fade);flag=mix(flag,step(0.06+0.88*fract(k*23.7),flag),smoothstep(0.2,0.8,fade));nn=((vec2(f.x<0.5?-1.0:1.0,0.0)*(1.0-smoothstep(0.0,0.07,min(f.x,1.0-f.x)*0.7))+vec2(0.0,f.y<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.07,min(f.y,1.0-f.y)*0.46)))*0.25+(vec2(ifb(p.xz*2.3),ifb(p.xz*2.3+3.0))-0.5)*0.3)*fade;a=mix(a,0.72+0.28*j,fade);}
+      c=mix(base,mix(mix(base*0.38,vec3(0.060,0.076,0.026)*(0.7+0.7*nf),smoothstep(0.56,0.74,n2)*0.8),s,j),fade);flag=mix(flag,step(0.06+0.88*fract(k*23.7),flag),smoothstep(0.2,0.8,fade));nn=((vec2(f.x<0.5?-1.0:1.0,0.0)*(1.0-smoothstep(0.0,0.07,min(f.x,1.0-f.x)*0.7))+vec2(0.0,f.y<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.07,min(f.y,1.0-f.y)*0.46)))*0.62+(h22(i+71.0)-0.5)*0.26+(vec2(in2(p.xz*11.0),in2(p.xz*11.0+4.0))-0.5)*0.45*smoothstep(0.04,0.01,px)+(vec2(ifb(p.xz*2.3),ifb(p.xz*2.3+3.0))-0.5)*0.3)*fade;nn=mat2(0.95,0.31,-0.31,0.95)*nn;a=mix(a,0.52+0.48*j,fade);}
     // open floors are laid out in great panels, each framed by a double course of darker stone
     {vec2 pq=abs(fract(mat2(0.95,-0.31,0.31,0.95)*p.xz/vec2(8.4,9.2))-0.5)*vec2(8.4,9.2),ed=vec2(4.2,4.6)-pq;float fr=1.0-smoothstep(0.42,0.46+px,min(ed.x,ed.y));c*=mix(vec3(1.0),vec3(0.70,0.62,0.55),fr*smoothstep(1.6,0.5,px)*max(slabs,pv.a)*0.85);}
     c*=1.0-0.24*smoothstep(0.55,0.8,ifb(p.xz*0.31+4.0));al=mix(al,c,flag);bump=mix(bump,nn,flag);ro=mix(ro,0.62,flag);ao=mix(ao,a,flag);}
+  // the streets themselves, laid along their own line
+  if(paved>0.2&&marble<0.999){vec2 sd,dir;float hw=laneAt(p.xz,sd,dir);if(hw>0.0){
+    float in_=smoothstep(0.10,-0.04,abs(sd.y)-hw+(nf-0.5)*0.12)*smoothstep(0.30,0.5,paved)*(1.0-main)*(1.0-marble)*(1.0-0.93*lane);
+    if(in_>0.001){vec2 dx=dFdx(p.xz),dy=dFdy(p.xz),nr=vec2(-dir.y,dir.x),w=vec2(length(vec2(dot(dx,dir),dot(dy,dir))),length(vec2(dot(dx,nr),dot(dy,nr))));float up=abs(dot(g,dir));
+      vec3 base=mix(mix(vec3(0.150,0.130,0.105),vec3(0.235,0.200,0.150),smoothstep(0.3,0.7,nz)),mix(vec3(0.235,0.205,0.160),vec3(0.330,0.290,0.225),smoothstep(0.3,0.7,nz*0.6+n2*0.4)),1.0-cobbles)*(0.86+0.28*n0)*(1.0+(h22(floor(vec2(sd.x/3.1,sd.y/1.7)+(n2-0.5)*0.9)+floor(p.xz/31.0)).x-0.5)*0.22*smoothstep(3.0,0.7,px));
+      Pave q=pave(sd,hw,dir,w,base,1.0-cobbles,up,n2,nf,p.xz);al=mix(al,q.c,in_);bump=mix(bump,q.n,in_);ro=mix(ro,q.ro,in_);ao=mix(ao,q.ao,in_);cob=max(cob,in_);}}}
   if(earth>0.001&&marble<0.999){
     // the quarter's tint; footpaths worn pale across it, and grime where nobody walks
     float walk=ifb(p.xz*0.045+vec2(11.0)),worn=smoothstep(0.075,0.0,abs(walk-0.5)+(nf-0.5)*0.05),grime=smoothstep(0.52,0.75,ifb(p.xz*0.021+31.0));
     al*=mix(vec3(1.0),mix(mix(vec3(0.95,0.9,0.84),pv.rgb*2.0,0.35),pv.rgb*1.86,max(cob,flag))*(1.0-0.26*grime)*(1.0+0.2*worn),earth);ro=mix(ro,0.55,worn*earth*0.6);}
-  if(main>0.001&&marble<0.999){float off=texture(uWay,u).r,ax=abs(off),fade=smoothstep(0.34,0.09,px);vec3 base=mix(vec3(0.225,0.200,0.165),vec3(0.325,0.290,0.235),smoothstep(0.3,0.7,nz*0.6+n2*0.4));
+  if(main>0.001&&marble<0.999){float off=texture(uWay,u).r,ax=abs(off);vec2 sd,dir;float lw_=laneAt(p.xz,sd,dir);
+    vec2 dx_=dFdx(p.xz),dy_=dFdy(p.xz),nr_=vec2(-dir.y,dir.x);float wa=length(vec2(dot(dx_,nr_),dot(dy_,nr_))),ws=length(vec2(dot(dx_,dir),dot(dy_,dir))),fade=smoothstep(0.40,0.12,ws)*smoothstep(0.60,0.15,wa);vec3 base=mix(vec3(0.225,0.200,0.165),vec3(0.325,0.290,0.235),smoothstep(0.3,0.7,nz*0.6+n2*0.4));
     // well laid courses of dressed stone, wheel tracks worn into them, a curb and its gutter along each side
-    vec2 q=p.xz+vec2(in2(p.xz*0.35),in2(p.xz*0.35+5.0))*0.07;q.y/=0.42;float row=floor(q.y);q.x=q.x/0.64+h22(vec2(row,13.0)).x;vec2 i=vec2(floor(q.x),row),f=fract(q);
+    vec2 q=(lw_>0.0?sd.yx:p.xz)+vec2(in2(p.xz*0.35),in2(p.xz*0.35+5.0))*0.07;q.y/=0.42;float row=floor(q.y);q.x=q.x/0.64+h22(vec2(row,13.0)).x;vec2 i=vec2(floor(q.x),row),f=fract(q);
     float k=h22(i+31.0).x,e=min(min(f.x,1.0-f.x)*0.64,min(f.y,1.0-f.y)*0.42),far2=smoothstep(2.6,0.7,px);
     vec3 c=base*(0.9+0.2*n0)*(1.0+(h22(floor(p.xz/vec2(3.1,2.3))+7.0).x-0.5)*0.16*far2);vec2 nn=vec2(0.0);float a=0.94;
-    if(fade>0.001){float j=smoothstep(0.004,0.028,e);vec3 st=c*(0.74+0.52*k)*(0.88+0.24*ifb(p.xz*5.0+k*40.0))*mix(vec3(1.0),vec3(1.09,0.97,0.85),step(0.7,fract(k*6.1)))*mix(vec3(1.0),vec3(0.91,0.96,1.05),step(0.82,fract(k*11.7)));
+    if(fade>0.001){float j=1.0-max(seamAt(min(f.x,1.0-f.x)*0.64,0.011,wa),seamAt(min(f.y,1.0-f.y)*0.42,0.013,ws));vec3 st=c*(0.70+0.60*k)*(0.88+0.24*ifb(p.xz*5.0+k*40.0))*mix(vec3(1.0),vec3(1.09,0.97,0.85),step(0.7,fract(k*6.1)))*mix(vec3(1.0),vec3(0.91,0.96,1.05),step(0.82,fract(k*11.7)));
       // some stones broken across, worn hollow, or taken up and packed with cobbles; dirt packed in the joints, weeds in them by the walls
       float cr=abs(f.x-0.5-(h22(i+53.0).x-0.5)*0.5-(in2(p.xz*7.0)-0.5)*0.14)*0.64;j*=1.0-(1.0-smoothstep(0.004,0.016+px,cr))*step(0.80,h22(i+53.0).y)*0.8;st*=0.86+0.28*in2(p.xz*2.1+k*20.0);st=mix(st,vec3(0.15,0.13,0.105)*(0.7+0.7*in2(p.xz*19.0)),step(0.965,fract(k*17.3)));
-      c=mix(c,mix(mix(c*0.44,vec3(0.085,0.095,0.045)*(0.7+0.7*nf),smoothstep(4.6,6.6,ax+(nf-0.5)*2.0)*smoothstep(0.56,0.72,n2)*0.55),st,j),fade);nn=(vec2((f.x<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.06,min(f.x,1.0-f.x)*0.64)),(f.y<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.06,min(f.y,1.0-f.y)*0.42)))*0.22+(vec2(ifb(p.xz*2.3),ifb(p.xz*2.3+3.0))-0.5)*0.3)*fade;a=mix(a,0.72+0.28*j,fade);}
+      c=mix(c,mix(mix(c*0.44,vec3(0.085,0.095,0.045)*(0.7+0.7*nf),smoothstep(4.6,6.6,ax+(nf-0.5)*2.0)*smoothstep(0.56,0.72,n2)*0.55),st,j),fade);nn=(vec2((f.x<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.06,min(f.x,1.0-f.x)*0.64)),(f.y<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.06,min(f.y,1.0-f.y)*0.42)))*0.52+(h22(i+71.0)-0.5)*0.17+(vec2(in2(p.xz*11.0),in2(p.xz*11.0+4.0))-0.5)*0.26*smoothstep(0.04,0.01,ws)+(vec2(ifb(p.xz*2.3),ifb(p.xz*2.3+3.0))-0.5)*0.3)*fade;st=vec3(0.0);nn=nr_*nn.x+dir*nn.y;a=mix(a,0.50+0.50*j,fade);}
     float rut=(exp(-pow((ax-1.6-0.12*nz)/0.17,2.0))+exp(-pow((ax-3.3-0.12*nz)/0.17,2.0)))*(1.0-smoothstep(1.0,3.0,px));c*=1.0-0.36*rut*(0.6+0.8*n0);c*=mix(vec3(1.0),vec3(0.66,0.60,0.52),smoothstep(0.56,0.76,ifb(p.xz*0.37+51.0)+(nf-0.5)*0.22)*0.7);
     // the crown swept pale by feet and wheels, the sides dark with dung and dust
     c*=mix(0.70,1.14,smoothstep(6.4,2.2,ax+(nf-0.5)*2.2))*(1.0-0.16*smoothstep(0.55,0.72,n2));
@@ -312,7 +383,7 @@ export function createGround({P,light,textures,caustic,levels=10,half=HALFN,maps
   const floor_=(id,lz)=>{const p=P.places.find(o=>o.id===id);if(!p)return [new THREE.Vector4(1e9,0,1,0),new THREE.Vector2()];const c=Math.cos(p.yaw),s=Math.sin(p.yaw);
     return [new THREE.Vector4(p.x+(lz??0)*s,p.z+(lz??0)*c,c,s),lz?new THREE.Vector2(48,60):new THREE.Vector2(p.w/2,p.d/2)]};
   const sq=floor_('square'),fore=floor_('palace',-250);
-  const U={...light.U,uSq:{value:sq[0]},uSqHalf:{value:sq[1]},uFore:{value:fore[0]},uForeHalf:{value:fore[1]},uGridAt:at,uGrad:{value:maps.grad},uCover:{value:maps.cover},uRoad:{value:maps.road},uWay:{value:maps.way},uField:{value:maps.field},uPave:{value:maps.pave},uCaustic:{value:caustic},tCol:{value:textures.color},tNor:{value:textures.normal},
+  const U={...light.U,uSq:{value:sq[0]},uSqHalf:{value:sq[1]},uFore:{value:fore[0]},uForeHalf:{value:fore[1]},uGridAt:at,uGrad:{value:maps.grad},uCover:{value:maps.cover},uRoad:{value:maps.road},uWay:{value:maps.way},uLane:{value:maps.lane},uField:{value:maps.field},uPave:{value:maps.pave},uCaustic:{value:caustic},tCol:{value:textures.color},tNor:{value:textures.normal},
     uShoreT:water.uShoreT||{value:maps.shore},uMap:water.uMap||{value:new THREE.Vector4(...MAP_CENTER,0)},uTide:water.uTide||{value:0},uSurf:water.uSurf||{value:0.6}};
   const head=HEAD+'uniform vec2 uGridAt;\n',low=clipGrid(SHADOW_N,Math.max(6,levels-4),SHADOW_CELL);
   const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:head+VS(half),fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+FS,uniforms:U,defines:{...BODY_DEFS,LAKE:1}});

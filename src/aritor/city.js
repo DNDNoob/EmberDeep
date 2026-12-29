@@ -71,7 +71,7 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
       // the landmarks and everything standing near the door
       for(let still=0,was=-1;still<12;){PL.update(0,0,eye,W);const n=PL.stats.built+PL.stats.chunks*1000;still=PL.ready&&n===was?still+1:0;was=n;await breathe(0.75,'The great houses')}
       while(!S.ready(Q.near,eye.x,eye.z)){S.update(eye.x,eye.z,0,0);await breathe(0.86,'The streets')}
-      IN.flush(eye,W);CA?.flush();HM.flush(eye);CV.flush(eye);IS.flush(eye);QV.flush(eye,W);RL.update(0,eye);
+      IN.flush(eye,W);CA?.flush();HM.flush(eye);CV.flush(eye);IS.night=W.state?.hour===2;IS.flush(eye);QV.flush(eye,W);RL.update(0,eye);
       C.ready=true;progress(0.92,'The beach');
     }catch(e){if(gone||e.dropped)return free();throw e}
   };
@@ -84,7 +84,7 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
   C.update=(dt,cam,look)=>{
     if(!C.ready)return;const e=cam.position;
     let vx=0,vz=0;if(dt>0&&Math.hypot(e.x-lx,e.z-lz)<40){vx=(e.x-lx)/dt;vz=(e.z-lz)/dt}lx=e.x;lz=e.z;
-    copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);IN.update(dt,W.time,e,W,frame);HM.update(dt,e,frame);CV.update(dt,e,frame);IS.update(dt,e,frame);RL.update(dt,e);W.indoor=ID.update(e);cam.getWorldDirection(view);view.edge=edgeOf(cam);PL.update(dt,W.time,e,W,frame,view);FE?.update(dt,e,W,frame,L);CA?.update(dt,e,W,L);QV.update(dt,e,W);L.update(dt,W.time,e,W,look??view,view.edge);
+    copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);IN.update(dt,W.time,e,W,frame);HM.update(dt,e,frame);CV.update(dt,e,frame);IS.night=W.state?.hour===2;IS.update(dt,e,frame);RL.update(dt,e);W.indoor=ID.update(e);cam.getWorldDirection(view);view.edge=edgeOf(cam);PL.update(dt,W.time,e,W,frame,view);FE?.update(dt,e,W,frame,L);CA?.update(dt,e,W,L);QV.update(dt,e,W);L.update(dt,W.time,e,W,look??view,view.edge);
   };
   C.render=(cam,dt,w,h)=>W&&W.render(cam,dt,w,h,null);
   // (the full people of the crowd are only there to be warmed)

@@ -69,6 +69,10 @@ const made_=Object.entries(people).filter(([id])=>!B.HAND.some(h=>h.id===id)).ma
 const holy=made_.filter(n=>B.HOLY_NAMES.includes(n)).length;
 ok(holy>=made_.length/4&&holy<made_.length/2,'Holy Names are common: '+holy+' of '+made_.length);
 ok(all.every(p=>!/\d/.test(p.name)),'nobody is numbered');
+{const part=re=>all.filter(p=>re.test(p.name)).length/all.length;ok(part(/son$/)<=1/8,'no more than one name in eight ends in -son: '+part(/son$/).toFixed(3));ok(part(/ of /)>0.08&&part(/ the /)>0.05,'some are called after a place, some after their trade: '+part(/ of /).toFixed(2)+', '+part(/ the /).toFixed(2));
+  ok(people.farmer?.name==='Gadrian Farmerson','Gadrian Farmerson keeps the name');
+  const b=B.cityBook(P),[x,y]=Object.keys(b.people).filter(id=>b.people[id].kind==='stall'),was={...b.people[x],name:b.people[x].short+' Quayson'},far={...b.people[y],name:'Tavuin Oarson',short:'Tavuin'};
+  B.keepNames(b,{people:{[x]:was,[y]:far}},{[x]:2,[y]:1});ok(b.people[x].name===was.name&&b.people[y].name==='Tavuin Oarson','somebody already met keeps the name they gave');}
 ok(new Set(ids).size===ids.length&&new Set(all.map(p=>p.name)).size===all.length,'names are unique');
 const fixed=['mika','tolo','dask','captain','royalcaptain','post0','post1','post2','post3','post4'];
 for(const id of fixed)ok(people[id],'the fixed id '+id);

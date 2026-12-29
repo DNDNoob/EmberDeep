@@ -127,7 +127,7 @@ function bankLeftovers(height,shore,pad,occ,street,stream,held,keep){
 export function lotPads({work,lots,height,shore,heightAt,occ,under,HIT,street,stream,held,keep}){
   const pad=work[0].fill(1e9),most=work[1].fill(0);
   // the pad is no higher than a few steps over the street at the door, so the hill is cut away behind rather than the door hoisted
-  for(const l of lots){const o={x:l[0],z:l[1],yaw:l[5]},fc=Math.cos(l[5]),fs=Math.sin(l[5]),fz=-l[4]/2-1.3,front=a=>heightAt(l[0]+a*l[3]*fc+fz*fs,l[1]-a*l[3]*fs+fz*fc),y=Math.min(l[2],Math.min(front(-.36),front(0),front(.36))+.45);
+  for(const l of lots){const o={x:l[0],z:l[1],yaw:l[5]},fc=Math.cos(l[5]),fs=Math.sin(l[5]),fz=-l[4]/2-1.3,front=a=>heightAt(l[0]+a*l[3]*fc+fz*fs,l[1]-a*l[3]*fs+fz*fc),y=Math.min(l[2],Math.min(front(-.36),front(0),front(.36))+.3);
     for(let m=under(o,l[3],l[4],4);m--;){const k=HIT[m];if(y<pad[k])pad[k]=y;if(y>most[k])most[k]=y}}
   for(let k=0;k<N*N;k++){
     if(pad[k]>=height[k]||shore[k]<=0||stream[k]<14||held[k])continue;
@@ -168,6 +168,11 @@ export function stairLanes({lines,heightAt,skip}){
         prev=p}
       carry=s-L}
   }
+  // where a landing stands proud of the lane it comes out on, a low step or two lead down from it again
+  const inOne=(x,z)=>(hash.get(Math.floor(x/16)*65536+Math.floor(z/16))||[]).some(q=>{const ex=x-q.x,ez=z-q.z,c=Math.cos(q.yaw),s=Math.sin(q.yaw);return Math.abs(ex*c-ez*s)<q.w/2&&Math.abs(ex*s+ez*c)<q.d/2});
+  for(let i=1,m=out.length;i<m;i+=2){const q=out[i],ux=Math.sin(q.yaw),uz=Math.cos(q.yaw),at=(d,e=0)=>[q.x+ux*(q.d/2+d)+uz*q.w*e,q.z+uz*(q.d/2+d)-ux*q.w*e];if(inOne(...at(.3)))continue;
+    const drop=q.y1-Math.max(...[-.4,0,.4].map(e=>heightAt(...at(.4,e)))),n=Math.min(3,Math.ceil(drop/.19)-1);
+    for(let k=0;k<n;k++){const [x,z]=at(.17+k*.34),y=q.y1-drop*(k+1)/(n+1);const o={x,z,yaw:q.yaw,w:q.w,d:.34,y0:y,y1:y,foot:true};out.push(o);file(o)}}
   return out;
 }
 
