@@ -7,14 +7,19 @@
 //
 // Everything is worked out in the files' own rest pose (A-pose, meters). Armor is either the cloth's own surface pushed out (so it can never
 // show through, however the body moves) or a modeled piece skinned to the bones. A piece is a mesh of its own on the full person (named, so a
-// recipe can hide it) and part of the one mesh on a light copy, where _part's high bits say when it is worn: 3 hood, 4 cloak, 5 cap, 6 under-robe.
+// recipe can hide it) and part of the one mesh on a light copy, where _part's high bits say when it is worn: 3 hood, 4 cloak, 5 cap, 6 under-robe,
+// 7 sword, 8 jewels.
 import * as THREE from 'three';
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
 import {lerp,smoothstep as ss,TAU} from '../lib/math.js';
 
 export const DERIVED={boy:{base:'carter',child:'boy'},girl:{base:'weaver',child:'girl'},guard:{base:'carter',outfit:'guard'},royal:{base:'carter',outfit:'royal'},
-  robe:{base:'merchant',outfit:'robe'},gown:{base:'weaver',outfit:'gown'},weaver:{base:'weaver'},matron:{base:'matron'}};
-export const WORN={Hood:3,Cloak:4,Cap:5,UnderRobe:6};
+  robe:{base:'merchant',outfit:'robe'},gown:{base:'weaver',outfit:'gown'},weaver:{base:'weaver'},matron:{base:'matron'},
+  // one scholar's own shape each: bald on top and round in the belly; a head of curls, and an apron cut as a scholar's panel
+  sage:{base:'merchant',outfit:'robe',bald:true,belly:1},linguist:{base:'weaver',outfit:'gown',curls:true,panel:true},
+  // the bard (events/bard-show.js): a long white beard and hair to the shoulders
+  bard:{base:'merchant',outfit:'robe',longbeard:true}};
+export const WORN={Hood:3,Cloak:4,Cap:5,UnderRobe:6,Sword:7,Jewels:8};
 export const STRIPED=/^(tunic|gown|skirt|coat|flaps)$/;
 export const STRIPE_GLSL=`vec3 aritorStripes(vec3 c,vec3 p,float kind){
   if(kind<0.5)return c;int k=int(kind+0.5);float arm=step(0.24,abs(p.x))*step(0.9,p.y),f=mix(fract(atan(p.x,p.z+0.02)*2.228),fract(p.y*7.0),arm);
@@ -82,10 +87,21 @@ function childFace(rig){
   };
 }
 
+// ---- growing stout ----
+// a generous belly: the front of the trunk pushed out, the flanks a little, and what hangs from it falls from its widest
+function bellyShape(rig){
+  const hip=rig.at.thigh_l.y,arms=new Set(rig.names.map((n,i)=>/arm|hand|thumb|index|middle|ring|pinky|clavicle/.test(n)?i:-1).filter(i=>i>=0));
+  return (p,J,W,i)=>{
+    let a=0;for(let k=0;k<4;k++)if(arms.has(J[i*4+k]))a+=W[i*4+k];
+    const d=p.y-hip-0.15,k=Math.exp(-((d/(d>0?0.15:0.34))**2)-((p.x/0.24)**2))*(1-Math.min(1,a));
+    p.z+=0.2*k*ss(-0.06,0.09,p.z);p.x*=1+0.2*k;
+  };
+}
+
 // ---- pieces ----
 // a piece being built: points with a color and the bones that carry them
 function piece(rig){
-  const q={P:[],C:[],J:[],W:[],I:[],n:0};
+  const q={P:[],C:[],J:[],W:[],I:[],n:0,uv:null};   // uv: one point of the picture for all of it
   const bone=n=>Math.max(0,rig.names.indexOf(n));
   q.point=(p,c,w)=>{q.P.push(p.x??p[0],p.y??p[1],p.z??p[2]);q.C.push(c[0],c[1],c[2]);const L=(typeof w==='string'?[[w,1]]:w).filter(a=>a[1]>0).slice(0,4),sum=L.reduce((a,b)=>a+b[1],0);
     for(let k=0;k<4;k++){q.J.push(L[k]?bone(L[k][0]):0);q.W.push(L[k]?L[k][1]/sum:0)}return q.n++};
@@ -167,6 +183,38 @@ function dressUp(body,rig,R,light){
     }
     return O;
   }
+  if(D.bald){
+    // the files' heads are open under the hair, so the crown is closed with skin first; what is left of his hair is short, round the sides and back
+    const S=skullOf(R.Head,R.HairCap,rig,light?21:0,light?6:12),skin=add('Scalp',light?'handskin':'skin'),hair=add('Fringe','hair'),rows=[];
+    skin.uv=S.uv;for(const r of S.rows)rows.push(r.map(p=>skin.point(p,R.handColor,'head')));skin.sheet(rows.map(r=>[...r].reverse()));
+    const edge=p=>eye+0.040+0.007*Math.sin(p[0]*170+p[2]*90)+0.012*ss(0.03,-0.05,p[2]),front=c=>0.088-0.25*Math.max(0,c[1]-eye);
+    const grows=p=>p[1]<edge(p)&&p[1]>eye-0.075&&p[2]<front(p);
+    // a close cap of it, then lock by lock, lying down and back
+    const cap=S.rows.map(r=>r.map(p=>{const n=S.out(p),h=grows(p)?0.004:-1;return h<0?-1:hair.point([p[0]+n[0]*h,p[1]+n[1]*h,p[2]+n[2]*h],HAIR,'head')}));
+    for(let j=0;j+1<cap.length;j++)for(let i=0,n=cap[j].length;i<n;i++){const k=(i+1)%n,a=cap[j][i],b=cap[j+1][i],c=cap[j][k],d=cap[j+1][k];if(a>=0&&b>=0&&c>=0)hair.I.push(a,b,c);if(c>=0&&b>=0&&d>=0)hair.I.push(c,b,d)}
+    const lock=(p,len,wide,lift)=>{const n=S.out(p),r=Math.sin(p[0]*911+p[1]*677+p[2]*433),dn=new V(0,-1,-0.35-0.3*r).addScaledVector(v.set(...n),-(-n[1]-(0.35+0.3*r)*n[2])).normalize(),sd=new V().crossVectors(dn,v.set(...n)).normalize();
+      const at=(t,h,w)=>[0,1,2].map(i=>p[i]+dn.getComponent(i)*len*t+n[i]*h+sd.getComponent(i)*w),A=hair.point(at(0,0.002,-wide),HAIR,'head'),B=hair.point(at(0,0.002,wide),HAIR,'head'),C=hair.point(at(0.55,lift,-wide*0.8),HAIR,'head'),E=hair.point(at(0.55,lift,wide*0.8),HAIR,'head'),F=hair.point(at(1,lift*0.7,r*wide),HAIR,'head');hair.I.push(A,C,B,B,C,E,C,F,E)};
+    const N=light?260:2600,q=[0,0,0];for(let i=0;i<N;i++){const u=(i*0.754877)%1,w=(i*0.569840)%1,j=Math.min(S.rows.length-2,Math.floor(u*(S.rows.length-1))),r=S.rows[j],k=Math.floor(w*r.length),f=u*(S.rows.length-1)-j;for(let c=0;c<3;c++)q[c]=lerp(r[k][c],S.rows[j+1][k][c],f);
+      if(q[1]<edge(q)+0.006*Math.sin(i*7.3)&&q[1]>eye-0.08&&q[2]<front(q)+0.004*Math.sin(i*3.1)){const thin=ss(edge(q)+0.006,edge(q)-0.02,q[1]);lock(q,0.014+0.012*thin,light?0.012:0.0042,0.003+0.0045*thin)}}
+    // and where the head's own skin is painted with its roots, behind the ears and down the nape
+    const H0=R.Head;let m=0;for(let i=0;i<H0.n;i+=light?1:2){const p=[H0.P[i*3],H0.P[i*3+1],H0.P[i*3+2]];if(p[2]>0.03||p[1]<eye-0.082-0.014*Math.sin(p[0]*140)||p[1]>eye+0.05||Math.abs(p[0])>0.078)continue;if(m++%2)continue;lock(p,0.013,light?0.01:0.0036,0.0022)}
+    straggle(add('Scraggle','beard'),R,eye,light?34:150,0.075);
+  }
+  if(D.longbeard){
+    // white hair to the collar and a beard to the breast
+    straggle(add('Scraggle','beard'),R,eye,light?90:420,0.30,true);
+  }
+  if(D.curls){
+    // a head of curls, full to the shoulders: locks all over the scalp, each a little knot of its own
+    const q=add('Curls','hair'),o=ring(eye+0.02),knot=(c,r,w)=>q.tube([{c:[c[0],c[1]-r,c[2]],rx:r*0.45,rz:r*0.45,w,col:HAIR},{c,rx:r,rz:r,w,col:HAIR},{c:[c[0],c[1]+r,c[2]],rx:r*0.45,rz:r*0.45,w,col:HAIR}],6,true);
+    for(let j=0;j<11;j++){const y=lerp(eye-0.15,top+0.012,j/10),g=ring(Math.min(Math.max(y,eye-0.02),top-0.014)),wide=y<eye?1.22:1,crown=y>top-0.03?0.55:1,n=26;
+      for(let i=0;i<n;i++){const a=(i+(j%2)*0.5)/n*TAU,x=Math.sin(a),z=Math.cos(a),jit=Math.sin(j*37.1+i*91.7);
+        // the face is left clear, up to the hairline
+        if(z>0.35&&y<eye+0.066||z>-0.1&&y<eye-0.04&&Math.abs(x)<0.8)continue;
+        const hw=ss(eye-0.02,eye-0.16,y);
+        knot([x*(g.rx*wide+0.012)*crown,y+0.008*jit,g.cz+z*(g.rz*wide+0.012)*crown],0.022+0.006*jit,[['head',1-hw*0.6],['neck_01',hw*0.6]])}}
+    knot([0,top+0.02,o.cz],0.04,'head');
+  }
   if(D.outfit==='guard'||D.outfit==='royal'){
     const royal=D.outfit==='royal',waist=hip+0.11;
     const metal=add('Helm','metal'),base=eye+0.038;
@@ -237,6 +285,43 @@ function sword(q,rig,waist){
   q.tube([ring(waist-0.025,dz(waist),0.016,0.018,WOOD),ring(waist+0.09,dz(waist)+0.03,0.014,0.016,WOOD),ring(waist+0.12,dz(waist)+0.038,0.028,0.028,STEEL)],8);
 }
 
+// ---- heads without their hair ----
+// The top of a skull over the opening the files leave under the hair: rings from the opening's own edge up to the crown, following the inside of
+// the hair's cap. n: points round (0: every one the edge has). {rows, out(p) -> away from the middle, uv: a clean spot of the brow's picture}
+function skullOf(H,cap,rig,n,m){
+  const id=new Map(),name=i=>[0,1,2].map(k=>Math.round(H.P[i*3+k]*5e3)).join(),one=new Int32Array(H.n);for(let i=0;i<H.n;i++){const k=name(i);if(!id.has(k))id.set(k,i);one[i]=id.get(k)}
+  const E=new Map(),eye=rig.at.eye_l;for(let t=0;t<H.index.length;t+=3)for(let e=0;e<3;e++){const a=one[H.index[t+e]],b=one[H.index[t+(e+1)%3]];if(a===b)continue;const k=a<b?a*1e6+b:b*1e6+a;E.set(k,(E.get(k)||0)+1)}
+  // the longest open edge above the neck
+  const next=new Map();for(const [k,c] of E)if(c===1){const a=Math.floor(k/1e6),b=k%1e6;if(H.P[a*3+1]<eye.y-0.09||H.P[b*3+1]<eye.y-0.09)continue;(next.get(a)||next.set(a,[]).get(a)).push(b);(next.get(b)||next.set(b,[]).get(b)).push(a)}
+  let best=[];const seen=new Set();for(const s of next.keys()){if(seen.has(s))continue;const L=[s];seen.add(s);for(let i=0;i<L.length;i++)for(const b of next.get(L[i]))if(!seen.has(b)){seen.add(b);L.push(b)}if(L.length>best.length)best=L}
+  const C=new V(0,eye.y+0.016,0.045),pole=new V(0,0.78,-0.62).normalize(),side=new V(1,0,0),fwd=new V().crossVectors(side,pole);
+  let ring=best.map(i=>new V().fromArray(H.P,i*3)).map(p=>{const d=p.clone().sub(C);return {p,a:Math.atan2(d.dot(side),d.dot(fwd))}}).sort((a,b)=>a.a-b.a);
+  if(n){const R2=[];for(let k=0;k<n;k++){const a=(k+0.5)/n*TAU-Math.PI;let q=ring[0];for(const o of ring)if(Math.abs(o.a-a)<Math.abs(q.a-a))q=o;if(R2.at(-1)!==q)R2.push(q)}ring=R2}
+  // how far out the hair's cap is in a direction, over a small patch of it
+  const caps=[];for(let i=0;i<cap.index.length;i+=n?1:7){const p=new V().fromArray(cap.P,cap.index[i]*3).sub(C),r=p.length();caps.push([p.divideScalar(r),r])}
+  const reach=d=>{let s=0,w=0;for(const [q,r] of caps){const c=q.dot(d);if(c<0.93)continue;const k=(c-0.93)**2;s+=r*k;w+=k}return w?s/w:0.09};
+  const lift=ring.reduce((s,o)=>{const d=o.p.clone().sub(C),r=d.length();return s+reach(d.divideScalar(r))-r},0)/ring.length;
+  const rows=[];for(let j=0;j<=m;j++){const t=j/m;rows.push(ring.map(o=>{const d=o.p.clone().sub(C),r=d.length();d.divideScalar(r);if(!j)return o.p.toArray();const w=d.angleTo(pole),e=d.clone().multiplyScalar(Math.sin((1-t)*w)/Math.sin(w)).addScaledVector(pole,Math.sin(t*w)/Math.sin(w)).normalize();
+    return e.multiplyScalar(lerp(r,reach(e)-Math.max(0.002,Math.min(0.006,lift)),ss(0,0.3,t))).add(C).toArray()}))}
+  let uv=0,near=9;for(let i=0;i<H.n;i++){const d=Math.hypot(H.P[i*3]-0.012,H.P[i*3+1]-eye.y-0.042,(H.P[i*3+2]-0.16)*0.3);if(d<near){near=d;uv=i}}
+  const o=new V();return {rows,uv,out:p=>o.fromArray(p).sub(C).normalize().toArray()};
+}
+// the hair painted along the top of a brow goes: those points take their color from the clear skin below it
+const browLine=(rig,x,y)=>Math.abs(x)<0.1&&y>rig.at.eye_l.y+Math.max(0.014,0.064-0.05*(x/0.07)**2);
+function clearBrow(rig,P,uv,from){const out=uv.clone(),u=uv.getX(from),w=uv.getY(from);for(let i=0;i<uv.count;i++)if(browLine(rig,P[i*3],P[i*3+1])&&uv.getX(i)>-0.5)out.setXY(i,u,w);return out}
+// thin locks of uneven length out of a beard; long: a beard that falls to the breast, and hair behind to go with it
+function straggle(q,R,eye,count,length,long=false){
+  const B=R.BeardCap||R.Beard||R.Head,pts=[];for(let i=0;i<B.n;i++){const x=B.P[i*3],y=B.P[i*3+1],z=B.P[i*3+2];if(y<eye-(long?0.055:0.045)&&y>eye-0.15&&z>0.045&&!(Math.abs(x)<0.024&&y>eye-0.09))pts.push(i)}
+  if(!pts.length)return;
+  for(let i=0;i<count;i++){
+    const p=pts[(i*7919)%pts.length],r=k=>{const s=Math.sin(i*12.9+k*78.2)*43758.5;return s-Math.floor(s)},x=B.P[p*3],y=B.P[p*3+1],z=B.P[p*3+2],low=ss(eye-0.05,eye-0.13,y),mid=1-Math.min(1,Math.abs(x)/0.075);
+    const L=length*(0.35+0.65*r(1))*(0.35+0.65*Math.max(low,mid)),w=(count<100?0.011:long?0.0062:0.0024)*(0.7+0.6*r(2)),n=long?6:4,rows=[],c=0.93+0.14*r(3);
+    for(let j=0;j<=n;j++){const t=j/n,wave=Math.sin(t*(long?7:9)+r(4)*6)*(long?0.012:0.007)*t,px=x*(1-(long?0.42:-0.12)*t)+wave+(r(5)-0.5)*0.03*t,py=y-L*(t*0.96),pz=z+(long?0.03:0.022)*Math.sin(Math.min(1,t*1.5)*1.5)+(r(6)-0.35)*0.02*t+(long?0.012*t:0);
+      const hw=long?ss(0.25,0.85,L*t/0.3):0,e=w*(1-t*t*0.92),a=r(7)*0.9-0.45;rows.push([-1,1].map(s=>q.point([px+Math.cos(a)*e*s,py,pz+Math.sin(a)*e*s],long?[0.72*c,0.71*c,0.69*c]:[0.5*c,0.49*c,0.47*c],[['head',1-hw],['spine_03',hw]])))}
+    q.sheet(rows,false);
+  }
+}
+
 // ---- skirts that sit ----
 // New bones beside the legs' own: a long skirt's cloth that hung from the hips now hangs from them (skirtP, and skirtPK below the knee), and
 // what already followed a thigh below the knee bends there too (skirtTK). At rest and walking nothing changes; sitting turns them like legs.
@@ -262,16 +347,17 @@ const SKIRTED=/^(Gown|Skirt|Apron|ApronTrim)$/,plainName=n=>n.replace(/_\d+$/,''
 const MATS={};
 const matOf=(name)=>MATS[name]??=Object.assign(new THREE.MeshStandardMaterial({name,vertexColors:true,side:THREE.DoubleSide,roughness:name==='metal'?0.42:0.86,metalness:name==='metal'?0.55:0}));
 const DROP={guard:/^(Jerkin|Flaps|JerkinTrim|FlapTrim|Lace|Buckle|Belt|BeltEnd|Hair)$/,royal:/^(Jerkin|Flaps|JerkinTrim|FlapTrim|Lace|Buckle|Belt|BeltEnd|Hair)$/,
-  boy:/^(Jerkin|Flaps|JerkinTrim|FlapTrim|Lace|Buckle|Belt|BeltEnd|BootStraps|Beard|BeardCap|Mustache)$/,girl:/^(Rings|HairPin|Lace|LaceEdge|Twists)$/,gown:/^(Apron|ApronTrim)$/};
+  boy:/^(Jerkin|Flaps|JerkinTrim|FlapTrim|Lace|Buckle|Belt|BeltEnd|BootStraps|Beard|BeardCap|Mustache)$/,girl:/^(Rings|HairPin|Lace|LaceEdge|Twists)$/,gown:/^(Apron|ApronTrim)$/,sage:/^(Hair|HairCap|Twists|Trousers)$/,linguist:/^(HairPin|ApronTrim)$/};
 // which triangles of a base mesh stay: a boy's trousers stop at the knee, hair under a helmet goes
 function keeps(body,rig,name,part){
   const knee=rig.at.calf_l.y,brow=rig.at.eye_l.y+0.035;
   return y=>!(body==='boy'&&(name==='Trousers'||part===4)&&y<knee-0.09)&&!(body==='boy'&&(name==='Boots'||name==='Soles'||part===8)&&y>0.2&&y<knee+0.1)&&!((body==='guard'||body==='royal')&&(name==='HairShell'||part===6||name==='HairCap')&&y>brow+0.015);
 }
-// A full person's robe takes its stripes: hook(q,mesh) for sharedPersonModel's `finish`. kind: a look's `stripe` (aritor-people.js)
+// A full person's robe takes its stripes: hook(q,mesh) for sharedPersonModel's `finish`. kind: a look's `stripe` (aritor-people.js); below 0
+// they are on the apron alone
 export function stripes(kind){
   return (q,m)=>{
-    const k=STRIPED.test(q.name)?kind||0:0;if(!k)return;
+    const k=kind<0?(q.name==='apron'?-kind:0):STRIPED.test(q.name)?kind||0:0;if(!k)return;
     const before=q.onBeforeCompile,key=q.customProgramCacheKey.bind(q),rest={value:new THREE.Matrix4()};
     m.skeleton.bones[0].updateWorldMatrix(true,false);rest.value.copy(m.skeleton.bones[0].matrixWorld).multiply(m.skeleton.boneInverses[0]).multiply(m.bindMatrix);
     // the files' cloth points are packed small; the stripes go by where a point stands in the rest pose, in meters
@@ -313,6 +399,7 @@ export function deriveBody(body,source,light=false){
     out.copy(sum.multiplyScalar(1/tot));out.y+=floor;
   };
   if(C)floor=rig.at.foot_l.y*0.70-C.moved.foot_l.y;   // feet back on the ground
+  const stout=D.belly?bellyShape(rig):null,form=C?shape:stout&&((out,J,W,i)=>stout(out,J,W,i));
   // the skeletons: the same bones for every mesh, moved if they are a child's
   if(C){const world={};for(const n of rig.names){world[n]=C.moved[n].clone().setY(C.moved[n].y+floor)}
     const place=b=>{if(b.parent.isBone||rig.names.includes(b.name)){b.position.copy(b.parent.worldToLocal(world[b.name].clone()))}b.updateMatrixWorld(true);for(const c of b.children)if(c.isBone)place(c)};
@@ -329,7 +416,7 @@ export function deriveBody(body,source,light=false){
       const name=plainName(m.name),r=data.get(m),g=m.geometry,parent=m.parent;
       if(DROP[body]?.test(name)){parent.remove(m);continue}
       const skirt=female&&SKIRTED.test(name);
-      if(!C){
+      if(!form){
         // a grown body keeps its own points (and their memory); only a skirt gets new weights and the new bones
         if(female){
           if(skirt){const J=Uint16Array.from(r.J),W=Float32Array.from(r.W);for(let i=0;i<r.n;i++)skirtWeights(rig,r.P,J,W,i);
@@ -345,11 +432,12 @@ export function deriveBody(body,source,light=false){
       const morphs=g.morphAttributes.position,targets=morphs?morphs.map(()=>new Float32Array(r.n*3)):null,E=new THREE.Matrix3().setFromMatrix4(r.D);
       if(body==='boy'&&name==='Trousers')hem(rig,r.P,()=>true);
       for(let i=0;i<r.n;i++){
-        p.fromArray(r.P,i*3);shape(p,J,W,i,female&&SKIRTED.test(name));p.toArray(P,i*3);
+        p.fromArray(r.P,i*3);form(p,J,W,i,female&&SKIRTED.test(name));p.toArray(P,i*3);
         if(morphs){const a=p.clone();for(let k=0;k<morphs.length;k++){v.fromBufferAttribute(morphs[k],i);if(!g.morphTargetsRelative)v.sub(q.fromBufferAttribute(g.attributes.position,i));if(v.lengthSq()<1e-12)continue;
-          const d=v.applyMatrix3(E).add(q.fromArray(r.P,i*3)).clone();shape(d,J,W,i,female&&SKIRTED.test(name));d.sub(a).toArray(targets[k],i*3)}}
+          const d=v.applyMatrix3(E).add(q.fromArray(r.P,i*3)).clone();form(d,J,W,i,female&&SKIRTED.test(name));d.sub(a).toArray(targets[k],i*3)}}
       }
       const n=geom(P,N,J,W,index);for(const k in g.attributes)if(!/^(position|normal|skin)/.test(k))n.setAttribute(k,g.attributes[k]);
+      if(D.bald&&name==='Head'){n.setAttribute('uv',clearBrow(rig,r.P,g.attributes.uv,pieces.Scalp[0].uv));R.headMat=m.material;R.headUv=g.attributes.uv}
       if(morphs){n.morphAttributes.position=targets.map(a=>new THREE.BufferAttribute(a,3));n.morphTargetsRelative=true}
       const mat=m.material;if(mat.name==='skin'){const soft=mat.clone();soft.normalScale?.multiplyScalar(0.25);soft.roughness=0.9;soft.name='skin';m.material=soft}
       parent.remove(m);const made=skinned(m.name,n,m.material,parent);if(morphs){made.morphTargetDictionary={...m.morphTargetDictionary};made.morphTargetInfluences=morphs.map(()=>0)}
@@ -357,9 +445,10 @@ export function deriveBody(body,source,light=false){
     // the pieces
     for(const name in pieces){
       const [o,mat]=pieces[name],P=Float32Array.from(o.P),J=Uint16Array.from(o.J),W=Float32Array.from(o.W),index=[...o.I];
-      if(C)for(let i=0;i<o.n;i++){p.fromArray(P,i*3);shape(p,J,W,i);p.toArray(P,i*3)}
+      if(form)for(let i=0;i<o.n;i++){p.fromArray(P,i*3);form(p,J,W,i);p.toArray(P,i*3)}
       const g=geom(P,null,J,W,index);g.setAttribute('color',new THREE.Float32BufferAttribute(o.C,3));g.computeVertexNormals();
-      skinned(name,g,mat==='handskin'?handMat:matOf(mat),home);
+      if(mat==='skin'){const u=R.headUv,a=new Float32Array(o.n*2);for(let i=0;i<o.n;i++){a[i*2]=u.getX(o.uv);a[i*2+1]=u.getY(o.uv)}g.setAttribute('uv',new THREE.BufferAttribute(a,2))}
+      skinned(name,g,mat==='handskin'?handMat:mat==='skin'?R.headMat:matOf(mat),home);
     }
     return scene;
   }
@@ -372,15 +461,16 @@ export function deriveBody(body,source,light=false){
     for(let t=0;t<r.index.length;t+=3){
       const i=r.index[t],slot=part.getX(i)&15,worn=part.getX(i)>>4;
       // a base's own extra layer (jerkin, apron) is not part of an outfit, nor a beard of a child
-      if(hidden&&worn===1&&body!=='girl')continue;if(C&&worn===2)continue;
+      if(hidden&&worn===1&&body!=='girl'&&!D.panel)continue;if(D.bald&&slot===6&&worn!==2)continue;if(C&&worn===2)continue;
       const keep=keeps(body,rig,'',slot);if([0,1,2].every(k=>keep(r.P[r.index[t+k]*3+1])))index.push(r.index[t],r.index[t+1],r.index[t+2]);
     }
+    if(D.bald&&!far){const u=new THREE.BufferAttribute(Float32Array.from(U),2),w=clearBrow(rig,r.P,u,pieces.Scalp[0].uv).array;for(let i=0;i<U.length;i++)U[i]=w[i]}
     const J2=Uint16Array.from(J),W2=Float32Array.from(W);
     const skirtSlot=i=>female&&((K[i]&15)===1||(K[i]&15)===2)&&Math.abs(r.P[i*3])<0.34;
     for(let i=0;i<r.n;i++)if(skirtSlot(i))skirtWeights(rig,r.P,J2,W2,i);
     const J3=[...J2],W3=[...W2],skirtFlag=Array.from({length:r.n},(_,i)=>skirtSlot(i));
     for(const name in pieces){
-      const [o,mat]=pieces[name],at=K.length,worn=WORN[name]||0,slot=mat==='handskin'?0:mat==='gown'?1:mat==='hair'?6:8;
+      const [o,mat]=pieces[name],at=K.length,worn=WORN[name]||0,slot=mat==='handskin'?0:mat==='gown'?1:mat==='hair'?6:mat==='beard'?7:8;
       if(far&&(name==='Jewels'||name==='Belt'))continue;
       const g2=new THREE.BufferGeometry();g2.setAttribute('position',new THREE.Float32BufferAttribute(o.P,3));g2.setIndex(o.I);g2.computeVertexNormals();
       P.push(...o.P);N.push(...g2.attributes.normal.array);J3.push(...o.J);W3.push(...o.W);col.push(...o.C);
@@ -390,6 +480,7 @@ export function deriveBody(body,source,light=false){
     const n=K.length,Pa=Float32Array.from(P),Na=Float32Array.from(N),Ja=Uint16Array.from(J3),Wa=Float32Array.from(W3),head=new Float32Array(n);
     const faces=g.morphAttributes.position,targets=faces&&!C?faces.map(()=>new Float32Array(n*3)):null,E=new THREE.Matrix3().setFromMatrix4(r.D);
     if(targets)for(let k=0;k<faces.length;k++)for(let i=0;i<r.n;i++){v.fromBufferAttribute(faces[k],i);if(!g.morphTargetsRelative)v.sub(q.fromBufferAttribute(g.attributes.position,i));v.applyMatrix3(E).toArray(targets[k],i*3)}
+    if(stout)for(let i=0;i<n;i++){p.fromArray(Pa,i*3);stout(p,Ja,Wa,i);p.toArray(Pa,i*3)}
     if(C){
       if(body==='boy')hem(rig,Pa,i=>i<r.n&&(K[i]&15)===4);
       for(let i=0;i<n;i++){head[i]=headWeight(Ja,Wa,i);p.fromArray(Pa,i*3);shape(p,Ja,Wa,i,i<r.n&&skirtFlag[i]);p.toArray(Pa,i*3)}

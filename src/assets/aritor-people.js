@@ -40,6 +40,10 @@ const MIX={
 // step: meters of ground one pair of steps covers
 export const ARITOR_BODIES={carter:{sex:'m',curly:false,step:1.05},merchant:{sex:'m',curly:true,step:0.85},weaver:{sex:'f',curly:false,step:0.95},matron:{sex:'f',curly:false,older:true,step:0.85},
   // made from those four at load time (aritor-bodies.js)
+  // Oboras and Janadine only (aritor/tidewalk/): a balding, stout scholar and one with a head of curls
+  sage:{sex:'m',curly:false,step:0.7},linguist:{sex:'f',curly:true,step:0.95},
+  // the bard of the square (aritor/events/bard-show.js), nobody else
+  bard:{sex:'m',curly:true,step:0.7},
   boy:{sex:'m',curly:false,step:0.8},girl:{sex:'f',curly:false,step:0.6},guard:{sex:'m',curly:false,step:1.05},royal:{sex:'m',curly:false,step:1.0},robe:{sex:'m',curly:true,step:0.7},gown:{sex:'f',curly:false,step:0.95}};
 // dyes a town like this has: madder, weld, woad, walnut, undyed wool
 const DRESS=[0x74352c,0x3d4f60,0x626442,0x82693a,0x594452,0x68493a,0x46574f,0x8c806c,0x4c4250,0x804c34],LINEN=[0xd8c4a6,0xe2d2ba,0xc4ae92,0xd0b48e,0xb4a492,0xa58c70],
@@ -75,7 +79,7 @@ export const PAINT={cloth:0.59,hair:0.40,beard:0.80,lift:0.80};
 const over=(c,k)=>c.map(v=>v/k);
 // what each body can leave off
 export const EXTRAS={carter:['Jerkin','Flaps','JerkinTrim','FlapTrim'],weaver:['Apron','ApronTrim'],matron:['Shawl','ShawlTrim','Pin'],merchant:[],girl:['Apron','ApronTrim'],
-  boy:[],guard:[],royal:[],robe:[],gown:[]};
+  boy:[],guard:[],royal:[],robe:[],gown:[],sage:[],linguist:['Apron','ApronTrim'],bard:[]};
 // what a robe or a gown can have over it, and the dyes of those who are known by their colors
 export const PIECES=['Hood','Cloak','Cap','UnderRobe','Sword','Jewels'];
 const OUTFITS={
@@ -97,21 +101,21 @@ function outfit(L,r,role){
     L.extra=L.body==='girl'&&r()<0.4;L.smile=0.2+0.4*r();L.face={};
   }
   if(O){
-    const main=lin(O.cloth??O.rich[r()*O.rich.length|0]);L.cloth=main;L.over=O.over||O.plain||L.body==='gown'?main:lin(O.rich[r()*O.rich.length|0]);
+    const main=lin(O.cloth??O.rich[r()*O.rich.length|0]);L.cloth=main;L.over=O.over||O.plain||L.body==='gown'||L.body==='linguist'?main:lin(O.rich[r()*O.rich.length|0]);
     L.second=O.trim?lin(O.trim[r()*O.trim.length|0]):main;L.sash=O.plain?L.sash:lin(role==='noble'?0xc89a30:role==='priest'?0x1a1408:role==='scholar'?0xc8a020:0xd8dce2);
     L.trouser=lin(role==='noble'?0x2a2430:O.plain?0xcdbfa4:0x1c1c22);L.stripe=O.stripe;L.wear=O.wear(r());L.extra=false;
-    if(L.body==='gown'){L.wear=role==='noble'?['Jewels',...(r()<0.7?['Cloak']:[])]:[]}
-    if(role==='noble')L.over=L.body==='gown'?main:L.over;
+    if(L.body==='gown'||L.body==='linguist'){L.wear=role==='noble'?['Jewels',...(r()<0.7?['Cloak']:[])]:[]}
+    if(role==='noble')L.over=L.body==='gown'||L.body==='linguist'?main:L.over;
   }
   if(L.body==='guard'){L.cloth=lin(0x63503c);L.trouser=lin(0x3a302a);L.extra=false}
   if(L.body==='royal'){L.cloth=lin(0xd8d2c2);L.trouser=lin(0x20284a);L.extra=false}
   return L;
 }
 export function personRecipe(L){
-  const cloth=over(L.cloth,PAINT.cloth),second=over(L.second,PAINT.cloth),hair=over(L.hair,PAINT.hair),beard=over(L.hair,PAINT.beard).map(v=>v*1.25),skin=over(L.skin,PAINT.lift),coat=L.body==='merchant'||L.body==='robe';
+  const cloth=over(L.cloth,PAINT.cloth),second=over(L.second,PAINT.cloth),hair=over(L.hair,PAINT.hair),beard=over(L.beardColor||L.hair,PAINT.beard).map(v=>v*1.25),skin=over(L.skin,PAINT.lift),coat=['merchant','robe','sage','bard'].includes(L.body);
   return {body:'aritor-'+L.body,seed:L.seed,skin:0xc08a68,
     tint:{skin,handskin:skin,tunic:cloth,tail:cloth,linen2:cloth,gown:cloth,skirt:cloth,wool:cloth,apron:second,shawl:second,hair,cap:hair,twist:hair,beard,bcap:beard,
       trousers2:L.trouser,...(coat?{coat:over(L.over,PAINT.cloth),flaps:over(L.over,PAINT.cloth),sash:over(L.sash,PAINT.cloth)}:{jerkin:L.over,flaps:L.over})},
     hide:[...(L.beard?[]:['Beard','BeardCap','Mustache']),...(L.extra?[]:EXTRAS[L.body]),...PIECES.filter(p=>!(L.body==='royal'&&(p==='Cloak'||p==='Sword')||L.body==='guard'&&p==='Sword'||L.wear?.includes(p))),
-      ...(L.shaved||L.wear?.includes('Hood')?['Hair','HairCap','Twists']:[])],...(L.ears?{ears:L.ears}:{}),face:L.face,shape:{smile:L.smile},scale:L.scale};
+      ...(L.shaved||L.wear?.includes('Hood')?['Hair','HairCap','Twists']:[])],...(L.ears?{ears:L.ears}:{}),...(L.iris?{iris:L.iris}:{}),face:L.face,shape:{smile:L.smile},scale:L.scale};
 }

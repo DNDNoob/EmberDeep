@@ -1,7 +1,6 @@
-// The boats of Koran Lake and the floating trestocur farm islands, in the mesh format of docs/aritor.md. Boats: front -z, y 0 = the waterline.
+// The boats of Koran Lake and its trestocur trees, in the mesh format of docs/aritor.md. Boats: front -z, y 0 = the waterline.
 // ship / barge / fishingBoat / patrolBoat({seed,lod,harness}) -> BufferGeometry. harness rigs the bow for a basodor swimming beneath.
-// isleParts({r,seed,crop,lod}) -> {base, trees, plants} (y 0 = the lake; trees and plants are placements for instancing trestocur() and
-// ordus()); isle(...) is the same all merged.
+// shape, hull and line make the island ferry too (aritor-isles.js, where all that stands on the farm islands is).
 import {strew} from './aritor-gardens.js';
 import {Kit,MAT} from './aritor-kit.js';
 import {TAU,clamp,lerp} from '../lib/math.js';
@@ -12,17 +11,17 @@ const rng=seed=>mulberry32((seed|0)*7919+31);
 const WOOD=[0.19,0.11,0.05],DARK=[0.07,0.042,0.022],DECK=[0.30,0.21,0.11],ROPE=[0.30,0.23,0.11],HEM=[0.86,0.68,0.33],BLUE=[0.03,0.09,0.42],CRIMSON=[0.45,0.03,0.035];
 const SAILS=[[0.66,0.56,0.36],[0.55,0.40,0.22],[0.40,0.10,0.05],[0.70,0.64,0.5]];
 const tint=(c,k)=>[c[0]*k,c[1]*k,c[2]*k];
-const line=(k,a,b,r=0.025)=>k.tube([a,b],r,{seg:3,caps:false});
+export const line=(k,a,b,r=0.025)=>k.tube([a,b],r,{seg:3,caps:false});
 
 /* ---------- hulls ---------- */
 // half beam and sheer along the hull, t 0 (bow) .. 1 (stern)
-const shape=(L,B,fb,draft,{bow=0.55,stern=0.62,rise=0.9}={})=>{
+export const shape=(L,B,fb,draft,{bow=0.55,stern=0.62,rise=0.9}={})=>{
   const half=t=>B/2*(t<0.42?Math.pow(Math.max(0,Math.sin(t/0.42*Math.PI/2)),bow):lerp(1,stern,Math.pow((t-0.42)/0.58,2.2)));
   const sheer=t=>fb*(1+rise*Math.pow(Math.abs(t-0.55)/0.55,2.4));
   const keel=t=>-draft*(1-Math.pow(Math.max(0,1-t/0.22),2)*0.9-Math.pow(Math.max(0,(t-0.72)/0.28),2)*0.55);
   return {L,B,half,sheer,keel,z:t=>-L/2+L*t};
 };
-function hull(k,S,{lod=0,color=WOOD,trim=null,seed=0.3,deck=0.45}={}){
+export function hull(k,S,{lod=0,color=WOOD,trim=null,seed=0.3,deck=0.45}={}){
   const n=lod?(lod>1?5:8):22,T=Array.from({length:n+1},(_,i)=>i/n);
   const prof=t=>{const w=S.half(t),kl=S.keel(t),sh=S.sheer(t),z=S.z(t);
     return [[w*0.99,sh],[w,sh*0.3],[w*0.9,kl*0.3],[w*0.55,kl*0.82],[0,kl]].map(([x,y])=>[x,y,z])};
@@ -146,102 +145,33 @@ export function patrolBoat({seed=1,lod=0,harness=false}={}){
 // a trestocur: several trunks spiraling up out of the woven roots, with a heavy crown
 export function trestocur({seed=1,lod=0}={}){
   const k=new Kit(),r=rng(seed),n=lod>1?0:3,H=5.2+r()*1.2;
-  const lumpy=s=>(x,y,z)=>1+0.34*(valueNoise2(x*3.1+s,z*3.1+y*4,11)-0.5)*2;
   k.mat(TIMBER,{color:[0.13,0.075,0.042],seed:r()});
   for(let i=0;i<n;i++){const a0=TAU*i/n+r(),pts=[];const m=lod?4:9;for(let j=0;j<=m;j++){const t=j/m,a=a0+t*3.6,q=0.75*(1-t)+0.14+t*t*0.7;pts.push([Math.cos(a)*q,t*H*0.86,Math.sin(a)*q])}
     k.tube(pts,t=>0.3*(1-t*0.6),{seg:lod?3:6,caps:false});
     if(!lod){const c=Math.cos(a0),s=Math.sin(a0);k.tube([[c*0.8,0.5,s*0.8],[c*1.7,0.25,s*1.7+0.2],[c*2.7,-0.3,s*2.7]],t=>0.2*(1-t)+0.05,{seg:4})}}
-  if(lod>1){k.mat(LEAVES,{color:[0.05,0.11,0.025],seed:r()});k.sphere(0,H*0.75,0,2.6,1.9,2.6,{seg:5,rings:3});return k.build()}
-  const crown=[[0,H,0,2.1],[1.6,H*0.82,0.5,1.4],[-1.5,H*0.86,-0.4,1.5],[0.2,H*0.8,-1.7,1.25],[-0.3,H*0.84,1.6,1.35],[0.4,H*1.18,0.2,1.3]];
-  // near: leaves one by one over a small dark heart; farther: lumps
-  crown.forEach(([x,y,z,s],i)=>{const col=tint([0.05,0.115,0.025],0.8+r()*0.5),q=lod?1:0.55;k.mat(LEAVES,{color:col.map(v=>v*(lod?1:0.6)),y:0.05,seed:r()});k.sphere(x,y,z,s*q,s*0.62*q,s*q,{seg:lod?6:7,rings:lod?4:5,noise:lumpy(i*3+seed)});
-    if(!lod)strew(k,r,[x,y,z],s,s*0.66,Math.round(s*90),0.2,[col,tint(col,1.45),tint(col,0.75)],LEAVES,{wind:0.05})});
+  return crownOf(k,r,seed,lod,H,2.45,lod?9:13);
+}
+// a crown: boughs out of the trunk's top, each holding up a ragged shelf of leaves, open to the sky between them. R: how far it spreads
+function crownOf(k,r,seed,lod,H,R,n){
+  const big=R>4;
+  const lumpy=s=>(x,y,z)=>1+0.5*(valueNoise2(x*3.1+s,z*3.1+y*4,11)-0.5)*2;
+  if(lod>1){for(const [x,y,z,s] of [[0,0.86,0,1],[0.42,0.68,0.2,0.62],[-0.36,0.7,-0.34,0.66]]){k.mat(LEAVES,{color:tint([0.05,0.11,0.025],0.85+r()*0.3),seed:r()});k.sphere(x*R,H*y+0.4,z*R,s*R*0.72,s*R*0.42,s*R*0.72,{seg:5,rings:3})}return k.build()}
+  for(let i=0;i<n;i++){const t=i/n,a=i*2.4+r()*0.5,q=R*Math.sqrt(t)*(0.86+r()*0.2),x=Math.cos(a)*q,z=Math.sin(a)*q,y=H*(1.14-0.36*t**1.4)+(r()-0.5)*0.35,s=R*(0.42+r()*0.14)*(1-0.22*t);
+    if(!lod){k.mat(TIMBER,{color:[0.13,0.075,0.042],seed:r()});k.tube([[x*0.1,H*0.8,z*0.1],[x*0.5,lerp(H*0.8,y,0.7),z*0.5],[x,y-0.1,z]],e=>0.13*(R/2.45)*(1-e*0.75),{seg:4,caps:false})}
+    const col=tint([0.052,0.12,0.026],0.8+r()*0.5);k.mat(LEAVES,{color:tint(col,lod?0.7:0.5),y:0.05,seed:r()});const w=lod?0.74:big?0.78:0.5;k.sphere(x,y,z,s*w,s*(lod?0.3:big?0.24:0.17),s*w,{seg:lod?6:7,rings:lod?3:4,noise:lumpy(i*3+seed)});
+    // leaves on the shelf and hanging over its rim
+    const m=Math.round((lod?17:58)*(R/2.45)**(big&&!lod?1.5:1));strew(k,r,[x,y+s*0.06,z],s*(big?0.92:1.08),s*(big?0.3:0.34),m,(lod?0.38:0.21)*(big?1.5:1),[col,tint(col,1.55),tint(col,0.72)],LEAVES,{wind:0.05});
+    if(!lod)strew(k,r,[x+Math.cos(a)*s*0.5,y-s*0.24,z+Math.sin(a)*s*0.5],s*(big?0.5:0.6),s*0.22,Math.round(m*0.35),big?0.27:0.19,[tint(col,0.7),tint(col,1.1)],LEAVES,{wind:0.07})}
   return k.build();
 }
-const FRUIT=[[0.16,0.34,0.03],[0.95,0.36,0.015],[0.26,0.035,0.24]];
-// four ordus plants in a row along x: a tall green stalk, big white flowers, fruit green, orange and purple
-export function ordus({seed=1,lod=0}={}){
-  const k=new Kit(),r=rng(seed);
-  if(lod>1){k.mat(LEAVES,{color:[0.08,0.19,0.035],seed:r()});k.box(-2,0,-0.4,2,1.5,0.4,{faces:'wenst'});return k.build()}
-  for(let i=0;i<4;i++){const x=-1.5+i+(r()-0.5)*0.3,z=(r()-0.5)*0.4,H=1.9+r()*0.7;
-    k.mat(LEAVES,{color:[0.09,0.22,0.035],seed:r(),y:0.025});
-    k.tube([[x,0,z],[x+(r()-0.5)*0.15,H*0.55,z],[x+(r()-0.5)*0.25,H,z]],t=>0.09*(1-t*0.55),{seg:lod?3:4,caps:false});
-    const flower=(fx,fy,fz,q)=>{k.mat(PAINT,{color:[0.85,0.84,0.76],seed:r()});const m=lod?4:5,a0=r()*TAU;
-      for(let j=0;j<m;j++){const a=a0+TAU*j/m,b=a+TAU/m*0.9,c=[fx,fy,fz],p=[fx+Math.cos(a)*q,fy+q*0.45,fz+Math.sin(a)*q],s=[fx+Math.cos(b)*q,fy+q*0.45,fz+Math.sin(b)*q];k.tri(c,s,p);
-        // white petals let the light through: from below they are lit as from above
-        if(!lod){const x=s[2]-c[2],z=c[0]-s[0],y=q*0.9,i=[c,p,s].map(v=>k.vert(v[0],v[1],v[2],x*0.2,y,z*0.2));k.face(...i)}}};
-    flower(x,H,z,0.37);
-    for(let j=0;j<(lod?1:2);j++){const a=r()*TAU,y=H*(0.45+j*0.22),ex=x+Math.cos(a)*0.42,ez=z+Math.sin(a)*0.42;
-      k.mat(LEAVES,{color:[0.09,0.21,0.035],y:0.03});if(!lod)k.tube([[x,y,z],[ex,y+0.28,ez]],0.03,{seg:3,caps:false});flower(ex,y+0.3,ez,0.27);
-      // broad leaves
-      const lx=x-Math.cos(a)*0.75,lz=z-Math.sin(a)*0.75;k.mat(LEAVES,{color:[0.07,0.17,0.03],y:0.05});k.tri([x,y,z],[lx+0.2,y+0.1,lz-0.2],[lx-0.2,y+0.1,lz+0.2]);k.tri([x,y,z],[lx-0.2,y+0.1,lz+0.2],[lx+0.2,y+0.1,lz-0.2])}
-    for(let j=0;j<(lod?2:3);j++){const a=r()*TAU;k.mat(PAINT,{color:FRUIT[(i+j)%3],seed:r()});k.sphere(x+Math.cos(a)*0.16,H*(0.3+j*0.17),z+Math.sin(a)*0.16,0.12,0.13,0.12,{seg:lod?4:6,rings:lod?3:4})}}
-  return k.build();
-}
-function hut(k,r,lod){
-  k.mat(TIMBER,{color:tint(WOOD,0.9+r()*0.4),seed:r()});k.box(-2,0,-1.6,2,2.2,1.6,{faces:'wens'});
-  if(!lod){k.mat(PAINT,{color:[0.012,0.01,0.008]});k.box(-0.45,0,-1.62,0.45,1.7,-1.59);k.box(2,0.9,-0.4,2.02,1.6,0.4)}
-  k.mat(PAINT,{color:[0.45,0.31,0.1],seed:r()});k.gable(-2,-1.6,2,1.6,2.2,1.5,{over:0.55,end:{id:TIMBER,color:WOOD},ridge:!lod,thick:0.18});
-}
-// the same in slices, for building while the player walks
-export function*isleSteps({r:R=60,seed=1,crop=null,lod=0}={}){
-  const k=new Kit(),r=rng(seed),planted=crop??R>60,phase=r()*100;
-  const edge=a=>R*(0.88+0.2*(valueNoise2(Math.cos(a)*2.2+phase,Math.sin(a)*2.2,4)-0.5)+0.07*(valueNoise2(Math.cos(a)*9+phase,Math.sin(a)*9,5)-0.5));
-  const height=(x,z)=>0.75+(valueNoise2(x/14+phase,z/14,6)-0.5)*0.7;
-  const at=(a,q,y)=>[Math.cos(a)*edge(a)*q,y,Math.sin(a)*edge(a)*q];
-  const na=lod>1?18:lod?36:Math.round(clamp(R*0.9,40,128)),rings=lod>1?[0,0.6,0.9,1]:lod?[0,0.35,0.65,0.84,0.93,1]:[0,0.2,0.38,0.54,0.68,0.8,0.88,0.94,1];
-  // the mat: black earth and moss over roots, greener where it is planted
-  const soil=(x,z,q)=>{const n=valueNoise2(x/9+phase,z/9,8),m=valueNoise2(x/3.3,z/3.3+phase,9);
-    if(q>0.86)return [0.085,0.052,0.028];
-    if(planted&&q<0.74){const row=Math.sin(z*TAU/6)>0.1;return row?[0.05,0.1+n*0.05,0.018]:[0.11+m*0.04,0.072,0.032]}
-    return n>0.5?[0.055,0.105+m*0.05,0.02]:[0.11,0.09,0.034]};
-  const P=rings.map((q,i)=>Array.from({length:na+1},(_,j)=>{const a=TAU*(j%na)/na,p=at(a,q,0);p[1]=q>0.99?0.35:q>0.9?0.62:height(p[0],p[2]);return p}));
-  for(let i=0;i<rings.length-1;i++)for(let j=0;j<na;j++){const a=P[i][j],b=P[i][j+1],c=P[i+1][j+1],d=P[i+1][j],x=(a[0]+c[0])/2,z=(a[2]+c[2])/2;
-    k.mat(PAINT,{color:soil(x,z,(rings[i]+rings[i+1])/2),seed:((i*7+j*13)%17)/17});
-    if(rings[i]===0)k.tri(a,c,d);else{k.tri(a,b,c);k.tri(a,c,d)}}
-  yield;
-  // the root mass going down into the lake
-  k.mat(TIMBER,{color:[0.07,0.042,0.022],seed:r()});
-  for(let j=0;j<na;j++){const a=TAU*j/na,b=TAU*(j+1)/na;k.quad(at(a,1,0.35),at(b%TAU,1,0.35),at(b%TAU,0.95,-1.4),at(a,0.95,-1.4))}
-  // the rim: thick spiraling branches woven both ways, like a basket turned upside down
-  if(lod<2){const n=Math.round(clamp(TAU*R/(lod?8:2.8),22,lod?120:420)),seg=lod?3:5,steps=lod?3:6,thick=clamp(0.3+R*0.0022,0.3,0.8);
-    for(let i=0;i<n;i++){const s=i&1?1:-1,a0=TAU*(i>>1)*2/n+(r()-0.5)*0.05,sweep=(5+r()*4)/R*s*(lod?1.6:1),lift=r(),pts=[];
-      for(let j=0;j<=steps;j++){const t=j/steps,a=((a0+sweep*t)%TAU+TAU)%TAU,q=(edge(a)-2.6+t*4.2+Math.sin(t*Math.PI*3+i)*0.35)/edge(a),y=1.35*Math.sin(Math.min(1,t*1.25)*Math.PI*0.8)+0.25+lift*0.45+Math.sin(t*9+i*2)*0.16-t*t*2.4;
-        pts.push(at(a,q,y))}
-      k.mat(TIMBER,{color:tint([0.17,0.10,0.052],0.65+r()*0.8),seed:r()});k.tube(pts,t=>thick*(1-Math.abs(t-0.45)*0.9)+0.05,{seg,caps:false});if(i%24===23)yield}
-    // two thick hawsers of root running all round
-    for(const [q,y,w] of [[1.012,0.45,1],[0.962,1.05,0.7]]){const m=Math.round(clamp(R/1.4,28,lod?60:200));k.mat(TIMBER,{color:[0.12,0.072,0.036],seed:r()});
-      k.tube(Array.from({length:m+1},(_,j)=>{const a=TAU*(j%m)/m;return at(a,q+Math.sin(j*2.1)*0.006,y+Math.sin(j*1.3+w*4)*0.22)}),thick*w,{seg:seg,caps:false})}
-  }
-  yield;
-  // little docks, and the growers' huts
-  const docks=R>40?clamp(Math.round(R/55),1,4):1,huts=R>35?clamp(Math.round(R/45),1,5):0,clear=[];
-  for(let i=0;i<docks;i++){const a=(TAU*(i+r()*0.6)/docks)%TAU,e=edge(a);
-    k.push({x:Math.cos(a)*(e+4),z:Math.sin(a)*(e+4),yaw:Math.PI/2-a});
-    k.mat(TIMBER,{color:[0.24,0.17,0.09],seed:r()});for(let z=-7;z<6;z+=lod?13:0.55)k.box(-1.4,0.55,z,1.4,0.68,z+(lod?13:0.48),{faces:'wenst'});
-    if(lod<2){k.mat(TIMBER,{color:DARK});for(const z of [-3,1.5,5.6])for(const x of [-1.3,1.3])k.cyl(x,-1.2,z,0.16,0.13,z>5?2.6:1.95,6,{caps:'top'})}
-    k.pop();clear.push([Math.cos(a)*e*0.9,Math.sin(a)*e*0.9,7])}
-  for(let i=0;i<huts;i++){const a=r()*TAU,q=planted?0.76:0.2+r()*0.55,p=at(a,q,0);if(clear.some(c=>Math.hypot(c[0]-p[0],c[1]-p[2])<c[2]+3))continue;
-    k.push({x:p[0],y:height(p[0],p[2])-0.15,z:p[2],yaw:r()*TAU});hut(k,r,lod);k.pop();clear.push([p[0],p[2],5])}
-  const free=(x,z,m)=>!clear.some(c=>Math.hypot(c[0]-x,c[1]-z)<c[2]+m);
-  // the trees crowd the rim and, on the wild islands, wander inward
-  const trees=[],plants=[],scale=clamp(0.75+R/260,0.8,1.5);
-  const nt=Math.round(clamp(TAU*R*(planted?0.8:0.9)/(9*scale),9,planted?90:110));
-  for(let i=0;i<nt;i++){const a=(TAU*(i+r()*0.7)/nt)%TAU,p=at(a,0.86+r()*0.08,0);if(free(p[0],p[2],2))trees.push({x:p[0],y:0.55,z:p[2],s:scale*(0.6+r()*0.6),yaw:r()*TAU,v:(r()*3)|0})}
-  if(planted){const area=Math.PI*(R*0.72)**2,sx=Math.max(4.6,Math.sqrt(area/330*0.8)),sz=sx*1.25,ps=clamp(sx/4.6,1,1.7);
-    for(let z=-R;z<R;z+=sz)for(let x=-R;x<R;x+=sx){const px=x+(r()-0.5)*0.6,pz=z+(r()-0.5)*0.4,a=Math.atan2(pz,px);
-      if(Math.hypot(px,pz)>edge((a+TAU)%TAU)*0.75||Math.abs(px-R*0.08)<sx*0.45||!free(px,pz,2.5))continue;
-      plants.push({x:px,y:height(px,pz)-0.1,z:pz,s:ps*(0.9+r()*0.25),yaw:(r()-0.5)*0.08,v:(r()*3)|0})}}
-  else{const n=Math.round(clamp(R*R/32,12,130));for(let i=0;i<n;i++){const a=r()*TAU,q=Math.sqrt(r())*0.82,p=at(a,q,0);if(!free(p[0],p[2],2))continue;
-      const list=i%3?plants:trees;list.push({x:p[0],y:height(p[0],p[2])-0.1,z:p[2],s:(list===trees?0.55+r()*0.7:0.8+r()*0.4)*scale,yaw:r()*TAU,v:(r()*3)|0})}}
-  yield;
-  return {base:k.build(),trees,plants};
-}
-export function isleParts(o){const g=isleSteps(o);for(;;){const s=g.next();if(s.done)return s.value}}
-export function isle({r=40,seed=1,crop=null,lod=0}={}){
-  const P=isleParts({r,seed,crop,lod}),k=new Kit();k.add(P.base);
-  const T=[0,1,2].map(v=>trestocur({seed:v+1,lod})),O=[0,1,2].map(v=>ordus({seed:v+1,lod}));
-  for(const t of P.trees)k.add(T[t.v],{x:t.x,y:t.y,z:t.z,yaw:t.yaw,scale:t.s});
-  for(const t of P.plants)k.add(O[t.v],{x:t.x,y:t.y,z:t.z,yaw:t.yaw,scale:t.s});
-  return k.build();
+// the oldest trestocur of an island: a dozen stems grown into one, roots as thick as a man, moss, and a crown to sit a village under
+export function oldTrestocur({seed=1,lod=0}={}){
+  const k=new Kit(),r=rng(seed+900),H=10.5,n=lod>1?3:lod?5:9;
+  for(let i=0;i<n;i++){const a0=TAU*i/n+r()*0.3,m=lod?5:14,w=(0.34+r()*0.22)*(lod?1.4:1),pts=[];for(let j=0;j<=m;j++){const t=j/m,a=a0+t*2.7*(i%4===3?-1:1),q=1.35*(1-t)**1.5+0.42+t*t*1.9;pts.push([Math.cos(a)*q,t*H*0.84,Math.sin(a)*q])}
+    k.mat(TIMBER,{color:tint([0.13,0.078,0.044],0.75+r()*0.6),seed:r()});k.tube(pts,t=>w*(1.25-t*0.85),{seg:lod?4:8,caps:false});
+    if(lod<2){const c=Math.cos(a0),s=Math.sin(a0),l=3+r()*2.6,b=r()-0.5;k.tube(Array.from({length:lod?4:8},(_,j)=>{const t=j/(lod?3:7);return [c*(1.5+l*t)-s*b*t*t*3,1.0*(1-t)**2.2+0.16+Math.sin(t*9+i)*0.09-(t>0.9?0.4:0),s*(1.5+l*t)+c*b*t*t*3]}),t=>w*(1.05-t*0.8),{seg:lod?4:7,caps:false})}
+    if(!lod){strew(k,r,[pts[3][0],pts[3][1],pts[3][2]],0.62,0.5,26,0.13,[[0.075,0.135,0.028],[0.12,0.19,0.04]],LEAVES,{wind:0.02});
+      // threads of root let down from the boughs
+      const a=r()*TAU,q=2.2+r()*2.6;k.mat(TIMBER,{color:[0.16,0.11,0.065],seed:r()});k.tube([[Math.cos(a)*q,H*0.86,Math.sin(a)*q],[Math.cos(a)*q+0.1,H*0.6,Math.sin(a)*q],[Math.cos(a)*q-0.05,H*(0.3+r()*0.2),Math.sin(a)*q+0.1]],t=>0.045*(1-t*0.6),{seg:4,caps:false})}}
+  return crownOf(k,r,seed+5,lod,H,7.2,lod?15:26);
 }

@@ -25,7 +25,7 @@ export function leadsOut(walk,x,z,far=24,G=1.5){
 }
 // room to stand with most of the way round free, and a way off from there
 const good=(walk,x,z)=>{
-  if(x<X0+10||x>X1-10||z<Z0+10||z>Z1-10||!walk.allowed(x,z,x,z)||walk.blocked(x,z,undefined,0.45))return false;
+  if(x<X0+10||x>X1-10||z<Z0+10||z>Z1-10||!walk.allowed(x,z,x,z)||walk.blocked(x,z,undefined,0.45)||walk.adrift?.(x,z))return false;
   let free=0;for(let i=0;i<8;i++)if(walk.allowed(x+Math.cos(i*Math.PI/4)*0.5,z+Math.sin(i*Math.PI/4)*0.5,x,z))free++;
   return free>=6&&leadsOut(walk,x,z);
 };

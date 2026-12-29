@@ -156,6 +156,8 @@ export const OUTSIDE_ROAD_END=mapX(20);
 // farm islands seen on the map: x, y, radius (px)
 const ISLE_PX=[[600,1614,89],[1630,1696,40],[1096,1391,37],[890,1579,35],[726,1513,32],[651,1225,27],[423,1580,21],[314,1087,21],[859,1066,20],[506,1145,19],[478,1202,16],[738,1582,15],[579,1215,15],[148,1569,13],[409,1658,12],[1064,1588,12],[1157,1585,12],[642,1093,11],[1017,1283,11],[317,1634,10],[822,1420,8],[126,1721,7]];
 export const ISLES=ISLE_PX.map(([x,y,r])=>({...pt(x,y),r:Math.min(350,r*4)}));
+// the largest of them, grown to what the ferrymen know: an island a mile across that has never been cut back
+export const GREAT_ISLE={x:-1880,z:3130,r:930};
 // open-water boat loops
 export const ROUTES=[
   P([420,860, 520,960, 700,1000, 820,1060, 900,1200, 760,1300, 520,1150, 420,980]),
