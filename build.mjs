@@ -10,7 +10,8 @@ const libInputs=readdirSync('src/lib').filter(f=>f.endsWith('.js')).sort().map(f
 kitInputs.push(...libInputs);
 // stillwoodProp's bake recipes (kinds, seeds, palettes) live in src/assets/props.js, so a change there invalidates baked meshes too
 kitInputs.push('assets/props.js');
-let kh=2166136261;for(const f of kitInputs)for(const c of readFileSync('src/'+f,'utf8')){kh^=c.charCodeAt(0);kh=Math.imul(kh,16777619)}
+// '\r' is skipped so a CRLF (Windows) checkout hashes the same as an LF one, and builds the same page
+let kh=2166136261;for(const f of kitInputs)for(const c of readFileSync('src/'+f,'utf8')){if(c==='\r')continue;kh^=c.charCodeAt(0);kh=Math.imul(kh,16777619)}
 const KIT_HASH=(kh>>>0).toString(36);
 const dev=process.argv.includes('--dev');
 const credits=parseCredits(readFileSync('CREDITS.md','utf8'));
