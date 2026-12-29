@@ -19,8 +19,9 @@ export function shapeLand({noise,door,palace,hills,ridges,stream,bed}){
   const run=[];{let len=0,at=0;for(let i=1;i<stream.length;i++)len+=Math.hypot(stream[i][0]-stream[i-1][0],stream[i][1]-stream[i-1][1]);
     for(let i=0;i<stream.length;i+=8){if(i)for(let j=i-7;j<=i;j++)at+=Math.hypot(stream[j][0]-stream[j-1][0],stream[j][1]-stream[j-1][1]);run.push(stream[i][0],stream[i][1],lerp(bed[0],bed[1],at/len)+2.5)}}
   const exact=(x,z)=>{let f=0;for(let i=0;i<run.length;i+=3){const dx=x-run[i],dz=z-run[i+1],q=dx*dx+dz*dz;if(q>640000)continue;const v=run[i+2]-.032*Math.max(0,Math.sqrt(q)-130);if(v>f)f=v}return f};
-  const FG=N*CELL/32+2,floor=new Float32Array(FG*FG);for(let j=0;j<FG;j++)for(let i=0;i<FG;i++)floor[j*FG+i]=exact(X0+i*32,Z0+j*32);
-  const floorAt=(x,z)=>{const u=clamp((x-X0)/32,0,FG-1.001),v=clamp((z-Z0)/32,0,FG-1.001),i=u|0,j=v|0,o=j*FG+i;return lerp(lerp(floor[o],floor[o+1],u-i),lerp(floor[o+FG],floor[o+FG+1],u-i),v-j)};
+  const FG=N*CELL/32+2,floor=new Float32Array(FG*FG).fill(-1);   // (each point worked out when first asked for)
+  const floorOf=o=>floor[o]<0?floor[o]=exact(X0+o%FG*32,Z0+(o/FG|0)*32):floor[o];
+  const floorAt=(x,z)=>{const u=clamp((x-X0)/32,0,FG-1.001),v=clamp((z-Z0)/32,0,FG-1.001),i=u|0,j=v|0,o=j*FG+i;{floorOf(o);floorOf(o+1);floorOf(o+FG);floorOf(o+FG+1);return lerp(lerp(floor[o],floor[o+1],u-i),lerp(floor[o+FG],floor[o+FG+1],u-i),v-j)}};
   return (x,z)=>{
     const wx=x+(noise(x,z,190,81)-.5)*120,wz=z+(noise(x,z,190,82)-.5)*120;
     let top=0,sum=0;
@@ -59,10 +60,11 @@ export function gradeNet({lines,grade,fixed,at,most=1e9,every=8}){
     for(let i=1;i<run.ids.length;i++)join(run.ids[i-1],run.ids[i]);
     runs.push(run);
   });
-  {const G=12,map=new Map(),line=new Int32Array(X.length);for(const r of runs)for(const i of r.ids)line[i]=r.li;
-    for(let i=0;i<X.length;i++){const a=Math.floor(X[i]/G),b=Math.floor(Z[i]/G);
-      for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)for(const j of map.get((a+u)*65536+b+v)||NONE)if(line[j]!==line[i]&&(X[i]-X[j])**2+(Z[i]-Z[j])**2<G*G)join(i,j);
-      const k=a*65536+b;(map.get(k)||map.set(k,[]).get(k)).push(i)}}
+  // (the points filed by 12 m squares, each square a chain in the order they came)
+  {const G=12,W_=656,first=new Int32Array(W_*W_).fill(-1),last=new Int32Array(W_*W_),next=new Int32Array(X.length).fill(-1),line=new Int32Array(X.length);for(const r of runs)for(const i of r.ids)line[i]=r.li;
+    for(let i=0;i<X.length;i++){const x=X[i],z=Z[i],k=(Math.floor((x-X0)/G)+4)*W_+Math.floor((z-Z0)/G)+4;
+      for(let u=-W_;u<=W_;u+=W_)for(let v=-1;v<=1;v++)for(let j=first[k+u+v];j>=0;j=next[j])if(line[j]!==line[i]&&(x-X[j])**2+(z-Z[j])**2<G*G)join(i,j);
+      if(first[k]<0)first[k]=i;else next[last[k]]=i;last[k]=i}}
   // the greatest function climbing no faster than `grade` that stays under the seeds
   // (the joins packed flat: the walk below goes over them four times)
   const n=X.length,m=A.length,from=new Int32Array(n+1);for(let e=0;e<m;e++){from[A[e]+1]++;from[B[e]+1]++}
@@ -73,7 +75,8 @@ export function gradeNet({lines,grade,fixed,at,most=1e9,every=8}){
   const under=(seed)=>{
     const d=Float64Array.from(seed);let size=0;
     const push=(k,i)=>{let m=size++;while(m){const p=(m-1)>>1;if(key[p]<=k)break;heap[m]=heap[p];key[m]=key[p];m=p}heap[m]=i;key[m]=k};
-    for(let i=0;i<n;i++)if(d[i]<1e8)push(d[i],i);
+    // (only the ones that hold a neighbor down have anything to pass on)
+    for(let i=0;i<n;i++)if(d[i]<1e8)for(let j=from[i],j1=from[i+1];j<j1;j++)if(d[i]+D[j]<d[J[j]]-1e-6){push(d[i],i);break}
     while(size){const i=heap[0],k=key[0],li=heap[--size],lk=key[size];
       if(size){let m=0;for(;;){let c=2*m+1;if(c>=size)break;if(c+1<size&&key[c+1]<key[c])c++;if(key[c]>=lk)break;heap[m]=heap[c];key[m]=key[c];m=c}heap[m]=li;key[m]=lk}
       if(k>d[i])continue;for(let j=from[i],j1=from[i+1];j<j1;j++){const v=k+D[j],o=J[j];if(v<d[o]-1e-6){d[o]=v;push(v,o)}}}
@@ -85,8 +88,8 @@ export function gradeNet({lines,grade,fixed,at,most=1e9,every=8}){
 }
 
 // cut and bank the land to a graded net
-export function stampGrade({net,height,shore,nearGrade,blend,skip}){
-  const best=new Float32Array(N*N).fill(1e9),to=new Float32Array(N*N),{X,Z,T}=net;
+export function stampGrade({work,net,height,shore,nearGrade,blend,skip}){
+  const best=work[0].fill(1e9),to=work[1],{X,Z,T}=net;   // (`to` only counts where `best` was set)
   for(const r of net.runs)for(let i=1;i<r.ids.length;i++){const a=r.ids[i-1],b=r.ids[i],hw=r.hw[i];
     nearGrade(best,to,X[a],Z[a],X[b],Z[b],hw+blend,hw,T[a],T[b])}
   for(let k=0;k<N*N;k++){const e=best[k];if(e>blend||shore[k]<=0||skip(k))continue;
@@ -98,12 +101,14 @@ export function stampGrade({net,height,shore,nearGrade,blend,skip}){
 function easeSteps(height,shore,occ,street,stream,held){
   const paved=new Uint8Array(N*N),list=new Int32Array(N*N);let count=0;
   for(let j=1;j<N-1;j++)for(let i=1;i<N-1;i++){const o=(2*j)*OM+2*i;if(occ[o]&street&&occ[o+1]&street&&occ[o+OM]&street&&occ[o+OM+1]&street&&shore[j*N+i]>12&&stream[j*N+i]>=14&&!held[j*N+i]){paved[j*N+i]=1;list[count++]=j*N+i}}
-  for(let it=0;it<10;it++)for(let m=0;m<count;m++){const k=list[m],y=height[k];let sum=0,n=0,far=0;
+  // (a cell is only looked at again if it or a neighbor has moved since)
+  const due=new Uint8Array(N*N).fill(1);
+  for(let it=0;it<10;it++)for(let m=0;m<count;m++){const k=list[m];if(!due[k])continue;due[k]=0;const y=height[k];let sum=0,n=0,far=0;
     if(paved[k+1]){const h=height[k+1];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
     if(paved[k-1]){const h=height[k-1];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
     if(paved[k+N]){const h=height[k+N];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
     if(paved[k-N]){const h=height[k-N];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
-    if(n>1&&far>.8)height[k]=lerp(height[k],sum/n,.7)}
+    if(n>1&&far>.8){height[k]=lerp(y,sum/n,.7);due[k]=due[k+1]=due[k-1]=due[k+N]=due[k-N]=1}}
 }
 // what the pads leave standing between them would be heaps and fins: open ground is brought down to a walkable bank
 function bankLeftovers(height,shore,pad,occ,street,stream,held,keep){
@@ -119,11 +124,11 @@ function bankLeftovers(height,shore,pad,occ,street,stream,held,keep){
 
 // every lot a level pad at its street front: the ground under it cut down, what falls away below left to its plinth.
 // A lot is [x,z,y,w,d,yaw,...]; y becomes the highest ground under it and l[12] the lowest.
-export function lotPads({lots,height,shore,heightAt,occ,nearRect,street,stream,held,keep}){
-  const pad=new Float32Array(N*N).fill(1e9),most=new Float32Array(N*N);
+export function lotPads({work,lots,height,shore,heightAt,occ,under,HIT,street,stream,held,keep}){
+  const pad=work[0].fill(1e9),most=work[1].fill(0);
   // the pad is no higher than a few steps over the street at the door, so the hill is cut away behind rather than the door hoisted
-  for(const l of lots){const o={x:l[0],z:l[1],yaw:l[5]},front=a=>heightAt(...toW(o,a*l[3],-l[4]/2-1.3)),y=Math.min(l[2],Math.min(front(-.36),front(0),front(.36))+.45);
-    nearRect(o,l[3],l[4],4,k=>{if(y<pad[k])pad[k]=y;if(y>most[k])most[k]=y})}
+  for(const l of lots){const o={x:l[0],z:l[1],yaw:l[5]},fc=Math.cos(l[5]),fs=Math.sin(l[5]),fz=-l[4]/2-1.3,front=a=>heightAt(l[0]+a*l[3]*fc+fz*fs,l[1]-a*l[3]*fs+fz*fc),y=Math.min(l[2],Math.min(front(-.36),front(0),front(.36))+.45);
+    for(let m=under(o,l[3],l[4],4);m--;){const k=HIT[m];if(y<pad[k])pad[k]=y;if(y>most[k])most[k]=y}}
   for(let k=0;k<N*N;k++){
     if(pad[k]>=height[k]||shore[k]<=0||stream[k]<14||held[k])continue;
     const i=k%N,j=k/N|0,o=(2*j)*OM+2*i,n=!!(occ[o]&street)+!!(occ[o+1]&street)+!!(occ[o+OM]&street)+!!(occ[o+OM+1]&street);
@@ -167,19 +172,22 @@ export function stairLanes({lines,heightAt,skip}){
 }
 
 // where the hill stands over the back or side of a house: a stone terrace holding it, {x,z,yaw,w,d,y0,y1}
+const ALONG=[-.42,0,.42];
 export function retaining({P,LOT,built,heightAt,occ,street,stream}){
   const L=P.lots,out=[],IN=1.3,D=2.4,taken=new Set();
   for(let i=0;i<L.length;i+=LOT){
     const o={x:L[i],z:L[i+1],yaw:L[i+5]},y=L[i+2],w=L[i+3],d=L[i+4];
     for(const [lx,lz,turn,len] of [[0,d/2,0,w],[w/2,0,Math.PI/2,d],[-w/2,0,-Math.PI/2,d]]){
       const q={x:0,z:0,yaw:o.yaw+turn};[q.x,q.z]=toW(o,lx,lz);
-      let h=1e9,ok=true;
-      for(const a of [-.42,0,.42]){
-        h=Math.min(h,heightAt(...toW(q,a*len,IN+D+.6)));
+      // (most of them on level ground: that is asked first)
+      const co=Math.cos(q.yaw),si=Math.sin(q.yaw),back=IN+D+.6;let h=1e9,ok=true;
+      for(const a of ALONG){const u=a*len;h=Math.min(h,heightAt(q.x+u*co+back*si,q.z-u*si+back*co));if(h<y+1.1)break}
+      if(h<y+1.1)continue;
+      for(const a of ALONG){
         for(const e of [IN,IN+D]){const [x,z]=toW(q,a*len,e),m=fineAt(x,z);if(built[m]||occ[m]&street||stream[cellAt(x,z)]<14){ok=false;break}}
         if(!ok)break;
       }
-      if(!ok||h<y+1.1)continue;
+      if(!ok)continue;
       const [x,z]=toW(q,0,IN+D/2),key=Math.round(x/3)*65536+Math.round(z/3);if(taken.has(key))continue;taken.add(key);
       out.push({x,z,yaw:q.yaw,w:len,d:D,y0:y,y1:Math.min(h,y+5)+.15});
     }

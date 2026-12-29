@@ -31,15 +31,16 @@ export function cullGrid(mesh,{y0,y1,half,was,cell,levels,wet}){
   function cull(frustum,x,z){
     api.finest=Infinity;
     for(let k=0;k<8;k++){
-      let seen=false,finest=0;
+      let seen=false,finest=0,coarsest=0;
       for(const [size,B] of bounds[k]){
         // the ring snaps to steps of two cells; the margin covers that, the morph and the waves or ledges pushed sideways
         const s=2*size,ox=Math.floor(x/s)*s,oz=Math.floor(z/s)*s,pad=2*size+6;
         box.min.set(ox+B[0]*size-pad,y0,oz+B[1]*size-pad);box.max.set(ox+B[2]*size+pad,y1,oz+B[3]*size+pad);
         if(!frustum.intersectsBox(box)||wet&&!wet(box.min.x,box.min.z,box.max.x,box.max.z))continue;
-        if(!seen||size<finest)finest=size;seen=true;if(!wet)break;
+        if(!seen||size<finest)finest=size;if(!seen||size>coarsest)coarsest=size;seen=true;
       }
-      meshes[k].visible=seen;if(seen)api.finest=Math.min(api.finest,finest);if(seen&&wet)meshes[k].geometry.setDrawRange(0,ends[k].get(finest));
+      // (of a wedge behind the eye only the rings underfoot reach into sight)
+      meshes[k].visible=seen;if(seen){api.finest=Math.min(api.finest,finest);const from=ends[k].get(coarsest*2)??0;meshes[k].geometry.setDrawRange(from,ends[k].get(finest)-from)}
     }
   }
   return api;

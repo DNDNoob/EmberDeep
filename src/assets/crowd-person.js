@@ -9,7 +9,7 @@
 //   const crowd=createCrowd({island:{U,taps}})     island: draw with the island's light (src/island/standard.js); leave it out for three.js lights
 //   scene.add(crowd.group); shadowScene?.add(crowd.shadowGroup)      (with three.js lights the group casts its own shadows)
 //   await crowd.load()                             fetches the light copies, then the full ones; false if there are none (a page from disk)
-//   crowd.update(dt,people,eye,heading)            people: plain objects the scene keeps, {x,y,z,yaw,look,walk:0..1 or a speed in m/s,talk:0..1,on}
+//   crowd.update(dt,people,eye,heading[,edge])     people: plain objects the scene keeps, {x,y,z,yaw,look,walk:0..1 or a speed in m/s,talk:0..1,on}
 //                                                  and for what they are doing: act (a name in person-acts.js, at: its clock in seconds) and
 //                                                  carry (a load: basket, sack, bread or stick)
 //   island.inside: {U,glsl} lights whoever is indoors by the room's own light (islandLit)
@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createLevels} from '../crowd/levels.js';
 import {islandLit} from '../island/standard.js';
 import {PERSON_ACTS} from './person-acts.js';
@@ -171,6 +172,7 @@ function faceTexture(g){
 
 export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,shadowLayer=3,bodies=CROWD_BODIES,...levelOptions}={}){
   const group=new THREE.Group(),shadowGroup=new THREE.Group();group.name='crowd';
+  const casters=[];   // (the batches that cast, for a scene that leaves out those with nobody in a shadow map: aritor/shade.js)
   const own=[],sources=[],kinds=new Map(),state=new Map(),rows=[];for(let i=max-1;i>=0;i--)rows.push(i);
   const lookData=new Float32Array(LOOK_W*max*4),looks=new THREE.DataTexture(lookData,LOOK_W,max,THREE.RGBAFormat,THREE.FloatType);looks.needsUpdate=true;own.push(looks);
   const stats={people:0,full:0,ready:0,mid:0,far:0,draws:0,dressMs:0};
@@ -193,7 +195,7 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
       const dark=drawnAs(island?new THREE.MeshBasicMaterial({...base,colorWrite:true}):new THREE.MeshDepthMaterial({...base,depthPacking:THREE.RGBADepthPacking}),{...o,shadow:true,normals:null});
       // what casts is not quite what shows, so the shadow has a count of its own over the same buffers
       const B={g,n:0,cast:0,show:0,A:at('iA'),B:at('iB'),C:at('iC'),mesh:new THREE.Mesh(g,mat)};B.meshes=[B.mesh];B.gs=g;
-      if(island){B.gs=new THREE.InstancedBufferGeometry();for(const n in g.attributes)B.gs.setAttribute(n,g.attributes[n]);B.gs.setIndex(g.index);own.push(B.gs);const s=new THREE.Mesh(B.gs,dark);s.layers.set(shadowLayer);shadowGroup.add(s);B.meshes.push(s)}else{B.mesh.castShadow=B.mesh.receiveShadow=true;B.mesh.customDepthMaterial=dark}
+      if(island){B.gs=new THREE.InstancedBufferGeometry();for(const n in g.attributes)B.gs.setAttribute(n,g.attributes[n]);B.gs.setIndex(g.index);own.push(B.gs);const s=new THREE.Mesh(B.gs,dark);s.layers.set(shadowLayer);shadowGroup.add(s);B.meshes.push(s);casters.push({m:s,A:B.A,r:1.4,y:0.9})}else{B.mesh.castShadow=B.mesh.receiveShadow=true;B.mesh.customDepthMaterial=dark}
       group.add(B.mesh);for(const q of B.meshes){q.frustumCulled=false;q.matrixAutoUpdate=false;q.visible=false}
       g.instanceCount=0;own.push(g,mat,dark);K[far?'far':'mid']=B;
     });
@@ -230,6 +232,19 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
     }});
     model.traverse(m=>{if(m.isMesh)m.castShadow=false});return {model,show,things:{},holding:null,head:look.head||1};   // the light copy casts for all
   }
+  // A person is two dozen meshes; those of one stuff (cuffs, belt and hems of one braid) are joined into one draw. A set is joined once a body.
+  const joins=new Map(),MOUTH=/^(teeth|gum|lash)$/;
+  const form=m=>Object.entries(m.geometry.attributes).map(([k,a])=>k+a.array.constructor.name+a.itemSize+a.normalized).sort().join();
+  function join(H,body){
+    H.joined=true;H.mouth=[];const by=new Map();
+    H.model.traverse(m=>{if(!m.isSkinnedMesh)return;if(MOUTH.test(m.material.name))H.mouth.push(m);
+      if(m.visible&&!m.geometry.morphAttributes.position?.length){const k=m.material.name+form(m);(by.get(k)||by.set(k,[]).get(k)).push(m)}});
+    for(const [k,L] of by){
+      if(L.length<2)continue;const key=body+k+L.map(m=>m.name),inv=L[0].skeleton.boneInverses;
+      if(!joins.has(key))joins.set(key,L.every(m=>m.material.color.equals(L[0].material.color)&&m.skeleton.boneInverses.length===inv.length&&m.skeleton.boneInverses.every((q,i)=>q.equals(inv[i])))?mergeGeometries(L.map(m=>m.geometry)):null);
+      const g=joins.get(key);if(!g)continue;L[0].geometry=g;for(const m of L.slice(1)){m.removeFromParent();m.material.dispose();m.skeleton.dispose()}
+    }
+  }
   const drop=model=>{model.removeFromParent();const bones=new Set();model.traverse(m=>{if(m.isMesh&&m.material!==held)m.material.dispose();if(m.skeleton)bones.add(m.skeleton)});for(const b of bones)b.dispose()};
   const levels=createLevels({...levelOptions,isReady:s=>!!heroes[s]?.model.userData.shared(),onSlot(s,p){
     const was=heroes[s];if(was){drop(was.model);heroes[s]=null}
@@ -250,7 +265,8 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
     else if((round===4||!far)&&at.d<CAST)put(K.far,p,S,y,0,0,true);
   }
   const seen=new Set();
-  function update(dt,people,eye,heading){
+  // edge: the cosine of the angle from the heading to the picture's corner, when the scene knows it: whoever is wholly outside is not drawn
+  function update(dt,people,eye,heading,edge=0){
     if(gone||!kinds.size)return stats;let fresh=false;if(primers[0]?.parent)for(const m of primers)m.removeFromParent();
     const here=people.length>max?[...people].filter(p=>p.on!==false).sort((a,b)=>(a.x-eye.x)**2+(a.z-eye.z)**2-(b.x-eye.x)**2-(b.z-eye.z)**2).slice(0,max):people;
     seen.clear();for(const p of here)if(p.on!==false&&p.look&&kinds.has(p.look.body))seen.add(p);
@@ -273,12 +289,15 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
       else{frameOf(still,own,fa);S.a=fa[0];S.b=fa[1];S.k=fa[2]}
       const at=levels.of(p),y=p.y||0;
       // nobody sees who stands behind the camera: only their shadow is drawn, the simple one
-      const out=heading&&at.d>3&&((p.x-eye.x)*heading.x+(y+0.9-eye.y)*hy+(p.z-eye.z)*heading.z)/hl<OUT*at.d;
+      const out=heading&&at.d>3&&((p.x-eye.x)*heading.x+(y+0.9-eye.y)*hy+(p.z-eye.z)*heading.z)/hl<(edge>OUT?Math.max(OUT*at.d,edge*at.d-1.1):OUT*at.d);
       (out?behind:at.d<fineShadow?fine:rest).push(p);
       // what is in their hands: a tool while at work, else what they carry
       const thing=(S.walk<0.5&&act&&PERSON_ACTS[p.act].hold)||(!act||S.walk>=0.5?p.carry:null)||null,H=at.slot>=0?heroes[at.slot]:null;
       if(thing&&at.full<0.5&&!out){const K=kinds.get(p.look.body);put(K.held,p,S,y,0,2,false);if(K.held.n)K.held.C.array[K.held.n*4-1]=HELD_NAMES.indexOf(thing)+1;K.held.show=K.held.n}
-      if(H){H.model.visible=at.full>0;H.show.value.set(-1,at.full>=1?2:at.full);
+      if(H){H.model.visible=at.full>0&&!out;if(!H.joined&&H.model.userData.shared())join(H,p.look.body);
+        // past a few meters nobody sees teeth or lashes
+        if(H.joined&&H.near!==at.d<4.5){H.near=at.d<4.5;for(const m of H.mouth)m.visible=H.near}
+        H.show.value.set(-1,at.full>=1?2:at.full);
         if(H.model.visible){
           if(H.head!==1)H.model.getObjectByName('head')?.scale.setScalar(H.head);
           const moving=S.walk>0.5,doing=moving?p.carry:act?p.act:p.carry;
@@ -308,6 +327,6 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
     const t0=performance.now();while(!gone&&fullReady.size<bodies.length&&performance.now()-t0<wait)await pause();
     for(const b of fullReady){if(gone)return;const m=heroOf(aritorLook(1,{body:b}));m.model.visible=false;group.add(m.model);primers.push(m.model);await pause()}
   }
-  function dispose(){gone=true;levels.clear();for(const m of primers)drop(m);for(const o of own)o.dispose();for(const s of sources)giveBack(s);for(const b of fullReady)releaseBody('aritor-'+b);for(const H of heroes)if(H)H.things={};group.removeFromParent();shadowGroup.removeFromParent()}
-  return {group,shadowGroup,load,prime,update,dispose,stats,levels,heroes,get ready(){return kinds.size===bodies.length},fullReady};
+  function dispose(){gone=true;levels.clear();for(const m of primers)drop(m);for(const o of own)o.dispose();for(const g of joins.values())g?.dispose();for(const s of sources)giveBack(s);for(const b of fullReady)releaseBody('aritor-'+b);for(const H of heroes)if(H)H.things={};group.removeFromParent();shadowGroup.removeFromParent()}
+  return {group,shadowGroup,casters,load,prime,update,dispose,stats,levels,heroes,get ready(){return kinds.size===bodies.length},fullReady};
 }

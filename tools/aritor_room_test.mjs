@@ -206,7 +206,7 @@ const enter=async()=>{
   await pg.waitForFunction(()=>window.__game.ROOMS.state()?.world&&window.__game.ROOMS.state().t>0.3,null,{polling:500,timeout:600000});
 };
 const counts=()=>pg.evaluate(()=>({...window.__gl}));
-const held=[];
+const held=[];let ended=0;
 // the floor left behind goes on compiling its own shaders for a while: count once that has stopped
 const settled=async()=>{let was=-1;for(let same=0;same<3;){await pg.waitForTimeout(2000);const n=(await counts()).Program;same=n===was?same+1:0;was=n}};
 for(let visit=0;visit<2;visit++){
@@ -214,6 +214,7 @@ for(let visit=0;visit<2;visit++){
   const r=await pg.evaluate(async()=>{
     const S=window.__game.ROOMS.state(),C=S.world,wait=ms=>new Promise(r=>setTimeout(r,ms));
     const start={x:S.walker.b.x,z:S.walker.b.z,y:S.walker.b.y,step:S.step,done:S.test.ring.done,left:S.test.ring.left,bins:S.test.ring.bins};
+    const opened={name:S.time().name,day:S.time().day,t:S.time().t};
     const seen=[];for(let n=1;n<=7;n++){S.partyInput('hour',n);seen.push([S.step,C.W.state.name])}
     S.partyInput('hour',3);const back=S.step;
     // somewhere far off, to see the streets stream in under the walker; then the cost of a frame's update on the processor
@@ -222,12 +223,15 @@ for(let visit=0;visit<2;visit++){
     for(let i=0;i<300;i++){const a=performance.now();S.update(1/60,Z);ms.push(performance.now()-a);if(i%20===0)await wait(1)}
     window.hold=false;ms.sort((a,b)=>a-b);
     const b=S.walker.b;
-    return {start,seen,back,ms:{mean:ms.reduce((a,v)=>a+v,0)/ms.length,p95:ms[285],worst:ms[299]},under:b.y-S.test.walk.ground(b.x,b.z),hud:document.getElementById('wofAnn')?.textContent};
+    return {start,opened,ended:S.time().t,seen,back,ms:{mean:ms.reduce((a,v)=>a+v,0)/ms.length,p95:ms[285],worst:ms[299]},under:b.y-S.test.walk.ground(b.x,b.z),hud:document.getElementById('wofAnn')?.textContent};
   });
   console.log('visit',visit+1,'update() ms',JSON.stringify(r.ms,(k,v)=>typeof v==='number'?+v.toFixed(2):v),'date banner:',r.hud);
   assert.ok(r.under>-0.05,'never under the ground');
   assert.equal(r.start.step,0);assert.ok(!r.start.done&&r.start.left>=r.start.bins-3,'no ring award on arrival');
-  assert.deepEqual(r.seen.map(q=>q[1]),['Dusk','Night','Eclipse','Midday','Late afternoon','Sunset','Dusk']);
+  // the first visit opens at sunset; the next on the morning after it ended, from where the dial goes on to midday
+  assert.equal(r.opened.name,visit?'Morning':'Sunset');
+  if(visit)assert.ok(r.opened.day>ended,'a new day');ended=Math.floor(r.ended);
+  assert.deepEqual(r.seen.map(q=>q[1]),visit?['Midday','Late afternoon','Sunset','Dusk','Night','Eclipse','Midday']:['Dusk','Night','Eclipse','Midday','Late afternoon','Sunset','Dusk']);
   assert.equal(r.back,7,'the hour only goes forward');
   held.push(await counts());
   await pg.evaluate(()=>window.__game.roomLeave());await settled();

@@ -1,13 +1,19 @@
-// The dial: turns a count of dial steps into a date on Ari and everything about the sky at that moment (docs/aritor.md "Hours and dates").
+// The city's time (docs/aritor.md "Hours and dates"): skyAtTime(t) is everything about the sky at a moment, t in Ari days; nextHour(t) is where
+// the dial takes it; skyState(step) is the sky at each step of the dial from the opening evening.
 // Pure: no DOM, no Three.js. World frame: x east, y up, z south.
-import {skyAt,positions,dayNumber,yearLine,quarterLine,SETTINGS} from './agravosk-system.js';
-import {OPENING} from './config.js';
-import {clamp,smoothstep} from '../lib/math.js';
+import {skyAt,positions,dayNumber,dateOf,yearLine,quarterLine,SETTINGS} from './agravosk-system.js';
+import {OPENING,DAY_MINUTES,CROWD_BY_HOUR} from './config.js';
+import {clamp,smoothstep,mix} from '../lib/math.js';
 
 // the city's latitude for the sky. At the notes' first guess of 30 degrees no daytime eclipse is ever total, so it sits nearer the equator.
 export const LAT=5;
-export const HOUR_NAMES=['Sunset','Dusk','Night','Eclipse','Midday','Late afternoon'];
-const FRAC=[0.745,0.8,0.92,0.5,0.5,0.66];   // share of the day since midnight (dusk and eclipse are searched for)
+// the dial goes round the first six; morning only comes by itself
+export const HOUR_NAMES=['Sunset','Dusk','Night','Eclipse','Midday','Late afternoon','Morning'];
+export const HOUR={sunset:0,dusk:1,night:2,eclipse:3,midday:4,late:5,morning:6};
+const FRAC=[0.745,0.8,0.92,0.5,0.5,0.66,0.31];   // share of the day since midnight (dusk and eclipse are searched for)
+export const MORNING=FRAC[6],RATE=1/(DAY_MINUTES*60);   // days of the city in a second of ours
+// the dial lands this far ahead of the middle of an eclipse, still within the total dark
+const BEFORE_DEEPEST=0.008;
 const SHORT=['Ada','Gan','Rom','Sufin','Yad','Raska','Raba','Son'],RAD=Math.PI/180;
 const sky=t=>skyAt(t,{latDeg:LAT});
 const dir=(el,az)=>[Math.sin(az*RAD)*Math.cos(el*RAD),Math.sin(el*RAD),-Math.cos(az*RAD)*Math.cos(el*RAD)];
@@ -21,31 +27,24 @@ function deepest(day){
   return best?.t??null;
 }
 const nextMonth=({year,month})=>month<7?{year,month:month+1}:{year:year+1,month:0};
-// one turn of the dial: the evening's day, the winter day whose eclipse is seen next, and the summer day after it
-const cycles=[];
-function cycle(n){
-  while(cycles.length<=n){
-    const eve=cycles.length?cycles[cycles.length-1].summer:{...OPENING},now=dayNumber(eve);
-    let m={year:eve.year,month:eve.month},ecl=null,when=null;
-    for(let i=0;i<64&&when===null;i++,m=nextMonth(m)){
-      if(!(m.month&1))continue;
-      for(const day of [15,16,17]){const d=dayNumber({...m,day});if(d<=now)continue;const t=deepest(d);if(t!==null){when=t;ecl={...m,day};break}}
-    }
-    if(when===null)throw new Error('no eclipse found');
-    const s=nextMonth(ecl);cycles.push({eve,ecl,when,summer:{...s,day:16}});
-  }
-  return cycles[n];
-}
 // the evening moment when Tomah stands a little over the eastern water
+const dusks=new Map();
 function duskTime(day){
-  let was=sky(day+0.76).tomah.altDeg;
-  for(let f=0.77;f<0.97;f+=0.005){const s=sky(day+f).tomah;if(was<4&&s.altDeg>=4&&s.azDeg<180)return day+f;was=s.altDeg}
-  return day+FRAC[1];
+  let t=dusks.get(day);if(t!==undefined)return t;
+  t=day+FRAC[1];let was=sky(day+0.76).tomah.altDeg;
+  for(let f=0.77;f<0.875;f+=0.005){const s=sky(day+f).tomah;if(was<4&&s.altDeg>=4&&s.azDeg<180){t=day+f;break}was=s.altDeg}
+  dusks.set(day,t);return t;
 }
-// the lake stands about 1.2 m (four feet) higher at the top of a day's tide than at the bottom
+// the lake stands about 1.2 m (four feet) higher at the top of a day's tide than at the bottom. The measure is taken from one noon to the next,
+// so midnight makes no step in the water.
+const ranges=new Map();
+function range(d){
+  let r=ranges.get(d);if(r)return r;
+  let lo=Infinity,hi=-Infinity;for(let i=0;i<=24;i++){const h=sky(d+i/24).tide;lo=Math.min(lo,h);hi=Math.max(hi,h)}
+  ranges.set(d,r=[lo,hi]);return r;
+}
 function tideAt(t,now){
-  let lo=Infinity,hi=-Infinity;const d=Math.floor(t);
-  for(let i=0;i<=24;i++){const h=sky(d+i/24).tide;lo=Math.min(lo,h);hi=Math.max(hi,h)}
+  const d=Math.floor(t-0.5),k=t-0.5-d,a=range(d),b=range(d+1),lo=mix(a[0],b[0],k),hi=mix(a[1],b[1],k);
   return clamp((now-(lo+hi)/2)/Math.max(1e-6,hi-lo),-0.5,0.5)*1.2;
 }
 // the direction from a body to Gado, in the city's own frame
@@ -64,29 +63,90 @@ export function drawnSizes(S){
 }
 const ordinal=n=>n+(n%10===1&&n!==11?'st':n%10===2&&n!==12?'nd':n%10===3&&n!==13?'rd':'th');
 
+// ---- the looks of a day: what each thing about the light is worth at each moment, easing from one to the next
+// [share of day, night, lamp, streak, clouds' cover, dusk, mist (winter), gush]; td stands for the evening's dusk
+const KEYS=td=>[[0,1,1,0,1,0,1,1],[0.2,1,1,0,1,0,1,1],[0.25,0.35,0.55,0.35,0.7,0,0.8,0.4],[0.31,0,0.15,0,1,0,0.5,0],[0.42,0,0.08,0,1,0,0,0],
+  [0.5,0,0.08,0,1,0,0,0],[0.66,0,0.12,0.12,1,0,0,0],[0.745,0,0.5,1,0.4,0,0,0],[td,0.55,0.85,0.5,0.45,1,0.7,0],[0.92,1,1,0,1,0,1,1],[1,1,1,0,1,0,1,1]];
+function looksAt(frac,td){
+  const K=KEYS(td);let i=1;while(i<K.length-1&&K[i][0]<frac)i++;
+  const a=K[i-1],b=K[i],k=smoothstep(a[0],b[0],frac),v=n=>mix(a[n],b[n],k);
+  return {night:v(1),lamp:v(2),streak:v(3),coverK:v(4),dusk:v(5),mist:v(6),gush:v(7)};
+}
+function crowdAt(frac,td){
+  const C=CROWD_BY_HOUR,K=[[0,C[2]],[0.22,C[2]],[0.31,C[6]],[0.5,C[4]],[0.66,C[5]],[0.745,C[0]],[td,C[1]],[0.9,C[2]],[1,C[2]]];
+  let i=1;while(i<K.length-1&&K[i][0]<frac)i++;
+  return mix(K[i-1][1],K[i][1],smoothstep(K[i-1][0],K[i][0],frac));
+}
+// the named hour nearest a moment: the dark hour while Kalon covers most of a risen Gado, and night until the sun is up
+function hourAt(frac,td,eclipse,up){
+  if(eclipse>0.5&&up)return HOUR.eclipse;
+  if(frac<0.245||frac>=Math.max(0.845,td+0.04))return HOUR.night;
+  if(frac<0.42)return HOUR.morning;
+  if(frac<0.59)return HOUR.midday;
+  if(frac<0.7)return HOUR.late;
+  return frac<(FRAC[0]+td)/2?HOUR.sunset:HOUR.dusk;
+}
+const winterOn=d=>{const q=dateOf(d);return q.month!==undefined&&q.month&1?1:0};
+// everything about the sky, and what the city does under it, at a moment
+export function skyAtTime(t){
+  const day=Math.floor(t),frac=t-day,s=sky(t),of=frame(t),d=dateOf(t),td=duskTime(day)-day,L=looksAt(frac,td),eclipse=s.eclipse;
+  const winter=d.month!==undefined&&!!(d.month&1),winterK=mix(winterOn(day-1),winter?1:0,smoothstep(0,0.1,frac));
+  const hour=hourAt(frac,td,eclipse,s.gado.altDeg>0),dark=smoothstep(0,1,eclipse),glow=s.kalonGlow;
+  const bodies={};
+  for(const id of ['kalon','tomah','tega','vando']){const b=s[id];bodies[id]={dir:dir(b.altDeg,b.azDeg),diamDeg:b.diamDeg,lit:b.lit??1,litDir:of(id)}}
+  // the eclipse of the middle of Son, the last winter month, has a name of its own
+  const wedan=hour===HOUR.eclipse&&d.month===7?'The Wedan Eclipse\n':'';
+  return {hour,name:HOUR_NAMES[hour],t,day,frac,date:d.month!==undefined?{year:d.year,month:d.month,day:d.day}:{year:d.year},
+    title:d.month!==undefined?ordinal(d.day)+' day of '+SHORT[d.month]+', the '+(winter?'winter':'summer')+' month':d.name,small:wedan+quarterLine(t),year:yearLine(d.year),wedan:!!wedan,
+    // dusk keeps the light of a sun only just down, while the moons are those of a little later
+    sun:{el:mix(s.gado.altDeg,-7,L.dusk),az:s.gado.azDeg,diamDeg:s.gado.diamDeg},bodies,eclipse,kalonGlow:glow,winter,winterK,
+    total:eclipse>=0.999&&s.gado.altDeg>0,
+    clouds:mix(0.58,0.3,winterK),streak:L.streak,coverK:L.coverK,dusk:L.dusk,
+    mist:winterK*mix(L.mist,0.3,dark),
+    gush:L.gush,
+    shade:Math.max(smoothstep(0,0.9,glow),eclipse),   // lantern shades: faddras burns too bright as Kalon ignites
+    tide:tideAt(t,s.tide),
+    night:Math.max(L.night,0.6*eclipse),
+    lamp:mix(L.lamp,0.9,dark*dark),
+    crowd:mix(crowdAt(frac,td),CROWD_BY_HOUR[HOUR.eclipse],dark),
+  };
+}
+
+// ---- the dial
+const cycles=[];
+function nextEclipse(t){
+  const d=dateOf(t);let m={year:d.year,month:d.month??(d.quarter!==undefined?2*d.quarter:7)};
+  for(let i=0;i<64;i++,m=nextMonth(m)){
+    if(!(m.month&1))continue;
+    for(const day of [15,16,17]){const n=dayNumber({...m,day});if(n<Math.floor(t))continue;const at=deepest(n);if(at!==null&&at-BEFORE_DEEPEST>t)return {t:at,date:{...m,day}}}
+  }
+  throw new Error('no eclipse found');
+}
+// when a named hour comes on one day (not the eclipse, which keeps its own calendar)
+const anchor=(hour,day)=>hour===HOUR.dusk?duskTime(day):day+FRAC[hour];
+// where the dial takes the clock from a moment: on to the next named hour, the dark hour being the next winter month's eclipse, and the noon
+// after it that of the next summer month. Always later.
+export function nextHour(t){
+  const h=skyAtTime(t).hour,n=h===HOUR.morning?HOUR.midday:(h+1)%6;
+  if(n===HOUR.eclipse)return nextEclipse(t).t-BEFORE_DEEPEST;
+  if(h===HOUR.eclipse){const d=dateOf(t);if(d.month!==undefined){const at=dayNumber({...nextMonth(d),day:16})+FRAC[n];if(at>t)return at}}
+  let day=Math.floor(t),at=anchor(n,day);while(at<=t+0.002)at=anchor(n,++day);
+  return at;
+}
+// one turn of the dial from the opening: the evening's day, the winter day whose eclipse is seen next, and the summer day after it
+function cycle(n){
+  while(cycles.length<=n){
+    const eve=cycles.length?cycles[cycles.length-1].summer:{...OPENING},e=nextEclipse(dayNumber(eve)+1),s=nextMonth(e.date);
+    cycles.push({eve,ecl:e.date,when:e.t,summer:{...s,day:16}});
+  }
+  return cycles[n];
+}
 const known=new Map();
 export function skyState(step){
   step=Math.max(0,Math.floor(step)||0);
   let S=known.get(step);if(S)return S;
-  const hour=step%6,c=cycle(Math.floor(step/6)),date=hour<3?c.eve:hour===3?c.ecl:c.summer,day=dayNumber(date);
-  const t=hour===3?c.when:hour===1?duskTime(day):day+FRAC[hour],s=sky(t),of=frame(t),winter=!!(date.month&1),eclipse=s.eclipse;
-  const bodies={};
-  for(const id of ['kalon','tomah','tega','vando']){const b=s[id];bodies[id]={dir:dir(b.altDeg,b.azDeg),diamDeg:b.diamDeg,lit:b.lit??1,litDir:of(id)}}
-  const glow=s.kalonGlow;
-  // the eclipse of the middle of Son, the last winter month, has a name of its own
-  const wedan=hour===3&&date.month===7?'The Wedan Eclipse\n':'';
-  S={step,hour,name:HOUR_NAMES[hour],t,date:{...date},
-    title:ordinal(date.day)+' day of '+SHORT[date.month]+', the '+(winter?'winter':'summer')+' month',small:wedan+quarterLine(t),year:yearLine(date.year),
-    // dusk keeps the light of a sun only just down, while the moons are those of a little later
-    sun:{el:hour===1?-7:s.gado.altDeg,az:s.gado.azDeg,diamDeg:s.gado.diamDeg},bodies,eclipse,kalonGlow:glow,winter,
-    clouds:winter?0.3:0.58,
-    mist:winter?[0,0.7,1,0.3,0,0][hour]:0,
-    gush:hour===2?1:0,
-    shade:Math.max(smoothstep(0,0.9,glow),eclipse),   // lantern shades: faddras burns too bright as Kalon ignites
-    tide:tideAt(t,s.tide),
-    night:[0,0.55,1,0.6*eclipse,0,0][hour],
-    lamp:[0.5,0.85,1,0.9,0.08,0.12][hour],
-  };
+  const hour=step%6,c=cycle(Math.floor(step/6)),day=dayNumber(hour<3?c.eve:hour===3?c.ecl:c.summer);
+  S={...skyAtTime(hour===3?c.when:anchor(hour,day)),step,hour,name:HOUR_NAMES[hour]};
   known.set(step,S);return S;
 }
 export const epochYear=SETTINGS.epochYear;

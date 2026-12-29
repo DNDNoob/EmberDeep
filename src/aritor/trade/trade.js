@@ -5,6 +5,7 @@
 //   createTrade({P,life,saved,save,salt,base,sky,clock,skills,say,snd,purse,takeGems,giveGems,standing,willTrade,folk,news,saveNews,materials,scene,document}) ->
 //     {update(dt,me,ctx),setWorld(salt,base),aimed,used,salt,day,base,number,account,skills,market,slates,word,news,dispose}
 //   salt,base: a party's market, if one is already there. sky: the sky's day on entry, if known. clock: the city's saved day (../clock.js)
+//   running: the sky's day is the city's own running day (../clock.js createCityTime), so it is the market's day too
 //   me: {x,y,z,yaw,pitch,press,crouch}   ctx: {day (the sky's),hour,watching,busy (the press is wanted by something else),aloft}
 //   standing() -> the price factor, willTrade() -> will anybody deal with them
 //   book: who lives here and how they are tied (people/book.js), news: the save 'ariNews', written through saveNews
@@ -37,18 +38,19 @@ export const ADDED=' (Added to your journal.)';
 const WHY={poor:'You have not enough coin.',full:'Your pack is full.',none:'You have none of that to sell.',noTrade:'The keeper will not trade with you.',shut:'No trading just now.'};
 const CHANGE_WHY={poor:{buyCoins:'You have no gem to change.',buyGem:'You have not enough coin for a gem.'},shut:{buyGem:'Nobody will part with another gem this visit.'},full:{buyCoins:'Your purse will hold no more.'}};
 
-export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,sky=null,clock=createClock(),skills=createSkills(),say=()=>{},snd=()=>{},purse=()=>0,
+export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,sky=null,running=false,clock=createClock(),skills=createSkills(),say=()=>{},snd=()=>{},purse=()=>0,
   takeGems=()=>false,giveGems=()=>{},standing=()=>1,willTrade=()=>true,book=null,news=null,saveNews=()=>{},materials,scene,document}){
   const account=createAccount({saved,market:null,day:null,standing,willTrade,purse,takeGems,giveGems});
   // one lasting market a player: the salt fixed at the first visit (an older save: its count of visits), and days that only go forward
   const own=account.world,ownSalt=own?own.salt:account.visits%1e6;
   let seed=validSalt(salt)?salt:ownSalt,shared=validDay(base)?base:null,market=createMarket({salt:seed});account.setMarket(market);
-  // the only place that decides the market day, from the sky's: a running clock for the city would replace this
+  // the only place that decides the market day, from the sky's. With the city's clock running they are one and the same day (a visit opens on the
+  // morning after the last, and a party shares its time); only a party's market of an older client stands off by its own amount.
   let offset=null,skyNow=null;
   function marketDay(skyDay){
     skyNow=skyDay;
     // a party's day, or the day after the last one: the city's saved day, or the account's where that is missing or behind
-    if(offset===null)offset=shared!==null?shared-FIRST_SKY_DAY:Math.max(Math.floor(Math.max(clock.loadDay()??-1,own?.day??-1))+1,skyDay)-skyDay;
+    if(offset===null)offset=shared!==null?shared-FIRST_SKY_DAY:running?0:Math.max(Math.floor(Math.max(clock.loadDay()??-1,own?.day??-1))+1,skyDay)-skyDay;
     return skyDay+offset;
   }
   const slates=createSlates({P,materials,scene,document});
@@ -173,6 +175,7 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,s
       if(!known&&needed(market,day).every(ready)){known=true;fresh=boards=true;refresh()}
     }
     if((pickIn-=dt)<=0){pickIn=0.25;slates.pick(me,ctx.hour)}
+    slates.tick(dt);
     // the look from the eye; a crouch is for other business, and a shop's slate is read from inside it
     let look=null;
     if(!ctx.busy&&!ctx.aloft&&!me.crouch){

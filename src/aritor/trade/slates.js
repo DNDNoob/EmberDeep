@@ -15,8 +15,9 @@ import {storePlan,storeLocal,roomId} from '../stores.js';
 import {toWorld} from '../plan.js';
 import {chunkAt} from '../config.js';
 import {HOURS} from '../events/kit.js';
+import {clamp,smoothstep} from '../../lib/math.js';
 
-export const PX={w:512,h:480},BOARD_PX={w:880,h:600},NEWS_PX={w:1040,h:720},REACH=2.6,POOL=8,NEAR=22,KEEP=25,SWAP=3;
+export const PX={w:512,h:480},BOARD_PX={w:880,h:600},NEWS_PX={w:1040,h:720},REACH=2.6,POOL=8,NEAR=22,KEEP=25,SWAP=3,STAND=0.9;   // (STAND: seconds to set a slate up, or lay it down)
 export const keepId=p=>`at${p.x.toFixed(1)},${p.z.toFixed(1)}`;
 
 /* ---------- where they stand ---------- */
@@ -264,18 +265,20 @@ export function createSlates({P,materials,scene,document:doc=globalThis.document
   const geos=new Map(),geo=(key,make)=>{let g=geos.get(key);if(!g){geos.set(key,g=make());own.push(g)}return g};
   const mesh=(g,m,name)=>{const o=new THREE.Mesh(g,m);o.name=name;o.matrixAutoUpdate=false;o.visible=false;scene?.add(o);return o};
   const place=(o,s)=>{o.position.set(s.x,s.y,s.z);o.rotation.y=s.yaw;o.updateMatrix();o.matrixWorldNeedsUpdate=true};
-  const slots=Array.from({length:POOL},()=>{const t=surface(PX.w,PX.h);return {...t,spot:null,view:null,sig:'',dirty:false,drawn:false,frame:null,face:null}});
+  const slots=Array.from({length:POOL},()=>{const t=surface(PX.w,PX.h);return {...t,spot:null,view:null,sig:'',dirty:false,drawn:false,frame:null,face:null,up:0,going:false}});
+  // how far a slate stands up: a keeper sets it out, and at night lays it down behind it and takes it in
+  function stand(slot){for(const o of [slot.frame,slot.face]){place(o,slot.spot);const a=(1-slot.up)*1.45;if(!a)continue;o.rotation.set(a,slot.spot.yaw,0,'YXZ');o.position.y-=0.22*smoothstep(0.35,0,slot.up);o.updateMatrix()}}
   function assign(slot,s){
-    slot.spot=s;slot.view=null;slot.sig='';slot.dirty=slot.drawn=false;
+    slot.spot=s;slot.up=0;slot.going=false;slot.view=null;slot.sig='';slot.dirty=slot.drawn=false;
     if(!s){if(slot.frame)slot.frame.visible=slot.face.visible=false;return}
     const f=geo('f'+s.room,()=>priceSlate({room:s.room})),q=geo('q'+s.room,()=>{const k=new Kit();face(k,SLATE.w-0.04,SLATE.h-0.04,SLATE.y,SLATE.z,s.room?2*s.room+0.95:1);return k.build()});
     if(!slot.frame){slot.frame=mesh(f,base,'slate');slot.face=mesh(q,slot.mat,'slate-face')}
-    slot.frame.geometry=f;slot.face.geometry=q;place(slot.frame,s);place(slot.face,s);slot.frame.visible=slot.face.visible=false;
+    slot.frame.geometry=f;slot.face.geometry=q;slot.frame.visible=slot.face.visible=false;
   }
   // the slates go to the nearest keepers who are trading; one holds its place until it is well out of range or another is much nearer
   function pick(me,hour){
     const far=s=>Math.hypot(s.x-me.x,s.z-me.z);
-    for(const slot of slots)if(slot.spot&&(shutAt(slot.spot,hour)||far(slot.spot)>KEEP))assign(slot,null);
+    for(const slot of slots)if(slot.spot){slot.going=shutAt(slot.spot,hour);if(far(slot.spot)>KEEP)assign(slot,null)}
     const held=new Set(slots.map(q=>q.spot));
     const want=spots.filter(s=>!held.has(s)&&!shutAt(s,hour)&&far(s)<=NEAR).sort((a,b)=>far(a)-far(b));
     for(const s of want){
@@ -284,10 +287,11 @@ export function createSlates({P,materials,scene,document:doc=globalThis.document
       assign(slot,s);
     }
   }
+  function tick(dt){for(const slot of slots){if(!slot.spot)continue;if(slot.going&&!slot.up){assign(slot,null);continue}if(!slot.drawn)continue;const up=clamp(slot.up+(slot.going?-dt:dt)/STAND,0,1);if(up!==slot.up){slot.up=up;stand(slot)}}}
   // the nearest slate the look meets: {slot, spot, cell, row}
   function aim(eye,dir){
     let best=null;
-    for(const slot of slots){if(!slot.spot||!slot.view)continue;const q=hitSlate(slot.spot,eye,dir);if(q&&(!best||q.t<best.t))best={slot,spot:slot.spot,t:q.t,cell:cellAt(layout(slot.view.rows.length),q.px,q.py),row:rowAt(slot.view.rows.length,q.py)}}
+    for(const slot of slots){if(!slot.spot||!slot.view||slot.going)continue;const q=hitSlate(slot.spot,eye,dir);if(q&&(!best||q.t<best.t))best={slot,spot:slot.spot,t:q.t,cell:cellAt(layout(slot.view.rows.length),q.px,q.py),row:rowAt(slot.view.rows.length,q.py)}}
     return best;
   }
   function show(slot,view){const sig=JSON.stringify(view);if(sig===slot.sig)return;slot.sig=sig;slot.view=view;slot.dirty=true}
@@ -306,12 +310,12 @@ export function createSlates({P,materials,scene,document:doc=globalThis.document
   // at most one canvas a call; `first` (the one looked at) goes before the others
   function flush(first=null){
     const slot=first?.dirty?first:slots.find(q=>q.dirty);
-    if(slot){slot.dirty=false;paint(slot,g=>drawSlate(g,slot.view));slot.drawn=true;slot.frame.visible=slot.face.visible=true;return slot}
+    if(slot){slot.dirty=false;paint(slot,g=>drawSlate(g,slot.view));slot.drawn=true;stand(slot);slot.frame.visible=slot.face.visible=true;return slot}
     const b=walls.find(b=>b.dirty);
     if(b){b.dirty=false;paint(b,g=>b.draw(g,b.view));b.mesh.visible=true;return b}
     return null;
   }
-  return {spots,slots,pick,aim,show,flush,boardMesh:()=>prices?.mesh||null,newsMesh:()=>news?.mesh||null,
+  return {spots,slots,pick,tick,aim,show,flush,boardMesh:()=>prices?.mesh||null,newsMesh:()=>news?.mesh||null,
     boards:view=>write(prices,view),news:view=>write(news,view),
     dispose(){for(const slot of slots){slot.frame?.removeFromParent();slot.face?.removeFromParent()}for(const b of walls)b.mesh.removeFromParent();for(const o of own)o.dispose()}};
 }
