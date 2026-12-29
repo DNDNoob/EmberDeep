@@ -33,6 +33,9 @@ export function dataTex(arr,w,h,format,type,o={}){
   const t=new THREE.DataTexture(arr,w,h,format,type);t.minFilter=t.magFilter=THREE.LinearFilter;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;Object.assign(t,o);t.needsUpdate=true;return t;
 }
 
+// a big picture that never changes: once it is on the graphics card, the copy in memory is let go
+export function onlyOnCard(t){t.onUpdate=()=>{const {width,height}=t.image;t.image={data:null,width,height};t.onUpdate=null};return t}
+
 // Nested square rings around the camera, each twice as coarse as the one inside it. Vertices carry (x, z, cell) in grid units; the shader snaps
 // each level to its own lattice and slides the last cells of a ring onto the next one, so there are no cracks or pops.
 export function clipGrid(half,levels,cell){

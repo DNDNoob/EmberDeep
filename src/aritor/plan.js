@@ -4,7 +4,7 @@ import {floatQueries} from './afloat.js';
 import {createCarriages,clearLanes} from './carriages.js';
 import {mulberry32,hash2,valueNoise2} from '../lib/rng.js';
 import {clamp,lerp,smoothstep,TAU} from '../lib/math.js';
-import {CELL,CHUNK,CHUNKS,N,WORLD,SEED,chunkAt,mapX,mapZ} from './config.js';
+import {CELL,CHUNK,CHUNKS,N,WORLD,SEED,chunkAt,chunkIJ,mapX,mapZ} from './config.js';
 import * as M from './map.js';
 import {layoutGardens} from './gardens.js';
 import * as T_ from './town.js';
@@ -22,6 +22,8 @@ import * as SERC from './sercie.js';
 import {roofWorks,ROOF} from './college-roof.js';
 import {HERBS,farmIsle} from './quest-ground.js';
 import {CIVIC} from './civic-sites.js';
+import {addCountry,countryQueries} from './country/plan.js';
+import {countryGrowth} from './country/growth.js';
 import {reserveCourts,courtLots,courtGarden} from './courts.js';
 
 export const LOT=12;   // floats per lot: x,z,y,w,d,yaw,floors,style,seed,district,chunk,flags
@@ -1014,7 +1016,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   }
   await tick(.88);
 
-  /* --- the wall, its towers and the closed gate --- */
+  /* --- the wall, its towers and the gate, which stands open --- */
   {
     const W=resample(curve(M.WALL,false,8),24);let since=0;
     for(let i=1;i<W.length;i++){const a=W[i-1],b=W[i],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);if(L<2)continue;
@@ -1025,7 +1027,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     }
     for(const e of [W[0],W[W.length-1]])place('walltower',{x:e[0],z:e[1]},{y:Math.max(0,heightAt(e[0],e[1])),r:6.5,h:14});
     // the gate faces out along the west road
-    place('gate',gate,{y:heightAt(gate.x,gate.z),yaw:Math.atan2(1,-.14),w:30,d:10,h:16,closed:true});
+    place('gate',gate,{y:heightAt(gate.x,gate.z),yaw:Math.atan2(1,-.14),w:30,d:10,h:16,closed:false});
   }
   /* --- named spots --- */
   {
@@ -1307,7 +1309,8 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   await tick(.995);
   for(const q of P.stairs)deck({...q,kind:'stair'});
   await tick(1);
-  return seatPeople(P);
+  // the rest of the island, after everything of the city's (country/plan.js)
+  return addCountry(seatPeople(P));
 }
 
 /* ---------- the questions asked of a finished plan ---------- */
@@ -1316,6 +1319,7 @@ export function planQueries(P){
   P.heightAt=(x,z)=>bilinear1(height,x,z);
   P.shoreAt=(x,z)=>bilinear1(shore,x,z);
   P.coverAt=(x,z,out=[0,0,0,0])=>{for(let k=0;k<4;k++)out[k]=bilinear(cover,x,z,4,k)/255;return out};
+  countryQueries(P);if(P.country)P.growth=countryGrowth(P);   // (every tree, vine and hedge out there: country/growth.js)
   P.place=id=>P.places.find(p=>p.id===id);
   P.districtAt=(x,z)=>T_.districtAt(P.seed,x,z);
   P.lotsIn=c=>{const [start,count]=P.lotsOf[c]||[0,0];return P.lots.subarray(start*LOT,(start+count)*LOT)};
@@ -1323,7 +1327,7 @@ export function planQueries(P){
   // oriented boxes and posts, filed under every chunk they touch
   const byChunk=new Map(),file=(map,o,r)=>{
     for(let i=Math.floor((o.x-r-X0)/CHUNK),i1=Math.floor((o.x+r-X0)/CHUNK);i<=i1;i++)for(let j=Math.floor((o.z-r-Z0)/CHUNK),j1=Math.floor((o.z+r-Z0)/CHUNK);j<=j1;j++){
-      if(i<0||j<0||i>=CHUNKS||j>=CHUNKS)continue;const k=j*CHUNKS+i;if(!map.has(k))map.set(k,[]);map.get(k).push(o)}
+      const k=chunkIJ(i,j);if(k<0)continue;if(!map.has(k))map.set(k,[]);map.get(k).push(o)}
   };
   const box=(x,z,yaw,w,d,top)=>{const o={x,z,yaw,w,d,top};file(byChunk,o,Math.hypot(w,d)/2);return o};
   const L=P.lots;
@@ -1343,7 +1347,7 @@ export function planQueries(P){
     else if(p.id==='belltower')box(p.x,p.z,p.yaw,6,6,y+30);
     else if(p.id==='wall')box(p.x,p.z,p.yaw,p.len,p.d,p.y1+p.h);
     else if(p.id==='walltower')file(byChunk,{x:p.x,z:p.z,r:p.r,top:y+p.h},p.r);
-    else if(p.id==='gate')box(p.x,p.z,p.yaw,p.w+6,p.d,y+p.h);
+    else if(p.id==='gate')for(const s of [-1,1]){const w=(p.w+6)/2-4.25,[x,z]=toWorld(p,s*(4.25+w/2),0);box(x,z,p.yaw,w,p.d,y+p.h)}
   }
   // the side walls of the palace approach, and the cheek walls of the library steps
   for(const [id,at,z,w,d] of [['palace',45,-174,2.2,48],['library',48,null,6,14.3]]){const p=P.places.find(p=>p.id===id);if(!p)continue;

@@ -13,7 +13,7 @@ import {coastZ} from '../src/aritor/gardens.js';
 import {createWalk,createRing} from '../src/aritor/walk.js';
 import {createRoomWalker,MOVE,scaleFor} from '../src/movement.js';
 import {createFly,leadsOut} from '../src/aritor/fly.js';
-import {WORLD} from '../src/aritor/config.js';
+import {WORLD,LAND} from '../src/aritor/config.js';
 import {skyState} from '../src/aritor/hours.js';
 import {mulberry32} from '../src/lib/rng.js';
 import {seedCrawler} from './aritor_seed.mjs';
@@ -110,11 +110,14 @@ go({x:fish.x,z:fish.z-7},'the harbor market',8);console.log('  harbor reached');
   // (in his own footsteps: a wider berth would cut the corners he slid round)
   follow(back,'the way back',null,0.6);console.log('  wandered and returned');
 }
-// the gate is closed, and nothing gets round the wall beside it
+// the West Gate stands open, and it is the way through: the wall beside it stops a walker, from either side
 {
-  const gate=P.place('gate');
-  for(const dz of [-60,-25,0,25,60])assert.ok(!route({x:gate.x+30,z:gate.z+dz},{x:gate.x-60,z:gate.z+dz},6,30000),'no way through the West Wall at '+dz);
-  console.log('  the West Wall holds');
+  const gate=P.place('gate'),c=Math.cos(gate.yaw),s=Math.sin(gate.yaw),along=(q,side)=>({x:gate.x+q*s+side*c,z:gate.z+q*c-side*s});
+  for(const [from,to] of [[26,-46],[-46,26]]){const a=along(from,0),z=along(to,0),at={...a},was={...a};let n=0;for(;Math.hypot(at.x-z.x,at.z-z.z)>1.5&&n<900;n++){const d=Math.hypot(z.x-at.x,z.z-at.z);at.x+=(z.x-at.x)/d*.15;at.z+=(z.z-at.z)/d*.15;W.collide(at,was)}
+    assert.ok(n<900,'through the West Gate from '+(from>0?'the city':'the country'))}
+  for(const w of P.places.filter(p=>p.id==='wall'&&P.shoreAt(p.x,p.z)>12).filter((_,i)=>i%9===0))for(const f of [-1,1]){const n=[Math.sin(w.yaw)*f,Math.cos(w.yaw)*f],at={x:w.x-n[0]*5,z:w.z-n[1]*5},was={...at};if(W.blocked(at.x,at.z))continue;
+    for(let i=0;i<70;i++){at.x+=n[0]*.15;at.z+=n[1]*.15;W.collide(at,was)}assert.ok((at.x-w.x)*n[0]+(at.z-w.z)*n[1]<.5,`the West Wall stops a walker at ${w.x|0},${w.z|0}`)}
+  console.log('  the West Gate stands open, and the wall beside it holds');
 }
 // Gado's Thoroughfare, all the way round: the tally fills only for the whole loop
 {
@@ -162,8 +165,8 @@ go({x:fish.x,z:fish.z-7},'the harbor market',8);console.log('  harbor reached');
   for(const p of P.places)if(spots.length<10&&p.w>8)spots.push([p.x,p.z,'roof']);
   for(let i=0;i<P.lots.length&&spots.length<22;i+=P.lots.length/12|0)spots.push([P.lots[i-i%12],P.lots[i-i%12+1],'roof']);
   while(spots.length<34){const x=WORLD.x0+r()*WORLD.size,z=WORLD.z0+r()*WORLD.size;if(P.heightAt(x,z)<-3)spots.push([x,z,'bay'])}
-  while(spots.length<42){const x=WORLD.x0+r()*WORLD.size,z=WORLD.z0+r()*WORLD.size;if(!W.inside(x,z))spots.push([x,z,'wall'])}
-  for(const [x,z] of [[WORLD.x0-300,WORLD.z0-300],[WORLD.x0+WORLD.size+300,0]])spots.push([x,z,'margin']);
+  while(spots.length<42){const x=LAND.x0+r()*(LAND.x1-LAND.x0),z=LAND.z0+r()*(LAND.z1-LAND.z0);if(P.shoreAt(x,z)>0)spots.push([x,z,'country'])}
+  for(const [x,z] of [[LAND.x0-300,LAND.z0-300],[WORLD.x0+WORLD.size+300,0]])spots.push([x,z,'margin']);
   while(spots.length<50)spots.push([WORLD.x0+r()*WORLD.size,WORLD.z0+r()*WORLD.size,'any']);
   let worst=0,far=0,fastest=0,hit=0,ms=0;
   for(const [n,[x,z,kind]] of spots.entries()){

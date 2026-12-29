@@ -8,16 +8,18 @@ import {BODY_DEFS} from '../island/light.js';
 import {grassField,grassVS,grassFS} from '../island/plants.js';
 import {islandPlant,reedGeometry,rootGeometry,vineGeometry,smallGeometry,setDense,shrubGeometry,SHRUBS} from '../assets/aritor-plants.js';
 import {plantPot} from '../assets/aritor-gardens.js';
-import {CHUNK,CHUNKS,WORLD,PALETTE,chunkAt} from './config.js';
+import {CHUNK,WORLD,PALETTE,chunkAt,chunkIJ} from './config.js';
 import {LOT,FLAG,KIND_NAMES,TREE} from './plan.js';
 import {hash2,valueNoise2} from '../lib/rng.js';
+import {GROUND_GLSL,GLOW_OF} from './country/glsl.js';
+import {CROP} from './country/plan.js';
 import {TAU,clamp,smoothstep} from '../lib/math.js';
 
 // the grass map: SIZE cells of RES meters a side round the player. r density, g length, b dryness, a 255 where nothing grows
 const SIZE=256,RES=0.5,SPAN=SIZE*RES,ROWS=32;
-const GLOW=`uniform sampler2D uGlow;uniform float uGlowK;`;
+const GLOW=`uniform sampler2D uGlow,uHeight;uniform float uGlowK;${GROUND_GLSL}${GLOW_OF}`;
 const SITE=`vec2 u=(c-uWin.xy)/uWin.z;vec4 k=textureLod(uMask,u,0.0);if(any(greaterThan(abs(u-0.5),vec2(0.49))))k=vec4(0.0);
-  g=textureLod(uHeight,(c-vec2(${WORLD.x0.toFixed(1)},${WORLD.z0.toFixed(1)}))/${WORLD.size.toFixed(1)},0.0).r;
+  g=groundH(c);
   float clump=in2(c*0.55),far2=smoothstep(14.0,40.0,d);
   H=mix(0.045,0.5,k.g*k.g)*mix(0.7,1.25,bl.w)*mix(0.75,1.3,clump)*step(r1,k.r*1.1-0.06)*live*(1.0-smoothstep(36.0,46.0,d));under=0.0;
   A=mix(vec3(0.070,0.130,0.020),vec3(0.135,0.200,0.034),r1);A*=mix(vec3(0.84,0.94,0.9),vec3(1.2,1.1,0.82),in2(c*0.11+3.0));
@@ -26,6 +28,8 @@ const SITE=`vec2 u=(c-uWin.xy)/uWin.z;vec4 k=textureLod(uMask,u,0.0);if(any(grea
   // far off it takes the ground's own darker, evener green
   A=mix(A,mix(vec3(0.080,0.125,0.024),vec3(0.19,0.165,0.07),k.b),far2*0.75);`;
 
+// by crop: how thick it stands, how tall, how dry
+const SOWN={[CROP.wheat]:[1,1,0.98],[CROP.barley]:[1,1,0.42],[CROP.chedam]:[0.95,1,0.72],[CROP.stubble]:[0.75,0.42,0.95],[CROP.plowed]:[0.03,0.3,0.2],[CROP.vines]:[0.12,0.3,0.45]};
 export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
   const Q={low:{blades:0.55,reach:30},medium:{blades:1,reach:46},high:{blades:1.6,reach:60}}[quality]||{blades:1,reach:46};
   const {U,mat,depth,geos,batch}=K,mats=[];
@@ -40,7 +44,7 @@ export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
   const bank=(x,z)=>{let best=99;for(let i=1;i<nS;i++){const ax=S[i*4-4],az=S[i*4-2],dx=S[i*4]-ax,dz=S[i*4+2]-az;if(Math.abs(x-ax)>60||Math.abs(z-az)>60)continue;
     const t=clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1),0,1);best=Math.min(best,Math.hypot(x-ax-dx*t,z-az-dz*t)-half(i))}return best};
   const path=P.path||[],onPath=(x,z)=>{for(let i=2;i<path.length;i+=2){const ax=path[i-2],az=path[i-1];if(Math.abs(x-ax)>40||Math.abs(z-az)>40)continue;const dx=path[i]-ax,dz=path[i+1]-az,t=clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1),0,1);if(Math.hypot(x-ax-dx*t,z-az-dz*t)<1.6)return true}return false};
-  const road=(x,z)=>P.road[2*(Math.floor((z-WORLD.z0)/4)*1920+Math.floor((x-WORLD.x0)/4))]||0;
+  const road=(x,z)=>P.roadAt(x,z);
 
   /* ---------- the grass map ---------- */
   const front=new Uint8Array(SIZE*SIZE*4),back=new Uint8Array(SIZE*SIZE*4),tex=new THREE.DataTexture(front,SIZE,SIZE);tex.magFilter=tex.minFilter=THREE.LinearFilter;tex.needsUpdate=true;
@@ -50,6 +54,8 @@ export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
     out[0]=out[1]=out[2]=0;const y=P.heightAt(x,z),shore=P.shoreAt(x,z);if(y<0.75||shore<3)return out;
     const c=P.coverAt(x,z,cv),slope=Math.hypot(P.heightAt(x+2,z)-P.heightAt(x-2,z),P.heightAt(x,z+2)-P.heightAt(x,z-2))/4;
     const open=smoothstep(0.16,0.02,c[0])*smoothstep(0.55,0.2,c[3])*smoothstep(1.0,0.6,slope);if(open<=0||road(x,z)>90||onPath(x,z))return out;
+    // a field of grain is a field of tall grass; a plowed one, or one of vines, has next to none (country/plan.js)
+    const sown=P.sownAt?.(x,z);if(sown){const [d,l,b]=SOWN[sown]||[0,0,0];out[0]=open*d;out[1]=l;out[2]=b;return out}
     const patch=valueNoise2(x/9,z/9,77),wood=smoothstep(0.35,0.75,c[2]),mown=inGardens(x,z)&&c[1]>0.5&&wood<0.5;
     // white sand by the water carries only tufts along its back edge
     const sand=c[1]<0.25&&c[2]<0.45&&shore<42&&y<4.5;
@@ -65,7 +71,7 @@ export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
     for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const dx=x0+(i+0.5)*RES-x,dz=z0+(j+0.5)*RES-z;
       if(round?dx*dx+dz*dz>r*r:Math.abs(dx*c-dz*s)>hw||Math.abs(dx*s+dz*c)>hd)continue;const k=(j*SIZE+i)*4;back[k]=0;back[k+3]=255}
   };
-  const chunksIn=(x0,z0,x1,z1,fn)=>{for(let j=Math.floor((z0-WORLD.z0)/CHUNK);j<=Math.floor((z1-WORLD.z0)/CHUNK);j++)for(let i=Math.floor((x0-WORLD.x0)/CHUNK);i<=Math.floor((x1-WORLD.x0)/CHUNK);i++)if(i>=0&&j>=0&&i<CHUNKS&&j<CHUNKS)fn(j*CHUNKS+i)};
+  const chunksIn=(x0,z0,x1,z1,fn)=>{for(let j=Math.floor((z0-WORLD.z0)/CHUNK);j<=Math.floor((z1-WORLD.z0)/CHUNK);j++)for(let i=Math.floor((x0-WORLD.x0)/CHUNK);i<=Math.floor((x1-WORLD.x0)/CHUNK);i++){const c=chunkIJ(i,j);if(c>=0)fn(c)}};
   function*paint(cx,cz){
     const x0=Math.round((cx-SPAN/2)/4)*4,z0=Math.round((cz-SPAN/2)/4)*4,STEP=4,N=SIZE/STEP+1,G=new Float32Array(N*N*3),t=[0,0,0];
     for(let j=0;j<N;j++){for(let i=0;i<N;i++)G.set(land(x0+i*STEP*RES,z0+j*STEP*RES,t),(j*N+i)*3);if(j%8===7)yield}
@@ -91,8 +97,8 @@ export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
   /* ---------- the grass ---------- */
   const mk=(vs,fs,u,D)=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+vs,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+fs,uniforms:u,defines:D,side:THREE.DoubleSide});mats.push(m);return m};
   const B=Q.blades,grass=grassField({base:{...U,uMask:{value:tex},uWin:win},mk,scene:root,quality:1,geos,defines:{...BODY_DEFS,SHTAPS:5},cap:700,
-    vs:grassVS('uniform sampler2D uHeight,uMask;uniform vec4 uWin;',SITE),
-    fs:grassFS(GLOW,`c+=vC*vec3(${PALETTE.faddras.map(v=>v.toFixed(3))})*textureLod(uGlow,(vP.xz-vec2(${WORLD.x0.toFixed(1)},${WORLD.z0.toFixed(1)}))/${WORLD.size.toFixed(1)},0.0).r*uGlowK*0.9;`),
+    vs:grassVS('uniform sampler2D uHeight,uMask;uniform vec4 uWin;'+GROUND_GLSL,SITE),
+    fs:grassFS(GLOW,`c+=vC*vec3(${PALETTE.faddras.map(v=>v.toFixed(3))})*glowOf(uGlow,vP.xz)*uGlowK*0.9;`),
     has:(i,j)=>has.has((j+4096)*8192+i+4096),
     rings:[{n:Math.round(1700*B),seg:2,w:0.0095,r:10,f:[-1,0.01,11,3]},{n:Math.round(650*B),seg:1,w:0.02,r:23,f:[8,3,24,6]},{n:Math.round(230*B),seg:1,w:0.05,r:Q.reach,f:[19,6,Q.reach,12]}]});
 
@@ -114,7 +120,7 @@ export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
     list:[...b.def.items.filter(i=>i.out).map(i=>{const z=b.def.furniture[i.k]?.size||[1,1];return {x:i.x,z:i.z,w:(i.w||z[0])/2+1,d:(i.d||z[1])/2+(i.k==='headstone'||i.k==='marker'?1.9:1)}}),...(b.def.spots||[]).filter(q=>q.out).map(q=>({x:q.x,z:q.z,w:1.4,d:1.4}))]}));
   const tended=(x,z)=>yards.some(({b,r,list})=>{if(Math.abs(x-b.x)>r||Math.abs(z-b.z)>r)return false;const [u,v]=b.local(x,z);return list.some(q=>Math.abs(u-q.x)<q.w&&Math.abs(v-q.z)<q.d)});
   // set a thing down where the ground is free
-  const grow=(kind,x,z,s,h,sink=0.04,stretch=1)=>{if(blocked(x,z)||BUSH.has(kind)&&tended(x,z))return;const y=P.heightAt(x,z);if(y<0.35||road(x,z)>190)return;rec(kind,x,y-sink,z,s,h*40,(h*7.3)%1,stretch)};
+  const grow=(kind,x,z,s,h,sink=0.04,stretch=1)=>{if(blocked(x,z)||BUSH.has(kind)&&tended(x,z)||P.sownAt?.(x,z))return;const y=P.heightAt(x,z);if(y<0.35||road(x,z)>190)return;rec(kind,x,y-sink,z,s,h*40,(h*7.3)%1,stretch)};
 
   // the prized palms of the palace gardens, in the palace's own frame
   const PALMS=[[-318,36],[-258,36],[-318,-24],[-258,-24],[258,36],[318,36],[-24,150],[24,150],[-96,204],[96,204]];

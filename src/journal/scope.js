@@ -9,7 +9,7 @@
 export const SCOPES={
   all:{id:'all',places:null,market:true,maze:true},
   // Ari, the world whose city is Aritor
-  ari:{id:'ari',places:['aritor'],market:false,maze:false},
+  ari:{id:'ari',places:['aritor','setil'],market:false,maze:false},
 };
 export const SHOWN=SCOPES.ari;
 export const hasPlace=(scope,id)=>!scope.places||scope.places.includes(id);

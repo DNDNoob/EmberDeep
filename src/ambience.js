@@ -458,6 +458,11 @@ export const amb={
   scape('aritor-shore-night',.9,[...lap,cricket]);
   scape('aritor-woods',1,[wind(.02),leaves,...lap.map(b=>({...b,gain:b.gain*.25}))],[bird,{...bird,every:[8,22]}]);
   scape('aritor-woods-night',1,[leaves,cricket,cricket2,wind(.012)],[{every:[12,34],vol:[.2,.5],echo:.5,play(a){const f=a.rand(420,520);a.tone({f,f2:f*.82,dur:.5,amp:.05,att:.08});a.tone({f:f*.95,f2:f*.75,dur:.6,amp:.04,att:.1,when:.65})}}]);
+  // out in the country: wind over the crops, birds, a beast lowing a field away, a dog at some farm
+  const low={every:[16,48],vol:[.12,.45],echo:.35,play(a){const f=a.rand(105,150);a.tone({type:'sawtooth',f,f2:f*.86,dur:a.rand(.9,1.5),amp:.016,att:.22});a.tone({type:'triangle',f:f*2,f2:f*1.7,dur:1.1,amp:.014,att:.25})}};
+  const dog={every:[25,80],vol:[.08,.3],echo:.45,play(a){const f=a.rand(330,460);for(let i=0,n=2+(Math.random()*3|0);i<n;i++)a.tone({type:'sawtooth',f:f*1.2,f2:f*.7,dur:.1,amp:.014,att:.012,when:i*.27})}};
+  scape('aritor-country',.95,[wind(.045),leaves],[{...bird,every:[3,11]},{...bird,every:[7,20]},low,dog]);
+  scape('aritor-country-night',.95,[wind(.03),cricket,cricket2],[{...dog,every:[40,110]}]);
   scape('aritor-city',.9,[wind(.018),...murmur(.014)],[hail,hammer,{...bird,every:[14,40]}]);
   scape('aritor-city-night',.8,[wind(.022),cricket2,...murmur(.004)],[{...creak,every:[20,50]}]);
   scape('aritor-busy',1,[wind(.012),...murmur(.04)],[{...hail,every:[2,7]},hammer]);

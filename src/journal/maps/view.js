@@ -109,7 +109,7 @@ export function mountMap(host,api,map){
   mark.hidden=true;
   const where=el('p','j-mapwhere',root,{role:'status','aria-live':'polite'}),bar=el('div','j-mapbar',root);
   const button=(label,text,fn,cls='')=>{const b=el('button',cls,bar,{type:'button','aria-label':label,title:label});b.textContent=text;b.addEventListener('click',fn);return b};
-  button('Zoom in','+',()=>zoom(1.6),'sign');button('Zoom out','−',()=>zoom(1/1.6),'sign');button('Show the whole city','City',()=>whole());
+  button('Zoom in','+',()=>zoom(1.6),'sign');button('Zoom out','−',()=>zoom(1/1.6),'sign');button(map.id==='setil'?'Show the whole island':'Show the whole city',map.id==='setil'?'Island':'City',()=>whole());
   const findBtn=button('Find me','Find me',()=>find());
 
   const view={cx:0,cz:0,s:1,w:1,h:1};

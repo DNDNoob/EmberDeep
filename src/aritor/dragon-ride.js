@@ -13,7 +13,7 @@ import {angDiff} from '../lib/anim.js';
 
 const REACH=3.6,ROLL_AT=1.5,SEEN=1900,SHADE=160,STALE=3000,GLOW=0xffc040;
 const damp=(a,b,k,dt)=>a+(b-a)*(1-Math.exp(-k*dt));
-const fine=a=>Array.isArray(a)&&a.length===4&&a.every(Number.isFinite)&&Math.abs(a[0])<8000&&Math.abs(a[2])<8000&&a[1]>-5&&a[1]<400;
+const fine=a=>Array.isArray(a)&&a.length===4&&a.every(Number.isFinite)&&Math.abs(a[0])<24000&&Math.abs(a[2])<24000&&a[1]>-5&&a[1]<1200;
 export const validDragon=fine;
 
 export function createDragonRide({P,walk,air,o,walker,last,scene,shadowScene,materials,snd,send,cut=()=>{}}){

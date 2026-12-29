@@ -3,17 +3,19 @@
 //
 // The city is a height field here: under a bridge, an arch or a colonnade is not somewhere to fly. Houses are worked out from their lots with
 // the very roof that is drawn (roofOf, houses.js); the great buildings, whose shapes are nobody's box, are read off their own middle models.
-import {CHUNK,CHUNKS,WORLD,chunkAt} from './config.js';
+import {CHUNK,WORLD,LAND,chunkAt,chunkIJ} from './config.js';
 import {LOT,FLAG,TREE,toWorld} from './plan.js';
 import {leadsOut} from './fly.js';
 import {prepareIsle} from './isles.js';
 import {FLOOR,roofHeight} from './material.js';
 import {LANDMARKS} from '../assets/aritor-landmarks.js';
 import * as PROPS from '../assets/aritor-props.js';
-import {clamp,lerp} from '../lib/math.js';
+import {clamp,lerp,smoothstep} from '../lib/math.js';
 
-const X0=WORLD.x0,Z0=WORLD.z0,X1=X0+WORLD.size,Z1=Z0+WORLD.size;
-export const EDGE=300;   // how far past the city's square the lake wind lets a dragon go
+const CX=WORLD.x0,CZ=WORLD.z0;
+// the island and the water round it: as far as anyone flies
+const X0=LAND.x0,Z0=LAND.z0,X1=WORLD.x0+WORLD.size,Z1=LAND.z1;
+export const EDGE=300;   // how far past that the lake wind lets a dragon go
 const EAVE=0.42;
 // crowns by tree kind (trees.js SHAPE): half width and top, a little inside what is drawn, so that leaves may be brushed
 const CROWN=[[3.0,8.4],[2.8,9.6],[0.9,9.6],[2.2,4.4],[0.9,1.3]];
@@ -40,8 +42,8 @@ export function heightGrid(g,cell){
 export function createAir(P,walk){
   const A={tide:0,boats:null,ready:false};
   const lots=new Map(),crowns=new Map(),posts=new Map(),great=[];
-  const file=(map,x,z,r,o)=>{for(let i=Math.floor((x-r-X0)/CHUNK);i<=(x+r-X0)/CHUNK;i++)for(let j=Math.floor((z-r-Z0)/CHUNK);j<=(z+r-Z0)/CHUNK;j++){
-    if(i<0||j<0||i>=CHUNKS||j>=CHUNKS)continue;const k=j*CHUNKS+i;(map.get(k)||map.set(k,[]).get(k)).push(o)}};
+  const file=(map,x,z,r,o)=>{for(let i=Math.floor((x-r-CX)/CHUNK);i<=(x+r-CX)/CHUNK;i++)for(let j=Math.floor((z-r-CZ)/CHUNK);j<=(z+r-CZ)/CHUNK;j++){
+    const k=chunkIJ(i,j);if(k<0)continue;(map.get(k)||map.set(k,[]).get(k)).push(o)}};
   const fract=v=>v-Math.floor(v);
   // everything filed by chunk; the great buildings a model at a time. Step it in idle time; until it is done they are plain boxes.
   A.prepare=function*(){
@@ -98,17 +100,17 @@ export function createAir(P,walk){
     return top;
   };
   const land=(x,z)=>walk.ground(clamp(x,X0+3,X1-3),clamp(z,Z0+3,Z1-3));
-  // the hills beyond the city's square climb away to the west and the south
-  const beyond=(x,z)=>{const d=Math.max(X0-x,0)+Math.max(z-Z1,0);return d>0&&land(x,z)>0.5?6+d*0.16:0};
-  const small=(x,z)=>{let top=-Infinity;const k=chunkAt(x,z);for(const s of posts.get(k)||[])if(s.top>top&&inside(s,x,z))top=s.top;return top};
-  const leaves=(x,z)=>{let top=-Infinity;const k=chunkAt(x,z);for(const c of crowns.get(k)||[])if(c.top>top&&inside(c,x,z))top=c.top;return top};
+  const small=(x,z)=>{let top=-Infinity;const k=chunkAt(x,z);for(const s of posts.get(k)||[])if(s.top>top&&inside(s,x,z))top=s.top;return Math.max(top,P.growth?P.growth.low(x,z):-Infinity)};
+  const leaves=(x,z)=>{let top=-Infinity;const k=chunkAt(x,z);for(const c of crowns.get(k)||[])if(c.top>top&&inside(c,x,z))top=c.top;return Math.max(top,P.growth?P.growth.crowns(x,z):-Infinity)};
   const masts=(x,z)=>{let top=-Infinity;for(const b of A.boats?.()||[])if((x-b.x)**2+(z-b.z)**2<b.r*b.r)top=Math.max(top,b.top);return top};
-  A.floor=(x,z)=>Math.max(A.tide,land(x,z)+beyond(x,z),roof(x,z),small(x,z),leaves(x,z),masts(x,z));
+  A.floor=(x,z)=>Math.max(A.tide,land(x,z),roof(x,z),small(x,z),leaves(x,z),masts(x,z));
   // the same without the leaves, which a camera may brush through
-  A.hard=(x,z)=>Math.max(A.tide,land(x,z)+beyond(x,z),roof(x,z),small(x,z));
+  A.hard=(x,z)=>Math.max(A.tide,land(x,z),roof(x,z),small(x,z));
+  // a thousand feet, and as much again over the hills in the middle of the island (country/map.js SUMMITS)
+  A.ceiling=(x,z)=>304.8+(P.country?230*smoothstep(4600,2000,Math.hypot(x+11200,z-4500)):0);
   A.water=(x,z)=>land(x,z)<A.tide-0.05;
   A.clear=(x,z)=>A.water(x,z)?1.9:1.3;
-  // the lake wind: past the edge of the city's square it leans harder and harder on whatever is going out
+  // the lake wind: past the edge of the island's waters it leans harder and harder on whatever is going out
   A.push=b=>{
     const out=[[X0-b.x,-1,0],[b.x-X1,1,0],[Z0-b.z,0,-1],[b.z-Z1,0,1]];let held=0;
     for(const [d,x,z] of out){if(d<=0)continue;const k=clamp(d/EDGE,0,1),v=x?b.vx*x:b.vz*z;held=Math.max(held,k);const lim=60*(1-k)**1.5;if(v>lim){if(x)b.vx=x*lim;else b.vz=z*lim}if(d>EDGE){if(x)b.vx=-x*4;else b.vz=-z*4}}

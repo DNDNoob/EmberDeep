@@ -415,12 +415,15 @@ function* gateSteps(o={}){
     k.mat(3,{color:COL.tile});k.hip(xa+1,-d+1,xb-1,d-1,h+0.02,4.5,{over:0.4,ridge:!L});gold(k);k.lathe([[0.3,0],[0.1,0.8],[0.3,1.2],[0,2]],L?4:8,{x:(xa+xb)/2,y:h+3.8});
     if(L<2)for(const z of [-d-0.04,d+0.04]){k.push({x:(xa+xb)/2,z,yaw:z<0?0:Math.PI});glass(k,0.4);for(const [x,y] of [[-2,5],[2,5],[0,11.8]])archPanel(k,x,y,0,0.5,1.8,4);k.pop()}
     yield}
-  // the curtain between them with the great arch and its closed doors
-  const ix=w-9;
+  // the curtain between them with the great arch and its doors: shut, or thrown back against the sides of the passage (closed:false)
+  const ix=w-9,open=o.closed===false;
+  if(open&&L<2)for(const s of [-1,1]){const q=d-1.5-1.3;stone(k,COL.stone);k.box(s*(arch/2),-1,-q,s*ix,13.4,q,{faces:'ew'});k.mat(4,{color:COL.timber,ao:0.8});k.box(s*(arch/2-0.02),0.06,-q+0.02,s*(arch/2-0.26),top-0.12,q-0.02);
+    if(!L){gold(k);for(const y of [0.8,3,5.2,7.4,9.6])k.box(s*(arch/2-0.26),y,-q+0.1,s*(arch/2-0.31),y+0.3,q-0.1);dark(k);for(const y of [0.95,3.15,5.35,7.55,9.75])for(let z=-q+0.4;z<q;z+=0.62)k.sphere(s*(arch/2-0.32),y,z,0.08,0.1,0.1,{seg:6,rings:4})}
+    if(s>0){k.mat(4,{color:COL.timber,ao:0.6});k.box(-arch/2-0.1,top,-q-0.05,arch/2+0.1,top+0.2,q+0.05,{faces:'b'})}}
   for(const s of [-1,1]){k.push({z:s*(d-1.5),yaw:s<0?0:Math.PI});
     stone(k,COL.stone);if(L<2)k.arch(arch,top,2.6,ix-arch/2,{seg:L?8:20,top:13.4,stone:{id:2,color:COL.warm},voussoirs:!L});else{k.box(-ix,0,-1.3,ix,13.4,1.3,{faces:'n'});dark(k);archPanel(k,0,0,-1.36,arch,top,3)}
-    k.mat(4,{color:COL.timber,ao:0.75});archPanel(k,0,0,0.3,arch,top-0.02,L?4:16);
-    if(!L){gold(k);for(const y of [0.8,3,5.2,7.4])k.box(-arch/2+0.1,y,0.14,arch/2-0.1,y+0.3,0.3,{faces:'ntb'});k.box(-0.1,0,0.12,0.1,top-0.2,0.3,{faces:'nwe'});
+    if(!open){k.mat(4,{color:COL.timber,ao:0.75});archPanel(k,0,0,0.3,arch,top-0.02,L?4:16)}
+    if(!L&&!open){gold(k);for(const y of [0.8,3,5.2,7.4])k.box(-arch/2+0.1,y,0.14,arch/2-0.1,y+0.3,0.3,{faces:'ntb'});k.box(-0.1,0,0.12,0.1,top-0.2,0.3,{faces:'nwe'});
       dark(k);for(const y of [0.95,3.15,5.35,7.55])for(let x=-arch/2+0.6;x<arch/2;x+=0.9)k.sphere(x,y,0.12,0.1,0.1,0.08,{seg:6,rings:4})}
     if(L<2){for(const sx of [-1,1]){banner(k,sx*5.35,13,-1.55,1.5,6.5,0,COL.blue,COL.yellow,L);lantern(k,sx*5.4,0,-2.6,3.2,L)}
       gold(k);k.sphere(0,12.3,-1.4,0.85,0.85,0.25,{seg:L?6:14,rings:L?4:8})}

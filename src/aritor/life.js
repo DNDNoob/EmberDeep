@@ -17,7 +17,7 @@ import {layStreetLife,noStreetLife} from './street-life.js';
 import {aritorLook,ARITOR_BODIES} from '../assets/aritor-people.js';
 import * as PROPS from '../assets/aritor-props.js';
 import {EVENT_MODELS} from '../assets/aritor-events.js';
-import {QUALITY,CROWD_BY_HOUR,WORLD,CELL,N,chunkAt} from './config.js';
+import {QUALITY,CROWD_BY_HOUR,WORLD,CELL,N,chunkAt,chunkIJ} from './config.js';
 import {DISTRICT_SEEDS} from './map.js';
 import {FLOOR,roofHeight,ROOM_GLSL} from './material.js';
 import {LOT,toWorld} from './plan.js';
@@ -365,7 +365,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
       o.key=at_;o.waiting=soft&&inView(x,z);o.afloat=!!P.float?.isleAt(x,z);   // (the farm islands ride the tide)
       fixed.push(o);return o};
     const ci=Math.floor((eye.x-WORLD.x0)/128),cj=Math.floor((eye.z-WORLD.z0)/128);let posts=0;
-    for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++)for(const p of P.props[j*60+i]||[]){
+    for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++)for(const p of P.props[chunkIJ(i,j)]||[]){
       if(Math.hypot(p.x-eye.x,p.z-eye.z)>R)continue;
       const u=(p.seed*31.7+p.x*0.173+p.z*0.317)%1,roll=Math.abs(u);
       if(p.kind==='spot'){spot(p,roll,add);
