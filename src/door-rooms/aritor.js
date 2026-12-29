@@ -1,5 +1,6 @@
 // Door room: the city of Aritor on Koran Lake, streamed round the player. Its renderer, plan and models live in src/aritor/ (see docs/aritor.md).
-// A shared visit: the Tryst dial's count is the hour for everyone there, and the first one's market salt and day set the prices.
+// A shared visit: the Tryst dial's count is the hour for everyone there, the first one's market salt and day set the prices, and everybody sees
+// the others as the people they made of themselves.
 import {aritorRoom,warmCity,validStep} from '../aritor/room.js';
 import {validDragon} from '../aritor/dragon-ride.js';
 
@@ -31,6 +32,12 @@ export default {
       const day=Number.isInteger(d.day)&&d.day>=0&&d.day<=1e7?d.day:undefined;
       if(kept!==undefined){if(kept!==d.salt||on!==undefined&&on!==day)io.publish('input',{i:m.i,id,kind:'market',data:on===undefined?{salt:kept}:{salt:kept,day:on},all:true},id);return}
       room.shared={step:now,...room.shared,market:d.salt,...(day===undefined?{}:{marketDay:day})};
+    }
+    // how each of them made themselves (src/aritor/self/bodies.js), for as long as they are here
+    else if(m.kind==='self'){
+      if(!d||typeof d!=='object'||JSON.stringify(d).length>600)return;
+      const selves={...room.shared?.selves,[id]:{people:d.people,look:d.look}};for(const k of Object.keys(selves))if(!room.members.has(k))delete selves[k];
+      room.shared={step:now,...room.shared,selves};
     }else return;
     // (handed to whoever walks in later)
     for(const to of room.members.keys())if(to!==id)io.publish('input',{i:m.i,id,kind:m.kind,data:d,all:true},to);

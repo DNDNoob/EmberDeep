@@ -45,7 +45,7 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
       T=C.trees=createTrees({P,materials:M,quality});await breathe(0.7);
       S=C.stream=createStream({...H.hooks,near:Q.near,cache:Q.keep,budgetMs:Q.build});
       PL=C.places=createPlaces({P,materials:M,light:W.light,quality,ownStream:true});
-      L=C.life=createLife({P,materials:M,light:W.light,quality,full:Q.full});
+      L=C.life=createLife({P,materials:M,light:W.light,quality,full:Q.full,compile:m=>W?.compile(m)});
       IN=C.interiors=createInteriors({P,materials:M,quality});IN.addTo(W.scene);
       HM=C.homes=createHomes({P,materials:M,quality});HM.addTo(W.scene);
       CV=C.civic=createCivic({P,materials:M});CV.addTo(W.scene);

@@ -117,7 +117,7 @@ export function createPersonas(book){
     if(p.kind==='carter')everyday.work=['I drive a cart. Loads in, loads out, and the bruskav sets the pace.',everyday.work[0]];
     if(voice==='royal')everyday.work=['I stand watch at the palace. Mostly that means standing very still.',everyday.work[0]];
 
-    const seatWork=SEAT_WORK[id]||SEAT_WORK[p.kind];
+    const seatWork=p.work||SEAT_WORK[id]||SEAT_WORK[p.kind];   // (work: somebody without an entry in the book, ./passers.js)
     if(seatWork)everyday.work=[seatWork,everyday.work[0]];
 
     const about=mine.slice(0,12).map(t=>{

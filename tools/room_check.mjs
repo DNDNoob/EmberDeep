@@ -146,8 +146,9 @@ for(const name of ['conversation_test','listen_test']){
 // ---- aritor_people_test (who lives in Aritor, what they say), aritor_society_test (gossip and reputation at work in the city),
 // aritor_self_test (who the crawler is in Ari) and aritor_threshold_test --node (the slab they say it at),
 // aritor_trade_test (the market's rules) and aritor_slates_test (its slates and boards in the city),
+// aritor_passers_test (anybody in the street can be talked to),
 // aritor_talk_test and market_talk_test (open talk with the city's people and the desert market's) ----
-for(const [name,...args] of [['aritor_people_test'],['aritor_society_test'],['aritor_self_test'],['aritor_threshold_test','--node'],['aritor_trade_test'],['aritor_merchant_test'],['aritor_slates_test'],['aritor_talk_test'],['market_talk_test']]){
+for(const [name,...args] of [['aritor_people_test'],['aritor_society_test'],['aritor_self_test'],['aritor_threshold_test','--node'],['aritor_trade_test'],['aritor_merchant_test'],['aritor_slates_test'],['aritor_talk_test'],['aritor_passers_test'],['market_talk_test']]){
   const run=spawnSync(process.execPath,[resolve(root,'tools/'+name+'.mjs'),...args],{encoding:'utf8',timeout:120000});
   if(run.status!==0)bad(name+' failed:\n'+(run.stdout+run.stderr).trim());
 }

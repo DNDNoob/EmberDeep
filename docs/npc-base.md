@@ -61,6 +61,9 @@ The common people of Aritor (carters, porters, vendors, farmhands) are lifelike,
 
 - `src/crowd/levels.js` decides who is what (pure arithmetic; `node tools/crowd_test.mjs`). A full copy is dressed a few meters early and unseen, so
   stepping closer never waits, and every change melts over a third of a second in a pattern of dots.
+- **Shaders:** a full person takes a dozen large ones. `crowd-person.js` has them compiled in the background (`compile`, `W.compile` in
+  `src/aritor/world.js`) before anyone is shown in full, and keeps one material of each kind for as long as the crowd is there: three.js drops a
+  shader with its last material, and building them again each time somebody came near froze the game for seconds.
 - `src/assets/crowd-person.js` draws them. The light and simple levels are one instanced draw for each body, posed in the vertex shader from the
   shared person's own motion baked into a picture of bones when the file loads, so a change of level keeps its step.
 - `src/assets/aritor-people.js` is who they are: `PEOPLES` (skin, hair and face of each people of Ari, from Andrew's book and what he has decided

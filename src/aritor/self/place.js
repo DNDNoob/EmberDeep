@@ -35,7 +35,7 @@ void main(){
 }`;
 
 // a person's eyes in their own color: the painted iris is the dark of the eye
-const iris=hex=>(q)=>{
+export const iris=hex=>(q)=>{
   if(q.name!=='eye')return;const color={value:new THREE.Color(hex)};
   q.onBeforeCompile=sh=>{sh.uniforms.uIris=color;sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uIris;')
     .replace('#include <map_fragment>','#include <map_fragment>\n{ float l=dot(diffuseColor.rgb,vec3(.3,.6,.1)); diffuseColor.rgb=mix(uIris*(.35+l*5.),diffuseColor.rgb,smoothstep(.06,.2,l)); }')};
@@ -44,8 +44,6 @@ const iris=hex=>(q)=>{
 /** What sharedPersonModel is given for this crawler. */
 export function recipeOf(self){
   const L=lookOf(self),R=personRecipe(L);
-  if(L.shaved)R.hide=[...R.hide,'Hair','HairCap','Twists'];
-  if(L.mustache)R.hide=[...R.hide,'Beard','BeardCap'];
   return {...R,ears:L.ears,finish:iris(L.eyes)};
 }
 // Throws one person away: their own materials and geometry. The body's file, shared with everybody built on it, stays.

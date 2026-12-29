@@ -6,7 +6,9 @@
 //     talk button, a remark in passing and a spoken question give the player stories they have not heard; nobody cold to them tells any
 //     self: who the crawler is in Ari (cleanSelf, ../self/self.js) or null. With it they go by that name, a few neighbors hear once that
 //     somebody new is about, and how that people is first taken shades what they will tell (never the score, never turning anyone away)
-//     {update(dt,me,ctx),deed(d),news(eventId,x,z),aimed,fade,talkable(me),rep,web,watch,dispose}
+//     {update(dt,me,ctx),deed(d),news(eventId,x,z),aimed,offer,fade,talkable(me),rep,web,watch,dispose}
+//     offer: what a press would do just now, in a few words for the screen ('talk to Maren'), or ''
+//   Anybody can be talked with: those with no entry in the book are given one for as long as they are about (passers.js)
 //   me: {x,y,z,fx,fz,yaw,press,crouch}   ctx: {hour,watching,aloft,leaving,busy (the press is wanted by something else)}
 import {cleanFaces,cleanFace,FACES_KEPT} from '../../journal/faces-data.js';
 import {gossipWeb,cleanGossip} from '../../gossip.js';
@@ -17,6 +19,7 @@ import {selfLine,selfWhat} from '../self/self.js';
 import {cultureOf,NEWS,NEWCOMER,treatBand} from '../self/cultures.js';
 import {createWatch} from './watch.js';
 import {createChat} from './chat.js';
+import {createPassers,MARK} from './passers.js';
 import {PLACE_SIGNS} from '../signs.js';
 import {toWorld} from '../plan.js';
 import {chunkAt} from '../config.js';
@@ -52,13 +55,18 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   // note: words after the line that are not part of it
   const quote=(id,line,s,note='')=>{if(line){const text=people[id].name+': "'+line.replace(/^"|"$/g,'')+'"';tell(text+note,s??seconds(text+note))}};
   life.personOf=id=>book.at[id];
+  const passers=createPassers({P,book});
+  // everybody within reach, those the player has turned to before named too; and whether two of them are under one roof, on one floor
+  const around=(x,z,r)=>{const list=life.near(x,z,r);for(const o of list)if(!o.person){const id=passers.known(o);if(id)o.person=id}return list};
+  const roofOf=q=>P.storeAt?.(q.x,q.z)||P.homeAt?.(q.x,q.z)||null,level=(o,me)=>!Number.isFinite(o.y)||!Number.isFinite(me.y)||Math.abs(o.y-me.y)<1.7;
+  const together=(o,me)=>level(o,me)&&roofOf(o)===roofOf(me);
 
   // how those met look, for the journal's portraits (journal/faces-data.js): written when first seen close, and again should they change
   const seenAs=cleanFaces(faces);let facesAt=0;
   function noteFaces(me){
     let fresh=false;
     for(const o of life.near(me.x,me.z,15)){
-      const id=o.person;if(!id||!(G.met[id]>0))continue;
+      const id=o.person;if(!id||!(G.met[id]>0))continue;   // (only the book's own people have a page there)
       const from=cleanFace(life.lookOf?.(o.id));if(!from||String(seenAs.get(id))===String(from))continue;
       seenAs.delete(id);seenAs.set(id,from);fresh=true;
     }
@@ -79,7 +87,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     for(const [id] of close)web.learn(id,{key:'self-'+who,text,about:'crawler',tone:0});
   }
 
-  function persist(){if(!watching)save({v:1,gossip:G,rep:R,book:saveBook(book,G),talk:chat.memories(),...(newcomer?{newcomer}:{})})}
+  function persist(){if(watching)return;const kept=passers.forget(G);save({v:1,gossip:kept,rep:passers.forget(R),book:saveBook(book,kept),talk:passers.forget(chat.memories()),...(newcomer?{newcomer}:{})})}
   const districtOf=(x,z)=>P.districtAt?.(x,z)||'';
 
   /* ---------- the law ---------- */
@@ -159,7 +167,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   }
   // each press goes on: who they are, something of theirs, the day's news and then the town's, someone they know, then small talk
   function speak(o,me){
-    const id=o.person,p=person(id);
+    const id=o.person??=passers.id(o),p=person(id);
     if(!talk||talk.person!==id)talk={person:id,step:0};
     talk.x=o.x;talk.z=o.z;life.attend?.(o.id,me.x,me.z,6);
     if(shut()){chat.cancel();quote(id,lines.refusal(p,context(id)));talk.step=0;return}
@@ -201,7 +209,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   /* ---------- alms ---------- */
   function alms(o,me){
     visit.alms.add(o.id);life.attend?.(o.id,me.x,me.z,4);
-    if(!(purse()>=1&&takeGems(1))){visit.alms.delete(o.id);tell('You have nothing to give. They shrug and wish you well anyway.');return}
+    if(!takeGems(1)){visit.alms.delete(o.id);tell('You have nothing to give. They shrug and wish you well anyway.');return}
     snd('gem');tell('You give a gem. '+ALMS[Math.floor(rng()*ALMS.length)]);
     const witnesses=life.near(me.x,me.z,12).map(q=>q.id);
     deed({kind:'charity',to:o.person||'',text:'{name} gave a gem to someone begging in the street',witnesses},me);
@@ -269,27 +277,37 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   const watch=createWatch({P,life,rng,say:tell,shout:()=>snd('aritorShout'),nameOf:id=>people[id]?.name,caught});
 
   /* ---------- open talk: out loud, and the small talk after the button's steps ---------- */
-  const chat=createChat({book,P,life,web,exchange,onVoice,saved:saved?.talk,rng,now,say:tell,quote,name:()=>self?.name||name(),what:()=>selfWhat(self),shut,seconds,knownOf,meet,persist,
+  const chat=createChat({book,P,life,near:around,who:o=>o.person||passers.id(o),together,web,exchange,onVoice,saved:saved?.talk,rng,now,say:tell,quote,name:()=>self?.name||name(),what:()=>selfWhat(self),shut,seconds,knownOf,meet,persist,
     refusal:p=>lines.refusal(p,context(p.id)),band:id=>lines.bandOf(context(id)),deed:d=>deed(d),chasing:()=>watch.W.chasers.map(c=>c.id),news:story});
 
   /* ---------- what a press would do ---------- */
-  // {kind:'fine'|'poster'|'steal'|'alms'|'talk', ...} or null
+  // {kind:'fine'|'poster'|'steal'|'alms'|'talk'|'asleep', ...} or null
   function talkable(me){
-    const around=life.near(me.x,me.z,STALL_TALK),here_=P.storeAt?.(me.x,me.z);
-    const ahead=(reach,ok)=>{let best=null,score=-1e9;for(const o of around){const d=dist(o,me);if(!ok(o,d)||d>reach(o))continue;const f=facing(me,o,d);if(f<0.6||P.storeAt?.(o.x,o.z)!==here_)continue;const s=f-d*0.15;if(s>score){score=s;best=o}}return best};
+    const list=around(me.x,me.z,STALL_TALK),after=watch.W.chasers.map(c=>c.id);
+    const ahead=(reach,ok)=>{let best=null,score=-1e9;for(const o of list){const d=dist(o,me);if(!ok(o,d)||d>reach(o))continue;const f=facing(me,o,d);if(f<0.6||!together(o,me))continue;const s=f-d*0.15;if(s>score){score=s;best=o}}return best};
     // at a post the fine can be paid, even with the chase on
     if(rep.bounty('crawler')>0){const o=ahead(()=>2.7,o=>o.faction&&o.id.startsWith('at'));if(o)return {kind:'fine',o}}
     const sheet=posters?posters.at(me):-1;if(sheet>=0)return {kind:'poster',sheet};
     if(me.crouch){const st=stallAt(me);if(st&&!visit.stalls.has(st.key)&&hourNow!==HOURS.night)return {kind:'steal',st}}
-    const poor=ahead(()=>TALK,o=>o.kind==='pauper'&&!o.id.startsWith('ev')&&!visit.alms.has(o.id));if(poor)return {kind:'alms',o:poor};
-    const o=ahead(o=>people[o.person].kind==='stall'?STALL_TALK:TALK,o=>o.person&&has(people,o.person));
-    return o?{kind:'talk',o}:null;
+    // (with nothing to give, one can still talk with them)
+    const poor=purse()>=1&&ahead(()=>TALK,o=>o.kind==='pauper'&&!o.id.startsWith('ev')&&!visit.alms.has(o.id));if(poor)return {kind:'alms',o:poor};
+    // somebody with an entry of their own a little before somebody passing
+    const named=ahead(o=>people[o.person].kind==='stall'?STALL_TALK:TALK,o=>o.person&&!o.person.startsWith(MARK)&&has(people,o.person));
+    const o=named||ahead(()=>TALK,o=>!after.includes(o.id));
+    return !o?null:o.asleep?{kind:'asleep',o}:{kind:'talk',o};
+  }
+  // the same in words for the screen. A hand on a stall's goods is not offered: whoever crouches at one knows what they are about
+  function offer(a){
+    if(!a)return '';
+    if(a.kind==='talk'){const id=a.o.person;return 'talk'+(id&&G.met[id]>0?' to '+people[id].short:'')}
+    return {fine:'talk about your fine',alms:'give a gem',poster:'read the poster'}[a.kind]||'';
   }
   function act(a,me,hour){
     if(a.kind==='fine')fine(a.o,me);
     else if(a.kind==='poster'){const r=posters.use(a.sheet,t);tell(r.line,r.torn?3:6);if(r.torn)snd('aritorShade')}
     else if(a.kind==='steal')pocket(a.st,me,hour);
     else if(a.kind==='alms')alms(a.o,me);
+    else if(a.kind==='asleep')tell('They are fast asleep.',2.5);
     else speak(a.o,me);
   }
 
@@ -354,7 +372,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
       if(o)quote(r.to,lines.reaction(person(r.to),d.kind,context(r.to)));
       return r;
     },
-    get aimed(){return !!aimed},
+    get aimed(){return !!aimed},get offer(){return offer(aimed)},
     get fade(){return fade},
     dispose(){if(gone)return;chat.dispose();watch.stop();persist();gone=true;posters?.dispose();if(life.personOf)life.personOf=null},
   };
