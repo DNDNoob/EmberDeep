@@ -94,6 +94,12 @@ Open talk with any character, typed or spoken (`docs/conversations.md`). The mod
 Body: `{"name": "Gorrum Ironhand", "short": "Gorrum", "player": {"name": "Zed"}, "words": "I have a sister who bakes", "line": "Bread!"}`.
 Asked in the background after a line is shown, when the player said four words or more. Reply: `{"warmth": 1, "remember": "Zed has a sister who bakes", "news": "", "fact": ""}`, or `{}`. `remember` is one fact the player told about themself; anything the player's words don't back up is dropped. `warmth` is 1, 0 or -1.
 
+`POST /emberdeep/choices`
+Body (`choicesRequest` in `src/conversation.js`): `{"name": "Gorrum Ironhand", "short": "Gorrum", "player": {"name": "Zed"}, "line": "Bread! You like bread?", "words": "what do you eat"}`.
+Asked once a turn's lines are all in: what the player could say back to the first answer. The model writes plain text, one reply a line.
+Reply: `{"text": "..."}`, or `{}`; the game tidies it (`cleanChoices`) and keeps up to 3. A helper without this endpoint is fine: the ready replies stay.
+`choices` in `tools/mimic_brain.py` and `choicesAsk` in `src/ai/brain-prompts.js` must stay word for word alike.
+
 `POST /emberdeep/system`
 Body: `{"question": "...", "history": [{"who": "player", "text": "..."}, {"who": "ai", "text": "..."}], "facts": [{"title": "...", "text": "..."}], "player": "Zed"}`.
 The System AI computer in the lobby. `facts` are the topic chunks the game picked for the question (3,000 characters at most); the model answers only from them. Reply: `{"answer": "..."}`, two to four short plain sentences that the game reads aloud. If this fails, the System AI reads the best matching fact itself.

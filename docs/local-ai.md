@@ -9,6 +9,7 @@ server when the browser can't keep up. With both unavailable, the built-in lines
 | Merchants' lines, riddles, judging answers, the mimic's pick | Qwen3 1.7B (WebLLM, `Qwen3-1.7B-q4f16_1-MLC`, or `q4f32_1` without `shader-f16`) | about 1 GB, about 2 GB of graphics memory | Apache-2.0 | the AI helper, then built-in lines |
 | System AI answers (the lobby's fourth computer) | Qwen3 1.7B (same model as above) | the same download | Apache-2.0 | the AI helper (`/system`), then the archives only (the best matching facts, read aloud) |
 | Open talk with a character, and what is worth remembering from it (`/talk`, `/notes`) | Qwen3 1.7B (same model as above) | the same download | Apache-2.0 | the host's AI, the AI helper, then the character's own lines (and no notes) |
+| Follow-up replies the player can pick (`/choices`) | Qwen3 1.7B (same model as above); waits behind any `/talk` | the same download | Apache-2.0 | the host's AI, the AI helper, then the ready replies stay |
 | Speech to text, for talking out loud to characters | Whisper base.en (transformers.js; WebGPU fp32 encoder with a q4 decoder, otherwise WebAssembly q8), loaded only once the player's mic is on | about 80 to 200 MB (not measured) | MIT code, Apache-2.0 original weights; the ONNX copy is marked "verify" in `docs/licenses.md` | the AI helper's `/transcribe`, then nothing is heard |
 | Live NPC voices | Kokoro 82M v1.0 (kokoro-js; WebGPU fp32, otherwise WebAssembly q8) | about 330 MB on WebGPU, about 90 MB without | Apache-2.0 | the voice server, then captions |
 | The Fabricator's text props | Qwen2.5 Coder 1.5B (WebLLM, `Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC`), only once the Fabricator is opened | about 0.9 GB | Apache-2.0 | the fabrication service |
@@ -47,9 +48,10 @@ nobody installs anything.
 
 - Order for a guest: the model in their browser, then the host's AI, then their own helper address (only useful on
   the host's home network). Voices: Kokoro in their browser, then the host's voice server, then their own.
-- The host only answers the game's own asks (`/npc`, `/riddle`, `/judge`, `/pick`, `/system`, `/forge`, `/talk`, `/notes`, and a spoken line), checks every
+- The host only answers the game's own asks (`/npc`, `/riddle`, `/judge`, `/pick`, `/system`, `/forge`, `/talk`, `/notes`, `/choices`, and a spoken line), checks every
   field, caps the size (16,000 characters of JSON, 400 characters of speech, 4 MB of audio back), and limits each guest
-  to 2 asks waiting, 20 asks and 40 spoken lines a minute, with 4 at a time for the whole room.
+  to 2 asks waiting, 20 asks, 20 follow-up replies (`/choices`) and 40 spoken lines a minute, with 4 at a time for the whole room
+  (a `/talk` may go one past the waiting limits, so follow-ups and notes never shut a reply out).
 - When someone else hosts, or the host shares nothing, guests use their own computer or the built-in lines.
 - The riddler and the mimic already ran on the host; the Fabricator has its own host access (`src/fabrication-access.js`).
 - `node tools/host_relay_check.mjs` checks the round trip, the refusals and the limits without a browser.

@@ -411,6 +411,7 @@ the sunset, and leaves by walking back through it. The line in `FOREWORD` shows 
 - **On the screen** (`words` in `room.js`): a line near the bottom names what use would do just now ("E talk to Maren", "E sit"), and the bottom
   left corner keeps the keys of the journal and the map in view (touch has its own buttons; a controller finds both on the pause panel). These
   only name controls. What a stall's goods, a street event or a curio is about stays for the player to find ("No hints", `docs/strange-doors.md`).
+  While the reply list is open nobody else is offered a word ("talk to …" is hidden), and on a narrow screen (900 px or less) the keys give way to it.
 - **The journal and its map** open here on every kind of visit, the Door Archive's too (elsewhere an archive replay has no journal).
 
 Check it with `node tools/aritor_room_test.mjs` (`--node` for the walking half alone, a few seconds; the browser half needs a built `index.html`).
@@ -489,12 +490,11 @@ robes with white stripes, they serve on the northern front, where acolytes also 
 Generated names are Koshan: about a third carry a Holy Name (`HOLY_NAMES`, shared, never by neighbors), and surnames follow a trade or place.
 Person ids are spot ids and stay; a save made earlier keeps its old names in its journal copy until the next visit.
 
-- **Talk:** use while looking at anybody (2.3 m; 3.2 m across a market stall), in the same room and on the same floor. Each press goes on: who they are, something of theirs,
-  the day's stories they have that the player has not heard (one a press, at most two) and then the town's own news, someone they know, then
-  small talk. Nobody who thinks little of the player tells any news. No panel, and walking away ends it. The hated and enemies of the state are refused.
+- **Talk:** use while looking at anybody (2.3 m; 3.2 m across a market stall), in the same room and on the same floor. They greet and the reply
+  list opens ("Open talk" below); walking away ends it. The hated and enemies of the state are refused, and somebody asleep is left to sleep.
   The door, the dial, a curio and a street event's target take the press first.
 - **Passers-by:** a grown passer-by becomes a lasting person on the first press (`made.js`, "The crowd" under Jobs). Everybody else, and
-  everybody once that list is full or when spoken to aloud (`passers.js`), is given an entry in the book for the visit: a Koshan name, a role
+  everybody once that list is full or when spoken to aloud (`passers.js`; the reply list opens on them too), is given an entry in the book for the visit: a Koshan name, a role
   and a line about their work by kind (`WALKS`; add a row for a new kind), traits and one detail, from the hash of who they are. The same body is
   the same person while it is about; whoever stands at a spot of the plan is the same on every visit. They have no ties and no news, they are
   hidden from anything that lists `book.people`, and nothing of theirs is saved or put in the journal. `node tools/aritor_passers_test.mjs`.
@@ -527,8 +527,12 @@ Everybody can be talked with, through `src/conversation.js` (`docs/conversations
 - **Out loud:** with the microphone on, people within 5 feet hear the player (the 3 nearest at most; across a stall's counter counts),
   not through the wall of a store or a home, not a guard giving chase, nobody while flying. They stop, face the player and answer in turn. A question after news ("any news?", "heard anything?", "any rumors?") put to someone with an unheard story gets that story,
   and it goes in the journal. When nobody will talk (hated, or an enemy of the state), whoever was spoken to says so. Children are captions only.
-- **The talk button:** its steps as above (someone talked with on an earlier visit greets from what they remember), then the player asks one of
-  `suggest()`'s questions and they answer. Remarks in passing wait while anybody is talking.
+- **The talk button** (`replies.js`): they greet (the first time with their name and role; someone talked with on an earlier visit greets from
+  what they remember) and a reply list opens low on the screen: three replies (`docs/conversations.md`), then the topics that still have
+  something behind them ("Heard any news?": a story first, then the town's talk; "Tell me about yourself"; "Who do you know around here?"),
+  Speak, Say something… and Goodbye. The player keeps looking and walking: number keys, or arrows / d-pad and Use, or a tap; T types. Use picks a row only while the player is turned to whoever the list is open on; turned to anything else, it shuts the list and does that. It
+  shuts on Goodbye, Q / B (Esc too when the page gets it: with the mouse captured it pauses instead), walking off, a press toward something else, a chase or taking flight. The panel shows their latest line, so it
+  is not captioned too; others chiming in are. Nobody who refuses to talk gets a list. Remarks in passing wait while anybody is talking.
 - **Memory:** saved as `talk` beside gossip and reputation, the 60 most recent people actually talked with. What `/notes` finds goes the
   market's way: news into the web, facts onto the profile, and kind or rude words as a deed, once a person a visit.
 

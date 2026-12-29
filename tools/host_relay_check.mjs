@@ -41,8 +41,21 @@ assert.deepEqual(guest.hostShares(), {brain: true, voice: true});
 // an ask goes to the host's helper and comes back
 assert.deepEqual(await guest.ask('/npc', {who: 'Ossi'}, 1000), {line: 'hello Ossi'});
 // open talk and its notes are the game's own asks too
-for(const path of ['/talk', '/notes']) assert.deepEqual(await guest.ask(path, {who: 'Gorrum'}, 1000), {line: 'hello Gorrum'});
-assert.deepEqual(helperCalls.slice(-2), ['/talk', '/notes']);
+for(const path of ['/talk', '/notes', '/choices']) assert.deepEqual(await guest.ask(path, {who: 'Gorrum'}, 1000), {line: 'hello Gorrum'});
+assert.deepEqual(helperCalls.slice(-3), ['/talk', '/notes', '/choices']);
+// follow-ups and notes waiting never shut a reply out, and follow-ups don't use up a guest's asks
+{
+  const gate = [];
+  const busy = createAiRelay({send: m => { if(m.k === 'aiAns') busy.done.push(m); }, sendBinary(){}, hostId: () => null, sharing: () => ({any: true, brain: true}),
+    helper: path => new Promise(r => gate.push({path, r})), speech: async () => null, offers: async () => ({})});
+  busy.done = [];
+  for(const [q, path] of [['1', '/choices'], ['2', '/notes'], ['3', '/choices'], ['4', '/talk']]) busy.onMessage({k: 'aiAsk', q, path, body: {}}, 'G');
+  assert.deepEqual(gate.map(g => g.path), ['/choices', '/notes', '/talk']);
+  for(const g of gate.splice(0)) g.r({}); await tick(); await tick();
+  for(let i = 0; i < LIMITS.perMinute.more + 3; i++){ busy.onMessage({k: 'aiAsk', q: 'm' + i, path: '/choices', body: {}}, 'G'); gate.splice(0).forEach(g => g.r({})); await tick(); await tick(); }
+  busy.onMessage({k: 'aiAsk', q: 't', path: '/talk', body: {}}, 'G'); assert.equal(gate.length, 1);
+  gate[0].r({});
+}
 // a path the game doesn't use never leaves the guest, and the host refuses one sent by hand
 assert.equal(await guest.ask('/admin', {who: 'x'}, 200), null);
 const before = helperCalls.length;

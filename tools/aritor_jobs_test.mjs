@@ -262,6 +262,18 @@ for(const j of JOBS){
   const rec=store[MADE_KEY].people[0];assert.ok(rec.name&&rec.role&&rec.details.length>=3&&rec.secret);
   assert.ok(bk.people[rec.id]);
   const bk2=cityBook(P);loadFolk(o,bk2);assert.deepEqual(bk2.people[rec.id].name,bk.people[rec.id].name,'kept for this crawler');
+  // with the reply list holding the press (society.js holds), a job's person and a passer-by are left be
+  {
+    const job=READY.find(q=>q.steps[0].who&&['talk','check'].includes(q.steps[0].kind)&&!q.steps[0].lang);assert.ok(job&&v.engine.take(job.id),'a job with somebody to see');
+    const part=v.engine.targets().find(q=>q.job.id===job.id),steps=()=>v.engine.state.active[job.id]?.i;
+    let me=null;const eye=new THREE.Vector3(part.at.x,v.engine.places.floor(part.at.x,part.at.z)+1.6,part.at.z);
+    for(let i=1;i<90;i++)life.update(DT,20+i*DT,eye,{state:{hour:6}});
+    for(let i=0;i<16&&!me;i++){const a=i/16*Math.PI*2,c=look(part.at.x+Math.sin(a)*1.3,part.at.z+Math.cos(a)*1.3,part.at.x,part.at.z,eye.y);
+      v.update(0.3,c);v.update(0.3,c);if(v.label()==='talk'||v.label()==='try')me=c}
+    assert.ok(me,'somebody to talk to');
+    const was=steps(),said=lines.length;v.update(DT,{...me,press:true},{hold:true});assert.ok(!v.used&&steps()===was&&lines.length===said,'the press is the list\'s');
+    v.update(DT,{...me,press:true});assert.ok(v.used,'and the job\'s when it is not');
+  }
   // the party: the leader's list is taken, checked
   assert.ok(sent.some(([k])=>k==='jobs'),'the day is told to the party');
   const host=sent.filter(([k])=>k==='jobs').at(-1)[1];

@@ -1,9 +1,9 @@
 /* ---------- Talking with the maze's characters ----------
    The glue between the rules of open talk (src/conversation.js), the player's microphone (src/ai/listen.js) and the game:
-   who is in earshot, the talk panel's replies and suggestions, what each character remembers, the captions, what friends
+   who is in earshot, the talk panel's replies and suggestions, the Speak row's one listen, what each character remembers, the captions, what friends
    are told, and the o.exchange / o.onVoice that door rooms get. game.js hands everything in through X and calls in; this
    file never imports game.js. */
-import {createExchange,cleanMemory,cleanWords,noteTurn,suggest,greeting,readTime,EARSHOT_FT} from './conversation.js';
+import {createExchange,cleanMemory,cleanWords,noteTurn,suggest,mergeChoices,greeting,readTime,EARSHOT_FT} from './conversation.js';
 import {createListener} from './ai/listen.js';
 import {ears,localAiEnabled} from './ai/local-ai.js';
 import {personaOf} from './characters/index.js';
@@ -14,6 +14,9 @@ const FT_PER_UNIT=1/(0.546*0.3048);
 // between the two bodies, not their centers: 0.3 m of character and 0.2 m of player
 const BODIES_FT=0.5/0.3048;
 const HEARD_UNITS=2.5,LEAVE_UNITS=2.5,SCAN_MS=200,QUEUE_MS=15000,BOUGHT_MS=90000;
+// one listen from the Speak row: until this much quiet after words, or this long; and how long to wait for the mic and the ears
+const ONCE_MS=10000,ONCE_HUSH_S=0.9,ONCE_WAIT_MS=60000,ALONE_MS=3000;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const MEMORY_KEY='npcMemory';
 export const NO_EARS_HINT='Characters can hear you once Run AI on this computer is on in Settings.';
 const clip=(s,n)=>String(s??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,n);
@@ -35,7 +38,7 @@ export function createNpcTalk(X){
 
   /* ----- the asks ----- */
   const ask=path=>(body,{signal}={})=>X.brainPost(path,body,20000,{signal,noWait:true});
-  const askTalk=ask('/talk'),askNotes=ask('/notes');
+  const askTalk=ask('/talk'),askNotes=ask('/notes'),askChoices=ask('/choices');
 
   /* ----- the maze ----- */
   let talker=null,line='',pending=null,bought=null;
@@ -51,6 +54,15 @@ export function createNpcTalk(X){
   const player=()=>({name:X.myName(),what:'a level '+X.plLevel()+' delver'});
   const maze=createExchange({
     ask:askTalk,notes:askNotes,memory,player,scene,
+    // follow-up replies are only worked out while there is a panel to show them
+    choices:(body,o)=>panel()?askChoices(body,o):null,
+    onChoices:({list})=>{
+      const t=panel();if(!t)return;
+      t.ai=list;
+      if(!t.sugg)return;
+      const at=(t.opts||[]).findIndex(q=>q.reply);
+      t.sugg=mergeChoices(t.sugg,list,{keep:t.moved&&at>=0?t.sel-at:-1});X.paint();
+    },
     speak:(id,text,{person})=>X.speak(text,{speaker:speakerOf(id),pos:{x:person.n.x,z:person.n.z}}),
     hush:id=>X.stopSpeaker(speakerOf(id)),
     onLine:({id,line:text,person})=>{
@@ -106,7 +118,7 @@ export function createNpcTalk(X){
     const said=cleanWords(words);if(!said||!people.length)return false;
     const t=panel();
     if(t){
-      t.chat={you:said,text:'...',thinking:true};t.sugg=null;
+      t.chat={you:said,text:'...',thinking:true};t.sugg=t.ai=null;
       // the one at the counter answers first
       if(maze.lastWith&&maze.lastWith!==t.npc.type)maze.leave(maze.lastWith);
       X.stopSpeaker(speakerOf(t.npc.type));
@@ -133,22 +145,28 @@ export function createNpcTalk(X){
     }else{m.met=1;m.last=now}
     save();
   }
-  // the "Talk" options: things to say, kept until the next reply so moving the selection doesn't reshuffle them
+  // the "Talk" options: things to say, kept until the next reply so moving the selection doesn't reshuffle them, then Speak.
+  // t.moved (game.js moveTalk): the selection has moved since this list appeared
   function options(t){
     const p=personaFor(t.npc);if(!p)return [];
-    t.sugg??=suggest(p,memory(t.npc.type));
-    return t.sugg.map((s,i)=>({head:i?undefined:'Talk',label:s.label,sub:'',cost:'',say:true,fn:()=>deliver(s.label,mazePeople())}));
+    if(!t.sugg){
+      const ready=suggest(p,memory(t.npc.type)).map(s=>s.label);
+      t.sugg=t.ai?mergeChoices(ready,t.ai):ready;t.moved=false;
+    }
+    const sp=speakRow();
+    return [...t.sugg.map((label,i)=>({head:i?undefined:'Talk',label:esc(label),sub:'',cost:'',say:true,reply:true,fn:()=>deliver(label,mazePeople())})),
+      {label:sp.label,sub:'',cost:'',say:true,dim:sp.off,fn:listenOnce}];
   }
   // a shop, gift or menu option was used: its own words replace the chat
   function used(t,q){
     if(!personaFor(t.npc))return;
-    t.chat=null;pending=null;maze.leave(t.npc.type);
+    t.chat=null;t.sugg=t.ai=null;pending=null;maze.leave(t.npc.type);
     if(/gem/.test(q.cost||''))bought={what:q.label,at:performance.now()};
     if(t.line&&t.line!==t.noted){t.noted=t.line;noteTurn(memory(t.npc.type),'npc',t.line,Date.now());save()}
   }
   function closed(t){
     if(!t?.npc||!personaFor(t.npc))return;
-    pending=null;maze.leave(t.npc.type);
+    pending=null;maze.leave(t.npc.type);cancelListen();
   }
 
   /* ----- a friend's reply ----- */
@@ -173,6 +191,8 @@ export function createNpcTalk(X){
   function roomExchange(opts={}){
     const voiceOf=id=>opts.voiceOf?.(id)||{};
     const ex=createExchange({...opts,ask:askTalk,notes:askNotes,
+      // wantChoices: false while the place has nowhere to show them
+      choices:opts.onChoices?(body,o)=>opts.wantChoices?.()===false?null:askChoices(body,o):undefined,
       speak:(id,text)=>{const v=voiceOf(id);return v.speaker?X.speak(text,{speaker:v.speaker,pos:v.pos}):null},
       hush:id=>{const v=voiceOf(id);if(v.speaker)X.stopSpeaker(v.speaker)}});
     const hear=ex.hear;
@@ -236,8 +256,26 @@ export function createNpcTalk(X){
     if(tapped){listener.detach();dropCopy()}
     people=[];
   }
+  /* ----- the Speak row: one hands-free listen ----- */
+  let once=null,shownSpeak='';   // {at: asked, from: listening since, or 0}
+  function listenOnce(){
+    if(once)return;
+    if(!canListen()){X.say(NO_EARS_HINT,5);return}
+    const mine=once={at:performance.now(),from:0};
+    if(X.voiceMode()==='off')Promise.resolve(X.setVoiceMode('ptt')).then(()=>{
+      if(X.voiceMode()==='off'){if(once===mine)once=null}   // no microphone: mpVoiceSet said so
+      else X.say('Voice is on as push to talk. You can change it in Settings.',4);
+    }).catch(e=>console.warn(e));
+  }
+  function cancelListen(){if(once){once=null;listener?.setActive(false)}}
+  function speakRow(){
+    const key=controlLabel('voice');
+    return {label:once?once.from?'Listening...':'Getting ready to listen...':key?'Speak (hold '+key+')':'Speak',off:!canListen()};
+  }
+
   function micTick(){
     const mode=X.voiceMode(),stream=X.VOX.stream,now=performance.now();
+    if(once&&(X.state()==='title'||!canListen()||!once.from&&now-once.at>ONCE_WAIT_MS))once=null;
     // nobody to talk to on the title screen, so no copy of the mic is held there
     if(mode==='off'||!stream||X.state()==='title'){micOff();return}
     listener??=createListener({context:()=>X.audio(),ears,helper,saying,onHeard:heard});
@@ -250,14 +288,21 @@ export function createNpcTalk(X){
       warming=true;const go=()=>{warming=false;ears.warm()};
       if(window.requestIdleCallback)requestIdleCallback(go,{timeout:2000});else setTimeout(go,500);
     }
-    listener.setMode(mode);
+    listener.setMode(once?'ptt':mode);
     const may=mayListen();
     if(!may)people=[];
     else if(now-scanned>=SCAN_MS){
       scanned=now;people=X.state()==='room'?roomPeople():mazePeople().filter(p=>p.dist<=EARSHOT_FT);
       if(people.length&&X.state()!=='room'){lastPeople=people;lastAt=now}
     }
-    const on=may&&people.length>0&&canListen(),ptt=mode==='ptt',down=ptt&&(held('voice',X.keys)||X.touch.talk);
+    const on=may&&people.length>0&&canListen(),ptt=mode==='ptt'||!!once;
+    let down=ptt&&(held('voice',X.keys)||X.touch.talk);
+    if(once){
+      if(on&&(once.from||canHear())){
+        once.from||=now;down=true;
+        if(now-once.from>ONCE_MS||listener.hush>ONCE_HUSH_S){down=false;once=null}
+      }else if(once.from||!people.length&&now-once.at>ALONE_MS)once=null;
+    }
     if(on){listener.setActive(true);if(down)listener.press();else listener.release()}
     else{listener.release();listener.setActive(false)}
     const live=on&&(!ptt||down);
@@ -266,6 +311,8 @@ export function createNpcTalk(X){
 
   function tick(){
     micTick();
+    const row=speakRow().label;
+    if(row!==shownSpeak){shownSpeak=row;if(panel())X.paint()}
     const now=performance.now();
     if(pending){
       if(now-pending.at>QUEUE_MS)pending=null;
@@ -287,7 +334,7 @@ export function createNpcTalk(X){
   }
 
   return {
-    opened,options,used,closed,say:words=>deliver(words,mazePeople()),heard,tick,earLine,remoteLine,
+    opened,options,used,closed,say:words=>deliver(words,mazePeople()),heard,tick,earLine,remoteLine,listenOnce,speakRow,cancelListen,
     roomExchange,onVoice,memory,
     speaks:n=>{
       if(n===talker)return true;
@@ -296,8 +343,8 @@ export function createNpcTalk(X){
     // is there any way to write out what the player says?
     canListen,micOff,
     // a new floor, the title, death or a door room: whatever was being said stops
-    reset(){maze.cancel();remote.clear();pending=null;talker=null;line='';people=[];lastPeople=[];bought=null},
-    roomClosed(){for(const ex of exchanges)ex.cancel();exchanges.clear();regs.clear()},
+    reset(){cancelListen();maze.cancel();remote.clear();pending=null;talker=null;line='';people=[];lastPeople=[];bought=null},
+    roomClosed(){cancelListen();for(const ex of exchanges)ex.cancel();exchanges.clear();regs.clear()},
     get maze(){return maze},
     get listener(){return listener},
     get copy(){return copy},

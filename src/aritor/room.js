@@ -210,6 +210,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       face:()=>posterFace({appearance:o.load?.('appearance',0),jacketColor:o.load?.('jacketColor',0),face:S.self?{style:'lifelike',face:S.self.look.face}:o.load?.('face',null)}),
       // open talk, by voice and by the talk button (people/chat.js)
       exchange:o.exchange&&(opts=>o.exchange(opts)),onVoice:o.onVoice&&(voice=>o.onVoice(voice)),
+      // the Speak row of the reply list (people/replies.js): one listen
+      speakRow:o.speakRow&&(()=>o.speakRow()),listen:()=>o.listenOnce?.(),unlisten:()=>o.cancelListen?.(),
       put:(x,z,yaw)=>put(x,z,yaw,0),adopt:(q,me)=>!!jobs?.takes(q,me),onHeard:k=>jobs?.onHeard(k),speech:(id,line)=>jobs?.speech(id,line),
       // the job board has its own board; the wanted posters go on the others
       posters:createPosters({P:{...P,boards:(P.boards||[]).filter(q=>q!==jobBoard(P))},materials:C.materials,scene:C.W.scene})});
@@ -305,13 +307,20 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const aloft=()=>below()||!!fly?.high(walker.b)||!!ride?.riding||!!ride?.roof;   // [fly] the door and the dial are out of reach from up there
   const atDoor=()=>{const d=C.P.place('door');return !aloft()&&near(d,1.9)&&facing(d)},atDial=()=>{const d=C.P.place('dial');return !aloft()&&near(d,2.2)&&facing(d)};
   let curious=false;
+  // the reply list beside somebody (people/replies.js): arrows and d-pad pick a row, number keys and T act, Q shuts it, a tap chooses
+  Object.defineProperty(S,'listOpen',{get:()=>!!society?.list.id});
+  S.listKey=e=>!!society?.list.key(e);
+  S.everyonePlays=true;S.choose=i=>!!society?.list.choose(i);
+  const nav={up:false,down:false};
   // a ferry's plank within reach, from either end
   const plank=()=>aloft()||leaving?null:ferry?.reach(Math.sin(S.yaw),-Math.cos(S.yaw));
   const carriageAt=()=>aloft()||leaving?null:coach?.aimed(Math.sin(S.yaw),-Math.cos(S.yaw));
   S.aimed=()=>gate?!leaving&&gate.aimed():!!S.world&&!leaving&&(!!aimedSeat/* sitting */||!!tide?.aimed||!!bard?.aimed||atDoor()||atDial()||!ride?.riding&&!!ride?.near(S.yaw)||curious||!!events?.aimed||!!jobs?.aimed||!!trade?.aimed||!!society?.aimed||!!plank()||!!carriageAt());
-  const street=(dt,input,press)=>{
-    const b=walker.b,taken=!!seats?.seat/* sitting */||atDoor()||atDial()||ride.riding||ride.near(S.yaw)||!!carriageAt(),me={x:b.x,y:b.y,z:b.z,yaw:S.yaw,pitch:S.pitch,fx:Math.sin(S.yaw),fz:-Math.cos(S.yaw),press:press&&!taken&&!A.watching&&!leaving};
-    const seen=curios.update(dt,me,!!input.press&&!A.watching&&!taken);curious=seen.aimed;if(seen.used)me.press=false;
+  // whether the reply list has the press (society.js holds): then it picks a row, and sits nobody down, boards nothing and stops nobody
+  const listHolds=()=>!!society?.holds({x:walker.b.x,y:walker.b.y,z:walker.b.z,fx:Math.sin(S.yaw),fz:-Math.cos(S.yaw),crouch:(walker.b.crouchBlend||0)>0.5});
+  const street=(dt,input,press,hold)=>{
+    const b=walker.b,taken=!!seats?.seat/* sitting */||atDoor()||atDial()||ride.riding||ride.near(S.yaw)||!hold&&!!carriageAt(),me={x:b.x,y:b.y,z:b.z,yaw:S.yaw,pitch:S.pitch,fx:Math.sin(S.yaw),fz:-Math.cos(S.yaw),press:press&&!taken&&!A.watching&&!leaving};
+    const seen=curios.update(dt,me,!!input.press&&!A.watching&&!taken&&!hold);curious=seen.aimed;if(seen.used)me.press=false;
     const used=me.press,hour=sky.hour;
     events.update(dt,me,hour);
     tide.update(dt,{...me,press:me.press&&!seen.aimed&&!events.aimed&&!events.used},sky,{watching:A.watching,aloft:aloft()||!!leaving});
@@ -319,11 +328,13 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     // the price slates, then the townsfolk, get the press only when the door, the dial, a curio and the street event have no use for it
     const busy=taken||seen.aimed||events.aimed||events.used||tide.aimed||bard.aimed||bard.used,crouch=(b.crouchBlend||0)>0.5;
     const at={x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch,fx:me.fx,fz:me.fz},up=aloft()||!!leaving;
-    jobs?.update(dt,{...at,press:used&&!busy},{busy,aloft:up});
-    const worked=!!jobs?.used,wanted=busy||!!jobs?.aimed;
+    jobs?.update(dt,{...at,press:used&&!busy},{busy,aloft:up,hold});
+    const worked=!!jobs?.used,wanted=busy||!hold&&!!jobs?.aimed;
     trade?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch,press:used&&!busy&&!worked,crouch},{day:Math.floor(sky.t),hour,watching:A.watching,busy:wanted,aloft:aloft()||!!leaving});
-    society?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,fx:me.fx,fz:me.fz,press:used&&!busy&&!worked&&!trade?.used,crouch},{hour,watching:A.watching,aloft:aloft(),leaving:!!leaving,busy:wanted||!!trade?.aimed||!!plank(),quiet:tide.speaking||bard.speaking});
-    jobs?.after(dt,{...at,press:used&&!busy&&!worked&&!trade?.used&&!society?.aimed},{busy:busy||!!trade?.aimed||!!society?.aimed||!!plank(),aloft:up});
+    const nu=!!input.navUp,nd=!!input.navDown,step=nu&&!nav.up?-1:nd&&!nav.down?1:0;nav.up=nu;nav.down=nd;
+    society?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,fx:me.fx,fz:me.fz,press:used&&!busy&&!worked&&!trade?.used,crouch,
+      tap:press&&!A.watching,nav:step,back:!!input.back},{hour,watching:A.watching,aloft:aloft(),leaving:!!leaving,busy:wanted||!!trade?.aimed||!!plank(),quiet:tide.speaking||bard.speaking});
+    jobs?.after(dt,{...at,press:used&&!busy&&!worked&&!trade?.used&&!society?.aimed},{busy:hold||busy||!!trade?.aimed||!!society?.aimed||!!plank(),aloft:up});
     // the gadoscope: a narrow view while use is held; looking about stays as it was, only finer
     zoom+=((seen.zoom?0.18:1)-zoom)*(1-Math.exp(-dt*9));const fov=CAMERA.fov*zoom+ride.fov;if(Math.abs(main.fov-fov)>1e-3){main.fov=fov;main.updateProjectionMatrix()}
   };
@@ -350,23 +361,24 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     C.P.coaches.set(city_.t,dt,{eye:main.position,jumps:city_.jumps,people:[...C.life.standing(),...(ride.riding||seats.seat?[]:[b]),...[...(o.roomPeers?.()?.values?.()||[])].map(q=>q.pose).filter(q=>Number.isFinite(q?.x+q?.z))]});coach.carry(S);
     if(A.watching&&(S.fb||S.cb)){const p=S.fb?ferry.apply(S.fb):coach.apply(S.cb);if(p){Object.assign(b,p);last.x=b.x;last.z=b.z}}
     if(A.watching){fly.reset();/* [fly] */ride.update(dt,S,input,false,true)}
-    let pressed=false;
+    let pressed=false,hold=false;
     if(!A.watching){
       let press=!!input.press&&!S.was;S.was=!!input.press;pressed=press;
       // sitting: moving or pressing gets you up; a press that nothing else wants sits you down (in a carriage it asks to get down)
-      if(coach.riding>=0){coach.input(press,Math.hypot(input.mx||0,input.my||0)>0.35||!!input.jump);press=pressed=false}
+      hold=listHolds();
+      if(coach.riding>=0){coach.input(press&&!hold,Math.hypot(input.mx||0,input.my||0)>0.35||!!input.jump);if(!hold)press=pressed=false}
       else if(seats.seat){if(press||Math.hypot(input.mx||0,input.my||0)>0.35||input.jump){seats.stand(b);last.x=b.x;last.z=b.z;walker.pj=!!input.jump;o.snd('cabinCreak',{v:0.25})}press=pressed=false}
-      const free=!seats.seat&&!leaving&&!aloft()&&!atDoor()&&!atDial()&&!ride.near(S.yaw)&&!curious&&!events?.aimed&&!tide?.aimed&&!bard?.aimed&&!jobs?.aimed&&!trade?.aimed&&!society?.aimed&&!carriageAt();
-      aimedSeat=(free||below()&&!seats.seat&&!leaving)&&b.y<walk.ground(b.x,b.z,b.y)+0.2?seats.near(b.x,b.z,Math.sin(S.yaw),-Math.cos(S.yaw),S.pitch,below()||C.P.civicAt(b.x,b.z)?b.y:undefined):null;
-      if(press&&aimedSeat&&seats.sit(aimedSeat,b)){press=pressed=false;aimedSeat=null;o.snd('cabinCreak',{v:0.35})}
-      if(press&&!leaving&&!atDoor()&&!atDial()&&!ride.near(S.yaw)&&!aloft()&&!seats.seat&&coach.press(Math.sin(S.yaw),-Math.cos(S.yaw))){press=pressed=false;aimedSeat=null}
+      const free=!seats.seat&&!hold&&!leaving&&!aloft()&&!atDoor()&&!atDial()&&!ride.near(S.yaw)&&!curious&&!events?.aimed&&!tide?.aimed&&!bard?.aimed&&!jobs?.aimed&&!trade?.aimed&&!society?.aimed&&!carriageAt();
+      aimedSeat=(free||below()&&!hold&&!seats.seat&&!leaving)&&b.y<walk.ground(b.x,b.z,b.y)+0.2?seats.near(b.x,b.z,Math.sin(S.yaw),-Math.cos(S.yaw),S.pitch,below()||C.P.civicAt(b.x,b.z)?b.y:undefined):null;
+      if(press&&aimedSeat&&seats.sit(aimedSeat,b)){society?.list.close();press=pressed=false;aimedSeat=null;o.snd('cabinCreak',{v:0.35})}
+      if(press&&!hold&&!leaving&&!atDoor()&&!atDial()&&!ride.near(S.yaw)&&!aloft()&&!seats.seat&&coach.press(Math.sin(S.yaw),-Math.cos(S.yaw))){society?.list.close();press=pressed=false;aimedSeat=null}
       if(!leaving){lookStep(S,dt,(input.lx||0)*zoom,(input.ly||0)*zoom,MOVE.roomPitch);
         // [fly] flying or falling takes the body over from the walker, which then must not snap back to where it was
         if(seats.seat){ride.update(dt,S,input,false,false);walker.pj=!!input.jump;walker.ev=null}   // sitting
-        else if(ride.update(dt,S,input,press&&!atDoor()&&!atDial(),false)){pressed=false;walker.pj=!!input.jump;walker.ev=null}
+        else if(ride.update(dt,S,input,press&&!hold&&!atDoor()&&!atDial(),false)){pressed=false;walker.pj=!!input.jump;walker.ev=null}
         else if(!below()&&fly.step(dt,b,input,S.yaw,C.W.tide||0)){ride.roof=false;last.x=b.x;last.z=b.z;walker.pj=!!input.jump;walker.ev=null}else walker.step(dt,input,S.yaw)}
-      if(press&&!leaving&&free&&!aimedSeat){const r=plank();if(r){ferry.step(r);press=pressed=false}}
-      if(press&&!leaving){
+      if(press&&!leaving&&free&&!aimedSeat){const r=plank();if(r){ferry.step(r);society?.list.close();press=pressed=false}}
+      if(press&&!hold&&!leaving){
         if(atDoor()){leaving=0.001;o.snd('aritorDoor');save()}
         else if(atDial()&&!C.W.changing()){const n=S.step+1;setStep(n);o.roomEvent?.('hour',n);o.roomEvent?.('time',{t:+city_.t.toFixed(6),step:n,jump:true})}
       }
@@ -385,20 +397,22 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     // the dial's rings creep round to their places
     if(dialAt!==S.step){dialAt+=(S.step-dialAt)*(1-Math.exp(-dt*2.6));if(Math.abs(S.step-dialAt)<0.002)dialAt=S.step;for(let i=0;i<3;i++)C.places.dial.turn(i,REST[i]+dialAt*TURN[i])}
     pose(main);seats.update(dt);if(A.watching){S.low=clamp((S.low||0)+(S.st?dt:-dt)*2,0,1);main.position.y-=(EYE-1.15)*S.low}if(seats.view(main.position)||S.low)main.updateMatrixWorld();   // sitting
-    ride.draw(dt,main.position);sight3=ride.camera(dt,S,main);street(dt,input,pressed);if(!leaving&&society)S.fade=Math.max(S.fade,society.fade);people(dt);C.update(dt,sight3||main);
+    ride.draw(dt,main.position);sight3=ride.camera(dt,S,main);street(dt,input,pressed,hold);if(!leaving&&society)S.fade=Math.max(S.fade,society.fade);people(dt);C.update(dt,sight3||main);
     if((look-=dt)<0){look=0.25;S.ambience=soundscape();
       if(!A.watching&&!leaving){const e=(sight3||main).matrixWorld.elements;nature?.check(0.25,e[12],e[13],e[14],-e[8],-e[9],-e[10]);sight();if(!ring.done&&!below()&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
     voices(dt);folk(dt);
-    o.hud(words());
+    const under=words(!A.watching&&!!society?.list.id);
+    if(A.watching||!society?.list.draw(o,under))o.hud(under);
   };
   // on the screen: what a press would do just now, and which keys open the journal and its map. Doors keep their secrets, but nobody should have
   // to guess how to say hello or where the map is (docs/aritor.md "On the screen")
-  const words=()=>{
+  // While the reply list is open it has the screen: nobody is offered a word, and anything else on offer is a small line with it
+  const words=open=>{
     if(A.watching)return '<small>'+(A.label||'')+'</small>';
     if(leaving)return '';
-    const key=id=>o.control?.(id)||'',press=t=>t&&key('press')+' '+t,label=ride.label||press(tide?.label||bard?.label||jobs?.label()||(aimedSeat?'sit':society?.offer));   // sitting
+    const key=id=>o.control?.(id)||'',press=t=>t&&key('press')+' '+t,label=ride.label||press(tide?.label||bard?.label||jobs?.label()||(aimedSeat?'sit':open?'':society?.offer));   // sitting
     const by=o.inputDevice?.(),keys=by==='touch'||by==='controller'&&o.archiving?.()?'':by==='controller'?`<b>${key('pause')}</b> journal and map`:`<b>${key('journal')}</b> journal <b>${key('journalMapKey')}</b> map`;
-    return (label?'<span class="ari-prompt">'+label+'</span>':'')+(keys?'<span class="ari-keys">'+keys+'</span>':'');
+    return (label?open?'<small>'+label+'</small>':'<span class="ari-prompt">'+label+'</span>':'')+(keys?'<span class="ari-keys">'+keys+'</span>':'');
   };
   // the time is everyone's (docs/multiplayer.md): the leader tells it every couple of seconds, whoever turns the dial tells where it leapt. An
   // older client only knows the dial's count.

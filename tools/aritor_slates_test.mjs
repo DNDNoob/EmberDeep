@@ -443,7 +443,7 @@ const mat=()=>new THREE.MeshBasicMaterial(),life=createLife({P,materials:{rigged
   for(const s of spots.filter(s=>s.stall).slice(0,12)){
     const [x,z]=toWorld({x:s.keeper.x,z:s.keeper.z,yaw:s.yaw},0,-1.7),y=ground(x,z),q=aim({x,z},y,[s.keeper.x,y+1.55,s.keeper.z]);
     const m={x,y,z,yaw:q.yaw,pitch:q.pitch,press:false,crouch:false};V.ctx={...V.ctx,hour:0};live(m,30);says.length=0;live({...m,press:true});
-    assert.ok(!V.T.aimed&&!V.T.used,'no slate is aimed at: '+why(s));if(says.length)talked++;
+    assert.ok(!V.T.aimed&&!V.T.used,'no slate is aimed at: '+why(s));if(says.length||society.list.id)talked++;society.list.close();
   }
   assert.ok(talked>=4,'keepers still talk: '+talked);
   society.dispose();V.T.dispose();

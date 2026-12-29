@@ -1,8 +1,10 @@
 // node tools/conversation_test.mjs  -- the rules for open talk (src/conversation.js). No browser; seeded rng and a fake clock.
 import assert from 'node:assert/strict';
 import {EVERYDAY,CATEGORIES,HEARERS,EARSHOT_FT,categoryOf,cleanWords,everydayFor,factsFor,fallbackLine,talkRequest,notesRequest,cleanReply,repeats,stripRepeats,
-  converse,validRemember,selfStatements,wordWarmth,newMemory,cleanMemory,noteTurn,applyNotes,remembered,suggest,greeting,planReplies,createExchange,readTime} from '../src/conversation.js';
-import {talkAsk,notesAsk,askInBrowser} from '../src/ai/brain-prompts.js';
+  converse,validRemember,selfStatements,wordWarmth,newMemory,cleanMemory,noteTurn,applyNotes,remembered,suggest,greeting,planReplies,createExchange,readTime,
+  choicesRequest,cleanChoices,mergeChoices,CHOICE_MAX} from '../src/conversation.js';
+import {talkAsk,BRAIN_ASKS,notesAsk,askInBrowser} from '../src/ai/brain-prompts.js';
+import {createChatQueue} from '../src/ai/chat-queue.js';
 
 const seeded=(n=7)=>()=>(n=(Math.imul(n,48271)>>>0)%2147483647)/2147483647;
 const DAY=864e5;
@@ -200,6 +202,52 @@ for(let s=1;s<60;s++){
   assert(!list.slice(1).some(x=>x.cat==='food'));
 }
 
+{ // a question gets answers first: always three, different, and nothing said lately
+  const after=(line,said=[])=>{for(let s=1;s<60;s++){
+    const mm=newMemory();for(const w of said)noteTurn(mm,'crawler',w,1);noteTurn(mm,'npc',line,2);
+    const list=suggest(gorrum,mm,seeded(s)),labels=list.map(x=>x.label);
+    assert.equal(list.length,3);assert.equal(new Set(labels).size,3);assert(labels.every(l=>!said.slice(-6).includes(l)),labels.join(' | '));
+    if(s===59)return list;
+  }};
+  const yes=after('I bake on Sundays. Do you like bread?');
+  assert(yes[0].cat==='answer'&&/^(Yes|I would)/.test(yes[0].label),yes[0].label);assert(yes[1].cat==='answer'&&yes[2].cat!=='answer');
+  const wh=after('Well. What brings you here?');assert(wh[0].cat==='answer'&&wh[1].cat==='answer'&&!/^Yes/.test(wh[0].label),wh[0].label);
+  assert(after('I bake on Sundays.').every(x=>x.cat!=='answer'),'no question, no answer');
+  after('Do you like bread?',['Yes, I think so.','Yes, I do.','I would say so.','Yes, a little.','Not really.','Why do you ask?']);
+}
+
+/* ---- follow-ups from the AI: cleaning, merging ---- */
+{
+  const o={persona:{name:'Gorrum Ironhand',short:'Gorrum'},player:'Andy',line:'I burned my thumb on the forge this morning.',said:['What do you eat?']};
+  const clean=(t,more={})=>cleanChoices(t,{...o,...more});
+  assert.deepEqual(clean('1. How did you burn it?\n2. "I burn things too." 🔥\n- **Friendly:** Want me to blow on it?\n4. One too many.'),
+    ['How did you burn it?','I burn things too.','Want me to blow on it?']);
+  assert.deepEqual(clean('Here are three things Andy could say:\n• Andy: Does it still hurt?\n(2) You: *smiles* That sounds sore.\nAndy asks about the forge.\nGorrum: It hurts a lot.\nAs an AI, I cannot say.'),
+    ['Does it still hurt?','That sounds sore.']);
+  assert.deepEqual(clean('1) Does it hurt? 2) Poor thumb! 3) What do you eat?'),['Does it hurt?','Poor thumb!'],'all on one line; what was said lately is dropped');
+  assert.deepEqual(clean(['I burned my thumb on the forge this morning.','Ow.','Ow!','No','x'.repeat(CHOICE_MAX+1),'One. Two. Three.',7,null,'Is it bad? Let me see.']),['Ow.','Is it bad? Let me see.']);
+  for(const junk of [null,undefined,3,{},'','<think>no end'])assert.deepEqual(clean(junk),[],String(junk));
+  assert.deepEqual(mergeChoices(['a','b','c'],['X','Y','Z']),['X','Y','Z']);
+  assert.deepEqual(mergeChoices(['a','b','c'],['X']),['X','a','b'],'topped up with the ready ones');
+  assert.deepEqual(mergeChoices(['a','b','c'],[]),['a','b','c']);
+  assert.deepEqual(mergeChoices(['a','b','c'],['X','Y','Z'],{keep:1}),['X','b','Y'],'the row moved to keeps its words');
+  assert.deepEqual(mergeChoices(['a','b','c'],['b','Y'],{keep:2}),['b','Y','c']);
+  assert.deepEqual(mergeChoices(['a','b','c'],['X'],{keep:7}),['X','a','b']);
+}
+{ // the /choices ask: short, plain, behind /talk
+  const body=choicesRequest({persona:gorrum,player:{name:'Andy'},line:'Do you like "bread"?',words:'What do you eat?'});
+  const ask=BRAIN_ASKS['/choices'](body);
+  assert.match(ask.messages[0].content,/^Gorrum said to Andy: "Do you like bread \?"\n\(before that Andy said: "What do you eat\?"\)\n\nWrite three/);
+  assert(ask.text&&ask.temperature===0.8&&ask.topP===0.9&&ask.maxTokens===70&&ask.rank<0&&talkAsk({name:'Q',words:'hi'}).rank>0);
+  assert.deepEqual(ask.read('a\nb'),{text:'a\nb'});assert.equal(ask.read('  '),null);
+  assert.equal(BRAIN_ASKS['/choices']({name:'Q'}),null);assert(!BRAIN_ASKS['/choices']({name:'Q',line:'Hi.'}).messages[0].content.includes('before that'));
+  const order=[],held=[];const push=createChatQueue(job=>new Promise(done=>{order.push(job.id);held.push(done)}));
+  const next=async()=>{for(let i=0;i<5;i++)await null;held.shift()?.();for(let i=0;i<5;i++)await null};
+  for(const [id,rank] of [['running',-1],['notes',0],['choices',-1],['talk',1]])push({id,rank});
+  for(let i=0;i<5;i++)await next();
+  assert.deepEqual(order,['running','notes','talk','choices'],'a waiting talk goes before waiting choices');
+}
+
 /* ---- who answers ---- */
 const P=(id,dist,o={})=>({id,name:id[0].toUpperCase()+id.slice(1),dist,talk:3,...o});
 const crowd=[P('ann',4.9),P('bo',1),P('cy',2),P('di',3),P('ed',5.1),P('far',40),P('nan',NaN),P('neg',-1),null];
@@ -343,6 +391,30 @@ for(const mode of ['silent','reject','never','hang']){ // nothing wedges the que
   assert.equal((await say('What do you sell here?',['What do you sell here? Hinges, mostly.'])).line,'Hinges, mostly.');
   assert.equal((await say('do you like onion soup',['I do like onion soup.'])).line,'I do like onion soup.');
   assert.deepEqual(await say('hi',['','Hello.']),{line:'Hello.',ai:true});
+}
+
+{ // follow-ups: once every line is in, to the first answer, before the notes, and gone when the player speaks again
+  const order=[],got=[],asked=[];
+  const make=(more={})=>{const s=stage({memory:(()=>{const m=newMemory();return ()=>m})(),
+    choices:async(body,{signal})=>{order.push('choices:'+s.asks);asked.push({body,signal});return {text:'How are the goats?\nI like goats.'}},onChoices:c=>got.push(c),
+    notes:async()=>{order.push('notes');return null},...more});return s};
+  const s=make();s.x.hear('everyone, I have a pet goat',three);
+  await s.c.tick(90);assert.equal(asked.length,0,'not before the lines are in');
+  await s.c.tick(9000);
+  assert.deepEqual(got,[{id:'bo',list:['How are the goats?','I like goats.']}]);
+  assert.equal(order.filter(x=>x.startsWith('choices')).length,1);assert.equal(order[0],'choices:3');assert.equal(order[1],'notes','choices go first');
+  assert.equal(asked[0].body.line,s.lines[0].line);assert.equal(asked[0].body.words,'everyone, I have a pet goat');
+  got.length=0;
+  const one=make();one.x.hear('hello there, my goat friend',[P('bo',1)]);await one.c.tick(150);assert.equal(got.length,1,'while they are still speaking');assert(one.x.busy);
+  for(const stop of [x=>x.cancel(),x=>x.leave('bo'),x=>x.hear('never mind',[P('bo',1)])]){
+    got.length=0;asked.length=0;const late=c=>new Promise(r=>c.setTimer(()=>r({text:'Too late.'}),500));
+    const t=make({choices:async(body,{signal})=>{asked.push(signal);return late(t.c)}});
+    t.x.hear('hello',[P('bo',1)]);await t.c.tick(200);const first=asked[0];stop(t.x);assert(first.aborted);await t.c.tick(400);assert.equal(got.length,0);await t.c.tick(9000);
+  }
+  for(const choices of [async()=>null,async()=>{throw new Error('x')},()=>new Promise(()=>{})]){
+    got.length=0;const t=make({choices,askLimit:2000});const {done}=t.x.hear('hello',[P('bo',1)]);await t.c.tick(9000);await done;
+    assert.equal(got.length,0);assert.equal(t.lines.length,1);assert(!t.x.busy);
+  }
 }
 
 /* ---- memory and warmth without the model ---- */

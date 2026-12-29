@@ -14,12 +14,12 @@
 //   guest -> host   {k:'aiSay', q, text, speaker, voice}  one line to speak
 //   host  -> guest  binary {c:'aiVoice', q} (the WAV)     or {k:'aiAns', q, j:null}
 
-export const RELAY_PATHS = new Set(['/npc', '/riddle', '/judge', '/pick', '/system', '/forge', '/talk', '/notes']);
+export const RELAY_PATHS = new Set(['/npc', '/riddle', '/judge', '/pick', '/system', '/forge', '/talk', '/notes', '/choices']);
 export const LIMITS = {
   body: 16000,        // characters of JSON in one ask
   text: 400,          // characters in one spoken line
   audio: 4 << 20,     // bytes of WAV sent back for one line
-  perMinute: {ask: 20, say: 40},   // per guest
+  perMinute: {ask: 20, say: 40, more: 20},   // per guest; more: follow-up replies (/choices), which don't use up the asks
   open: 2,            // asks one guest may have waiting at once
   hostOpen: 4,        // asks the host works on at once, for everyone
 };
@@ -49,12 +49,13 @@ export function createAiRelay({send, sendBinary, hostId, sharing, helper, speech
   // ---- host side ----
   const peers = new Map();   // id -> {open, ask:[times], say:[times]}
   let hostOpen = 0;
-  function allowed(id, kind){
+  // over: how many past the open limits this one may go
+  function allowed(id, kind, over = 0){
     let p = peers.get(id);
-    if(!p) peers.set(id, p = {open: 0, ask: [], say: []});
+    if(!p) peers.set(id, p = {open: 0, ask: [], say: [], more: []});
     const t = now(), list = p[kind];
     while(list.length && t - list[0] > 60000) list.shift();
-    if(p.open >= LIMITS.open || hostOpen >= LIMITS.hostOpen || list.length >= LIMITS.perMinute[kind]) return null;
+    if(p.open >= LIMITS.open + over || hostOpen >= LIMITS.hostOpen + over || list.length >= LIMITS.perMinute[kind]) return null;
     list.push(t); p.open++; hostOpen++;
     return () => { p.open--; hostOpen--; };
   }
@@ -65,7 +66,8 @@ export function createAiRelay({send, sendBinary, hostId, sharing, helper, speech
       if(!share.brain || typeof m.path !== 'string' || !RELAY_PATHS.has(m.path)) return;
       if(!m.body || typeof m.body !== 'object' || Array.isArray(m.body)) return;
       if(JSON.stringify(m.body).length > LIMITS.body) return;
-      if(!(release = allowed(id, 'ask'))) return;
+      // a reply someone waits on may go one over, so follow-ups and notes never shut it out
+      if(!(release = allowed(id, m.path === '/choices' ? 'more' : 'ask', m.path === '/talk' ? 1 : 0))) return;
       const r = await helper(m.path, m.body);
       if(r && typeof r === 'object') j = r;
     }catch{ j = null; }

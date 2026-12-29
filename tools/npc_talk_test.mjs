@@ -24,7 +24,8 @@ try{
     if(!ai)return route.abort();
     let body={};try{body=route.request().postDataJSON()}catch{}
     if(path==='talk')asked.push(body);
-    const json=path==='talk'?{line:REPLIES[n++%REPLIES.length]}:path==='notes'?{warmth:0,remember:'',news:'',fact:''}:{};
+    const json=path==='talk'?{line:REPLIES[n++%REPLIES.length]}:path==='notes'?{warmth:0,remember:'',news:'',fact:''}:
+      path==='choices'?{text:'1. How hot is the forge?\n2. I love soup too.\n3. Save me a bowl!'}:path==='transcribe'?{text:'Do you sell any maps?'}:{};
     await route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(json)});
   });
   const page=await context.newPage(),errors=[];
@@ -82,7 +83,17 @@ try{
   assert.equal(await page.textContent('#talkYou'),'You: What do you like to eat down here?');
   assert.equal(asked[0].words,'What do you like to eat down here?');assert.equal(asked[0].short,'Gorrum');assert(/floor 2/.test(asked[0].scene),asked[0].scene);
   assert(await page.evaluate(()=>__game.npcTalk.speaks(__game.F.npcs.find(q=>q.type==='smith'))),'his body talks');
+  // ---- the AI's follow-ups take the ready replies' places, as text ----
+  await page.waitForFunction(()=>/I love soup too/.test(document.getElementById('talkOpts').textContent),null,{timeout:20000});
   await shot('2-reply');
+  // ---- the Speak row: voice goes on, one listen, delivered as heard ----
+  await page.click('#talkOpts .opt:has-text("Speak (hold C)")');
+  await page.waitForFunction(()=>/Listening/.test(document.getElementById('talkOpts').textContent),null,{timeout:30000});
+  await page.waitForFunction(()=>document.getElementById('talkYou').textContent==='You: Do you sell any maps?',null,{timeout:30000});
+  assert.equal(await page.evaluate(()=>__game.state),'talk');
+  await page.waitForFunction(()=>/Speak \(hold C\)/.test(document.getElementById('talkOpts').textContent));
+  await page.evaluate(()=>__game.mpVoiceSet('off'));
+  await page.focus('#talkSay');
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(()=>__game.state),'talk','Esc leaves the box first');
   await page.keyboard.press('Escape');

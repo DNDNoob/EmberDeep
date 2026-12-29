@@ -3,7 +3,7 @@
 // room.js makes one visit's worth and calls update before the market and the townsfolk (a job's press comes first) and after them (the crowd).
 //   createVisit({P,C,o,A,S,book,self,society,trade,skills,clock,stage,document}) ->
 //     {update(dt,me,ctx),after(dt,me,ctx),aimed,used,label,onDay(day),recv(list),onHeard(key),speech(id,line),engine,dispose}
-//   me: {x,y,z,yaw,pitch,fx,fz,press}   ctx: {busy,aloft}
+//   me: {x,y,z,yaw,pitch,fx,fz,press}   ctx: {busy,aloft,hold}
 import {createJobs} from './engine.js';
 import {placeState,changed,cleanPlaces,merge,showPlaces,blank} from './places-state.js';
 import {createTongues,TONGUES_KEY} from './tongues.js';
@@ -253,7 +253,8 @@ export function createVisit({P,C,o,A,self=null,book,society=()=>null,trade=()=>n
 
   /* ---------- every frame ---------- */
   let daily=false;
-  function update(dt,me,{busy=false,aloft=false}={}){
+  // hold: the reply list has the press (people/society.js holds), so nobody a job wants and no storyteller takes it
+  function update(dt,me,{busy=false,aloft=false,hold=false}={}){
     t+=dt;used=false;aimed='';here={x:me.x,z:me.z,y:me.y,fx:me.fx,fz:me.fz};
     if(!daily&&society()){daily=true;onDay()}
     const free=!busy&&!aloft&&!A.watching;
@@ -277,12 +278,12 @@ export function createVisit({P,C,o,A,self=null,book,society=()=>null,trade=()=>n
     if(b&&up&&Math.hypot(b.x-me.x,b.z-me.z)<SEE)drawRows();
     for(const s of stands){const key=tongues.tomes()[0]?.id||'none';if(s.panel&&s.drawn!==key&&Math.hypot(s.q.x-me.x,s.q.z-me.z)<SEE){s.drawn=key;s.panel.draw(g=>drawSheet(g,tomeView()))}}
     // then the people a taken job wants
-    jobs.update(dt,{x:me.x,y:me.y,z:me.z,fx:me.fx,fz:me.fz,press:press&&!used},{busy:busy||!!aimed,aloft});
+    jobs.update(dt,{x:me.x,y:me.y,z:me.z,fx:me.fx,fz:me.fz,press:press&&!used&&!hold},{busy:busy||!!aimed,aloft});
     places_(dt,me);stage?.update(dt,t);
     if(jobs.used)used=true;if(!aimed&&jobs.aimed)aimed='job';
     tellerFrame(me);
     if(!aimed&&free&&hearing()&&((seat.x-me.x)*me.fx+(seat.z-me.z)*me.fz)>0.6*Math.hypot(seat.x-me.x,seat.z-me.z)){
-      aimed='teller';if(press&&!used){used=true;pressTeller()}
+      aimed='teller';if(press&&!used&&!hold){used=true;pressTeller()}
     }
     haunt(me);
   }

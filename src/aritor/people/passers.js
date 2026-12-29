@@ -68,7 +68,7 @@ export function createPassers({P,book}){
       const id=MARK+o.id+(o.id.startsWith('at')?'':':'+o.body);
       if(!Object.prototype.hasOwnProperty.call(people,id))Object.defineProperty(people,id,{value:make(o,id),enumerable:false,configurable:true});
       by.set(o.id,{id,body:o.body});
-      while(by.size>KEEP){const [k,e]=by.entries().next().value;by.delete(k);delete people[e.id]}
+      while(by.size>KEEP){const [k,e]=by.entries().next().value;by.delete(k);taken.delete(people[e.id]?.name);delete people[e.id]}
       return id;
     },
     // a copy of what is about to be saved with nothing of theirs in it

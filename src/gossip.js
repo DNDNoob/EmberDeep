@@ -259,7 +259,7 @@ export function gossipWeb(book,G,opts={}){
     if(t.charm+t.wits>=8)w.push('and you are good at getting people to tell you what they have seen');
     return w.join(', ')+'.';
   }
-  return {G,book,unhear,forget,natureLine,traits:id=>traitsOf(P[id]),meet,revealTie,tieBetween,profile,tieLine,addNote,learn,spread,catchUp,heardLines,nextFor,tell,heardKey,leadsFor,whoKnows,web,seed,drop,nameOf,shortOf};
+  return {G,book,unhear,forget,natureLine,traits:id=>traitsOf(P[id]),meet,revealTie,tieBetween,profile,tieLine,addNote,learn,spread,catchUp,heardLines,nextFor,tell,hasTie:id=>tiesOf(id).some(t=>!G.ties[tieKey(t.a,t.b)]),heardKey,leadsFor,whoKnows,web,seed,drop,nameOf,shortOf};
 }
 
 // the web map as an SVG string: everyone in a circle (or the one person in the middle and their ties round them),

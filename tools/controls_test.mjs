@@ -184,6 +184,32 @@ if(!process.env.SCENES){
       c.dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}));tick(1)});
     check(await d.evaluate(()=>__game.roomInput().press),'room: a click while the pointer is captured still presses');
     await d.evaluate(()=>{window.dispatchEvent(new MouseEvent('mouseup',{button:0}));delete document.pointerLockElement;tick(1)});
+    // a reply list open in a room takes Q to shut itself; the room's `alternate` (also Q) must not see that press
+    const q=await d.evaluate(()=>{
+      const g=__game,S=g.ROOMS.state(),send=t=>window.dispatchEvent(new KeyboardEvent(t,{code:'KeyQ',key:'q',bubbles:true,cancelable:true}));
+      let open=true;S.listKey=e=>{if(!open||e.code!=='KeyQ')return false;open=false;return true};
+      send('keydown');const taken=!open&&!g.roomInput().alternate;send('keyup');
+      send('keydown');const after=g.roomInput().alternate;send('keyup');delete S.listKey;
+      return {taken,after}});
+    check(q.taken,'room: Q that shuts a reply list is not also alternate');
+    check(q.after,'room: Q is alternate again once the list is shut');
+    // in an archive visit (a mastery challenge) an open reply list takes T and Esc; they ask to leave once it is shut.
+    // Its own page with real frames: the loading screen queues animation frames that the ticked pages would drop.
+    // Keys are ignored until that screen is gone.
+    const actx=await b2.newContext({viewport:{width:800,height:500}});await actx.addInitScript(()=>{localStorage.setItem('emberdeep.quality','"low"');window.__norender=true});
+    const a=await actx.newPage();await a.goto(srv2.url+'index.html?intro=0');
+    await a.waitForFunction(()=>window.__game?.hub.lobbyReady,null,{timeout:120000});
+    await a.evaluate(()=>{const g=__game;g.MP.guest=true;g.MP.hostId='h';g.mpRecv({k:'doorStudyStart',id:'kiln',seed:'FIELDWORK-TEST',members:[]},'h');g.MP.guest=false});
+    await a.waitForFunction(()=>__game.state==='room'&&!document.getElementById('archiveBack').hidden&&document.getElementById('loading').hidden,null,{timeout:120000});
+    const visit=await a.evaluate(()=>{
+      const g=__game,S=g.ROOMS.state(),send=code=>{for(const t of ['keydown','keyup'])window.dispatchEvent(new KeyboardEvent(t,{code,bubbles:true,cancelable:true}))};
+      const visiting=()=>g.state==='room'&&!g.leaveAsk.isOpen;
+      const took=[];let open=true;Object.defineProperty(S,'listOpen',{configurable:true,get:()=>open});S.listKey=e=>{if(!open)return false;took.push(e.code);return true};
+      send('KeyT');send('Escape');const stayed=visiting()&&took.join()==='KeyT,Escape';
+      open=false;send('KeyT');return {stayed,finished:g.leaveAsk.isOpen}});
+    check(visit.stayed,'archive room: T and Esc go to an open reply list, not the leave window');
+    check(visit.finished,'archive room: T asks to leave once the list is shut');
+    await actx.close();
     const typed=await d.evaluate(()=>{
       const out={};
       for(const [name,make] of Object.entries({textarea:()=>document.createElement('textarea'),select:()=>document.createElement('select'),

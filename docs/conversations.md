@@ -1,6 +1,6 @@
 # Talking with characters
 
-Players type, pick a suggestion, or just speak, and characters answer in their own words and remember what they were told.
+Players pick a reply, type, or just speak, and characters answer in their own words and remember what they were told.
 All the rules live in `src/conversation.js` (no THREE, page, clock or game.js); hearing is `src/ai/listen.js`. A scene
 never writes its own talk loop or prompt. Its header lists the exported functions and the shapes.
 
@@ -27,6 +27,28 @@ When the AI isn't ready (downloading, off, failed) the ask resolves to null at o
 own line, so the player never waits. The browser model, the host's AI and the AI helper are described in
 `docs/local-ai.md`; the two endpoints in `docs/mimic-brain.md`.
 
+## What the player can say
+
+A place that talks shows three replies, then a **Speak** row, then the type box.
+
+- **Ready replies at once.** `suggest(persona, memory)` gives three after every line, without waiting for anything. When the
+  line ends in a question, answers come first ("Yes, I think so." / "Not really." / "Why do you ask?"), then something
+  more to talk about. Nothing said lately is offered again.
+- **Then the AI's.** Give `createExchange` `choices(body, {signal})` (the `/choices` ask) and `onChoices({id, list})`: once
+  every line of the turn has been fetched it asks what the player could say back to the first answer (while it is still
+  being spoken, ahead of `/notes`). `cleanChoices` keeps up to 3. New words, `leave` and `cancel` abort it; no answer
+  changes nothing. `o.exchange` wires `choices` for any room that passes `onChoices`; pass `wantChoices()` returning false
+  while there is nowhere to show them.
+- **Swapping them in.** `mergeChoices(shown, list, {keep})`: theirs replace the ready ones, topped up to three. Pass
+  `keep` = the highlighted row when the player has moved the selection since the list appeared, so its words don't change
+  under them. Model text is untrusted: escape it in HTML.
+- **Speak.** `o.speakRow?.()` gives `{label, off}` for the row and `o.listenOnce?.()` does one hands-free listen (turning
+  the voice on as push to talk if it was off, until they stop or about 10 seconds), delivered to `o.onVoice`'s `hear`.
+  Show the row dimmed when `off`; picking it then says why. Call `o.cancelListen?.()` when the list shuts.
+- **A list the player can walk away from** (`src/talk-list.js`, used by `src/aritor/people/replies.js`): the room sets
+  `S.listOpen` while it is up, so the up and down arrows and d-pad pick rows instead of walking or crouching, and
+  `S.listKey(e)` takes the number keys, T and Q (close; Esc can't be relied on while the mouse is captured, so the hint names Q). Its buttons carry `data-room-choice` (`S.choose(i)`).
+
 ## Persona
 
 Only `id` and `name` are needed. Put it on the character's descriptor.
@@ -49,7 +71,7 @@ Only `id` and `name` are needed. Put it on the character's descriptor.
 
 `game.js` gives every room two things on `o`:
 
-- `o.exchange(opts)` returns `createExchange(opts)` with `ask` (`/talk`), `notes` (`/notes`), `speak` and `hush` already
+- `o.exchange(opts)` returns `createExchange(opts)` with `ask` (`/talk`), `notes` (`/notes`), `choices` (`/choices`, when `onChoices` is passed), `speak` and `hush` already
   wired. The room passes the other options (`memory`, `player`, `scene`, `extra`, `onLine`, `onState`, `onNotes`) and
   `voiceOf(id) -> {speaker, pos:{x,z}}` (a missing or empty speaker means captions only). Then `hear(words, people)`,
   `leave(id)` and `cancel()`.
