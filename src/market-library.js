@@ -2,8 +2,9 @@
 // InventoryItem with weaponData and armorData, Spell with spellData, and the Ability rule cards that items and spells link to).
 // Built-in entries ship here. Entries made later (by the episode tools, or by hand) are checked by cleanItem, cleanSpell and
 // cleanAbility and kept in the market's save; useLibrary(custom) puts them beside the built-ins.
-// Stats use the market's names (STR, DEX, CON, INT, CHA). Pure: no DOM. Only the desert market uses it.
+// Stats use the market's names (STR, DEX, CON, INT, CHA). Pure: no DOM. Only the desert market and Aritor's bag (src/aritor/bag/) use it.
 import {PROFICIENCY_TYPES,HAND_TO_HAND,skillOf} from './market-skills.js';
+import {wareOf} from './aritor/bag/wares.js';
 
 const STAT_KEYS=['STR','DEX','CON','INT','CHA'];
 export const DAMAGE_TYPES=['Basic','Poison','Disease','Spiritual','Radiation','Fire','Electric','Emotional'];
@@ -135,7 +136,8 @@ const custom={items:[],spells:[],abilities:[],mobs:[]};
 // what the episode now running added (src/market-episodes.js): its treasures, its villain and its pit fight
 const episode={items:[],mobs:[],fights:[]};
 const find=(list,extra,id,more=[])=>list.find(x=>x.id===id)||extra.find(x=>x.id===id)||more.find(x=>x.id===id)||null;
-export const itemOf=id=>find(ITEMS,custom.items,id,episode.items);
+// (what is worn from Aritor's own market is the crawler's too, and is known here; it is in no loot box and on no library page)
+export const itemOf=id=>find(ITEMS,custom.items,id,episode.items)||wareOf(id);
 export const spellOf=id=>find(SPELLS,custom.spells,id);
 export const abilityOf=id=>find(ABILITIES,custom.abilities,id);
 export const mobOf=id=>find(MOBS,custom.mobs,id,episode.mobs);

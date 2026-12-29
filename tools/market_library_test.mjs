@@ -122,10 +122,10 @@ ok(R.cycleStory(c,'hobby',1)==='Bass fishing'&&R.cycleStory(c,'hobby',-1)==='Bak
 ok(R.writeStory(c,'hobby','  Collecting <b>bottle</b> caps ')&&c.backstory.hobby==='Collecting b bottle /b caps'.replace(/ b | \/b /g,m=>m)||c.backstory.hobby.includes('bottle'),'a written answer is cleaned');
 ok(!R.writeStory(c,'hobby','   ')&&!R.writeStory(c,'shoeSize','9'),'blank answers and unknown questions are refused');
 
-// ---- the libraries stay in the desert market for now (the journal only reads them, to show the crawler's sheet)
-const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-library|market-forge|market-episodes|journal[\\/]data)\.js$/.test(f))
+// ---- the libraries stay in the desert market and Aritor's bag, which holds the same gear (the journal only reads them, to show the crawler's sheet)
+const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-library|market-forge|market-episodes|journal[\\/]data|aritor[\\/]bag[\\/]\w+)\.js$/.test(f))
   .filter(f=>/from '(\.\.?\/)+market-library\.js'/.test(readFileSync(new URL('../src/'+f,import.meta.url),'utf8')));
-ok(users.length===0,'only the desert market uses the libraries, not '+users.join(', '));
+ok(users.length===0,'only the desert market and Aritor\'s bag use the libraries, not '+users.join(', '));
 // and only the desert market puts an app on the P.H.O.N.E.
 const apps=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&f!=='bazaar.js'&&f!=='game.js')
   .filter(f=>/\bphoneApp\?*\.?\(/.test(readFileSync(new URL('../src/'+f,import.meta.url),'utf8')));

@@ -1,6 +1,7 @@
 // The crawler: one per player, made in the desert market's registry and kept under the save key 'crawler' so it follows
 // Google sign-in like gems do. The rules (stats, races, jobs, ability points) are in src/bazaar-rules.js, brought over from
-// Andrew's DnD app. For now the crawler is used only in the desert market; the rest of the game doesn't read it.
+// Andrew's DnD app. The desert market and Aritor (whose bag wears
+// the same gear, src/aritor/bag/) use the crawler; the rest of the game doesn't read it.
 // Pure: no DOM, no game state, so tools/crawler_test.mjs runs it in node.
 import {STATS,validPoints,baseFromPoints} from './bazaar-rules.js';
 

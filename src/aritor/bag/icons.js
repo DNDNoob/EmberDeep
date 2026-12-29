@@ -1,0 +1,33 @@
+// Small line drawings for the bag's slots and kinds, drawn as paths on a 24 by 24 field (no bitmaps). icon(kind) -> svg markup.
+const P={
+  head:'M5 15c0-6 3-10 7-10s7 4 7 10M4 15h16M12 5v10',
+  chest:'M8 4l-4 3 1.5 4L7 10v10h10V10l1.500 1L20 7l-4-3c-1 2-7 2-8 0z',
+  legs:'M7 4h10l1 16h-4.500L12 10l-1.500 10H6z',
+  feet:'M9 4v9c0 2-4 3-4 5v2h12v-3c-3 0-3-2-3-4V4z',
+  leftHand:'M12 3l7 2.500V12c0 5-4 7.500-7 9-3-1.500-7-4-7-9V5.500zM12 7v9M8.500 11h7',
+  rightHand:'M10 4h4M12 4v2M8 9h8l1 8H7zM9 17v3h6v-3M12 11v3',
+  ringFinger:'M12 9a6 6 0 1 0 .01 0zM9.500 9L8 5l2-2h4l2 2-1.500 4',
+  weapon:'M19 3l-1 5-8 8-2-2 8-8zM6 12l6 6M8 16l-4 4',
+  armor:'M12 3l7 2.500V12c0 5-4 7.500-7 9-3-1.500-7-4-7-9V5.500z',
+  clothing:'M8 4l-4 3 1.500 4L7 10v10h10V10l1.500 1L20 7l-4-3c-1 2-7 2-8 0z',
+  jewelry:'M6 9l3-4h6l3 4-6 10zM6 9h12M9.500 9L12 19l2.500-10',
+  potion:'M10 3h4M10.500 3v5L6 16c-1 2 0 5 3 5h6c3 0 4-3 3-5l-4.500-8V3M8 15h8',
+  curio:'M10 4h4M12 4v2M8 9h8l1 8H7zM9 17v3h6v-3M12 11v3',
+  medicine:'M10 3h4M10.500 3v5L6 16c-1 2 0 5 3 5h6c3 0 4-3 3-5l-4.500-8V3M12 13v5M9.500 15.500h5',
+  food:'M4 13c0-5 4-7 8-7s8 2 8 7v4H4zM8 8l1.500 3M12 7l1.500 3M16 8l1 3',
+  drink:'M6 6h10v12c0 2-10 2-10 0zM16 9h2.500c2 0 2 6 0 6H16M6 9c3 2 7-1 10 0',
+  cloth:'M5 7c3-3 11-3 14 0v10c-3 3-11 3-14 0zM5 7c3 3 11 3 14 0M5 12c3 3 11 3 14 0',
+  leather:'M7 4l2 2h6l2-2 2 5-2 3 2 6-4 2-3-2-3 2-4-2 2-6-2-3z',
+  light:'M9 4h6M12 2v2M8 7h8l1 10H7zM9 20h6M12 9c2 2 1.500 5 0 5s-2-3 0-5z',
+  paper:'M5 4h12c2 0 2 3 0 3H7v13h10V7M10 11h4M10 14h4',
+  flowers:'M12 11V21M12 16c-2-3-5-3-6-2 1 2 3 3 6 2M12 11c-4 0-5-4-3-6 1 0 2 1 3 2 1-1 2-2 3-2 2 2 1 6-3 6z',
+  arms:'M5 19L17 7M14 4l6 6M17 7l3-3M7 5l12 14M4 8l5-5',
+  tool:'M6 20l8-9M12 5l7 6-2 2-7-6zM10 7L8 5l2-2 3 2',
+  metal:'M4 17l2-5h6l2 5zM10 17l2-5h6l2 5zM7 12l2-5h6l2 5',
+  timber:'M4 9l12-3 4 3-12 4zM4 9v5l4 4v-5M8 18l12-4V9',
+  clay:'M9 4h6M10 4v3c-4 2-5 5-5 7 0 4 3 6 7 6s7-2 7-6c0-2-1-5-5-7V4M6 13h12',
+  luxury:'M12 3l2.500 6 6.500.500-5 4 1.500 6.500-5.500-3.500L6.500 20 8 13.500l-5-4L9.500 9z',
+  other:'M6 9h12l1 11H5zM9 9c0-6 6-6 6 0M9 13h6',
+};
+export const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(P[k]||P.other)+'"/></svg>';
+export const ICONS=Object.keys(P);

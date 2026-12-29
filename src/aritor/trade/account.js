@@ -107,6 +107,9 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
     m[id]=clamp((m[id]||0)+way*unitShare(id),-MARK_MAX,MARK_MAX);
   };
   const no=(why,price=0)=>({ok:false,price,why});
+  // the oldest of a thing goes first; and one out of a lot
+  const oldest=id=>a.lots.filter(l=>l[0]===id).sort((x,y)=>y[2]-x[2])[0];
+  const out=lot=>{if(!--lot[1])a.lots.splice(a.lots.indexOf(lot),1)};
   function buy(id,district){
     if(!M)return no('shut');
     if(!willTrade(district))return no('noTrade');
@@ -122,20 +125,33 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
     const first=!a.tried[id];a.tried[id]=1;
     return {ok:true,price,first};
   }
-  function sell(id,district){
+  // loose: the thing itself lies elsewhere (a sword among the crawler's gear, ../bag/): only the price, the coin and the mark on the market are dealt with
+  function sell(id,district,{loose=false}={}){
     if(!M)return no('shut');
     if(!willTrade(district))return no('noTrade');
-    if(!count(id))return no('none');
+    if(!isGood(id)||!loose&&!count(id))return no('none');
     const price=quote(id,district).sell;
-    // the oldest goes first
-    const held=a.lots.filter(l=>l[0]===id),lot=held.slice().sort((x,y)=>y[2]-x[2])[0];
-    // profit is measured against the dearest still carried, so that selling a cheap one first out of a run of buying teaches nothing
-    const dearest=held.reduce((m,l)=>Math.max(m,l[3]||0),0),xp=lot[3]&&price>dearest?Math.min(XP.sale,XP.setil*(price-dearest)):0;
-    if(!--lot[1])a.lots.splice(a.lots.indexOf(lot),1);
+    let xp=0;
+    if(!loose){
+      const lot=oldest(id);
+      // profit is measured against the dearest still carried, so that selling a cheap one first out of a run of buying teaches nothing
+      const dearest=a.lots.reduce((m,l)=>l[0]===id?Math.max(m,l[3]||0):m,0);
+      xp=lot[3]&&price>dearest?Math.min(XP.sale,XP.setil*(price-dearest)):0;
+      out(lot);
+    }
     a.setil=Math.min(MOST_SETIL,a.setil+price);
     mark(id,district,-1);
     return {ok:true,price,xp};
   }
+  // what the keeper would pay for n of a thing, one after another: each sale lowers the next
+  function saleOf(id,n,district){
+    if(!isGood(id)||!M)return 0;
+    const t=terms(id,district),unit=unitShare(id);let sum=0,p=t.pressure;
+    for(let i=0;i<n;i++){sum+=M.sellPrice(id,today,{...t,pressure:p-unit-1e-9});p=clamp(p-unit,-MARK_MAX,MARK_MAX)}
+    return sum;
+  }
+  // one taken out of the pack to be worn: the freshest-bought, so that what is left to sell is the oldest
+  const take=id=>{const held=a.lots.filter(l=>l[0]===id);if(!held.length)return false;out(held[held.length-1]);return true};
   // so many setil for something that is not goods (a ferry's fare)
   // one of a thing for nothing (what the Bard leaves behind); false when there is no room for it
   const gift=id=>{if(!isGood(id)||room()<1)return false;a.lots.push([id,1,0,0]);return true};
@@ -178,6 +194,6 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
   return {
     setWorld,get world(){return a.world&&{...a.world}},
     get setil(){return a.setil},get visits(){return a.visits},get day(){return today},get gemsLeft(){return GEMS_A_VISIT-gemsOut},spoiledOnEntry,
-    goods,count,room,quote,buy,sell,gift,pay,earn,change,setDay,see,seeRegions,setMarket:m=>{M=m},data:()=>JSON.parse(JSON.stringify(a))
+    goods,count,room,quote,buy,sell,saleOf,take,deals:district=>!!M&&willTrade(district),gift,pay,earn,change,setDay,see,seeRegions,setMarket:m=>{M=m},data:()=>JSON.parse(JSON.stringify(a))
   };
 }
