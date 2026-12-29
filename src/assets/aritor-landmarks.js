@@ -9,6 +9,8 @@ import {palace,palaceSteps} from './aritor-palace.js';
 import {sercie} from './aritor-sercie.js';
 import {COL,marble,stone,gold,glass,paint,dark,drain,shell,deck,rectPath,circlePath,molding,entablature,column,balustrade,crenels,pediment,statue,niche,archPanel,dome,banner,lantern,pool,cypress,tree,weathered,ashlar} from './aritor-masonry.js';
 import {leaves,blades,GREENS} from './aritor-wayside.js';
+import {terrace} from './aritor-college.js';
+import {ROOF} from '../aritor/college-roof.js';
 export {palace};
 
 const start=(o,mat=1)=>{const k=new Kit();k.mat(mat,{seed:((o.seed??1)*0.161)%1});return [k,o.lod|0,mulberry32((o.seed??1)*7919+11)]};
@@ -222,12 +224,12 @@ function* collegeSteps(o={}){
   stone(k,COL.darkstone);k.box(-w,-3,-d,w,0.5,d,{faces:'nswet'});
   stone(k,COL.stone);shell(k,-w+0.3,z0,w-0.3,d-0.3,0.5,H,{fh,bay:3.6,kind:2});
   marble(k,COL.warm);molding(k,rectPath(-w+0.3,z0,w-0.3,d-0.3),fh+0.2,0.4,0.25,L);molding(k,rectPath(-w+0.3,z0,w-0.3,d-0.3),H-0.6,0.6,0.55,L);
-  k.mat(3,{color:o.seed%2?COL.tile2:COL.tile});k.hip(-w+0.3,z0,w-0.3,d-0.3,H,Math.min(4.6,d*0.55),{over:0.65,ridge:!L});
+  k.mat(3,{color:o.seed%2?COL.tile2:COL.tile});const rh=Math.min(4.6,d*0.55);if(o.terrace)k.gable(-w+0.3,z0,ROOF.x0-0.5,d-0.3,H,rh,{over:0.65,ridge:!L,end:{id:1,color:COL.stone}});else k.hip(-w+0.3,z0,w-0.3,d-0.3,H,rh,{over:0.65,ridge:!L});
   yield;
   if(L<2){
     // buttress pilasters and chimneys
     const n=Math.round(w*2/10.8);for(let i=0;i<=n;i++){const x=-w+0.8+(w*2-1.6)*i/n;if(Math.abs(x)<8)continue;marble(k,COL.warm);k.box(x-0.45,0.5,z0-0.4,x+0.45,H-0.6,z0,{faces:'nwe'});k.box(x-0.4,0.5,d-0.3,x+0.4,H-0.6,d,{faces:'swe'})}
-    for(const x of [-w*0.62,-w*0.3,w*0.3,w*0.62]){stone(k,COL.darkstone);k.box(x-0.6,H,1,x+0.6,H+5.4,2.2,{faces:'nswet'});k.box(x-0.75,H+5.4,0.85,x+0.75,H+5.7,2.35)}
+    for(const x of o.terrace?[-w*0.62,-w*0.3,11]:[-w*0.62,-w*0.3,w*0.3,w*0.62]){stone(k,COL.darkstone);k.box(x-0.6,H,1,x+0.6,H+5.4,2.2,{faces:'nswet'});k.box(x-0.75,H+5.4,0.85,x+0.75,H+5.7,2.35)}
   }
   yield;
   // the entrance bay: taller, with a doorway, columns and a pediment
@@ -237,6 +239,7 @@ function* collegeSteps(o={}){
   k.box(-2.6,0.5,-d+0.1,2.6,4.6,-d+0.4,{faces:'nwet'});dark(k,[0.08,0.045,0.02]);archPanel(k,0,0.5,-d+0.04,3.2,3.8,L?4:10);
   for(const s of [-1,1]){column(k,s*3.4,0.5,-d+0.35,H-1.4,0.34,L,{color:COL.white});if(L<2){banner(k,s*5.1,H-0.4,-d+0.2,1.4,Math.min(5,H*0.45),0,o.seed%2?COL.blue:COL.red,COL.yellow,L);lantern(k,s*7.6,0,-d+0.3,2.6,L)}}
   if(!L){marble(k);k.stairs(6,0.17,0.3,3,{z:-d-0.9})}
+  if(o.terrace){yield;terrace(k,L,H);yield}
   // a bell cote on the ridge of the longer halls
   if(w>35){const y=H+Math.min(4.6,d*0.55)-0.4;marble(k);k.box(-2,y,-1.6,2,y+2,1.6,{faces:'nswet'});for(const [x,z] of [[-1.5,-1.1],[1.5,-1.1],[-1.5,1.1],[1.5,1.1]])column(k,x,y+2,z,2.6,0.2,L);
     k.box(-2.1,y+4.6,-1.7,2.1,y+5,1.7);dome(k,0,y+5,0,1.8,1.8,L,{ribs:8,gilt:true,seg:L?8:20});gold(k);k.sphere(0,y+3.6,0,0.6,0.7,0.6,{seg:8,rings:5});k.cyl(0,y+6.7,0,0.12,0.02,1.4,5)}

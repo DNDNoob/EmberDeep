@@ -1,5 +1,7 @@
 // The whole city, worked out from the traced map (map.js) and a seed: heights, distance to shore, streets, squares, building lots,
 // lanterns, trees, props, colliders. Pure: no THREE, no DOM, the same seed gives the same city everywhere. See "The plan object" in docs/aritor.md.
+import {floatQueries} from './afloat.js';
+import {createCarriages,clearLanes} from './carriages.js';
 import {mulberry32,hash2,valueNoise2} from '../lib/rng.js';
 import {clamp,lerp,smoothstep,TAU} from '../lib/math.js';
 import {CELL,CHUNK,CHUNKS,N,WORLD,SEED,chunkAt,mapX,mapZ} from './config.js';
@@ -12,9 +14,12 @@ import {seatPeople} from './people/seats.js';
 export {districtAt} from './town.js';
 import {layoutStores,storeQueries,storeTop} from './stores.js';
 import {waysidePlan} from './wayside.js';
+import {tideSite} from './tidewalk/site.js';
 import {quayWalls,streetBanks} from './quaywall.js';
 import {adornPlan} from './adorn.js';
 import * as SERC from './sercie.js';
+import {roofWorks,ROOF} from './college-roof.js';
+import {HERBS,farmIsle} from './quest-ground.js';
 import {CIVIC} from './civic-sites.js';
 
 export const LOT=12;   // floats per lot: x,z,y,w,d,yaw,floors,style,seed,district,chunk,flags
@@ -435,8 +440,9 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   // the college around a quad beside the library
   const quad={...M.QUAD,yaw:lib.yaw};
   flatten(quad,150,132,45,libY);
-  const hall=(lx,lz,turn,w,d,floors)=>{const [x,z]=toWorld(quad,lx,lz);place('college',{x,z},{y:libY,yaw:quad.yaw+turn,w,d,floors})};
-  hall(0,52,0,96,22,4);hall(-62,0,-Math.PI/2,80,20,3);hall(62,0,Math.PI/2,80,20,3);hall(-40,-54,0,46,16,3);hall(40,-54,0,46,16,3);
+  const hall=(lx,lz,turn,w,d,floors,more)=>{const [x,z]=toWorld(quad,lx,lz);return place('college',{x,z},{y:libY,yaw:quad.yaw+turn,w,d,floors,...more})};
+  const loft=roofWorks(hall(0,52,0,96,22,4,{terrace:true}));   // the one with a roof to walk on (college-roof.js)
+  hall(-62,0,-Math.PI/2,80,20,3);hall(62,0,Math.PI/2,80,20,3);hall(-40,-54,0,46,16,3);hall(40,-54,0,46,16,3);
   place('quad',quad,{y:libY,yaw:quad.yaw,w:104,d:84});
   await tick(.23);
   site('barbitseum',pl.barbitseum,208,208,{r:pl.barbitseum.r},50);
@@ -807,6 +813,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     const world=(lx,lz)=>toWorld(pal,lx,lz),inside=(x,z,edge)=>{const [lx,lz]=local(x,z);
       return Math.abs(lx)<=G.x&&lz>=G.z0&&lz<=G.z1&&(Math.abs(lx)>204||lz>154)&&shoreAt(x,z)>edge&&!(occAt(x,z)&(ROAD|STREAM))};
     const plan=layoutGardens({seed});
+    {const [x,z]=world(HERBS.x,HERBS.z);flatten({x,z,yaw:pal.yaw},HERBS.r*1.5,HERBS.r*1.5,9,heightAt(x,z))}
     // every point of a long thing must be on garden ground
     const stands=(x,z,yaw,w=0,d=0)=>{for(const [a,b] of [[0,0],[-1,-1],[1,-1],[-1,1],[1,1]]){const [px,pz]=toWorld({x,z,yaw},a*w/2,b*d/2);if(!inside(px,pz,17))return false}return true};
     P.garden=[];
@@ -988,6 +995,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   {let s=8,side=1;for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);for(;s<L;s+=14,side=-side)lantern(a[0]+dx*s/L-dz/L*2.4*side,a[1]+dz*s/L+dx/L*2.4*side,Math.atan2(-dz/L*side,dx/L*side),5);s-=L}}
   for(const it of P.garden)if(it.kind==='lantern')lan.push(it.x,it.y,it.z,it.yaw);   // they pool light like the street ones
   lan.push(...tower.lanterns);
+  for(let i=0;i<loft.lanterns.length;i+=4){const [x,y,z,yaw]=loft.lanterns.slice(i,i+4);lan.push(x,Number.isNaN(y)?heightAt(x,z):y,z,yaw)}
   P.lanterns=Float32Array.from(lan);
   for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i];nearSeg(N,CELL,a[0],a[1],b[0],b[1],3,k=>{if(shore[k]>26){cover[4*k]=Math.max(cover[4*k],90);cover[4*k+2]=Math.min(cover[4*k+2],120)}})}
   {
@@ -1145,6 +1153,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     const L=layoutStores(P.stores,{heightAt});
     P.solids.push(...L.solids);P.decks.push(...L.decks);
     for(const q of L.spots){const c=chunkAt(q.x,q.z);if(c>=0)props[c].push(q)}
+    clearLanes({ring:P.ring},props);   // the carriages' two lanes on the great road (carriages.js)
     // written signs, notice boards and the curiosities, each on free ground with its collider
     const wet=(x,z,mask)=>{const o=((z-Z0)/OC|0)*OM+((x-X0)/OC|0);return !!built[o]||!!(occ[o]&mask)};
     layPriceBoards=T_.signsAndCurios({P,props,prop,post,heightAt,taken:(x,z,road)=>wet(x,z,road?WET|STREAM:WET|STREAM|ROAD),lots:P.lots,LOT,KIND_NAMES,flat:FLAG.flat|0,skip:FLAG.store|FLAG.stair});
@@ -1181,15 +1190,19 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
       for(let it=0;it<30;it++)for(const p of pts){if(shoreAt(p[0],p[1])<-70)continue;const gx=shoreAt(p[0]+40,p[1])-shoreAt(p[0]-40,p[1]),gz=shoreAt(p[0],p[1]+40)-shoreAt(p[0],p[1]-40),g=Math.hypot(gx,gz)||1;p[0]-=gx/g*14;p[1]-=gz/g*14}
       return pts;
     });
+    // the one great old island of the outer bay, over a mile across (the city's ferries land there: ferry.js). Every boat goes round it
+    const G=M.GREAT_ISLE,isles=P.isles=[{...G,seed:.4187,crop:true,great:true}],out=G.r+130;
+    for(const [n,r] of routes.entries()){let q=r;for(let it=0;it<9;it++){let hit=false;for(const p of q){const dx=p[0]-G.x,dz=p[1]-G.z,d=Math.hypot(dx,dz)||1;if(d<out){hit=true;p[0]=G.x+dx/d*(out+2);p[1]=G.z+dz/d*(out+2)}}if(!hit)break;q=resample([...q,q[0]],40).slice(0,-1).map(p=>[p[0],p[1]])}routes[n]=q}
     P.boats=routes.map(r=>({pts:Float32Array.from(r.flat()),length:lengthOf(r)}));
-    const isles=P.isles=[];
     const add=(x,z,r)=>{if(!open(x,z,r)||isles.some(o=>Math.hypot(o.x-x,o.z-z)<o.r+r+30)||routes.some(t=>lineDist(x,z,t)[0]<r+24))return;isles.push({x,z,r,seed:rand(),crop:r>60&&rand()<.55})};
     for(const i of M.ISLES)for(const k of [1,.7,.45]){const n=isles.length;add(i.x,i.z,i.r*k);if(isles.length>n)break}
     for(let n=0;n<8000&&isles.length<68;n++){const south=rand(),x=ra(-3900,900),z=lerp(500,4050,Math.sqrt(south));add(x,z,15+rand()**3*(z>2400?130:70))}
+    {const I=farmIsle(isles,[-1655,1651]);if(I)isles.push(I)}   // the small farm by the ferry's first stop (quest-ground.js); last, so that no other island's number moves
   }
   // Sercie Tower and its bridge: what is walked on, what stands in the way, who is about
   P.decks.push(...tower.decks);P.solids.push(...tower.solids);
-  for(const q of tower.spots)props[chunkAt(q.x,q.z)].push({kind:'spot',seed:hash2(q.x*8|0,q.z*8|0,seed),...q});
+  P.decks.push(...loft.decks);P.solids.push(...loft.solids);for(const q of loft.props)props[chunkAt(q.x,q.z)].push({seed:hash2(q.x|0,q.z|0,seed),...q});
+  for(const q of [...tower.spots,...loft.spots])props[chunkAt(q.x,q.z)].push({kind:'spot',seed:hash2(q.x*8|0,q.z*8|0,seed),...q});
   for(const q of tower.statues){props[chunkAt(q.x,q.z)].push({kind:'adorn',form:'sercie',seed:hash2(q.x|0,q.z|0,seed),...q});P.solids.push({x:q.x,z:q.z,r:1,top:q.y+4})}
   for(const q of tower.props){props[chunkAt(q.x,q.z)].push({seed:hash2(q.x|0,q.z|0,seed),...q})}
   adornPlan(P,mulberry32(seed+5151),{kinds:TREE_KINDS,heightAt,shoreAt});   // monuments, wiverwells, tall trees (adorn.js)
@@ -1207,6 +1220,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
       if(![-1,0,1].some(u=>[-1,0,1].some(v=>bins.has(Math.round(q.x/6+u)*65536+Math.round(q.z/6+v)))))P.walls.push(q)}
   for(const q of P.walls)P.solids.push({x:q.x,z:q.z,yaw:q.yaw,w:q.w,d:q.d,top:q.y1+.2,wall:true});
   waysidePlan(P,{heightAt,shoreAt,paveAt:(x,z)=>bilinear(cover,x,z,4,0)/255,over,occupied:isBuilt,villa:(x,z)=>kindAt(x,z)==='villa'});   // (wayside.js)
+  tideSite(P,{heightAt});   // the tidewalkers' rocks and the way to them (tidewalk/site.js)
   // nothing stands on the ground kept for the civic buildings
   {const sites=P.places.filter(p=>p.id==='civic'),on=(x,z,m=0)=>sites.some(p=>{const dx=x-p.x,dz=z-p.z,far=(p.w+p.d)/2+4;if(dx>far||dx<-far||dz>far||dz<-far)return false;const c=Math.cos(p.yaw),s=Math.sin(p.yaw);return Math.abs(dx*c-dz*s)<p.w/2+m&&Math.abs(dx*s+dz*c)<p.d/2+m});
     // (nor any tree in the way onto a bridge)
@@ -1252,6 +1266,7 @@ export function planQueries(P){
     if(p.id==='palace'){const [x,z]=toWorld(p,0,20);box(x,z,p.yaw,p.w,p.d-40,y+45)}
     else if(p.id==='library')box(p.x,p.z,p.yaw,p.w,p.d,y+48);
     else if(p.id==='barbitseum')file(byChunk,{x:p.x,z:p.z,r:p.r,top:y+22},p.r);
+    else if(p.terrace){const [x,z]=toWorld(p,(ROOF.x0-p.w/2)/2,0),[u,v]=toWorld(p,(ROOF.x0+p.w/2)/2,0);box(x,z,p.yaw,ROOF.x0+p.w/2,p.d,y+p.floors*3.4+2);box(u,v,p.yaw,p.w/2-ROOF.x0,p.d,y+ROOF.y-.02)}
     else if(p.id==='college'||p.id==='oboras')box(p.x,p.z,p.yaw,p.w,p.d,y+(p.floors||4)*3.4+2);
     else if(p.id==='tega'||p.id==='school')box(p.x,p.z,p.yaw,p.w,p.d,y+6);
     else if(p.id==='belltower')box(p.x,p.z,p.yaw,6,6,y+30);
@@ -1277,5 +1292,7 @@ export function planQueries(P){
       if(Math.abs(lx)>k.w/2||Math.abs(lz)>k.d/2)continue;const y=lerp(k.y0,k.y1,lz/k.d+.5);if(best===null||y>best)best=y}
     return best;
   };
+  floatQueries(P);   // the islands, their stages and the ferries (afloat.js)
+  P.coaches=createCarriages(P);   // the carriages on the ring (carriages.js)
   return P;
 }

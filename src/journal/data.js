@@ -31,6 +31,7 @@ import {ROOM_MOBS} from '../room-mobs.js';
 import {reputationPlaces} from '../reputation-places.js';
 import {mapsFor,mapById} from './maps/index.js';
 import {SHOWN,hasPlace} from './scope.js';
+import {jobEntries} from '../aritor/jobs/journal.js';
 import {SPECIES} from './nature-species.js';
 import {cleanNature,NATURE_KEY} from './nature-data.js';
 import {cleanAccount} from '../aritor/trade/account.js';
@@ -190,7 +191,12 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
   you.run=scope.maze&&obj(live)?{depth:num(live.depth),floor:text(live.floor,80),gems:num(live.gems),shards:num(live.shards),time:num(live.time)}:null;
 
   const maze=(fn,or)=>scope.maze?safe(fn,or):or;
+  // Oboras's tide walk, only once it has been seen (aritor/tidewalk/)
+  const tideWalk=safe(()=>{const r=read('ariTideWalk');return obj(r)&&r.v===1&&Number.isInteger(r.day)?{date:text(r.date,60),answer:r.answer==='right'?'right':''}:null},null);
+  // the Bard's first evening, once it has been seen out (aritor/bardshow/)
+  const bardNight=safe(()=>{const r=read('ariBard');return obj(r)&&r.v===1&&Number.isInteger(r.day)?{date:text(r.date,60)}:null},null);
   const discoveries={
+    tide:tideWalk,bard:bardNight,
     doors:maze(()=>readDoors(read),[]),
     achievements:safe(()=>{const a=read('ach');return obj(a)?Object.entries(a).filter(([id,at])=>own(ACHIEVEMENTS,id)&&at&&earned(id,scope))
       .map(([id,at])=>({title:ACHIEVEMENTS[id].title,desc:ACHIEVEMENTS[id].desc,at:num(at)})).sort((x,y)=>x.at-y.at):[]},[]),
@@ -208,7 +214,7 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
   const people=[...(known?.people||[]),...(city?.people||[])];
   const nature=safe(()=>{const {seen}=cleanNature(read(NATURE_KEY));return SPECIES.filter(s=>seen[s.id]).map(s=>({id:s.id,name:s.name,kind:s.kind,note:s.note,...seen[s.id]}))},[]);
   // has the player been to the city at all
-  const visited=safe(()=>place?.id==='aritor'||!!mapById('aritor')?.visited(read)||nature.length>0||!!city||!!trade||!!(news&&(news.stories.length||news.town.length)),false);
+  const visited=safe(()=>place?.id==='aritor'||!!tideWalk||!!bardNight||!!mapById('aritor')?.visited(read)||nature.length>0||!!city||!!trade||!!(news&&(news.stories.length||news.town.length)),false);
   // what the city's own saves say of the player (the You page)
   you.city=safe(()=>({standing:reputation.find(p=>p.id==='aritor')?.view.standing||null,purse:trade?.purse||'',met:city?.people.length||0,
     sketched:nature.length,visits:cleanAccount(read('aritorTrade')).visits}),null);
@@ -217,7 +223,7 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
   const nodes=[...(known?.web.nodes||[]),...(city?.web.nodes||[])],shared=new Set(nodes.map(n=>n.name).filter((n,i,all)=>all.indexOf(n)!==i));
   const named=nodes.map(n=>shared.has(n.name)?{...n,name:people.find(p=>p.id===n.id)?.name||n.name}:n);
 
-  return {scope,visited,maps,you,quests:safe(()=>readQuests(market,crawler,web),{open:[],ready:[],done:[]}),people,
+  return {scope,visited,maps,you,quests:safe(()=>{const q=readQuests(market,crawler,web),j=jobEntries(read('ariJobs'));return {open:[...q.open,...j.open],ready:q.ready,done:[...q.done,...j.done]}},{open:[],ready:[],done:[]}),people,
     web:{nodes:named,edges:[...(known?.web.edges||[]),...(city?.web.edges||[])]},
     nature,reputation,news,trade,discoveries,notes:safe(()=>cleanNotes(read(NOTES_KEY)),[])};
 }

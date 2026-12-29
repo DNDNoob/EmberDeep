@@ -94,7 +94,7 @@ export function columnRow(k,x0,z0,x1,z1,n,y,h,r,L,o){for(let i=0;i<n;i++){const 
 
 // a stone balustrade along a path: base, turned balusters, rail, pedestals with balls at the corners and every `every` meters
 export function balustrade(k,path,y,L,o={}){
-  const {h=1.1,closed=false,color=COL.marble,every=8,space=0.75,balls=true}=o;if(L>=2)return k;
+  const {h=1.1,closed=false,color=COL.marble,every=8,space=0.75,balls=true,fine=false}=o;if(L>=2)return k;
   const n=closed?path.length:path.length-1;marble(k,color);
   for(let i=0;i<n;i++){const a=path[i],b=path[(i+1)%path.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<0.3)continue;
     k.push({x:a[0],y,z:a[1],yaw:Math.atan2(-dz,dx)});
@@ -102,9 +102,9 @@ export function balustrade(k,path,y,L,o={}){
     if(L===1){k.box(0,0,-0.07,len,h-0.18,0.07,{faces:'ns'});k.pop();continue}
     k.box(0,0,-0.15,len,0.16,0.15,{faces:'nst'});
     const m=Math.max(1,Math.round(len/every));
-    for(let j=0;j<=m;j++){const x=len*j/m;if(j===m&&(closed||i<n-1))continue;k.box(x-0.24,0,-0.24,x+0.24,h+0.12,0.24);if(balls)k.lathe([[0.09,h+0.12],[0.24,h+0.3],[0.2,h+0.48],[0,h+0.58]],6,{x})}
+    for(let j=0;j<=m;j++){const x=len*j/m;if(j===m&&(closed||i<n-1))continue;k.box(x-0.24,0,-0.24,x+0.24,h+0.12,0.24);if(balls)k.lathe(fine?[[0.09,h+0.12],[0.15,h+0.17],[0.215,h+0.25],[0.24,h+0.35],[0.21,h+0.46],[0.13,h+0.54],[0,h+0.58]]:[[0.09,h+0.12],[0.24,h+0.3],[0.2,h+0.48],[0,h+0.58]],fine?14:6,{x})}
     for(let j=0;j<m;j++){const s=len/m,c=Math.max(1,Math.round((s-0.5)/space));for(let q=0;q<c;q++){const x=j*s+0.25+(s-0.5)*(q+0.5)/c;
-      k.lathe([[0.07,0.16],[0.13,0.42],[0.06,h-0.18]],5,{x})}}
+      k.lathe(fine?[[0.085,0.16],[0.085,0.2],[0.06,0.24],[0.125,0.42],[0.11,0.52],[0.05,h-0.3],[0.08,h-0.22],[0.08,h-0.18]]:[[0.07,0.16],[0.13,0.42],[0.06,h-0.18]],fine?8:5,{x})}}
     k.pop();
   }
   return k;

@@ -107,10 +107,10 @@ k.languages=['spanish','dervish'];t=R.talkLanguage(k,'rosa','spanish');q=R.npcAs
   const n=droidChatter('x'.repeat(2000)).samples.length;ok(n<=22050*4.5,'droid chatter stops near 4 seconds');
 }
 
-// ---- the languages stay in the desert market for now: nothing outside it reads market-languages.js
-const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-languages)\.js$/.test(f))
+// ---- outside the desert market only Aritor reads market-languages.js, through one module of its own (docs/aritor.md "Jobs")
+const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-languages)\.js$|^aritor[\\/]jobs[\\/]tongues\.js$/.test(f))
   .filter(f=>/from '(\.\.?\/)+market-languages\.js'/.test(readFileSync(new URL('../src/'+f,import.meta.url),'utf8')));
-ok(users.length===0,'only the desert market uses the languages, not '+users.join(', '));
+ok(users.length===0,'only the desert market and Aritor\'s tongues use the languages, not '+users.join(', '));
 
 if(fails.length){console.error('market_languages_test FAILED\n - '+fails.join('\n - '));process.exit(1)}
-console.log('market_languages_test ok: '+IDS.length+' languages scrambled as in the DnD app, '+Object.keys(R.PERSONAS).length+' people to talk to, used only in the desert market');
+console.log('market_languages_test ok: '+IDS.length+' languages scrambled as in the DnD app, '+Object.keys(R.PERSONAS).length+' people to talk to, used only in the desert market and Aritor');

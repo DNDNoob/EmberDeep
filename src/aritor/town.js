@@ -1,5 +1,6 @@
 // What makes the city a town: district lookup, the market squares, guardhouses and district landmarks, the stores one can walk into,
 // the spots where people stand (P.props 'spot') and the guards' beats. Pure, called by plan.js. See "Town life" in docs/aritor.md.
+import {layoutCarriages} from './carriages.js';
 import {valueNoise2,mulberry32} from '../lib/rng.js';
 import {clamp,TAU} from '../lib/math.js';
 import {DISTRICT_SEEDS,PLACES,GATE,APEX} from './map.js';
@@ -203,7 +204,8 @@ export function beats({markets,square,ring,pal,clearAt}){
   // out along one side of the thoroughfare and back along the other, near the Public Square's end
   {const R=ring.pts;let best=0,bd=1e18;for(let i=0;i<R.length;i+=4){const d=(R[i]-PLACES.square.x)**2+(R[i+2]-PLACES.square.z)**2;if(d<bd){bd=d;best=i/4}}
     const go=[],back=[];
-    for(let k=Math.max(1,best-16);k<Math.min(R.length/4-1,best+16);k++){const o=k*4,dx=R[o+4]-R[o-4],dz=R[o+6]-R[o-2],l=Math.hypot(dx,dz)||1,nx=-dz/l*2.4,nz=dx/l*2.4;
+    for(let k=Math.max(1,best-16);k<Math.min(R.length/4-1,best+16);k++){const o=k*4,dx=R[o+4]-R[o-4],dz=R[o+6]-R[o-2],l=Math.hypot(dx,dz)||1,nx=-dz/l*0.45,nz=dx/l*0.45;   // (down the middle: the carriages have the sides)
+     
       if(clearAt(R[o]+nx,R[o+2]+nz)&&clearAt(R[o]-nx,R[o+2]-nz)){go.push(R[o]+nx,R[o+2]+nz);back.unshift(R[o]-nx,R[o+2]-nz)}}
     if(go.length>6)out.push({pts:go.concat(back),kind:'city'})}
   {const pts=[];for(const [a,b] of [[-14,-205],[14,-205],[14,-292],[-14,-292]]){pts.push(...toW(pal,a,b))}out.push({pts,kind:'royal'})}
@@ -303,6 +305,9 @@ export function signsAndCurios({P,props,prop,post,heightAt,taken,lots,LOT,KIND_N
   if(sq)for(const q of [-1,1])sign('square','stele',toW(sq,q*13,-sq.d/2+2.5),toW(sq,q*13,-sq.d));
   for(const m of P.markets){const k=m.trade==='fish'?'fishmarket':'m.'+(m.trade);for(const q of [-1,1])sign(k,'post',toW(m,q*m.w*0.22,q*(m.d/2-1.6)),toW(m,q*m.w*0.22,q*m.d),{reach:14})}
   {const fm=P.markets.find(m=>m.trade==='fish');if(fm){sign('harbor','post',[fm.x+34,fm.z+44],[fm.x+60,fm.z],{reach:60});sign('harbor','post',[fm.x+120,fm.z+150],[fm.x+120,fm.z+90],{reach:60})}}
+
+  /* where the carriages call: the stop's name on a plate beside the road */
+  for(const s of layoutCarriages({ring:P.ring}).stops)for(const side of [1,-1]){const x=s.x-s.tz*7.4*side,z=s.z+s.tx*7.4*side;if(sign(s.key,'plate',[x,z],[s.x,s.z],{reach:9,road:true}))break}
 
   /* Gado's Thoroughfare: a plate at the corners along the ring */
   {const R=P.ring.pts,n=R.length/4|0;let last=[1e9,1e9],side=1,got=0;

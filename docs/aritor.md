@@ -11,6 +11,7 @@ The plan's grid covers a square: `WORLD={x0:-4352,z0:-3584,size:7680}` (60 x 60 
 Outside the square everything is lake or backdrop.
 
 ## Files
+- `src/aritor/jobs/`: the job engine and board (see "Jobs").
 
 | File | What it does |
 | --- | --- |
@@ -37,6 +38,11 @@ Outside the square everything is lake or backdrop.
 | `world.js` | `createAritor()` prepares it all step by step; `render()` draws a frame |
 | `city.js` | `createCity()`: plan, world, houses, trees, stream, places and life as one object; `build` in slices, `update`, `render`, `warm`, `setHour`/`goHour`, `dispose` |
 | `sercie.js` | Sercie Tower's ground plan: crag, terrace, bridge, stairs, decks, solids, people's spots; the plan, the model and the journal's map all read it. Pure |
+| `hamlet.js` | The hamlet on the Old Island: huts, paths, gardens, gear and people, planned before the ground is |
+| `isles.js`, `isle-view.js` | The farm islands: where everything on them is (pure), and how they are drawn (see "The farm islands") |
+| `ferry.js`, `afloat.js`, `ferry-ride.js`, `ferry-view.js` | The lake ferries: line and timetable, standing on what floats, riding, drawing (see "The ferries") |
+| `carriages.js`, `carriage-ride.js`, `carriage-view.js`, `timetable.js`, `fare.js`, `aboard.js` | The carriage service on the ring (see "The carriages"); the last three are shared with the ferries |
+| `merge.js` | Many small meshes into one, in slices |
 | `walk.js` | Where one may walk (`createWalk(P)`) and the ring-road tally (`createRing(P)`). Pure |
 | `events/` | Street events and curiosities (see "Street events") |
 | `people/book.js`, `people/lines.js` | Who the townspeople are (names, ties, factions, habits) and what they say. Pure |
@@ -45,7 +51,7 @@ Outside the square everything is lake or backdrop.
 | `people/watch.js`, `people/posters.js` | The guards' minds (recognize, chase, catch) and the WANTED posters on the notice boards |
 | `room.js` | The visit: walking, door, dial, date, sounds, Mob Archive |
 
-Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `aritor-sercie.js`, `aritor-props.js`, `aritor-boats.js`, `aritor-life.js`.
+Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `aritor-sercie.js`, `aritor-props.js`, `aritor-boats.js`, `aritor-isles.js`, `aritor-life.js`.
 
 ### Sercie Tower
 
@@ -55,6 +61,51 @@ shape, in the tower's own frame (y 0 the terrace, -z toward the city): the plan 
 boats keep off it, and lays the decks and solids; `src/assets/aritor-sercie.js` draws the same numbers in four sections (`rock`, `bridge`,
 `halls`, `tower`), each with three levels; `LANDMARKS.sercie` is the whole, which `air.js` flies round. The tower is shut inside.
 Move or reshape it there and nowhere else. `node tools/aritor_sercie_test.mjs` walks it.
+
+### The farm islands
+
+`P.isles` (the traced map's, 68, and the great old one, `GREAT_ISLE` in `map.js`, 1.86 km across) are floating mats of trestocur root. `isles.js`
+turns a circle `{x,z,r}` into a place: `isleOf(I)` (or `prepareIsle(I)`, the same in slices) gives edge, hills, holes, landings, plank ways, huts,
+yards, woven branches (`domes`), square plots of ordus (`PLOT`, `ripe(h)`), trees, solids, people's spots and lamps, all in the island's own frame
+and a pure function of its number. The plan's queries, the walker, the drawing, the air and the map read the same layout, so change it there only.
+The great island's root hills rise 6 to 20 m and the mat between them swells; `hamlet.js` lays out its hamlet before the ground is made, since each
+house and garden has a small level of its own (`pads`), then furnishes it. Its paths and dug beds are ribbons of the same ground (`pathGeo`); within
+`PLANKLESS` of its middle the plank ways are earth. Field hands stand facing a row and pick (`pick`, a basket of fruit on the back).
+`layoutIsles(P)` adds the people and lamps to the plan; half the field hands are slaves of the city, dressed and spoken of as elsewhere.
+
+`isle-view.js` draws them in four steps: beyond 950 m a part of the skyline mesh (`isleFar`); nearer, one plain mesh an island; within 130 m
+instanced rings of trees, rim, plants, planks and gear, taken out of the plain mesh as they come (`thin`); and the ground's fine tiles and the full
+branches near the eye. Everything sits under one matrix an island, moved by `P.float`, so the ground rocks as it is walked on.
+
+### The ferries
+
+Six broad boats pulled by basodors go round eight stops (`CALLS` in `ferry.js`: the harbor, six farm islands and the great one), 8.2 km in two
+thirds of a day. `ferryAt(P,k,t)` says where boat k is at time t of the city's clock and nothing else does: no messages, no state, the same for a
+whole party. `layoutFerry(P)` finds the stops and bends the line clear of islands, shore, piers and the Tower's rock; boats lie 26 s at each stop.
+
+`P.float` (`afloat.js`) is every moving floor: call `set(t,tide)` once a frame before anyone walks. `walk.js` asks it before the land.
+`ferry-ride.js` keeps whoever is aboard in the boat's own frame (`carry` before walking, `settle` after), takes the fare of one setil once a
+boarding through the trade account, makes the benches seats (`sit.js`, `afloat`), and tells the party `aboard {k,lx,lz,y}`, so that a friend is drawn
+where the boat is and not where they last were (`S.peerPlace`). A snapshot carries `fb`; an older client ignores both. No coin: the first ride is
+free, and nobody is ever left on an island. `ferry-view.js` draws boats, basodors (each part of all of them one draw), traces, planks, wakes, spray,
+passengers, the harbor's stage, two Koshan patrol boats on the same round, and jecooth by the islands' edges.
+`node tools/aritor_ferry_test.mjs` rides the whole loop, walks every landing and the great island, and keeps the line clear.
+
+### The carriages
+
+Sixteen carriages go round Gado's Thoroughfare, eight each way (red the ring's own way, blue against it), 2.4 m off its middle line, calling at
+eleven stops (`CALLS` in `carriages.js`, named on a plate and on the journal's map). `coachAt(P,k,t)` is where carriage k is by the city's clock
+alone, as the ferries' `ferryAt` is (both use `timetable.js`). All are out by day, four in the evening's edges, four at night. While an eclipse
+is total they pull over and stand (`coachClock`), then catch up.
+
+`P.coaches` is what is on the road: `set(t,dt,{eye,people,jumps})` once a frame before anyone walks. A carriage stops short of anyone in its way
+and hangs behind its timetable (`lag`) until it has made it up; out of sight and far behind, it is simply put right. Walkers get off the road ahead
+(`aside`), `walk.js` treats carriage and beast as solids (`near`), and the plan keeps the lanes clear (`clearLanes`). The street's own bruskav
+carts keep to the middle of the ring, one way, and the street event's carriage keeps off it.
+
+`carriage-ride.js`: the use key by one that stands or goes slowly takes a seat (one setil a ride, the first free without a coin, `fare.js`);
+by one going faster it hails it. Moving or the use key asks to get down: it slows and the rider is set on clear pavement. The party hears
+`aboard {c,lx,lz}` (the ferries' message; an older client ignores it) and a snapshot carries `cb`. `node tools/aritor_carriage_test.mjs`.
 
 ## The plan object
 
@@ -293,6 +344,48 @@ never writes.
 
 `node tools/aritor_clock_test.mjs`.
 
+## Oboras's tide walk (`src/aritor/tidewalk/`)
+
+A scene from the novel, played once per crawler (save `ariTideWalk`): at sunset on the 18th of Sufin, or the first later evening they are in the city at sunset. `tidewalk.js` is the pure logic (`room.js` only wires it), `script.js` the lines and how an answer is judged, `talk.js` the two persona sheets for open talk afterwards, `site.js` where the rocks stand and the way down (called by the plan). The rocks are `aritor-tide-rocks` (`src/assets/aritor-tiderocks.js`), always there.
+
+Oboras and Janadine walk down from the lantern path, wait a while for a crawler who lags, and go on if ignored. At the rocks the crawler may answer aloud or with the talk button (the choices come round every few seconds); silent, Janadine answers. In a party the host runs it (`tide` room events). Tomah is waited for where it is rising; on a later evening when it is not up, that beat is passed over. The entry is written when the crawler hears them out at the rocks.
+
+## The Bard's first appearance (`src/aritor/bardshow/`)
+
+The novel's prologue, played once per crawler in the Public Square (save `ariBard`: `visits`, `on` the visit it waits for, one of the first three,
+and `day` once it has been seen). From `WINDOW` (dusk) on, a fire burns there with a few people round it, put there while nobody looks (`unseen`).
+When somebody comes within 22 m the Bard is there in a flash, and 157 seconds later he is gone in yellow and red leaves. Nobody came, or everybody
+left before the Tryst: it is due again the next evening. It waits while Oboras walks. The small bard event (`events/bard.js`) is the same man on later
+evenings and is held back until this has been seen (`allow` of `createEvents`).
+
+- `script.js` is the telling: `BEATS` (lines, his gestures, what the crowd does), `THROWS`, `MUSIC`, and pure functions of the second: `stageAt(t)`
+  (every body's place, size, form, arms, brightness), `fireAt(t)`, `bardAt(t)`. The words and the order of things follow the book; add nothing to them.
+- `show.js` runs it: when it is due, people, lines, sounds, the light on them (one of `W.movingLamps`), the cake (`trade.gift('padorak_cake')`), the save.
+- `site.js` finds the open paving nearest the middle of the square, clear of whoever always stands there.
+- `src/assets/aritor-fireshow.js` draws it in three calls: flames, about 14,000 motes that each belong to a body (a ball of smoke at `f` 0, a figure at 1,
+  loose dust at `d` 1), and the leaves. All shapes are made from a seed, nothing is loaded.
+- A party (`bard` room events): the first `start` of a day wins, the leader tells the second it stands at, and the cake goes to whoever takes it first.
+- `node tools/aritor_bard_test.mjs`.
+
+## The places of the side quests (`quest-places.js`)
+
+There for everybody at any time; a job only changes a state. `P.quest = questPlaces(P)` (also `C.quest`) is the one table, pure, in world
+meters; `quest-view.js` draws what it says and `version` counts the changes. `quest-ground.js` holds the numbers the plan itself needs.
+
+- `windows[7]` `{god,temple,x,y,z,yaw,w,h,stand,strip,line,text}`: one window for each god in the four temples, `stand` where one reads its
+  strip. `inscribe(god,text)` writes other letters on it (drawn at load, `quest-view.js`); `null` puts the Koshid back.
+- `roof` `{stairs[3],scope,desk,seat,center,y}`: the flat roof of the college's long hall (`college-roof.js`, `aritor-college.js`).
+- `blossoms` `{beds[2],covers[6],cloths,gaton[],bench}`: the public garden by the palace. A cover follows the hour (drawn over the bed while
+  the eclipse lasts); `cover(i,0..1)` holds one. Gaton flowers glow in the eclipse.
+- `faddras[]`: stands in gardens and squares; `gather(i,on)` leaves the stubs, `ignite(0..1)` holds the glow the eclipse otherwise gives.
+- `island` `{baskets[18],load(v),roots(v),pods.set(n),young(v),youngAt,landing()}`: the small farm, hung from its host by a rope bridge.
+  `load` 1 is heaped, low and tilted, 0 spread, lifted and level; `roots` grow out of the rim; six pods go in the bed; `young` 1 is the new
+  island beside it, with a plank. `P.float` carries whoever stands there, so it is walkable in every state.
+- `reset()` gives everything back to the hour.
+
+Models: `aritor-quest.js`, `aritor-college.js` and `ordusBasket`. Test: `tools/aritor_questplaces_test.mjs`. While somebody rides a carriage,
+nobody on the street is drawn in full (`levels.options.most`, `carriage-view.js`): that view holds the whole city.
+
 ## Sitting (`sit.js`)
 
 Benches (plan, gardens, the statue's ring), curio stools, and the stools, benches, settles, booths and chairs of stores and open homes.
@@ -435,6 +528,19 @@ Every named person can be talked with, through `src/conversation.js` (`docs/conv
 `life.js` gives this `near(x,z,r)` (with `person` and `yaw`), `borrow(id)` / `giveBack()` (a guard taken out of the drawing and given back),
 `attend(id,x,z,seconds)` (turn to whoever is talking) and `personOf`. `node tools/aritor_society_test.mjs` lives a visit headless.
 
+## Jobs (`src/aritor/jobs/`)
+Work for a visitor, apart from the desert market's quests (nothing calls `useQuests`, and the desert crawler sheet stays closed here).
+
+- **A job is data.** `ready/<id>.js` (14, in the Dirt, Copper, Silver and Gold tiers) and `quests/<id>.js` (the six side quests): `{id,title,tier,giver,paper,steps,rewards,lang?,note?,folk?}`; register it in that folder's `index.js`. The step kinds and fields are listed at the top of `rules.js`. The game sets pay by tier (`PAY`): setil through `trade/account.js`, XP to a skill in `../skills.js`.
+- `rules.js` (pure: state, checks, deadlines), `engine.js` (actors, things, presses, pay; no THREE, no page), `places.js` (names to spots), `spots.js` (the side quests' places, read from `quest-places.js`), `places-state.js` (below).
+- **What a job changes** at its place (the windows' lines clear to a reader of Koshid, stalks cut, beds covered, baskets moved, roots, pods, the young island) is worked out each frame by `placeState` from the jobs' saved state alone, so it is back after a load and gone for a crawler without the job. A finished island keeps its roots and the young one. A step a change hangs on has a `tag`. A party hears it every couple of seconds (room message `quest`) and each sees the most anyone there has done. A step with `from` is a carry: press there, then at `at`.
+- **The board** is the `P.boards` board nearest the Public Square (the wanted posters take the others). `board.js` draws it and the paper taken down; `visit.js` aims and presses. Use a paper, use it again to take it; twice to give one up; walking off puts it back. Progress shows on the journal's Quests tab (`journal.js`). Save key `ariJobs`.
+- **The day's troubles** (`made.js`): on each new day up to three, from four kinds, ready-made at once and rewritten by the AI in idle time (forge task `ariJob`). `cleanJob` checks everything from the AI, a save or the party. Each starts as a lead in its giver's head and reaches the board the next day, or as soon as the lead is heard. In a party the leader's list is everybody's (room message `jobs`).
+- **The storyteller** (`story.js`, `visit.js`) sits in the harbor tavern nearest the fish market. Tales are made by `market-episodes.js` with `setting` (tasks `ariPremise`, `ariEpisode`, `ariJob`); without the AI, a ready-made one.
+- **Languages** (`tongues.js`): Koshan, Worldspeech and one's own people's tongue are understood; the rest read scrambled (the market's `seen` with `ARITOR_SETTING`). Primers and grammars are sold at a stand by the book market and one by the library. Save key `ariLanguages`.
+- **The crowd** (`../people/made.js`): use a passer-by and they become a person (name, trade, district, family, a tie, a secret; forge task `ariPerson`, ready lines without the AI), kept for this crawler (`ariFolk`, up to 40).
+- Check: `node tools/aritor_jobs_test.mjs` (in `room_check`).
+
 ## Who the crawler is (`src/aritor/self/`)
 
 Who one was in Ari before Aritor, saved under `ariCrawler` (`SELF_KEY`, in the save slot like other progress). It is not the desert market's
@@ -448,8 +554,8 @@ each people has names for men, for women and for either; ties may be anybody). T
 the choice takes the sex of its figure, and a crawler already made then is otherwise left exactly as they were.
 
 A look dealt for a sex reads as it (`defaultLook`): a woman's features are soft and her jaw, chin, brow ridge and brows at most about the
-middle, a man's features strong. A woman's figure follows her age (`femaleBody`: the apron dress when young, the shawl, an older figure, from
-.35 up). Every slider and figure can still be changed freely.
+middle, a man's features strong. A woman's figure follows her age (`femaleBody`: the apron dress, or for a face past the middle of the age
+slider the shawl, an older figure) and her hair is mostly long. Every slider and figure can still be changed freely.
 
 - `cultures.js`: twelve peoples (`CULTURES`, the ids of `PEOPLES` in `assets/aritor-people.js`, which holds their looks), each with its
   home language, how townsfolk first take it (`treat`), name parts, five ready answers a question, and the ties and secrets used without

@@ -37,7 +37,7 @@ export function itemSeats(items,heights){
   return out;
 }
 
-export function createSeats(P,{walk,homes=null,taken=null,send=null}={}){
+export function createSeats(P,{walk,homes=null,taken=null,send=null,afloat=null}={}){   // afloat() -> seats that go about (ferry-ride.js), kept where they are by their owner
   const cells=new Map(),keys=new Set(),storeCells=new Map(),done=new Set(),homeSeats=new WeakMap(),remote=new Map();
   const cell=(x,z)=>Math.floor(x/CELL)*65536+Math.floor(z/CELL);
   const file=(map,x,z,o)=>{const k=cell(x,z);(map.get(k)||map.set(k,[]).get(k)).push(o)};
@@ -73,11 +73,12 @@ export function createSeats(P,{walk,homes=null,taken=null,send=null}={}){
     for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++)for(const s of storeCells.get(cell(x+i*CELL,z+j*CELL))||[])if(Math.hypot(s.x-x,s.z-z)<Math.hypot(s.w,s.d)/2+REACH+1)openStore(s);
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const s of cells.get(cell(x+i*CELL,z+j*CELL))||[])if(Math.abs(s.x-x)<CELL&&Math.abs(s.z-z)<CELL)out.push(s);
     for(const e of homes?.made.values()||[])if(Math.abs(e.h.x-x)<16&&Math.abs(e.h.z-z)<16)out.push(...inHome(e.h));
+    for(const s of afloat?.()||[])if(Math.abs(s.x-x)<CELL&&Math.abs(s.z-z)<CELL)out.push(s);
     return out;
   };
 
   let on=null,exit=null,k=0,last=null,beat=0,label=null;
-  const claimed=(x,z,r=0.5)=>{for(const q of remote.values())if(Math.hypot(q.x-x,q.z-z)<r)return true;return false};
+  const claimed=(x,z,r=0.5)=>{for(const {x:a,z:c,on:s} of remote.values())if(Math.hypot((s?s.x:a)-x,(s?s.z:c)-z)<r)return true;return false};
   // nothing taller than a table between, and the same roof over both
   const reach=(x,z,s)=>{
     if((P.storeAt?.(x,z)||null)!==(P.storeAt?.(s.x,s.z)||null)||(homes?.at(x,z)||null)!==(homes?.at(s.x,s.z)||null))return false;
@@ -90,6 +91,7 @@ export function createSeats(P,{walk,homes=null,taken=null,send=null}={}){
     near(x,z,fx,fz,pitch=0,at){
       if(on||pitch>0.35)return null;let best=null,bs=0;const foot=at??ground(x,z);
       for(const s of around(x,z)){
+        if(s.cab!==undefined)continue;   // a carriage's seats are taken by boarding (carriage-ride.js)
         const dx=s.x-x,dz=s.z-z,d=Math.hypot(dx,dz);if(d>REACH||Math.abs(s.y-foot)>0.9)continue;
         const look=d<0.05?1:(dx*fx+dz*fz)/d;if(look<0.8)continue;
         const score=look-d*0.12;if(score>bs&&!claimed(s.x,s.z)&&!taken?.(s.x,s.z)&&reach(x,z,s)){bs=score;best=s}
@@ -108,6 +110,8 @@ export function createSeats(P,{walk,homes=null,taken=null,send=null}={}){
       if(!free(x,z))search:for(let r=0.3;r<6;r+=0.3)for(let i=0;i<16;i++){const a=i*Math.PI/8,px=exit.x+Math.sin(a)*r,pz=exit.z+Math.cos(a)*r;if(free(px,pz)&&Math.abs(floor(px,pz)-floor(exit.x,exit.z))<0.6){x=px;z=pz;break search}}
       Object.assign(b,{x,z,y:floor(x,z),vx:0,vz:0,vy:0});exit={x,y:b.y,z};on=null;send?.(null);
     },
+    // what one sits on has gone on: so has the place one would stand up in
+    moved(x,z,y){if(exit){exit.x=x;exit.z=z;exit.y=y}},
     // gone somewhere else altogether (a teleport): forget the seat
     drop(){if(on)send?.(null);on=last=null;exit=null;k=0},
     update(dt){
@@ -121,7 +125,7 @@ export function createSeats(P,{walk,homes=null,taken=null,send=null}={}){
       p.x+=(last.x-exit.x)*(on?t-1:t);p.z+=(last.z-exit.z)*(on?t-1:t);p.y+=(last.y+EYE_SEATED-p.y)*t;return true;
     },
     // a party member took (seat:{x,z}) or left (null) a seat
-    remote(id,q){if(q&&Number.isFinite(q.x)&&Number.isFinite(q.z))remote.set(id,{x:q.x,z:q.z,left:STALE});else remote.delete(id)},
+    remote(id,q){if(q&&Number.isFinite(q.x)&&Number.isFinite(q.z))remote.set(id,{x:q.x,z:q.z,left:STALE,on:Array.isArray(q.fb)?(afloat?.()||[]).find(s=>s.fb[0]===q.fb[0]&&s.fb[1]===q.fb[1]):null});else remote.delete(id)},
     takenBy:(x,z)=>claimed(x,z,0.35),
   };
   return api;

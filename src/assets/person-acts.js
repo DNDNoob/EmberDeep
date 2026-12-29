@@ -7,7 +7,7 @@
 //   createActor(rig,hips) -> act(name,t,weight)              rig: rigOf() of shared-person.js; weight 0..1 eases into the act
 //
 // In pose(t,A): arm(side,raise,elbow,out,in) (side 1 left, -1 right; radians, forward and bent are positive), lean(forward,twist),
-// head(down,turn,tilt), leg(side,hip,knee,out), sit(seat) on a seat that high, kneel(), knees(bend).
+// head(down,turn,tilt), leg(side,hip,knee,out), sit(seat) on a seat that high, kneel() on one knee, kneels() on both, knees(bend).
 import * as THREE from 'three';
 import {smoothstep as ss,clamp,TAU} from '../lib/math.js';
 import {sway} from '../lib/anim.js';
@@ -25,6 +25,7 @@ export const PERSON_ACTS={
     A.arm(-1,-back*0.9+go*1.7+0.15,1.0+back*0.9-go*0.7,0.5*back+0.12);A.arm(1,back*1.2+0.1,0.6,0.15);A.lean(go*0.24-back*0.14,go*0.35-back*0.4);A.leg(1,go*0.35+back*0.1,go*0.25)}},
   catch:{span:2,n:16,pose(t,A){const u=(t/2)%1,in_=ss(0.45,0.6,u)*(1-ss(0.8,1,u));for(const s of [1,-1])A.arm(s,1.25-in_*0.65,0.55+in_*1.1,0.1,-0.28);A.knees(0.12+in_*0.15);A.head(-0.16+in_*0.4,0,0)}},
   cheer:{span:1.2,n:16,pose(t,A){const p=t/1.2*TAU,u=Math.abs(Math.sin(p));A.hop(u*0.11);for(const s of [1,-1])A.arm(s,2.55+Math.sin(p*2+s)*0.25,0.55+u*0.3,0.32);A.head(-0.2,0,0);for(const s of [1,-1])A.leg(s,0,u*0.3)}},
+  clap:{span:0.5,n:12,pose(t,A){const u=(1+Math.cos(t/0.5*TAU))/2;for(const s of [1,-1])A.arm(s,0.95+u*0.1,0.95-u*0.15,-0.12+u*0.3,-0.55+u*0.35);A.head(-0.08,0,0)}},
   sulk:{span:6,n:12,pose(t,A){A.lean(0.14);A.head(0.5,sway(t,0.1,1.05),0);for(const s of [1,-1])A.arm(s,0.42,1.75,0.02,-1.15);A.leg(-1,0.12+sat(t,TAU/6*2,0.6,0.9)*0.2,0.25)}},
   point:{span:4,n:12,pose(t,A){A.arm(-1,1.45+sway(t,0.05,TAU/4*2),0.24,0.06,0.05);A.arm(1,0.05,0.35,0.08);A.head(-0.04,0,0);A.lean(0.04,0.12)}},
   crouch:{span:4,n:12,pose(t,A){A.knees(1.15);A.lean(0.42);A.head(-0.05,sway(t,0.3,TAU/4),0);for(const s of [1,-1])A.arm(s,0.55,0.75,0.08,-0.2)}},
@@ -40,10 +41,23 @@ export const PERSON_ACTS={
   sack:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,1.0,2.05,0.42,-0.25);A.lean(0.1)}},
   bread:{span:8,n:16,carry:true,pose(t,A){for(const s of [1,-1])A.arm(s,0.22,1.4,0.04,-0.35)}},
   stick:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,0.28,0.55,0.12);A.lean(0.2);A.head(-0.1,0,0)}},
+  // Oboras and Janadine (aritor/tidewalk/): a walking staff carried, pointed with and leaned on; a hand to the chin, a shake of the head, a
+  // deep breath of the lake air
+  staff:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,0.24,1.0,0.17)}},
+  staffpoint:{span:4,n:12,hold:'staff',pose(t,A){A.arm(-1,1.2+sway(t,0.04,TAU/4*2),0.3,0.1,0.02);A.arm(1,0.08,0.4,0.1);A.lean(0.1,0.1);A.head(0.06,0,0)}},
+  // bent over the staff with the legs nearly straight, so a robe still hangs as a robe; and down on both knees in a long skirt
+  stoop:{span:6,n:16,hold:'staff',pose(t,A){A.leg(1,0.22,0.1);A.leg(-1,-0.12,0.05);A.lean(0.82,-0.12);A.arm(-1,1.42,0.52,0.2,0.05);A.arm(1,1.15+sway(t,0.07,TAU/6*2),0.42,0.0,-0.12);A.head(-0.28,0.1,0)}},
+  kneel:{span:8,n:16,pose(t,A){A.kneels();A.lean(0.26,0.05);A.arm(-1,0.75+sway(t,0.04,TAU/4),0.6,0.02,-0.12);A.arm(1,0.3,1.0,0.02,-0.55);A.head(0.12,sway(t,0.08,TAU/8),0)}},
+  ponder:{span:8,n:16,pose(t,A){A.arm(1,0.5,2.25,0.02,-0.55);A.arm(-1,0.25,1.6,0.02,-1.0);A.head(0.14,0,sway(t,0.06,TAU/8)+0.1)}},
+  shake:{span:2,n:16,pose(t,A){A.head(0.04,Math.sin(t*TAU*1.0)*0.3*(1-ss(1.2,1.9,t%2)),0)}},
+  breathe:{span:5,n:16,hold:'staff',pose(t,A){const u=ss(0,0.5,Math.sin(t*TAU/5));A.lean(-0.1*u);A.head(-0.25*u,0,0);A.arm(-1,0.24,1.0,0.2)}},
   // at home: asleep on a bed (its cover is drawn over them), a child at play on the floor, needles going by the fire
   lie:{span:8,n:16,pose(t,A){A.lie(0.55+Math.sin(t*TAU/4)*0.006);for(const s of [1,-1]){A.arm(s,0.08,0.3,0.12);A.leg(s,0.02,0.05,0.03)}A.head(0.1,0.3,0)}},
   floor:{span:6,n:24,pose(t,A){const u=Math.sin(t*TAU/3),v=Math.sin(t*TAU/2);A.sit(0.02);A.lean(0.22+u*0.06,v*0.15);A.arm(1,0.55+u*0.3,0.7-v*0.3,0.1,-0.2);A.arm(-1,0.6-u*0.25,0.8+v*0.3,0.1,-0.2);A.head(0.36,v*0.2,0)}},
   knit:{span:8,n:32,pose(t,A){const u=Math.sin(t*TAU*1.5)*0.07;A.sit(0.47);A.arm(1,0.32+u,1.5,0.02,-0.5);A.arm(-1,0.32-u,1.5+u,0.02,-0.5);A.head(0.32,Math.sin(t*TAU/8)*0.12,0)}},
+  // at the harvest, a basket of fruit on the back: up into the leaves with one hand and the other, and over the shoulder into the basket
+  pick:{span:6,n:32,hold:'pannier',pose(t,A){const u=t/6,one=ss(0,0.1,u)*(1-ss(0.26,0.34,u)),two=ss(0.48,0.58,u)*(1-ss(0.74,0.82,u)),in1=ss(0.28,0.36,u)*(1-ss(0.44,0.5,u)),in2=ss(0.76,0.84,u)*(1-ss(0.92,1,u)),tug=Math.sin(t*9)*0.07;
+    A.lean(0.12+0.1*(one+two)-0.06*(in1+in2),0.16*(one-two));A.arm(-1,0.45+one*(1.35+tug)+in1*1.7,0.9-one*0.5+in1*1.2,0.06+in1*0.15,-0.1);A.arm(1,0.45+two*(1.15+tug)+in2*1.7,0.9-two*0.45+in2*1.2,0.06+in2*0.15,-0.1);A.head(0.16-0.42*(one+two),0.22*(two-one)+0.4*(in2-in1),0)}},
   // seated
   sit:{span:8,n:24,pose(t,A){A.sit(0.47);for(const s of [1,-1])A.arm(s,0.34,0.8,0.02,-0.12)}},
   bench:{span:8,n:24,pose(t,A){PERSON_ACTS.sit.pose(t,A);A.sit(0.56)}},   // a street bench stands higher than a tavern's
@@ -56,6 +70,8 @@ export const PERSON_ACTS={
   draw:{span:3.31,n:16,hold:'bucket',pose(t,A){const u=(Math.sin(t*1.9)+1)/2;A.lean(0.36-u*0.22);A.knees(0.2-u*0.15);
     A.arm(-1,0.55+u*0.65,0.85-u*0.1,0.06,-0.3);A.arm(1,0.9-u*0.55,0.55+u*0.4,0.06,-0.3);A.head(0.2,0,0)}},
   perform:{span:1.57,n:16,hold:'lute',pose(t,A){const u=Math.sin(t*8)*0.12;A.arm(-1,0.22+u*0.3,1.35+u,0.2,-0.6);A.arm(1,0.5,1.35,0.3,0.35);A.head(0.08,sway(t,0.15,4),0.12)}},
+  // the three-stringed instrument: one hand strikes over the belly, the other goes up and down the neck
+  strum:{span:3.2,n:24,hold:'threestring',pose(t,A){const u=Math.sin(t/0.4*TAU),v=ss(0.8,1.1,t)*(1-ss(1.9,2.2,t));A.arm(-1,0.36+u*0.05,1.28+u*0.09,0.16,-0.55);A.arm(1,0.62-v*0.1,1.5+v*0.12,0.1,-0.12+v*0.1);A.lean(0.06+0.03*Math.sin(t/3.2*TAU),0.06);A.head(0.16,-0.22+sway(t,0.1,TAU/3.2),0.08)}},
   load:{span:4.19,n:20,pose(t,A){const u=(Math.sin(t*1.5)+1)/2;A.lean(0.2+u*0.7);A.knees(u*0.55);for(const s of [1,-1])A.arm(s,0.4+u*0.55,0.9-u*0.5,0.05,-0.2);A.head(-u*0.2,0,0)}},
   mend:{span:1.96,n:12,hold:'net',pose(t,A){const u=Math.sin(t*3.2);A.kneel();A.lean(0.42);A.arm(-1,0.62+u*0.14,0.75-u*0.2,0.06+u*0.08,-0.28);A.arm(1,0.6,0.8,0.03,-0.3);A.head(0.3,sway(t,0.1,3.2),0)}},
   read:{span:12,n:16,hold:'book',pose(t,A){A.arm(1,0.3,1.5,0.06,-0.42);A.arm(-1,0.28,1.45,0.04,-0.45);A.head(0.34,sway(t,0.08,0.52),0)}},
@@ -92,6 +108,7 @@ export function createActor(rig,hips,skirt=false){
       let up=1.5,fwd=0;if(y-a>S)up=Math.acos(clamp((y-a-S)/T,0,1));else fwd=Math.acos(clamp((y-T*Math.cos(up)-a)/S,0,1));
       leg(1,up,up-fwd,0.09);leg(-1,up,up-fwd,0.09);sink(H-y);
     },
+    kneels(){leg(1,0.06,1.6,0.05);leg(-1,0.1,1.62,0.05);sink(H-(T+0.075))},
     kneel(){if(skirt)return sink(H-0.45);leg(1,1.45,1.45,0.14);leg(-1,0.08,1.66);sink(H-(T+0.09))},
   };
   // flat on the back, head behind where they stood, the hips at height y

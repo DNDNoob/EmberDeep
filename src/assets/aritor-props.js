@@ -469,9 +469,14 @@ export function cart({seed=1,lod=0,load=null}={}){
   else if(kind===2){for(let i=0;i<9;i++)basket(k,-0.4+(i%3)*0.4,0.9,-0.6+(i/3|0)*0.66,FRUIT[(i/3|0)%4],r,lod)}
   return k.build();
 }
-export function carriage({seed=1,lod=0}={}){
-  const k=kit(),r=rng(seed),lac=[[0.14,0.012,0.02],[0.012,0.03,0.1],[0.015,0.06,0.04]][seed%3];
-  for(const s of [-1,1]){wheel(k,s*0.95,0.82,0.75,0.82,lod);wheel(k,s*0.92,0.56,-0.85,0.56,lod)}
+// where its wheels are: [out from the middle, radius (and the axle's height), along]; aritorCarriageWheel is one of them at the origin
+export const CARRIAGE_WHEELS={back:[0.95,0.82,0.75],front:[0.92,0.56,-0.85]};
+export function carriageWheel({R=0.82,lod=0}={}){const k=kit();wheel(k,0,0,0,R,lod);return k.build()}
+// wheels:false leaves them off, for whoever turns them. riding:true is one people get into (the carriage service): a taller cabin with the
+// curtains tied back at the corners and, up close (lod 0), a lining and two facing benches
+export function carriage({seed=1,lod=0,wheels=true,riding=false}={}){
+  const k=kit(),r=rng(seed),up=riding?0.2:0,inside=riding&&!lod,lac=[[0.14,0.012,0.02],[0.012,0.03,0.1],[0.015,0.06,0.04]][seed%3];
+  if(wheels)for(const [x,R,z] of Object.values(CARRIAGE_WHEELS))for(const s of [-1,1])wheel(k,s*x,R,z,R,lod);
   k.mat(PAINT,{color:IRON});for(const z of [0.75,-0.85])k.tube([[-0.92,z>0?0.82:0.56,z],[0.92,z>0?0.82:0.56,z]],0.05,{seg:6});
   if(!lod)for(const s of [-1,1])k.tube([[s*0.6,0.8,-1.2],[s*0.66,0.66,-0.4],[s*0.66,0.74,0.4],[s*0.6,1.0,1.3]],0.04,{seg:5});
   // the cabin: swelling lacquered sides, windows with gadinium frames, a domed roof
@@ -479,13 +484,21 @@ export function carriage({seed=1,lod=0}={}){
   const side=[[0.62,0.82],[0.78,1.1],[0.8,1.55]];
   for(const s of [-1,1]){const rows=side.map(([x,y])=>{const zs=[-0.65,-0.3,0.3,0.9,1.3];return (s>0?zs.slice().reverse():zs).map(z=>[s*x,y,z])});k.sheet(rows,{double:false})}
   k.box(-0.62,0.78,-0.65,0.62,0.86,1.3);
+  if(inside){
+    // the lining: the same sides seen from within, end walls, a ceiling, and a cushioned bench at either end
+    const lining=[0.2,0.1,0.045];k.mat(TIMBER,{color:lining,seed:r(),ao:0.7});
+    for(const s of [-1,1]){const zs=[-0.65,-0.3,0.3,0.9,1.3],rows=side.map(([x,y])=>(s>0?zs:zs.slice().reverse()).map(z=>[s*(x-0.015),y,z]));k.sheet(rows,{double:false})}
+    for(const [z,d] of [[-0.64,1],[1.29,-1]]){const all=[...side.map(q=>[q[0]-0.015,q[1],z]),...side.map(q=>[-q[0]+0.015,q[1],z]).reverse()];k.poly(d>0?all:all.slice().reverse(),[0,0,d])}
+    k.quad([-0.78,2.19+up,-0.66],[0.78,2.19+up,-0.66],[0.78,2.19+up,1.31],[-0.78,2.19+up,1.31]);
+    for(const [a,b,back] of [[-0.62,-0.22,-0.62],[0.87,1.27,1.21]]){k.mat(TIMBER,{color:DARKWOOD,seed:r()});k.box(-0.66,0.86,a,0.66,1.24,b);k.mat(CLOTH,{color:KOSH[seed%3],seed:r()});k.box(-0.66,1.24,a,0.66,1.31,b,{bevel:0.02});k.box(-0.7,1.31,back,0.7,1.6,back+0.07,{bevel:0.02})}
+  }
   for(const [z,d] of [[-0.65,-1],[1.3,1]]){const P=side.map(p=>[p[0],p[1],z]),Q=side.map(p=>[-p[0],p[1],z]).reverse(),all=[...P,...Q];k.poly(d>0?all:all.slice().reverse(),[0,0,d])}
-  for(const x of [-0.76,0.76])for(const z of [-0.62,0.28,1.26])k.box(x-0.045,1.55,z-0.045,x+0.045,2.25,z+0.045);
-  k.box(-0.8,2.2,-0.68,0.8,2.32,1.33,{bevel:0.03});
-  k.mat(CLOTH,{color:KOSH[seed%3],seed:r()});for(const s of [-1,1])for(const [a,b] of [[-0.56,-0.25],[0.0,0.22],[0.33,0.62],[0.95,1.2]])k.sheet([[[s*0.77,2.2,a],[s*0.77,2.2,b]],[[s*0.77,1.6,a],[s*0.77,1.6,a+(b-a)*0.45]]],{wind:(u,v)=>v*0.02});
-  k.mat(PAINT,{color:tint(lac,0.6)});k.push({z:0.32,y:2.32,scale:[0.82,0.34,1.02]});k.dome(1,1,lod?10:24,lod?3:7);k.pop();
-  k.mat(GADINIUM,{color:HEM});k.sphere(0,2.7,0.32,0.07,0.1,0.07,{seg:8,rings:5});
-  for(const s of [-1,1]){k.tube([[s*0.805,1.55,-0.65],[s*0.805,1.55,1.3]],0.028,{seg:4});k.tube([[s*0.82,2.24,-0.68],[s*0.82,2.24,1.33]],0.028,{seg:4});
+  for(const x of [-0.76,0.76])for(const z of [-0.62,0.28,1.26])k.box(x-0.045,1.55,z-0.045,x+0.045,2.25+up,z+0.045);
+  k.box(-0.8,2.2+up,-0.68,0.8,2.32+up,1.33,{bevel:0.03});
+  k.mat(CLOTH,{color:KOSH[seed%3],seed:r()});for(const s of [-1,1])for(const [a,b] of riding?[[-0.58,-0.4],[1.06,1.23]]:[[-0.56,-0.25],[0.0,0.22],[0.33,0.62],[0.95,1.2]])k.sheet([[[s*0.77,2.2+up,a],[s*0.77,2.2+up,b]],[[s*0.77,1.6,a],[s*0.77,1.6,a+(b-a)*0.45]]],{wind:(u,v)=>v*0.02});
+  k.mat(PAINT,{color:tint(lac,0.6)});k.push({z:0.32,y:2.32+up,scale:[0.82,0.34,1.02]});k.dome(1,1,lod?10:24,lod?3:7);k.pop();
+  k.mat(GADINIUM,{color:HEM});k.sphere(0,2.7+up,0.32,0.07,0.1,0.07,{seg:8,rings:5});
+  for(const s of [-1,1]){k.tube([[s*0.805,1.55,-0.65],[s*0.805,1.55,1.3]],0.028,{seg:4});k.tube([[s*0.82,2.24+up,-0.68],[s*0.82,2.24+up,1.33]],0.028,{seg:4});
     if(!lod){k.tube(ring(0.17,0,16).map(p=>[s*0.815,1.2+p[2],0.32+p[0]]),0.018,{seg:4,caps:false});k.sphere(s*0.82,1.2,0.32,0.03,0.08,0.08,{seg:8,rings:5})}}
   if(!lod)for(const s of [-1,1]){k.mat(PAINT,{color:IRON});k.tube([[s*0.8,1.9,-0.66],[s*0.98,2.0,-0.72]],0.015,{seg:4});lamp(k,s*0.98,1.85,-0.72,{lod:1,seed:r()})}
   // the driver's bench and the shafts

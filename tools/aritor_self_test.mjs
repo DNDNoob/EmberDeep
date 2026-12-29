@@ -82,11 +82,11 @@ for(const sex of ['m','f']){
       fits({sex,look:l},c.id+' dealt '+seed);
       ok((readFace(l.face).masculine>.5)===(sex==='m'),c.id+': features of their sex '+seed);
       const f=readFace(l.face),p=readFace(plain.face);
-      if(sex==='f')ok(f.masculine<=.23&&['jaw','chin','browRidge','brows'].every(k=>f[k]<=.51)&&l.body===(f.age<.35?'weaver':'matron'),c.id+': a woman\'s features and figure '+seed+' '+json(f)+' '+l.body);
+      if(sex==='f')ok(f.masculine<=.23&&['jaw','chin','browRidge','brows'].every(k=>f[k]<=.51)&&l.body==='weaver',c.id+': a woman\'s features and figure '+seed+' '+json(f)+' '+l.body);
       else ok(f.masculine>=.69,c.id+': a man\'s features '+seed+' '+f.masculine);
       ok(['jaw','faceLength','noseLength'].every(k=>f[k]>=.41),c.id+': a grown-up '+seed);
       // only the features of their sex differ (and, where the sex had to be turned, what goes with it)
-      if(L.sexOf(plain.body)===sex)ok(['start','age','skin','hairColor','eyeColor','hair','beard'].every(k=>f[k]===p[k])&&l.cloth===plain.cloth&&l.height===plain.height,c.id+': the same person where the sex already fits '+seed);
+      if(L.sexOf(plain.body)===sex)ok(['start','age','skin','hairColor','eyeColor',...(sex==='m'?['hair']:[]),'beard'].every(k=>f[k]===p[k])&&l.cloth===plain.cloth&&l.height===plain.height,c.id+': the same person where the sex already fits '+seed);
       ok(json(L.cleanLook(l,c.id,sex))===json(l),c.id+': a dealt look is kept '+seed);
     }
     const first=C.firstNames(c,sex);
@@ -124,7 +124,7 @@ for(const sex of ['m','f']){
   const reads=(s,m)=>{const f=readFace(s.look.face);
     ok(s.sex==='f'?f.masculine<=.23&&['jaw','chin','browRidge','brows'].every(k=>f[k]<=.51)&&s.look.body===L.femaleBody(f.age):f.masculine>=.69,m+': reads as '+s.sex+' '+s.look.body+' '+json(f))};
   for(let i=0;i<300;i++){reads(S.newSelf(mulberry32(i+7)),'a new draft');for(const sex of [undefined,'m','f'])reads(S.surprise(mulberry32(i+7),sex),'surprise')}
-  for(const [age,body] of [[0,'weaver'],[.3,'weaver'],[.4,'matron'],[1,'matron']])for(const c of C.CULTURES){
+  for(const [age,body] of [[0,'weaver'],[.4,'weaver'],[.6,'matron'],[1,'matron']])for(const c of C.CULTURES){
     const s=S.newSelf(mulberry32(5));S.setPeople(s,c.id);S.setSex(s,'m');
     const f=readFace(s.look.face);f.age=age;s.look={...s.look,face:faceCode(f)};S.setSex(s,'f');
     ok(s.look.body===body,c.id+': the figure for the age carried over, '+age+' '+s.look.body);

@@ -248,8 +248,8 @@ for(const x of [318,435,318]){
 // the picture: a freshly dealt woman with hair women are dealt
 const dealt=async()=>readFace(await value(pg,(S,G)=>G.self.look.face));
 const surpriseMe=async()=>{await T(pg,(S,G)=>G.test.pressAt(318,36+66));await pg.evaluate(()=>window.tick(3))};
-for(let i=0;i<60;i++){await surpriseMe();if(['Long','Top bun'].includes(HAIR_STYLES[(await dealt()).hair].name))break}
-assert.ok(['Long','Top bun'].includes(HAIR_STYLES[(await dealt()).hair].name));
+for(let i=0;i<60;i++){await surpriseMe();if(HAIR_STYLES[(await dealt()).hair].name==='Long')break}
+assert.ok(HAIR_STYLES[(await dealt()).hair].name==='Long');
 await stand(pg,-0.05,-0.15,0.0);await T(pg,(S,G)=>G.test.paint());await pg.evaluate(()=>window.tick(4,true,60));await picture(pg,'10-face-female');
 // eight "Surprise me" faces, cut from the mirror's glass
 if(shots){
@@ -259,7 +259,7 @@ if(shots){
     await act(pg,'c0');await act(pg,'sex:'+sex);await act(pg,'p:'+id);await act(pg,'c2');await surpriseMe();
     // (a hairstyle not worn yet arrives a little later)
     await pg.evaluate(()=>window.tick(4,true,60));await pg.waitForTimeout(2500);
-    await pg.evaluate(()=>{window.hold=true;window.tick(3,true,60)});
+    await pg.evaluate(()=>{window.hold=true;window.tick(24,true,60)});
     tiles.push({label:cultureOf(id).name+', '+(sex==='f'?'woman':'man'),png:(await pg.screenshot({type:'png',timeout:0,clip:{x:449,y:97,width:218,height:330}})).toString('base64')});
     await pg.evaluate(()=>{window.hold=false});
   }

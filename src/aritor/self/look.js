@@ -43,7 +43,7 @@ const peopleRow=id=>PEOPLES[id]||PEOPLES.koshan;
 // which sliders each axis of a people's face leans
 const LEAN={heavy:['build'],bones:['cheekbones'],nose:['noseWidth','noseBridge'],nostrils:['noseWidth'],jaw:['jaw'],long:['faceLength'],lips:['lips'],brow:['brow']};
 const DARK_EYES=[[0x4a2814,1]];
-export const femaleBody=age=>age<.35?'weaver':'matron';
+export const femaleBody=age=>age<=.5?'weaver':'matron';
 // a face dealt for a sex asked for: how strong its features are (the dealt .1-.55 of a woman, .45-.9 of a man, squeezed), and how far
 // a woman's jaw, chin, brow ridge and brows may go
 const softer=v=>step(v*.35),stronger=v=>step(.7+(v-.5)*.75),WOMAN_MAX={jaw:.45,chin:.38,browRidge:.25,brows:.4};
@@ -67,7 +67,7 @@ export function defaultLook(people,seed=1,sex){
   face.hairColor=nearest(HAIR_COLORS,weighted(P.hair,r));
   face.eyeColor=nearest(EYE_COLORS,weighted(P.eyes||DARK_EYES,r));
   // only styles the full-length figure can show too: the merchant's hair is curly, the carter's cropped, the women's long or put up
-  face.hair=r()<(P.curls||0)?5:man?[2,3,3,2,2,1][pick(6)]:[3,4,4,6,6,6][pick(6)];
+  face.hair=r()<(P.curls||0)?5:man?[2,3,3,2,2,1][pick(6)]:(sex==='f'?[3,4,4,4,4,6]:[3,4,4,6,6,6])[pick(6)];
   face.beard=man&&r()<.45?1+pick(3):0;
   face.ears=P.ears==='pointed'?1:0;
   let body=man?(face.hair===5?'merchant':'carter'):r()<.6?'weaver':'matron';

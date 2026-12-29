@@ -26,7 +26,10 @@ export function stained(k,mat,d,{inside=false,lod=0,ao,fill=true}={}){
   const w=d.w,h=d.head-d.sill,round=isRound(d),deep=inside?0.28:0.16;
   if(lod){paneFace(k,d.pane,0,0,-0.03,w,h,{par:d.glow??1,ao,flip:!inside,shape:round?'round':'lancet'});return}
   const outer=round?circle(w/2,h/2):lancet(w,h),s=0.90,inner=outer.map(([x,y])=>[x*s,h*(1-s)/2+y*s]);
-  if(fill){mat(1);archFill(k,w,h,outer)}mat(0.8);strip(k,outer,inner,0,deep);
+  if(fill){mat(1);archFill(k,w,h,outer);
+    // a lap of stone behind the joint between this panel and the wall, so that no daylight shows through it
+    const x=w/2,e=0.05,z=0.012;for(const [x0,y0,x1,y1] of [[-x-e,h-0.01,x+e,h+e],[-x-e,-e,x+e,0.01],[-x-e,0,-x+0.01,h],[x-0.01,0,x+e,h]])k.poly([[x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z]],[0,0,-1])}
+  mat(0.8);strip(k,outer,inner,0,deep);
   paneFace(k,d.pane,0,h*(1-s)/2,deep,w*s,h*s,{par:d.glow??1,ao,flip:!inside,shape:round?'round':'lancet'});
   // a roll of stone round it, and a sill
   mat(1.3);const ring=outer.map(([x,y])=>[x,y,-0.02]);ring.push(ring[0],ring[1]);k.tube(ring,inside?0.075:0.10,{seg:6,caps:false});
