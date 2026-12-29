@@ -1,7 +1,7 @@
 // The land of Aritor: the island's clip grid over the plan's height map, painted as beach, woods floor, grass, fields, limestone cliffs and paving.
 // Also turns the plan's grids into the textures that the ground, the lake and everything lit by lanterns read (planMaps).
 import * as THREE from 'three';
-import {HEAD,clipGrid,CLIP,dataTex} from '../island/gpu.js';
+import {HEAD,clipGrid,CLIP,dataTex,onlyOnCard} from '../island/gpu.js';
 import {LIGHT,NOISE,BODY_DEFS} from '../island/light.js';
 import {SHORE} from '../island/shorewaves.js';
 import {LAYER} from '../island/textures.js';
@@ -58,7 +58,7 @@ export function*planMapSteps(P){
     const t_=PAVING[kind],o=(j*Q+i)*4;for(let c=0;c<3;c++)pave[o+c]=t_[c]*128;pave[o+3]=t_[3]*255}if((j&31)===31)yield}
   const all=yield*atlasOf(P,H,s),t=(a,f,type,o)=>dataTex(a,N,N,f,type,o);
   return {
-    height:dataTex(all.height,ATLAS.w,ATLAS.h,THREE.RedFormat,THREE.FloatType),grad:t(g,THREE.RGFormat,THREE.HalfFloatType,mip),shore:dataTex(all.shore,ATLAS.w,ATLAS.h,THREE.RGBAFormat,THREE.HalfFloatType),
+    height:onlyOnCard(dataTex(all.height,ATLAS.w,ATLAS.h,THREE.RedFormat,THREE.FloatType)),grad:onlyOnCard(t(g,THREE.RGFormat,THREE.HalfFloatType,mip)),shore:onlyOnCard(dataTex(all.shore,ATLAS.w,ATLAS.h,THREE.RGBAFormat,THREE.HalfFloatType)),
     cover:t(P.cover,THREE.RGBAFormat,THREE.UnsignedByteType,mip),road:t(P.road,THREE.RGFormat,THREE.UnsignedByteType,mip),glow:t(P.glow,THREE.RedFormat,THREE.UnsignedByteType,mip),
     way:t(way,THREE.RedFormat,THREE.HalfFloatType),field:dataTex(field,Q,Q,THREE.RGFormat,THREE.UnsignedByteType),pave:dataTex(pave,Q,Q,THREE.RGBAFormat,THREE.UnsignedByteType),
   };

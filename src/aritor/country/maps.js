@@ -1,7 +1,7 @@
 // The country's grids as pictures for the shaders: its heights and shore are laid under the city's in the same picture (glsl.js), the rest
 // (slopes, cover, roads, fields) are its own. Generators, so that a caller can breathe between their parts.
 import * as THREE from 'three';
-import {dataTex} from '../../island/gpu.js';
+import {dataTex,onlyOnCard} from '../../island/gpu.js';
 import {clamp,smoothstep} from '../../lib/math.js';
 import {N,LAND} from '../config.js';
 import {ATLAS} from './glsl.js';
@@ -32,6 +32,6 @@ export function*countryMaps(P){
   const K=P.country,h=K.height,mip={generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,anisotropy:4},near={minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter};
   const g=new Uint16Array(W*H*2),line=new Uint16Array(W*H*4);
   for(let j=0;j<H;j++){for(let i=0;i<W;i++){const k=j*W+i;g[k*2]=half((h[i<W-1?k+1:k]-h[i?k-1:k])/(2*C));g[k*2+1]=half((h[j<H-1?k+W:k]-h[j?k-W:k])/(2*C));if(K.line[k*4+3])for(let q=0;q<4;q++)line[k*4+q]=half(K.line[k*4+q])}if((j&255)===255)yield}
-  return {grad:dataTex(g,W,H,THREE.RGFormat,THREE.HalfFloatType,mip),cover:dataTex(K.cover,W,H,THREE.RGBAFormat,THREE.UnsignedByteType,mip),
-    line:dataTex(line,W,H,THREE.RGBAFormat,THREE.HalfFloatType,near),parcel:dataTex(K.parcel,FIELD.n,FIELD.n,THREE.RGBAFormat,THREE.UnsignedByteType,near)};
+  return {grad:onlyOnCard(dataTex(g,W,H,THREE.RGFormat,THREE.HalfFloatType,mip)),cover:dataTex(K.cover,W,H,THREE.RGBAFormat,THREE.UnsignedByteType,mip),
+    line:onlyOnCard(dataTex(line,W,H,THREE.RGBAFormat,THREE.HalfFloatType,near)),parcel:dataTex(K.parcel,FIELD.n,FIELD.n,THREE.RGBAFormat,THREE.UnsignedByteType,near)};
 }
