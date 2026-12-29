@@ -249,7 +249,7 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
     const jobs=[compile(H.model)];
     // and what is in their hands, once
     if(!heldAsked){const T=Object.values(thingsOf).flatMap(o=>Object.values(o))[0];if(T){heldAsked=true;jobs.push(compile(new THREE.Mesh(T.local,held)))}}
-    H.busy=Promise.all(jobs).catch(e=>console.warn('A person of Aritor was not compiled ahead:',e?.message||e)).then(()=>{H.busy=null;H.ok=true;if(gone||H.gone)drop(H.model,true);else hold(H.model)});
+    H.busy=Promise.all(jobs).catch(e=>console.warn('A person of Aritor was not compiled ahead:',e?.message||e)).then(()=>{H.busy=null;H.ok=true;if(!gone)hold(H.model);if(gone||H.gone)drop(H.model)});
     return false;
   }
   const drop=(model,all=gone)=>{model.removeFromParent();const bones=new Set(),keep=all?null:new Set(kept.values());model.traverse(m=>{if(m.isMesh&&m.material!==held&&!keep?.has(m.material))m.material.dispose();if(m.skeleton)bones.add(m.skeleton)});for(const b of bones)b.dispose()};

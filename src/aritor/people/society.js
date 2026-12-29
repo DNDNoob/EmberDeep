@@ -284,16 +284,16 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   // {kind:'fine'|'poster'|'steal'|'alms'|'talk'|'asleep', ...} or null
   function talkable(me){
     const list=around(me.x,me.z,STALL_TALK),after=watch.W.chasers.map(c=>c.id);
-    const ahead=(reach,ok)=>{let best=null,score=-1e9;for(const o of list){const d=dist(o,me);if(!ok(o,d)||d>reach(o))continue;const f=facing(me,o,d);if(f<0.6||!together(o,me))continue;const s=f-d*0.15;if(s>score){score=s;best=o}}return best};
+    const ahead=(reach,ok)=>{let best=null,score=-1e9;for(const o of list){const d=dist(o,me);if(!ok(o,d)||d>reach(o))continue;const f=facing(me,o,d);if(f<0.6||!together(o,me))continue;const s=f-d*0.15+(o.person&&!o.person.startsWith(MARK)?0.25:0);if(s>score){score=s;best=o}}return best};
     // at a post the fine can be paid, even with the chase on
     if(rep.bounty('crawler')>0){const o=ahead(()=>2.7,o=>o.faction&&o.id.startsWith('at'));if(o)return {kind:'fine',o}}
     const sheet=posters?posters.at(me):-1;if(sheet>=0)return {kind:'poster',sheet};
     if(me.crouch){const st=stallAt(me);if(st&&!visit.stalls.has(st.key)&&hourNow!==HOURS.night)return {kind:'steal',st}}
     // (with nothing to give, one can still talk with them)
     const poor=purse()>=1&&ahead(()=>TALK,o=>o.kind==='pauper'&&!o.id.startsWith('ev')&&!visit.alms.has(o.id));if(poor)return {kind:'alms',o:poor};
-    // somebody with an entry of their own a little before somebody passing
-    const named=ahead(o=>people[o.person].kind==='stall'?STALL_TALK:TALK,o=>o.person&&!o.person.startsWith(MARK)&&has(people,o.person));
-    const o=named||ahead(()=>TALK,o=>!after.includes(o.id));
+    // whoever is most in front, with a lean toward somebody who has an entry of their own (a customer beside the counter does not hide its keeper)
+    const own=o=>!!o.person&&!o.person.startsWith(MARK)&&has(people,o.person);
+    const o=ahead(o=>own(o)&&people[o.person].kind==='stall'?STALL_TALK:TALK,o=>own(o)||!after.includes(o.id));
     return !o?null:o.asleep?{kind:'asleep',o}:{kind:'talk',o};
   }
   // the same in words for the screen. A hand on a stall's goods is not offered: whoever crouches at one knows what they are about
