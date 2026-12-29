@@ -25,7 +25,9 @@ import {HEAD} from '../island/gpu.js';
 import {LIGHT,NOISE,BODY_DEFS} from '../island/light.js';
 import {WORLD,PALETTE} from './config.js';
 import {signCanvas} from './signs.js';
-import {paintGlass,paintMurals,paneRect,PANES,PANE_MEAN} from './sacred.js';
+import {FUR_GLSL} from '../lib/glsl.js';
+import {COAT_GLSL} from '../assets/aritor-beasts.js';
+import {paintGlass,paintMurals,paneRect,PANES,PANE_MEAN,paneTint} from './sacred.js';
 
 export const FLOOR=3.3;
 export const ROOM_LISTS={uBld:3,uBldR:3,uCell:16,uCellI:16,uOpen:14,uOpenB:14,uFoot:20,uFeet:8};
@@ -92,8 +94,10 @@ in mat4 iM;
 in vec4 iA,iB;
 #elif INST==3
 // the living things (life.js): rigid parts posed by a baked animation, three texels a part (matrix rows), one row a frame
-in vec4 iA,iB;in float iC;in vec2 aRig;uniform highp sampler2D uAnim;uniform float uClips;
-vec4 animRow(float frame,int k){return texelFetch(uAnim,ivec2(int(aRig.x+0.5)*3+k,int(frame)),0);}
+in vec4 iA,iB;in float iC;in vec4 aRig;uniform highp sampler2D uAnim;uniform float uClips;
+// (aRig: part, variant, and for a soft skin its other bone and the share of the first; without them that is 0, 1)
+vec4 animRow(float frame,int k){vec4 a=texelFetch(uAnim,ivec2(int(aRig.x+0.5)*3+k,int(frame)),0);return aRig.w>0.999?a:mix(texelFetch(uAnim,ivec2(int(aRig.z+0.5)*3+k,int(frame)),0),a,aRig.w);}
+${COAT_GLSL}
 #endif
 ${WIND}
 void main(){
@@ -111,7 +115,10 @@ void main(){
   vec3 c0=color;
   {vec4 m0=mix(animRow(iB.x,0),animRow(iB.y,0),iB.z),m1=mix(animRow(iB.x,1),animRow(iB.y,1),iB.z),m2=mix(animRow(iB.x,2),animRow(iB.y,2),iB.z);
   q=vec4(dot(m0,q),dot(m1,q),dot(m2,q),1.0);n=vec3(dot(m0.xyz,n),dot(m1.xyz,n),dot(m2.xyz,n));
+  // (iC: the tint, and in whole 512ths how the ground rises behind)
+  q.y+=q.z*floor(iC)/512.0;
   float c=cos(iA.w),s=sin(iA.w);q.xyz*=iB.w;q.xz=vec2(c*q.x+s*q.z,c*q.z-s*q.x);n.xz=vec2(c*n.x+s*n.z,c*n.z-s*n.x);q.xyz+=iA.xyz;
+  if(int(mt.x+0.5)==19)c0=abs(mt.y)>1.5?beastCoat(c0,iC):c0*mix(vec3(0.70,0.68,0.70),vec3(1.22,1.14,1.02),fract(iC*5.17));
   // cloth takes a dye of its own; a far batch holds every kind of person and each one shows only its own
   if(int(mt.x+0.5)==6&&mt.y>-0.001)c0*=0.72+0.56*fract(iC*vec3(7.31,13.7,23.9));
   // each person's own skin and hair (mt.y 1 and 2)
@@ -192,8 +199,8 @@ Cell cellAt(vec3 p,vec3 gn,float room,bool person){
 const NP=Object.keys(PANES).length;
 const ROOM_LIGHT=`const vec3 paneMean[${NP}]=vec3[](${PANE_MEAN.map(v3).join(',')});
 #ifdef GLASS
-const vec4 paneBox[${NP}]=vec4[](${Object.values(PANES).map(i=>`vec4(${paneRect(i).map(v=>v.toFixed(5))})`).join(',')});uniform sampler2D uGlass;
-vec3 paneLight(int p,vec2 q,float soft,float w){vec4 r=paneBox[p];return textureLod(uGlass,mix(r.xy,r.zw,clamp(q,0.0,1.0)),clamp(log2(max(soft*(r.z-r.x)*2048.0/w,1.0)),0.0,5.0)).rgb*1.25;}
+const vec4 paneBox[${NP}]=vec4[](${Object.values(PANES).map(i=>`vec4(${paneRect(i).map(v=>v.toFixed(5))})`).join(',')});const vec3 paneHue[${NP}]=vec3[](${Object.keys(PANES).map(n=>v3(paneTint(n))).join(',')});uniform sampler2D uGlass;
+vec3 paneLight(int p,vec2 q,float soft,float w){vec4 r=paneBox[p];return textureLod(uGlass,mix(r.xy,r.zw,clamp(q,0.0,1.0)),clamp(log2(max(soft*(r.z-r.x)*2048.0/w,1.0)),0.0,5.0)).rgb*paneHue[p]*1.25;}
 #else
 vec3 paneLight(int p,vec2 q,float soft,float w){return paneMean[p];}
 #endif
@@ -214,7 +221,10 @@ vec3 roomLight(Cell C,vec3 p,vec3 n,vec3 gn,vec3 v,vec3 al,float ro,vec3 spec,fl
   float open=ao*occ;
   // ---- the day
   // a room lit by its glass (front 2) keeps the plain day out
-  float still=C.front>2.25?0.0:C.front>1.5?0.16:1.0;bool moss=C.front>2.75;vec3 sky=skyLight(vec3(0.0,1.0,0.0)),sunC=uSunCol,light=sky*still*open*(0.46+0.20*max(n.y,0.0)+0.16*abs(n.z)+0.06*n.x);
+  float still=C.front>2.25?0.0:C.front>1.5?0.16:1.0;bool moss=C.front>2.75;
+  // the lamps of two halls are not of oil: cold and blue where front is 2.1, violet at 2.2
+  float hue=C.front<2.05||C.front>2.25?0.0:C.front<2.15?1.0:2.0;vec3 oil=hue<0.5?OIL:hue<1.5?vec3(0.46,0.74,1.0):vec3(0.80,0.67,1.0),spill=hue<0.5?vec3(1.0,0.66,0.40):oil;
+  vec3 sky=skyLight(vec3(0.0,1.0,0.0)),sunC=uSunCol,light=sky*still*open*(0.46+0.20*max(n.y,0.0)+0.16*abs(n.z)+0.06*n.x);
   light+=(sunC*vec3(0.110,0.090,0.066)+sky*0.16)*day*still*open*(front?1.0:0.6)*(1.0+0.35*max(-n.y,0.0));
   vec3 direct=vec3(0.0),fill=vec3(0.0),shaft=vec3(0.0);
   for(int i=0;i<uOpenN;i++){
@@ -240,7 +250,7 @@ vec3 roomLight(Cell C,vec3 p,vec3 n,vec3 gn,vec3 v,vec3 al,float ro,vec3 spec,fl
   light+=(sky*1.35+sunC*vec3(0.11,0.105,0.10))*min(fill,vec3(1.1))*day*mix(1.0,open,0.6);
   light+=sunC*max(dot(n,uSunDir),0.0)*direct*0.85+sunC*vec3(1.0,0.8,0.55)*direct*0.04;
   // evening: a little warm spill so that corners are dim, not black
-  light+=(still==0.0?vec3(0.45,0.60,0.62)*0.35:vec3(1.0,0.66,0.40))*open*open*(0.022+uLit*(tav?0.022:0.0));
+  light+=(still==0.0?vec3(0.45,0.60,0.62)*0.35:spill)*open*open*(0.022+uLit*(tav?0.022:0.0));
   // ---- lamps and fire, their gloss, the soot they leave, and their bounce off floor and walls
   vec3 lit=vec3(0.0),gloss=vec3(0.0);float soot=0.0,bounce=0.0,a2=max(ro*ro,0.05);
   for(int i=0;i<12;i++){
@@ -248,15 +258,18 @@ vec3 roomLight(Cell C,vec3 p,vec3 n,vec3 gn,vec3 v,vec3 al,float ro,vec3 spec,fl
     vec3 l=uRoomLamp[i].xyz-p;float d2=dot(l,l);if(d2>90.0)continue;float s=mod(w,16.0);bool fire=s>7.999;if(fire)s-=8.0;
     float fl=fire?0.84+0.09*sin(uTime*9.3+float(i)*2.1)+0.07*sin(uTime*15.7+sin(uTime*4.1)*2.0+float(i)):0.96+0.04*sin(uTime*3.0+float(i)*2.1);
     if(!person&&gn.y<0.6&&(fire||!moss)){float dy=-l.y;if(dy>0.45){float rr=fire?0.55+0.28*dy:0.20+0.05*dy,q=dot(l.xz,l.xz)*(fire?0.55:1.0);soot=max(soot,exp(-q/(rr*rr))*smoothstep(0.45,fire?0.9:0.7,dy)*(fire?smoothstep(3.6,1.2,dy):smoothstep(1.3,0.6,dy)));}}
-    vec3 col=fire?FIRE:moss?vec3(0.10,0.62,0.42):OIL;float win=smoothstep(90.0,26.0,d2),k=s*fl*win/(d2*(0.7+0.5*uLit)+0.7);bounce+=s*fl*win/(d2*0.12+4.0);
+    vec3 col=fire?FIRE:moss?vec3(0.10,0.62,0.42):oil;float win=smoothstep(90.0,26.0,d2),k=s*fl*win/(d2*(0.7+0.5*uLit)+0.7);bounce+=s*fl*win/(d2*0.12+4.0);
     l*=inversesqrt(d2+1e-4);float nl=max((dot(n,l)+0.22)/1.22,0.0);lit+=col*nl*k;
     gloss+=col*min(ggx(max(dot(n,normalize(l+v)),0.0),a2),14.0)*k*step(0.0,dot(n,l));
   }
-  light+=lit*(0.30+0.70*open)*(still==0.0?0.9:mix(0.55,1.05,uLit))+(moss?vec3(0.12,0.60,0.44):vec3(1.0,0.60,0.34))*bounce*0.075*open*open;
+  light+=lit*(0.30+0.70*open)*(still==0.0?0.9:mix(0.55,1.05,uLit))+(moss?vec3(0.12,0.60,0.44):hue<0.5?vec3(1.0,0.60,0.34):oil)*bounce*0.075*open*open;
   return al*light*(1.0-0.55*soot)+gloss*spec*(0.5+0.5*ao)+shaft*day;
 }`;
 const FS=`layout(location=0) out vec4 o;${NOISE}${LIGHT}
 uniform sampler2D uGlow,uHeight,uSign,uMural;uniform float uGlowK,uLit;in vec3 vP,vN,vC;in vec2 vUv;flat in vec4 vM,vF;
+#ifdef HAIR
+${FUR_GLSL}
+#endif
 const vec3 FAD=${v3(PALETTE.lamplight)},AMBER=vec3(1.0,0.50,0.15);
 // what surface() hands to the light: mode 0 opaque, 1 cloth and leaves, 2 metal
 struct Surf{vec3 al,n,em;float ro,f0,ao,sun;int mode;};
@@ -727,7 +740,7 @@ Surf surface(vec3 Vt,vec3 Lt,bool inside,Cell C){
     vec4 t=texture(uSign,uv);vec2 q=vec2(vP.x+vP.z,vP.y);S.al=mix(S.al,t.rgb,t.a)*(0.80+0.40*ifb(q*2.3+seed*9.0));S.al*=1.0+(in2(q*40.0)-0.5)*0.2*det(0.02);S.ro=par>0.5?0.42:0.7;S.f0=par>0.5?0.07:0.03;
     if(par>1.5){S.ro=0.85;S.f0=0.02;S.em=S.al*vec3(1.0,0.82,0.62)*(0.06+0.34*uLit);}}   // a paper to be read: it keeps a little lamplight
   else if(id==17){   // stained glass (sacred.js): the day behind it, or a lamp-lit nave seen from the dark street; mt.y how bright
-    vec3 t=texture(uGlass,uv).rgb;float lead=smoothstep(0.03,0.10,max(t.r,max(t.g,t.b))),rough=in2(uv*vec2(420.0,300.0));vec3 sky=skyLight(vec3(0.0,1.0,0.0));S.ro=0.12;S.f0=0.06*lead;
+    vec3 t=texture(uGlass,uv).rgb*vC;float lead=smoothstep(0.03,0.10,max(t.r,max(t.g,t.b))),rough=in2(uv*vec2(420.0,300.0));vec3 sky=skyLight(vec3(0.0,1.0,0.0));S.ro=0.12;S.f0=0.06*lead;
     S.n=normalize(N+T*(rough-0.5)*0.10+B*(in2(uv*vec2(300.0,420.0)+9.0)-0.5)*0.10);
     if(inside){float th=max(dot(uSunDir,-N),0.0);S.al=t*0.25;S.em=t*par*mix(sky*1.7+uSunCol*(0.10+0.34*smoothstep(0.0,0.5,th)),vec3(0.012,0.016,0.035),uLit)*(0.88+0.24*rough);}
     else{S.al=t*0.16+0.004;S.em=t*par*vec3(1.0,0.72,0.42)*(0.012+0.62*uLit)*(0.85+0.3*rough);}}
@@ -765,7 +778,16 @@ Surf surface(vec3 Vt,vec3 Lt,bool inside,Cell C){
   return S;
 }
 void main(){
-  V=normalize(uCamPos-vP);N=normalize(vN);if(!gl_FrontFacing)N=-N;
+#ifdef HAIR
+  // cards of hair (the beasts' alone: a discard costs everything drawn with it)
+  vec3 hair=vec3(1.0,1.0,0.0);if(vM.x>18.5&&vM.y>0.0){hair=furStrand(vUv);if(hair.x<0.0)discard;}
+#endif
+  V=normalize(uCamPos-vP);N=normalize(vN);
+#ifdef HAIR
+  if(!gl_FrontFacing&&vM.x<18.5)N=-N;
+#else
+  if(!gl_FrontFacing)N=-N;
+#endif
   vec3 dp1=dFdx(vP),dp2=dFdy(vP);vec2 du1=dFdx(vUv),du2=dFdy(vUv);
   vec3 c2=cross(dp2,N),c1=cross(N,dp1);T=c2*du1.x+c1*du2.x;B=c2*du1.y+c1*du2.y;T*=inversesqrt(max(dot(T,T),1e-20));B*=inversesqrt(max(dot(B,B),1e-20));
   float lx=length(du1),ly=length(du2);fm=max(max(lx,ly),1e-4);fw=max(max(min(lx,ly),fm*0.30),1e-4);
@@ -775,6 +797,11 @@ void main(){
   hg=vP.y-textureLod(uHeight,wuv,0.0).r;
   float room=roomOf();Cell C=Cell(vec2(0.0),vec4(0.0),-1,3.0,room,1.0);if(room>0.5)C=cellAt(vP,N,room,vM.w<1.5);
   Surf S=surface(vec3(dot(V,T),dot(V,B),dot(V,N)),vec3(dot(uSunDir,T),dot(uSunDir,B),dot(uSunDir,N)),vM.w>1.5,C);
+#ifdef HAIR
+  if(vM.x>18.5){bool wool=vM.y<-0.55&&vM.y>-1.5||vM.y>0.0&&vM.y<1.5;S.ro=wool?0.82:0.56;S.f0=wool?0.018:0.030;if(vM.y>0.0){S.al*=hair.y;S.n=normalize(S.n+T*hair.z*0.7);}
+    else{float k=vM.y>-0.75||vM.y<-1.5?2.0:1.0,e=k>1.5?0.0012:0.006,h=furCoat(vUv,k),d=det(k>1.5?0.003:0.02);S.al*=mix(1.0,h,d);bumpG(S,vec2(furCoat(vUv+vec2(e,0.0),k)-h,0.0)*(k>1.5?0.5:1.3)*d);}
+    float g=dot(S.n,V);if(g<0.12)S.n=normalize(S.n+V*(0.12-g));}   // (hair has no far side: a shine off a turned normal is only sky)
+#endif
   if(room>0.5){o=vec4(min(indoor(S,C,room),vec3(200.0)),1.0);return;}
   float upr=1.0-smoothstep(0.3,0.7,abs(N.y));
   S.ao*=mix(1.0,(0.56+0.44*smoothstep(0.0,6.5,hg))*(1.0-0.42*exp(-max(hg,0.0)*4.5)),upr);
@@ -822,7 +849,8 @@ export function createMaterials({light,glow,height,levels,quality='high'}){
   const solid=pair('solid',VS,{}),housesAt=level=>pair('houses'+level,HOUSE_VS,{LEVEL:level,HOUSES:1}),h=housesAt(2);
   return {solid:solid.mat,shadow:solid.shadow,houses:h.mat,houseShadow:h.shadow,U,housesAt,instanced:kind=>pair('inst'+kind,VS,{INST:kind}),
     // a batch of the living: its own animation texture, everything else shared
-    rigged(anim,clips){const uniforms={...U,uAnim:{value:anim},uClips:{value:clips}},mk=shadow=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+VS,fragmentShader:HEAD+(shadow?SHADOW_FS:FS),uniforms,defines:{SHTAPS:taps,INST:3,...fine},side:shadow?THREE.DoubleSide:THREE.FrontSide});own.push(m);return m};return {mat:mk(false),shadow:mk(true)}},
+    // (hair: it wears fur, material 19)
+    rigged(anim,clips,hair=false){const uniforms={...U,uAnim:{value:anim},uClips:{value:clips}},mk=shadow=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+VS,fragmentShader:HEAD+(shadow?SHADOW_FS:FS),uniforms,defines:{SHTAPS:taps,INST:3,...fine,...(hair&&!shadow&&{HAIR:1})},side:shadow?THREE.DoubleSide:THREE.FrontSide});own.push(m);return m};return {mat:mk(false),shadow:mk(true)}},
     // the temples' glass and murals, painted and sent to the card a piece at a time while the city is prepared (city.js)
     *paintSacred(renderer){if(typeof document==='undefined')return;const size=quality==='low'?1024:2048;
       for(const [u,paint] of [['uGlass',paintGlass],['uMural',paintMurals]]){const c=document.createElement('canvas');yield*paint(c,size);

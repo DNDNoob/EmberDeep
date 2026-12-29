@@ -131,7 +131,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     W.guestScene=scene;group.add(...W.guestLights);W.guests=()=>group.children.some(c=>c.visible&&!c.isLight&&c.type!=='Object3D')||scene.children.some(c=>c!==group&&c.visible);
     // street events and curiosities (events/): the city's own people and material, the room's event messages for the party
     const snd=(n,q)=>o.snd(n,q),stageOf={scene:W.scene,shadowScene:W.shadowScene,materials:C.materials};
-    events=createEvents({P,life:C.life,...stageOf,sfx:snd,send:m=>o.roomEvent?.('ev',m),onDeed:d=>society?.deed(d),onStart:(id,x,z)=>society?.news(id,x,z),allow:id=>id!=='bard'||!!bard?.seen&&!bard.state});if(sharedEv)events.shared(sharedEv);
+    events=createEvents({P,life:C.life,...stageOf,sfx:snd,send:m=>o.roomEvent?.('ev',m),onDeed:d=>society?.deed(d),onStart:(id,x,z)=>society?.news(id,x,z),onNews:(id,x,z,q)=>society?.news(id,x,z,q),onLead:k=>jobs?.lead?.(k)||'',say:(t,s)=>o.say?.(t,s),voice:o.voice&&((t,q)=>o.voice(t,q)),allow:id=>id!=='bard'||!!bard?.seen&&!bard.state});if(sharedEv)events.shared(sharedEv);
     if(!A.watching&&!gate)settle(P,snd);
     // Oboras's tide walk and the tidewalkers on its rocks (tidewalk/): made now, so nothing is left to build when it sets out
     tideStage=createStage(stageOf);
@@ -279,7 +279,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(below())return;
     const b=walker.b;
     if((bellAt-=dt)<0){bellAt=45+Math.random()*60;let d=1e9;for(const t of bells)d=Math.min(d,Math.hypot(t.x-b.x,t.z-b.z));if(d<700)o.snd('aritorBell',{vol:ss(700,40,d),n:1+(Math.random()*3|0)})}
-    if((cartAt-=dt)<0){cartAt=0.45;let d=30;for(const q of C.life.lists.beasts)if(q.on&&q.moving)d=Math.min(d,Math.hypot(q.x-b.x,q.z-b.z));if(d<30)o.snd('aritorCart',{vol:ss(30,4,d)})}
+    if((cartAt-=dt)<0){cartAt=0.45;let d=30;for(const q of C.life.lists.beasts)if(q.on&&q.moving)d=Math.min(d,Math.hypot(q.x-b.x,q.z-b.z));if(d<30)o.snd('aritorCart',{vol:ss(30,4,d)});
+      let h=26,v=0;for(const m of C.life.herd?.mounts||[])if(m.on&&m.v>0.3){const q=Math.hypot(m.x-b.x,m.z-b.z);if(q<h){h=q;v=m.v}}if(h<26)o.snd('aritorTrot',{vol:ss(26,3,h),fast:v>2.2})}
     if((chirpAt-=dt)<0){chirpAt=4+Math.random()*9;let d=22;for(const q of C.life.lists.padys)if(q.on)d=Math.min(d,Math.hypot(q.x-b.x,q.z-b.z));if(d<22)o.snd('aritorChirp',{vol:ss(22,4,d)})}
   };
   // what the people nearby are up to: smiths' hammers, the guard's boots, a lute and laughter at a tavern, a hawker's wordless call
@@ -297,7 +298,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(below())return;
     const b=walker.b,e={x:b.x,y:EYE+b.y,z:b.z},cp=Math.cos(S.pitch),d=forward.set(Math.sin(S.yaw)*cp,Math.sin(S.pitch),-Math.cos(S.yaw)*cp);
     const see=(id,yes)=>{if(!met.has(id)&&yes()){met.add(id);o.mob?.(id,SEED)}};
-    for(const id of ['aritor-tidewalker','aritor-padayipm','aritor-bruskav'])see(id,()=>C.life.seen(id,e,d));
+    for(const id of ['aritor-tidewalker','aritor-padayipm','aritor-bruskav','aritor-horse'])see(id,()=>C.life.seen(id,e,d));
     // the basodors swim under their boats, where only places.js knows them
     see('aritor-jecooth',()=>(C.ferries?.fish()||[]).some(f=>spotted([e.x,e.y,e.z],[d.x,d.y,d.z],[f.x,f.y,f.z],9,0.9)));
     see('aritor-basodor',()=>[...C.places.beasts||[],...C.ferries?.beasts||[]].some(q=>q?.g.visible&&spotted([e.x,e.y,e.z],[d.x,d.y,d.z],[q.g.matrix.elements[12],q.g.matrix.elements[13]+1,q.g.matrix.elements[14]],70,0.85)));
@@ -333,7 +334,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     trade?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch,press:used&&!busy&&!worked,crouch},{day:Math.floor(sky.t),hour,watching:A.watching,busy:wanted,aloft:aloft()||!!leaving});
     const nu=!!input.navUp,nd=!!input.navDown,step=nu&&!nav.up?-1:nd&&!nav.down?1:0;nav.up=nu;nav.down=nd;
     society?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,fx:me.fx,fz:me.fz,press:used&&!busy&&!worked&&!trade?.used,crouch,
-      tap:press&&!A.watching,nav:step,back:!!input.back},{hour,watching:A.watching,aloft:aloft(),leaving:!!leaving,busy:wanted||!!trade?.aimed||!!plank(),quiet:tide.speaking||bard.speaking});
+      tap:press&&!A.watching,nav:step,back:!!input.back},{hour,watching:A.watching,aloft:aloft(),leaving:!!leaving,busy:wanted||!!trade?.aimed||!!plank(),quiet:tide.speaking||bard.speaking||events.speaking});
     jobs?.after(dt,{...at,press:used&&!busy&&!worked&&!trade?.used&&!society?.aimed},{busy:hold||busy||!!trade?.aimed||!!society?.aimed||!!plank(),aloft:up});
     // the gadoscope: a narrow view while use is held; looking about stays as it was, only finer
     zoom+=((seen.zoom?0.18:1)-zoom)*(1-Math.exp(-dt*9));const fov=CAMERA.fov*zoom+ride.fov;if(Math.abs(main.fov-fov)>1e-3){main.fov=fov;main.updateProjectionMatrix()}
@@ -410,7 +411,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const words=open=>{
     if(A.watching)return '<small>'+(A.label||'')+'</small>';
     if(leaving)return '';
-    const key=id=>o.control?.(id)||'',press=t=>t&&key('press')+' '+t,label=ride.label||press(tide?.label||bard?.label||jobs?.label()||(aimedSeat?'sit':open?'':society?.offer));   // sitting
+    const key=id=>o.control?.(id)||'',press=t=>t&&key('press')+' '+t,label=ride.label||press(tide?.label||bard?.label||events?.label||jobs?.label()||(aimedSeat?'sit':open?'':society?.offer));   // sitting
     const by=o.inputDevice?.(),keys=by==='touch'||by==='controller'&&o.archiving?.()?'':by==='controller'?`<b>${key('pause')}</b> journal and map`:`<b>${key('journal')}</b> journal <b>${key('journalMapKey')}</b> map`;
     return (label?open?'<small>'+label+'</small>':'<span class="ari-prompt">'+label+'</span>':'')+(keys?'<span class="ari-keys">'+keys+'</span>':'');
   };

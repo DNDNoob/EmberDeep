@@ -6,6 +6,7 @@ import {createWalk} from '../src/aritor/walk.js';
 import {ROOF,STAIR,SCOPE,DESK,BENCHES,roofPoint} from '../src/aritor/college-roof.js';
 import {questPlaces,rootGrown,SEVEN} from '../src/aritor/quest-places.js';
 import {scramble} from '../src/market-languages.js';
+import {CIVIC_DEFS} from '../src/aritor/civic/index.js';
 import {FARM} from '../src/aritor/quest-ground.js';
 const P=planQueries(await buildPlan()),walk=createWalk(P);
 // a walk along points in short steps, by the collider the player has
@@ -31,12 +32,12 @@ function go(pts,name){
   console.log(`ok  the college roof: ${(p.y+ROOF.y).toFixed(1)} m over the lake, up ${(S.a.z1-S.a.z0+S.b.x0-S.b.x1).toFixed(0)} m of stairs and down again, ${BENCHES.length} benches, desk and gadoscope reached`)}
 const koshid=t=>scramble(t,'koshid'),Q=questPlaces(P),near=(q,x,z,d,what)=>assert.ok(Math.hypot(q.x-x,q.z-z)<d,what);
 /* ---------- the seven windows ---------- */
-{assert.deepEqual(Q.windows.map(w=>w.god).sort(),SEVEN.map(s=>s[0]).sort());assert.equal(new Set(Q.windows.map(w=>w.temple)).size,4,'four temples');
+{assert.deepEqual(Q.windows.map(w=>w.god).sort(),SEVEN.map(s=>s[0]).sort());assert.equal(new Set(Q.windows.map(w=>w.temple)).size,7,'seven temples');for(const w of Q.windows)assert.equal(CIVIC_DEFS[w.temple].god,w.god,w.god+': the window is in another house');
   for(const w of Q.windows){assert.equal(w.text,koshid(w.line));assert.notEqual(w.text,w.line);
     // one stands before it on the hall's floor, and out of nobody's stone
     const b={x:w.stand.x,z:w.stand.z,y:w.stand.y},f={...b};walk.collide(b,f);near(b,f.x,f.z,.35,`${w.god}: no room to stand before the window`);assert.ok(Math.abs(walk.ground(b.x,b.z,b.y)-w.stand.y)<.3,w.god+': no floor before the window')}
   const w=Q.windows[0],v=Q.version;assert.ok(Q.inscribe(w.god,'abc'));assert.equal(w.text,'abc');assert.ok(Q.version>v);Q.inscribe(w.god);assert.equal(w.text,koshid(w.line));assert.equal(Q.inscribe('nobody','x'),false);
-  console.log('ok  seven windows in four temples, each with a place to read it from')}
+  console.log('ok  seven windows, each in the temple of its own god, each with a place to read it from')}
 /* ---------- the garden ---------- */
 {const B=Q.blossoms,g=(u,v)=>toWorld(B,u,v);assert.equal(B.beds.length,2);assert.equal(B.covers.length,6);
   const way=B.covers.map(c=>[c.stand.x,c.stand.z]),b=go([[B.bench.x-Math.sin(B.yaw)*1.2,B.bench.z-Math.cos(B.yaw)*1.2],...way.slice(0,3),...way.slice(3).reverse()],'about the beds');assert.ok(b);

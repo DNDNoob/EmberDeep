@@ -37,6 +37,7 @@ export function createWalk(P){
     const u=P.under?.(x,z,foot);if(u&&foot<u.b.top.F-0.6){for(const s of u.b.solids)f(s);return}   // down there only its own walls count
     P.float?.near(x,z,f);   // (what floats: afloat.js)
     P.coaches?.near(x,z,f);   // (the carriages on the road: carriages.js)
+    P.herd?.near(x,z,f);   // (carts, horses and hitching rails: herd.js)
     const i0=Math.floor((x-1-WORLD.x0)/CHUNK),i1=Math.floor((x+1-WORLD.x0)/CHUNK),j0=Math.floor((z-1-WORLD.z0)/CHUNK),j1=Math.floor((z+1-WORLD.z0)/CHUNK);
     for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){if(i<0||j<0||i>=CHUNKS||j>=CHUNKS)continue;const c=j*CHUNKS+i;
       for(const s of P.solidsOf(c))f(s);const e=extra.get(c);if(e)for(const s of e)f(s)}

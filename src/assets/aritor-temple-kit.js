@@ -4,7 +4,7 @@
 //   vaultOver(k,B,r,y,def)  a room's painted barrel vault, its ribs and end walls     domeOver(k,B,r,y)  a painted or glazed dome
 //   roundWall(k,B,r,y0,y1,doors)   the wall of a circular room
 //   archFill(k,w,h,pts)     what is left of a rectangle over an arch           TEMPLE  furniture, taken with sacredKit('pew',..)
-import {lancet,paneFace,paneRect,muralFace,muralUV,PANES,STAINED,MURAL} from '../aritor/sacred.js';
+import {lancet,paneFace,paneRect,muralFace,muralUV,PANES,GODS7,STAINED,MURAL} from '../aritor/sacred.js';
 const TAU=Math.PI*2,PI=Math.PI;
 const MARBLE=[0.66,0.62,0.54],WHITE=[0.74,0.71,0.65],OAK=[0.20,0.11,0.05],DARK=[0.11,0.062,0.03],LINEN=[0.62,0.57,0.46],GOLDC=[0.86,0.68,0.33],YELLOW=[0.62,0.36,0.03],BLACK=[0.02,0.016,0.012],BLUE=[0.035,0.07,0.24],WAX=[0.72,0.64,0.46];
 
@@ -103,6 +103,9 @@ export function*roundWall(k,B,r,y0,y1,doors){
 const P=(w,d,h,draw,seats)=>({size:[w,d,h],draw,seats});
 const wood2=(B,c=OAK)=>B.wood(c);
 const candle=(B,x,y,z,h=0.16,r=0.02)=>{B.paint(WAX).cyl(x,y,z,r,r*0.95,h,6);B.glow([1,0.55,0.12]).ball(x,y+h+0.035,z,0.014,0.035,0.014,5,4)};
+// a lamp of another color than faddras: cold, or violet
+const cold=(B,c)=>B.m(8,c,-1,0.9);
+const COLD=[0.42,0.72,1],VIOLET=[0.42,0.20,0.85];
 const stick=(B,x,y,z,h=0.55)=>{B.gold().turned(x,y,z,[[0.10,0],[0.09,0.03],[0.025,0.08],[0.04,h*0.45],[0.02,h*0.55],[0.022,h*0.9],[0.06,h]],10);candle(B,x,y+h,z,0.22,0.022)};
 const sun=(B,x,y,z,r,rays=16)=>{B.gold().ball(x,y,z,r*0.52,r*0.52,r*0.10,18,8);B.ring(x,y,z,r*0.62,r*0.035,28);for(let i=0;i<rays;i++){const a=i/rays*TAU,q=i&1?0.86:1;B.k.tube([[x+Math.cos(a)*r*0.62,y+Math.sin(a)*r*0.62,z],[x+Math.cos(a)*r*q,y+Math.sin(a)*r*q,z]],t=>r*0.045*(1-t*0.75),{seg:4})}};
 const flowers=(B,x,y,z,c=[0.7,0.45,0.05],s=1)=>{B.m(15,[0.30,0.10,0.05]).turned(x,y,z,[[0.06*s,0],[0.11*s,0.12*s],[0.07*s,0.24*s],[0.085*s,0.27*s]],10);for(let i=0;i<13;i++){const a=i*2.4,r=0.035*Math.sqrt(i)*s,h=y+(0.42-0.02*i+0.05*Math.sin(i*3))*s;B.m(10,[0.04,0.10,0.025]).rod([[x,y+0.24*s,z],[x+Math.cos(a)*r*1.2,h,z+Math.sin(a)*r*1.2]],0.006*s,3);B.paint(i%3?c:[0.75,0.7,0.62]).ball(x+Math.cos(a)*r*1.3,h,z+Math.sin(a)*r*1.3,0.042*s,0.034*s,0.042*s,6,4)}};
@@ -122,9 +125,15 @@ export const TEMPLE={
   // a lamp of faddras in a gilt cage on its chain; y where it hangs, drop the chain
   lamp:P(0.7,0.7,0,(B,it)=>{const s=it.s??1,d=it.drop??2;B.iron().rod([[0,0.62*s,0],[0,d,0]],0.013,4);for(let i=0;i<3;i++){const a=i/3*TAU;B.rod([[Math.cos(a)*0.3*s,0.06*s,Math.sin(a)*0.3*s],[0,0.62*s,0]],0.009,3)}
     B.gold().turned(0,-0.22*s,0,[[0.001,0],[0.05*s,0.02*s],[0.16*s,0.09*s],[0.30*s,0.24*s],[0.33*s,0.27*s],[0.28*s,0.27*s],[0.12*s,0.16*s]],16);for(let i=0;i<8;i++){const a=i/8*TAU;B.ball(Math.cos(a)*0.32*s,0.06*s,Math.sin(a)*0.32*s,0.03*s,0.05*s,0.03*s,6,4)}
-    B.glow([1,0.30,0.09]).at(0,0.02*s,0,0.2*s,0.24*s,0.2*s);B.gold().ball(0,-0.26*s,0,0.03*s,0.05*s,0.03*s,6,4)}),
+    (it.c?cold(B,it.c):B.glow([1,0.30,0.09])).at(0,0.02*s,0,0.2*s,0.24*s,0.2*s);B.gold().ball(0,-0.26*s,0,0.03*s,0.05*s,0.03*s,6,4)}),
   // a carved god on a plinth (aritor-monuments.js), candles at the feet
   god:P(1.3,1.3,3,function*(B,it,H){const s=it.s??0.5,ph=it.ph??0.7;B.m(2,it.m||WHITE).at(0,0,0,1.25,0.14,1.25).at(0,0.14,0,1.0,ph-0.24,1.0).at(0,ph-0.1,0,1.16,0.1,1.16);B.gold();B.ring(0,ph/2+0.02,-0.51,0.13,0.018,18);yield*H.statue(B,it.g,0,ph,0,s,it.m||WHITE,it.sink);for(const x of [-0.42,-0.24,0.26,0.44])candle(B,x,ph,-0.46,0.08+0.05*Math.abs(Math.sin(x*9)),0.024)}),
+  // the other gods, small, side by side in their niches on the wall with a light before each: every house keeps all seven (it.own: whose it is;
+  // it.from: only those from that one on)
+  kindred:P(2.6,0.1,0,function*(B,it,H){const m=it.m||WHITE,all=GODS7.filter(g=>g!==it.own),L=it.L,half=L<1.8,who=half?all.slice(it.from||0,(it.from||0)+3):all,n=who.length,w=L/n,h=0.86,s=Math.min(0.135,w*0.35);
+    B.m(2,m,0,0.72).box(-L/2-0.10,-0.09,-0.34,L/2+0.10,0,0).box(-L/2-0.05,-0.17,-0.24,L/2+0.05,-0.09,0).box(-L/2-0.10,h+0.02,-0.30,L/2+0.10,h+0.12,0);B.paint(it.back||BLUE).box(-L/2,0,-0.05,L/2,h+0.02,0);
+    for(let i=0;i<=n;i++){B.m(2,m,0,0.72).at(-L/2+i*w,0,-0.15,0.055,h+0.02,0.26)}B.gold().box(-L/2-0.11,h+0.12,-0.31,L/2+0.11,h+0.145,0).box(-L/2-0.11,-0.012,-0.352,L/2+0.11,0.004,-0.338);
+    for(const [i,g] of who.entries()){const x=-L/2+(i+0.5)*w;B.gold();B.k.tube(Array.from({length:9},(_,j)=>{const a=j/8*PI;return [x+Math.cos(a)*(w/2-0.05),h-w/2+0.03+Math.sin(a)*(w/2-0.05),-0.285]}),0.012,{seg:4});B.m(2,m,0,0.72).at(x,0,-0.17,0.19,0.05,0.19);yield*H.statue(B,g,x,0.05,-0.16,s,m,1.5);candle(B,x+0.085,0,-0.29,0.05+0.03*(i%3),0.013)}}),
   pillar:P(0.95,0.95,6,(B,it)=>{B.m(2,it.m||WHITE);B.k.column({h:it.hh??6,r:it.r??0.34,order:it.order||'corinthian',seg:14,flutes:it.flutes??14})}),
   font:P(1,1,1,(B)=>{B.m(2,WHITE).turned(0,0,0,[[0.42,0],[0.4,0.1],[0.16,0.2],[0.14,0.6],[0.42,0.82],[0.48,0.98],[0.40,0.98],[0.32,0.88]],24);B.gold().ring(0,0.97,0,0.455,0.022,28,true);B.m(9,[0.03,0.12,0.14]);B.k.disc(0,0.93,0,0.39,20)}),
   posy:P(0.4,0.4,0.6,(B,it)=>{flowers(B,0,0,0,it.c||[[0.72,0.42,0.05],[0.62,0.10,0.12],[0.40,0.16,0.55]][B.R()*3|0],it.s??1.4)}),
@@ -162,3 +171,53 @@ Object.assign(TEMPLE,{
   marblebench:P(2,0.5,0.5,(B,it)=>{B.m(2,WHITE).at(0,0.38,0,it.L,0.09,0.5);for(const s of [-1,1])B.at(s*(it.L/2-0.28),0,0,0.22,0.38,0.42)},[-0.5,0.5]),
   councilchair:P(0.62,0.62,0.6,(B)=>{B.wood(DARK);for(const a of [-1,1])for(const b of [-1,1])B.at(a*0.25,0,b*0.23,0.06,b>0?1.15:0.66,0.06);B.wood(OAK).at(0,0.38,0,0.54,0.05,0.52);for(const a of [-1,1])B.at(a*0.25,0.66,0,0.07,0.04,0.54);B.cloth([0.20,0.03,0.035],0.8).at(0,0.43,-0.01,0.46,0.05,0.44).at(0,0.62,0.23,0.44,0.42,0.045);B.gold();for(const a of [-1,1])B.ball(a*0.25,1.18,0.23,0.035,0.04,0.035,6,4)},[0]),
 });
+
+/* ---------- what belongs to one god's house (civic/temple-*.js) ---------- */
+// a leafy ball or two, and fruit or flowers in it
+const leaf=(B,x,y,z,r,c=[0.05,0.10,0.025])=>B.m(10,c).ball(x,y,z,r,r*0.86,r,9,6);
+const dove=(B,x,y,z,a=0,s=1)=>{B.k.push({x,y,z,yaw:a,scale:s});B.paint([0.78,0.76,0.72]).ball(0,0.10,0.01,0.055,0.055,0.10,8,5).ball(0,0.175,-0.075,0.034,0.036,0.036,7,5).box(-0.03,0.09,0.09,0.03,0.105,0.21);B.paint([0.62,0.30,0.05]).ball(0,0.17,-0.115,0.008,0.008,0.018,5,3);B.k.pop()};
+const boulder=(B,x,y,z,rx,ry,rz,c=[0.27,0.28,0.29],n=14)=>{B.m(12,c);const q=B.R()*9;B.k.sphere(x,y,z,rx,ry,rz,{seg:n,rings:Math.round(n*0.6),noise:(a,b,d)=>1+0.10*Math.sin(a*5+q)*Math.sin(d*4-q)+0.07*Math.sin(b*7+a*3+q)})};
+Object.assign(TEMPLE,{
+  // Tega: a boulder no one man could lift, borne on two blocks
+  stonealtar:P(3,1.5,1.4,(B,it)=>{const L=it.L;B.m(1,[0.33,0.33,0.33]);for(const s of [-1,1])B.at(s*L*0.30,0,0,L*0.24,0.62,it.D*0.72);boulder(B,0,0.94,0,L*0.5,0.40,it.D*0.5,[0.25,0.27,0.30],20);
+    B.gold();B.k.tube(Array.from({length:25},(_,i)=>[Math.cos(i/24*TAU)*L*0.508,0.96+0.05*Math.sin(i),Math.sin(i/24*TAU)*it.D*0.515]),0.026,{seg:6,caps:false});for(const x of [-0.32,0.32])candle(B,x*L,1.24,-0.1,0.18,0.03)}),
+  // stones brought by hand and piled, the small on the great
+  cairn:P(0.9,0.9,1,(B,it)=>{let y=0;const s=it.s??1;for(let i=0;i<6;i++){const r=(0.40-i*0.058)*s,h=r*0.42;boulder(B,(B.R()-0.5)*0.05,y+h,(B.R()-0.5)*0.05,r,h,r*0.86,[0.24+B.R()*0.12,0.25+B.R()*0.10,0.26+B.R()*0.10],9);y+=h*1.82}for(let i=0;i<5;i++){const a=i*1.3+0.4;boulder(B,Math.cos(a)*0.44*s,0.06,Math.sin(a)*0.44*s,0.10,0.07,0.09,[0.30,0.29,0.27],7)}}),
+  // Vando: black still water in a white bowl, to look into
+  starbasin:P(2.6,2.6,0.95,(B,it)=>{const r=it.L/2;B.m(2,WHITE).turned(0,0,0,[[r*0.86,0],[r*0.86,0.14],[r*0.52,0.20],[r*0.46,0.52],[r*0.94,0.76],[r,0.94],[r*0.92,0.94],[r*0.80,0.80]],36);B.m(9,[0.006,0.018,0.05]);B.k.disc(0,0.885,0,r*0.90,32);
+    B.m(5,[0.80,0.88,0.98]);B.ring(0,0.95,0,r*0.965,0.024,40,true);if(!it.bare)for(let i=0;i<8;i++){const a=(i+0.5)/8*TAU,x=Math.cos(a)*r*0.965,z=Math.sin(a)*r*0.965;B.m(5,[0.80,0.88,0.98]).cyl(x,0.95,z,0.045,0.03,0.07,8);cold(B,COLD).ball(x,1.06,z,0.030,0.045,0.030,6,5)}}),
+  // a flock of small cold lamps on threads of unlike length: y where they hang, drop the longest thread
+  stars:P(4,4,0,(B,it)=>{const n=it.n??15,w=it.L,d=it.D,top=it.drop??3;for(let i=0;i<n;i++){const x=(((i*0.618)%1)-0.5)*w,z=((i+0.5)/n-0.5)*d,y=(0.5+0.5*Math.sin(i*2.7))*(it.fall??1.3);B.iron().rod([[x,y+0.10,z],[x,top,z]],0.005,3);B.m(5,[0.80,0.88,0.98]);for(let q=0;q<4;q++){const a=q/4*Math.PI;B.rod([[x-Math.cos(a)*0.13,y-Math.sin(a)*0.13,z],[x+Math.cos(a)*0.13,y+Math.sin(a)*0.13,z]],0.007,3)}cold(B,COLD).ball(x,y,z,0.05,0.05,0.05,7,5)}}),
+  // Ari: a table of living green round a bowl of water, bread and fruit on it
+  greenaltar:P(2.4,1.1,1,(B,it)=>{const L=it.L,D=it.D,m=it.m||WHITE;B.m(2,m).at(0,0,0,L-0.3,0.80,D-0.3).at(0,0.80,0,L,0.12,D);for(let i=0;i<11;i++){const x=-L/2+0.1+i*(L-0.2)/10;leaf(B,x,0.80-0.12*(i%3),-D/2-0.02,0.10+0.03*(i%2));if(i%2)B.paint([[0.62,0.10,0.18],[0.72,0.55,0.60],[0.66,0.42,0.04]][i%3]).ball(x,0.80-0.10*(i%3),-D/2-0.12,0.042,0.042,0.035,6,4)}
+    B.gold().turned(0,0.92,0,[[0.13,0],[0.05,0.07],[0.05,0.13],[0.30,0.27],[0.33,0.33],[0.29,0.33]],20);B.m(9,[0.03,0.16,0.18]);B.k.disc(0,1.225,0,0.29,20);for(const s of [-1,1]){leaf(B,s*L*0.38,1.10,0.05,0.17);leaf(B,s*L*0.44,1.02,-0.12,0.12,[0.07,0.13,0.03]);for(let i=0;i<4;i++)B.paint(i&1?[0.62,0.20,0.03]:[0.50,0.05,0.04]).ball(s*(L*0.20+i*0.075),0.965,-0.12+0.1*(i&1),0.045,0.045,0.045,7,5);candle(B,s*L*0.30,0.92,0.22,0.2,0.026)}}),
+  // a tub with a small tree in it
+  tub:P(0.8,0.8,1.2,(B,it)=>{const s=it.s??1,c=it.c||[0.62,0.28,0.03];B.m(15,[0.32,0.12,0.06]).turned(0,0,0,[[0.24,0],[0.36,0.46],[0.38,0.52],[0.32,0.52]],14);B.paint([0.06,0.04,0.025]);B.k.disc(0,0.47,0,0.33,14);B.wood([0.16,0.10,0.05]).rod([[0,0.4,0],[0.03,0.95*s,0.02],[0,1.35*s,0]],0.038,6);
+    for(let i=0;i<9;i++){const a=i*2.4,r=0.24*Math.sqrt(i/8);leaf(B,Math.cos(a)*r*s,(1.55+0.24*Math.sin(i*1.9))*s,Math.sin(a)*r*s,0.25*s,[0.04+B.R()*0.03,0.09+B.R()*0.03,0.022])}for(let i=0;i<9;i++){const a=i*2.1;B.paint(c).ball(Math.cos(a)*0.38*s,(1.36+0.05*i)*s,Math.sin(a)*0.38*s,0.045,0.045,0.045,6,4)}}),
+  // Kalon: a bowl of fire on black stone, the stone riven down one side
+  firealtar:P(2.8,2.8,1.25,(B,it)=>{const r=it.L/2,K=[0.055,0.05,0.05];B.m(12,K);B.k.cyl(0,0,0,r,r*0.96,0.20,12);B.k.cyl(0,0.20,0,r*0.74,r*0.62,0.62,10);
+    B.glow([1,0.24,0.03]);for(let i=0;i<5;i++){const y=0.20+i*0.125,a=-PI/2+0.16*Math.sin(i*2.3),q=r*(0.745-0.03*i);B.ball(Math.cos(a)*q,y+0.06,Math.sin(a)*q,0.030,0.075,0.03,5,4)}
+    B.m(13,[0.34,0.16,0.07]).turned(0,0.80,0,[[0.24*r,0],[0.30*r,0.03],[0.62*r,0.24],[0.68*r,0.36],[0.60*r,0.36],[0.50*r,0.25],[0.001,0.18]],28);
+    B.m(12,[0.05,0.035,0.03]);for(let i=0;i<14;i++){const a=i*2.4,q=r*0.13*Math.sqrt(i);boulder(B,Math.cos(a)*q,1.10,Math.sin(a)*q,0.11,0.08,0.10,[0.05,0.03,0.025],6)}
+    for(let i=0;i<16;i++){const a=i*2.4,q=r*0.12*Math.sqrt(i),h=0.62-q*0.55+0.12*Math.sin(i*3);B.glow(i%3?[1,0.27,0.03]:[1,0.58,0.12]).ball(Math.cos(a)*q,1.12+h*0.5,Math.sin(a)*q,0.10-0.03*(i%2),h*0.62,0.10-0.03*(i%2),7,6)}}),
+  // red stones with a smooth foot and jagged tips, standing in a ring of iron
+  embers:P(1.1,0.6,0.9,(B,it)=>{const L=it.L;B.iron().at(0,0,0,L,0.50,it.D);for(const x of [-1,1])B.at(x*(L/2-0.05),0.50,0,0.05,0.12,it.D);for(let i=0;i<Math.round(L/0.2);i++){const x=-L/2+0.13+i*0.2,h=0.16+B.R()*0.2;B.glow([0.85,0.05,0.03]).cyl(x,0.50,(B.R()-0.5)*0.2,0.06,0.001,h,5);B.paint([0.42,0.02,0.02]).cyl(x+0.07,0.50,(B.R()-0.5)*0.2,0.045,0.001,h*0.7,5)}}),
+  // Tomah: two silver rings that hold each other, over a drum where hands are laid
+  oathaltar:P(2,1.1,1.05,(B,it)=>{const V=[0.40,0.36,0.50];B.m(2,WHITE).turned(0,0,0,[[0.62,0],[0.62,0.12],[0.46,0.18],[0.44,0.80],[0.60,0.92],[0.62,1.02],[0.001,1.02]],28);B.m(2,V);for(const s of [-1,1])B.at(s*0.92,0,0.12,0.24,1.9,0.30).at(s*0.92,1.9,0.12,0.34,0.12,0.40);
+    const S=[0.78,0.78,0.92],R=0.52,y=2.02;B.m(5,S);B.k.tube(Array.from({length:41},(_,i)=>{const a=i/40*TAU;return [-0.27+Math.cos(a)*R,y+Math.sin(a)*R,0.12+Math.cos(a)*0.09]}),0.055,{seg:8,caps:false});B.k.tube(Array.from({length:41},(_,i)=>{const a=i/40*TAU;return [0.27+Math.cos(a)*R,y+Math.sin(a)*R,0.12+Math.cos(a)*0.09]}),0.055,{seg:8,caps:false});
+    B.cloth([0.16,0.05,0.30]).at(0,1.02,0,0.5,0.012,1.26);for(const s of [-1,1])candle(B,s*0.92,2.02,0.12,0.2,0.03)}),
+  // a rail with ribbons knotted on it, two and two
+  ribbons:P(2.4,0.3,1.2,(B,it)=>{const L=it.L;B.iron();for(const s of [-1,1])B.rod([[s*(L/2-0.04),0,0],[s*(L/2-0.04),1.15,0]],0.022,6);for(const y of [0.62,1.12])B.rod([[-L/2,y,0],[L/2,y,0]],0.016,5);
+    for(let i=0,n=Math.round(L/0.075);i<n;i++){const x=-L/2+0.08+(i+0.5)*(L-0.16)/n,y=i%3?1.12:0.62,h=0.20+B.R()*0.26,c=[[0.20,0.06,0.36],[0.42,0.32,0.56],[0.55,0.52,0.60],[0.09,0.05,0.22]][B.R()*4|0];B.cloth(c,0.8).ball(x,y,0,0.022,0.026,0.026,5,4).box(x-0.018,y-h,-0.024,x-0.002,y,-0.012).box(x+0.004,y-h*0.86,0.010,x+0.020,y,0.022)}}),
+  // the moon he is, on a stand: lit on one side
+  moonstand:P(1,1,1.6,(B,it)=>{B.m(5,[0.78,0.78,0.92]).turned(0,0,0,[[0.36,0],[0.34,0.05],[0.06,0.14],[0.05,0.85],[0.16,0.98]],16);cold(B,VIOLET).ball(0,1.32,0,0.36,0.36,0.36,18,12);B.m(5,[0.78,0.78,0.92]);B.ring(0,1.32,0,0.46,0.018,32,true)}),
+  // Fraya: a stand of cages with their doors open, and those who came back anyway
+  cages:P(1.8,0.6,1.9,(B,it)=>{const L=it.L,W=[0.40,0.25,0.10];B.wood(W);for(const s of [-1,1])B.at(s*(L/2-0.05),0,0,0.07,2.0,0.07);B.at(0,1.96,0,L+0.1,0.07,0.09);const n=Math.max(2,Math.round(L/0.6));
+    for(let i=0;i<n;i++){const x=-L/2+(i+0.5)*L/n,y=1.02+(i%2)*0.28,r=0.17;B.iron().rod([[x,y+0.52,0],[x,1.96,0]],0.006,3);B.gold();for(let q=0;q<9;q++){if(q===6||q===7)continue;const a=q/9*TAU;B.rod([[x+Math.cos(a)*r,y,Math.sin(a)*r],[x+Math.cos(a)*r,y+0.30,Math.sin(a)*r],[x,y+0.52,0]],0.006,3)}B.ring(x,y,0,r,0.012,14,true).ring(x,y+0.30,0,r,0.009,14,true);B.wood(W).cyl(x,y-0.02,0,r,r,0.02,12);if(i%2)dove(B,x,y,0,i*1.7)}
+    dove(B,-L*0.2,2.03,0,0.8);dove(B,L*0.31,2.03,0,-0.6)}),
+  // a wide sill of white stone under the sky, wings to either side
+  wingaltar:P(2.6,1.0,1,(B,it)=>{const L=it.L;B.m(2,WHITE).at(0,0,0,L*0.42,0.82,it.D*0.6).at(0,0.82,0,L,0.12,it.D);for(const s of [-1,1])for(let i=0;i<6;i++){const t=i/5;B.m(2,[0.74,0.70,0.60]);B.k.tube([[s*0.20*L,0.80-t*0.22,-it.D*0.32],[s*(0.30+t*0.10)*L,0.70-t*0.34,-it.D*0.36],[s*(0.46-t*0.10)*L,0.60-t*0.52,-it.D*0.34]],u=>0.07*(1-u*0.75),{seg:6})}
+    B.cloth([0.62,0.44,0.08],0.8).at(0,0.945,0,L*0.34,0.012,it.D+0.04).at(0,0.64,-it.D/2-0.02,L*0.34,0.31,0.012);flowers(B,-L*0.32,0.94,0.1,[0.72,0.50,0.05]);flowers(B,L*0.32,0.94,0.1,[0.66,0.28,0.30]);for(const s of [-1,1])stick(B,s*L*0.22,0.94,0.16,0.42);dove(B,L*0.44,0.94,-0.2,0.7,1.15)}),
+  perch:P(0.6,0.6,1.6,(B)=>{B.wood([0.30,0.19,0.08]).rod([[0,0,0],[0,1.75,0]],0.04,7);for(const [y,a] of [[1.70,0.2],[1.36,1.7]])B.rod([[-Math.cos(a)*0.42,y,-Math.sin(a)*0.42],[Math.cos(a)*0.42,y,Math.sin(a)*0.42]],0.022,5);dove(B,0.24,1.72,0.05,0.4);dove(B,-0.30,1.72,-0.05,2.6);dove(B,0.02,1.38,0.28,1.4)}),
+});
+export {dove,leaf,boulder};

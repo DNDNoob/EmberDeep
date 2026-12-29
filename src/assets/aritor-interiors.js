@@ -150,7 +150,7 @@ export function storeGround(k,store){
       for(const [x,d] of [[a,1],[b,-1]])out.rod([[x,y1-0.38,-hd-0.045],[x+d*0.36,y1-0.01,-hd-0.045]],0.035);
     }
     if(h.door){   // the doorstep and the door standing open inward, flat to the wall
-      stone(0.85);k.box(a-0.12,base,-hd-0.34,b+0.12,f,-hd+0.02);k.box(a-0.28,base,-hd-0.62,b+0.28,f-0.17,-hd-0.34);
+      stone(0.85);k.box(a-0.12,base,-hd-0.34,b+0.12,f,-hd+0.02);k.box(a-0.28,base,-hd-0.62,b+0.28,f-0.17,-hd-0.34);k.box(a-0.4,base,-hd-0.88,b+0.4,f-0.34,-hd-0.62);
       k.quad([a,f+0.005,-hd+T],[b,f+0.005,-hd+T],[b,f+0.005,-hd],[a,f+0.005,-hd]);
       const left=a-P.rooms[0].x0,right=P.rooms[0].x1-b,side=right>left?1:-1,hinge=side>0?b:a;
       if(Math.max(left,right)>w*0.9){inn.wood(WOODS[1],0.55).box(hinge+side*0.06,f+0.02,-hd+T+0.02,hinge+side*(w*0.9),y1-0.1,-hd+T+0.08);inn.iron();for(const q of [0.45,1.7])inn.box(hinge+side*0.08,f+q,-hd+T+0.08,hinge+side*w*0.75,f+q+0.07,-hd+T+0.095);inn.gold().ball(hinge+side*w*0.75,f+1.05,-hd+T+0.11,0.04)}

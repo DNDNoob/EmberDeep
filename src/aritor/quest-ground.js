@@ -8,10 +8,10 @@ export const HERBS={x:-287,z:98,r:11.5,beds:[[-2.9,0],[2.9,0]],bed:{w:1.9,d:7.2}
 /* ---------- the small farm: an island of its own beside the ferry's first farm ---------- */
 export const FARM={r:20,seed:0.3127,off:41,baskets:18,sink:0.24,lean:0.026,young:{r:4.6,gap:3.4},bridge:{w:1.7},plank:3.9};
 // its place: straight out from the middle of a side of the host island, clear of every other island. Appended last, so nobody else's seed moves
-export function farmIsle(isles,near){
+export function farmIsle(isles,near,clear=()=>true){
   const host=isles.filter(I=>!I.great&&I.r>40).sort((a,b)=>Math.hypot(a.x-near[0],a.z-near[1])-Math.hypot(b.x-near[0],b.z-near[1]))[0];if(!host)return null;
   for(let i=0;i<12;i++){const a=TAU/4+(i&1?-1:1)*(i+1>>1)*TAU/12,q=host.r*0.9+FARM.off,x=host.x+Math.cos(a)*q,z=host.z+Math.sin(a)*q;
-    if(isles.some(o=>o!==host&&Math.hypot(o.x-x,o.z-z)<o.r+FARM.r+24))continue;
+    if(isles.some(o=>o!==host&&Math.hypot(o.x-x,o.z-z)<o.r+FARM.r+24)||!clear(x,z,FARM.r))continue;
     const I={x,z,r:FARM.r,seed:FARM.seed,crop:false,farm:{host,a:a+Math.PI,state:{load:1,roots:0,young:0,pods:0}}};host.side=a;return I}
   return null;
 }

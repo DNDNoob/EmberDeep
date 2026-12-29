@@ -2,7 +2,7 @@
 // proportions (body and drapery, head with a face, hands with fingers), meshed once and kept, then dressed in stone, bronze or gadinium.
 // monumentSteps({form,seed,lod}) is a generator (slices); monument(o) runs it at once. MONUMENTS and WELLS list the forms.
 import {Kit,MAT} from './aritor-kit.js';
-import {lifeParts} from './aritor-life.js';
+import {lifePartsJob} from './aritor-life.js';
 import {sculptGen,simplifyGen,sdEllipsoid,sdRoundCone,sdSphere,sdBox,smin,ssub,sdCapsule} from '../sculpt.js';
 import {mulberry32} from '../lib/rng.js';
 import {TAU,clamp,lerp} from '../lib/math.js';
@@ -15,7 +15,9 @@ export const WELLS=['village','noble','roofed','trough','stepped'];
 // how much ground each takes: a round solid's radius and height
 export const FOOT={giekin:[1.3,5],warking:[1.3,5.6],sercie:[1,4],gladiator:[1,4],scholar:[1,4],basodor:[2.6,3.6],bruskav:[2.2,3.6],rider:[2.2,4.6],fallen:[2.4,2.6],obelisk:[1.2,9],relief:[2.4,3],bust:[1.1,2.6],shrine:[0.7,2.2],
   village:[1.5,1.1],noble:[2,1.2],roofed:[1.6,3.2],trough:[1.4,2],stepped:[2.6,0.8]};
-for(const g of GODS)FOOT[g]=[1.5,6];
+const CARVED=[...GODS,'ari'];   // (she stands in the temples, not in the streets: GODS is what the plan sets out)
+for(const g of CARVED)FOOT[g]=[1.5,6];
+const FUR=19;   // (material.js)
 const GRAND=1.55;   // (the crowns stand on places of their own, map.js HILLS: rotunda 14.8 m round, citadel 20, beacon 7.6)
 
 /* ---------- sculpting ---------- */
@@ -234,17 +236,23 @@ function offerings(k,R,w,y,z){
   k.mat(MAT.MARBLE,{color:[0.7,0.64,0.5],y:-1});for(let i=0;i<5;i++){const q=-w*0.3+i*0.07;k.cyl(q,y,z-0.05+(i&1)*0.06,0.018,0.016,0.05+R()*0.09,6)}
 }
 // lifeParts' beasts, stood still and turned to bronze
-function beast(k,name,seed,stone,s){
+function*beast(k,name,seed,stone,s,lod=0){
+  // (a beast with one skin: no cards of hair)
+  const parts=yield*lifePartsJob(name,{seed:(seed*97|0)%3+1,...(name!=='basodor'&&{lod:lod?1:0})}),soft=parts.soft;
   k.push({scale:s});
-  for(const p of lifeParts(name,{seed:(seed*97|0)%3+1})){const g=p.geometry,n=k.count;k.push(p.pivot?{x:p.pivot[0],y:p.pivot[1],z:p.pivot[2]}:null);k.add(g);k.pop();
+  for(const p of parts){const g=soft?carved(p.geometry):p.geometry;if(!g.attributes.position?.count)continue;const n=k.count;k.push(!soft&&p.pivot?{x:p.pivot[0],y:p.pivot[1],z:p.pivot[2]}:null);k.add(g);k.pop();
     skin(k,stone,seed);const [,,,C,T]=k.A;for(let i=n;i<k.count;i++){T[i*4]=k.id;T[i*4+1]=0;T[i*4+2]=seed;C.set(k.color,i*3)}}
   k.pop();
 }
+const carved=g=>{const T=g.attributes.mt,I=g.index?.array||[],out=[],at=new Map(),A={},from=[];
+  for(let i=0;i<I.length;i+=3){if(Math.round(T.getX(I[i]))===FUR&&T.getY(I[i])>0)continue;for(let j=0;j<3;j++){const v=I[i+j];if(!at.has(v)){at.set(v,from.length);from.push(v)}out.push(at.get(v))}}
+  for(const n of ['position','normal','uv','color','mt']){const a=g.attributes[n];if(a)A[n]={count:from.length,getX:i=>a.getX(from[i]),getY:i=>a.getY(from[i]),getZ:i=>a.getZ(from[i]),getW:i=>a.getW(from[i])}}
+  return {attributes:A,index:{count:out.length,getX:i=>out[i]}}};
 function lamp(k,x,y,z,seed){skin(k,'dark',seed);k.cyl(x,y,z,0.05,0.07,0.06,8);k.mat(MAT.FADDRAS,{color:[1,0.16,0.07],seed,y:0.9});k.sphere(x,y+0.12,z,0.04,0.065,0.04,{seg:6,rings:5})}
 
 function*build(k,form,seed,lod){
   const R=mulberry32(seed*131+7),r=R(),stones=['white','bronze','warm','gilt'];
-  if(FIG[form]&&GODS.includes(form)){
+  if(FIG[form]&&CARVED.includes(form)){
     const h=1.9,s=1.95,stone=form==='gado'?'gilt':form==='kalon'||form==='tega'?'warm':form==='tomah'?'bronze':'white';
     plinth(k,1.15,h,r,{steps:3,lod});k.push({y:h,scale:s});yield*figure(k,form,{lod,stone,seed:r});k.pop();
     if(!lod){for(const x of [-0.95,0.95])lamp(k,x,0.36,-1.24,r);offerings(k,R,1.15,0.36,-1.24)}
@@ -252,9 +260,9 @@ function*build(k,form,seed,lod){
   else if(form==='sercie'||form==='gladiator'||form==='scholar'){const h=1.35;plinth(k,0.68,h,r,{steps:1,lod});k.push({y:h,scale:1.35});yield*figure(k,form,{lod,stone:form==='gladiator'?'bronze':form==='scholar'?'warm':stones[r*3|0],seed:r});k.pop()}
   else if(form==='basodor'||form==='bruskav'){const s=form==='basodor'?0.42:0.85;
     skin(k,'stone',r);k.box(-1.35,-1.2,-2,1.35,0.3,2,{bevel:0.06});skin(k,'warm',r);k.box(-1.15,0.3,-1.8,1.15,0.95,1.8,{bevel:0.05});k.box(-1.25,0.95,-1.9,1.25,1.1,1.9,{bevel:0.03});
-    k.push({y:1.08});beast(k,form,r,'bronze',s);k.pop()}
+    k.push({y:1.08});yield*beast(k,form,r,'bronze',s,lod);k.pop()}
   else if(form==='rider'){skin(k,'stone',r);k.box(-1.25,-1.2,-1.9,1.25,0.3,1.9,{bevel:0.06});skin(k,'white',r);k.box(-0.95,0.3,-1.6,0.95,1.7,1.6,{bevel:0.05});k.box(-1.15,1.7,-1.8,1.15,1.9,1.8,{bevel:0.04});
-    k.push({y:1.9});beast(k,'bruskav',r,'bronze',0.95);k.pop();
+    k.push({y:1.9});yield*beast(k,'horse',r,'bronze',1.1,lod);k.pop();
     // astride: the same man, hips on the beast's back, his legs inside its flanks
     k.push({y:2.45,z:0.1,scale:1.15});yield*figure(k,'rider',{lod,stone:'bronze',seed:r});k.pop()}
   else if(form==='fallen'){ // an old colossus come down: the great head sunk to its jaw in the ground, leaning back, and a hand still reaching up beside it

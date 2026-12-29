@@ -53,7 +53,7 @@ export async function shoot(model,o){
   U.uSunDir.value.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el));U.uSunCol.value.set(...H.sun);U.uShade.value=0;U.uHazeK.value=o.haze;U.uNight.value=H.night;U.uLampK.value=H.night;U.uTime.value=o.time;
   U.uEnv.value=standInSky(H,U);
   const one=v=>{const t=new THREE.DataTexture(new Uint8Array([v,0,0,255]),1,1);t.needsUpdate=true;return t},levels=new THREE.DataTexture(new Uint8Array(3600),60,60,THREE.RedFormat);levels.needsUpdate=true;
-  const M=createMaterials({light,glow:one(H.night?o.glow*255:0),levels,quality:'high'});M.U.uLit.value=o.lit??H.night;M.U.uGlowK.value=H.night;
+  const M=createMaterials({light,glow:one(H.night?o.glow*255:0),levels,quality:'high'});M.solid.defines.HAIR=1;M.U.uLit.value=o.lit??H.night;M.U.uGlowK.value=H.night;
   const items=collect(await model,[]);if(!items.length)throw new Error('nothing to draw: give a BufferGeometry, Kit, Object3D, lots or a list of them');
   const scene=new THREE.Scene(),shadows=new THREE.Scene(),box=new THREE.Box3(),lamps=[];let tris=0;
   const put=(geo,mat,sh,matrix,count)=>{for(const [s,m] of [[scene,mat],[shadows,sh]]){const q=count!==undefined&&!geo.isInstancedBufferGeometry?new THREE.InstancedMesh(geo,m,count):new THREE.Mesh(geo,m);q.matrixAutoUpdate=false;q.matrix.copy(matrix);q.frustumCulled=false;s.add(q)}};

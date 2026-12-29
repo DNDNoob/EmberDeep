@@ -85,8 +85,11 @@ The common people of Aritor (carters, porters, vendors, farmhands) are lifelike,
   outfit is cloth pushed out from the body's own surface plus modeled pieces skinned to its bones, and stripes are painted by the shader. The
   same file gives long skirts extra bones so they bend when their wearer sits or kneels.
 - **What they do** is `src/assets/person-acts.js`: sitting, drinking, the trades of the street and how a load is carried, as turns of the shared
-  skeleton's bones over its own motion. The full person poses them live; the light copies bake them into the same picture of bones as the walk.
+  skeleton's bones over its own motion. (`scold`, `beg`, `plead`, `crutch` and the rider's and driver's seats are among them; a cane is planted
+  with the opposite foot and only the old and the lame carry one.) The full person poses them live; the light copies bake them into the same picture of bones as the walk.
   A crowd person says `act` (with its clock `at`) and `carry`.
+  Where hands and feet have to be at a place (a sword that must meet another, a foot that must not slide) an act calls `A.limbs(P)`
+  (`person-limbs.js`), which solves legs and arms for it; `only` bakes an act for the bodies that use it, `exact` leaves its last frames alone.
 - **What they hold** (`src/assets/held-things.js`) is the old figures' basket, sack, mug, broom, hammer, book, lute, bread, stick, bucket and net,
   fitted to each body in the pose that uses it: a mesh on the bone for the full person, one more draw a body for everyone else. No shadow.
 - Indoors they take the room's own light (`ROOM_GLSL`, `islandLit`'s `inside`), as the figures do.

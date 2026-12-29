@@ -28,13 +28,18 @@ Outside the square everything is lake or backdrop.
 | `palace-front.js` | The palace's stair, terrace and doors as something to walk on; the rest of the palace stays solid |
 | `indoors.js` | What is left out while the eye is inside a store or home: the city but for what shows through the front openings, people out there, most shadow redraws |
 | `shade.js` | Before each shadow map is drawn, hides the instanced trees and people that have nobody within it |
-| `houses.js` | Ordinary buildings: detailed ones for near chunks, instanced ones for everything farther. In a near chunk the small things are drawn within 42 m and the middling ones (`k.mid`) within 115 m (High). `sideWorks` dresses the side and back walls by quarter, `TRADES` says what a quarter's shops deal in |
+| `houses.js` | Ordinary buildings: detailed ones for near chunks, instanced ones for everything farther. In a near chunk the small things are drawn within 33 m and the middling ones (`k.mid`) within 96 m (High). `sideWorks` dresses the side and back walls by quarter, `TRADES` says what a quarter's shops deal in |
 | `stream.js` | Which chunk is at which level, what to build next, within a time budget. Pure logic plus callbacks |
 | `land.js` | The hills, and how the city is cut into them: graded streets, level lots, stair lanes, terraces. Pure |
+| `links.js`, `links-build.js` | What closes the streets: slits walled up, buttress arches, rooms over a covered way, yard walls with a gateway (`P.links`, laid by the plan, built into the near chunks) |
+| `courts.js` | The courtyard houses of the noble and villa quarters: their ground, three houses round a garden, gate, beds and solids (`P.courts`). Drawn by `assets/aritor-courts.js` |
 | `stonework.js` | The dry-stone terraces and the stair lanes with side walls, rails and plants, built into the near chunks by `houses.js` |
 | `town.js` `harborGoods` | Cranes, cargo, net racks and upturned skiffs along the quays and piers, each with its solid |
 | `places.js` | Puts landmarks, squares, bridges, quays, boats and farm islands from `src/assets/aritor-*.js` where the plan says |
 | `life.js` | People, carts, animals, boats: what moves. The plain townspeople are lifelike and swap detail by distance (`LIFELIKE`; `docs/npc-base.md`, "Aritor's crowd") |
+| `street-life.js` | Where the street's life belongs: rides, hitching rails, who asks where, the children's grounds. Pure |
+| `herd.js` | Horses, bruskav, carts and carriages: riders, drivers, drovers, tied beasts, and `team()` for events |
+| `urchins.js`, `padayipm.js` | The packs of street children and the padayipms of the roofs: a small brain each, no THREE |
 | `world.js` | `createAritor()` prepares it all step by step; `render()` draws a frame |
 | `city.js` | `createCity()`: plan, world, houses, trees, stream, places and life as one object; `build` in slices, `update`, `render`, `warm`, `setHour`/`goHour`, `dispose` |
 | `sercie.js` | Sercie Tower's ground plan: crag, terrace, bridge, stairs, decks, solids, people's spots; the plan, the model and the journal's map all read it. Pure |
@@ -74,6 +79,13 @@ house and garden has a small level of its own (`pads`), then furnishes it. Its p
 `PLANKLESS` of its middle the plank ways are earth. Field hands stand facing a row and pick (`pick`, a basket of fruit on the back).
 `layoutIsles(P)` adds the people and lamps to the plan; half the field hands are slaves of the city, dressed and spoken of as elsewhere.
 
+`isle-homes.js` settles families on every island the ferry calls at (47 huts, about 170 people), after everything else and from dice of its own, so
+nothing older moves. The islands without huts get one to three; every hut is walked into (`insideOf(long)`: mats, hearth, table, cradle; its walls are
+solids round a doorway, its floor a deck). Each person has one `spot` for each part of the day, with `chance` 1 or 0 by the hour: work (an older spot is
+taken over where one fits), the evening (cook, play, sit by the fire, talk), supper and the dark hour at the table, asleep. All of them carry `kin:{id,...}`:
+`cityBook` makes one person of an id, with a family name, kin ties and island lines (`KIN`, `EVERYDAY_ISLE`). `within` hides those behind walls from afar;
+blankets are drawn while `isles.night`. The small farm of the quests keeps its closed hut.
+
 `isle-view.js` draws them in four steps: beyond 950 m a part of the skyline mesh (`isleFar`); nearer, one plain mesh an island; within 130 m
 instanced rings of trees, rim, plants, planks and gear, taken out of the plain mesh as they come (`thin`); and the ground's fine tiles and the full
 branches near the eye. Everything sits under one matrix an island, moved by `P.float`, so the ground rocks as it is walked on.
@@ -90,7 +102,7 @@ boarding through the trade account, makes the benches seats (`sit.js`, `afloat`)
 where the boat is and not where they last were (`S.peerPlace`). A snapshot carries `fb`; an older client ignores both. No coin: the first ride is
 free, and nobody is ever left on an island. `ferry-view.js` draws boats, basodors (each part of all of them one draw), traces, planks, wakes, spray,
 passengers, the harbor's stage, two Koshan patrol boats on the same round, and jecooth by the islands' edges.
-`node tools/aritor_ferry_test.mjs` rides the whole loop, walks every landing and the great island, and keeps the line clear.
+`node tools/aritor_ferry_test.mjs` rides the whole loop, walks every landing and the great island, and keeps the line clear; `node tools/aritor_isle_homes_test.mjs` follows the families.
 
 ### The carriages
 
@@ -102,7 +114,7 @@ is total they pull over and stand (`coachClock`), then catch up.
 `P.coaches` is what is on the road: `set(t,dt,{eye,people,jumps})` once a frame before anyone walks. A carriage stops short of anyone in its way
 and hangs behind its timetable (`lag`) until it has made it up; out of sight and far behind, it is simply put right. Walkers get off the road ahead
 (`aside`), `walk.js` treats carriage and beast as solids (`near`), and the plan keeps the lanes clear (`clearLanes`). The street's own bruskav
-carts keep to the middle of the ring, one way, and the street event's carriage keeps off it.
+carts keep to the middle of the ring, one way, the street event's carriage keeps off it, and riders wait for a carriage before crossing it.
 
 `carriage-ride.js`: the use key by one that stands or goes slowly takes a seat (one setil a ride, the first free without a coin, `fare.js`);
 by one going faster it hails it. Moving or the use key asks to get down: it slows and the rider is set on clear pavement. The party hears
@@ -198,10 +210,26 @@ draws the outside at three distances; `stream.js` builds the inside as one comes
 - People keep their hours by `chance`. Doors do not close by the hour.
 - The jail: `P.jail={cells:[{x,y,z,yaw,door,empty}],release,openCell(i),shutCell(i)}`, the empty open cell first.
 
-### Temples (`civic/temples.js`)
+### Street walls, doorsteps and courts
 
-Four houses in one file: noble (white marble, gilt, two needles), old (a stone square under a dome with an open eye), market (striped brick, aisles,
-bell tower), south (small, limewashed). Each has the seven windows, Eloyan's round one, a painted sky, altar, side chapel and priests' room.
+- Houses are widened to their neighbors after `front()` (`knitSome` in `plan.js`; `KINDS[k].knit` is how far, `alley` how often a way is left), so
+  tight quarters are closed walls. What is left between two houses is wide enough to walk or a link closes it.
+- Every front door is a step or a short flight (1.2 m at most) from the street. `homes.js` `doorstep` measures it; the plan moves a door to the
+  better end of its front (`FLAG.doorA`, `doorB`) or drops the house. `doorM` puts it in the middle, for houses on a court.
+- `P.lanes` holds every street's stretches; the ground shader lays courses across them (`ground.js` `laneGrid`), with gutters and ruts.
+- A court is `{kind:'noble'|'villa',form:'fountain'|'pool'|'pergola',open,x,z,y,yaw,w,d,lane}`; its frame has the street at -z. A shut one has its
+  grille closed and can only be looked into. Hedges, beds, benches and urns are `P.garden` entries.
+- The farm islands draw from their own random numbers, so a change to the streets does not move them (saved jobs know them by place).
+- `node tools/aritor_doors_test.mjs` (all doors, all street walls) and `node tools/aritor_courts_test.mjs` (walks every court).
+
+### Temples (`civic/temples.js`, `temple-*.js`)
+
+Seven houses, one for each god: `temples.js` has old (Tega: a stone square under a dome with an open eye), market (Vando: striped brick, aisles,
+bell tower), noble (Gado: white marble, gilt, two needles) and south (Ari: small, limewashed); `temple-kalon.js` (smiths' quarter),
+`temple-tomah.js` (harbor) and `temple-fraya.js` (by the slum) have one each; `temple-parts.js` holds what they share. A descriptor says `god`.
+All seven gods and Eloyan are honored in every one: their figured windows and a shelf of the six others in little (`kindred`). The house's own god
+has the emphasis: the largest window, over the altar, the main statue, the altar, gifts, colors and lamps (`six(own,...)` in `temple-parts.js` lays
+out the others, each under three quarters of its height). The seven-windows job finds each window in that god's temple (`quest-places.js` `SEVEN`).
 
 - A window with `pane:'tega'` is stained glass (`sacred.js` `PANES`; three times as high as wide, round for `eloyan`; `plain`, `plain2` for side
   rooms). `roomlight.js` hands the pane on with the opening, and the sun lays its picture on the floor, moving with the hour. A `skylights` entry
@@ -373,7 +401,7 @@ evenings and is held back until this has been seen (`allow` of `createEvents`).
 There for everybody at any time; a job only changes a state. `P.quest = questPlaces(P)` (also `C.quest`) is the one table, pure, in world
 meters; `quest-view.js` draws what it says and `version` counts the changes. `quest-ground.js` holds the numbers the plan itself needs.
 
-- `windows[7]` `{god,temple,x,y,z,yaw,w,h,stand,strip,line,text}`: one window for each god in the four temples, `stand` where one reads its
+- `windows[7]` `{god,temple,x,y,z,yaw,w,h,stand,strip,line,text}`: one window for each god, in that god's own temple, `stand` where one reads its
   strip. `inscribe(god,text)` writes other letters on it (drawn at load, `quest-view.js`); `null` puts the Koshid back.
 - `roof` `{stairs[3],scope,desk,seat,center,y}`: the flat roof of the college's long hall (`college-roof.js`, `aritor-college.js`).
 - `blossoms` `{beds[2],covers[6],cloths,gaton[],bench}`: the public garden by the palace. A cover follows the hour (drawn over the bed while
@@ -427,22 +455,51 @@ Who each of them is, and what they make of the player, is under "Gossip and repu
   carrying; the figures above show until its files have loaded. `life.actor({id,kind,...})` is a person an event moves, `life.near(x,z,r)` who is
   about (ids from the plan's spots and beats; guards carry `faction`).
 - **City guard**: quartered tabard of deep red and gray, spear and round shield; after dusk one of a pair carries a faddras lantern that lays a
-  pool of light. **King's Guard**: white and gold plate, plume, blue cloak, halberd. Pairs walk `P.beats`; posted ones stand at `guard`/`royal` spots.
+  pool of light. **King's Guard**: white and gold plate, plume, blue cloak, halberd. Patrols of two to four walk `P.beats` in step; posted ones stand at
+  `guard`/`royal` spots.
 - **Who is where**: by `P.districtAt`, markets and the palace; how full each `spot` is goes by act and hour (`BUSY`). Shops keep only their keeper
   at night, taverns fill, stalls close.
 - **Walkers** have errands (beside a customer, into a shop or tavern through its door and out again), some go in company (children, servants).
+- **Beasts** (`herd.js`, `src/assets/aritor-beasts.js`): horses in several coats and the bruskav, each one skinned coat with hair cards, a far shape
+  and gaits timed by the ground they cover (`HERD_CLIPS`; a new kind needs a row there, caps, and `herdJobs`). Nothing on wheels goes alone: a cart
+  has a driver on its box or a drover at the beast's head (`LED`: no reins drawn), a parked one a carter or a rein tied to a rail. Mounted guards
+  ride `streets.rides` in twos, private riders alone.
+- **Those who ask** (`streets.asking`) sit by temples, gates, markets and the harbor with a bowl; **street children** (`urchins.js`) keep to their
+  ground in packs: `run`, `stall`, `game`, `hide`, `ask`. None are out at night.
+- **Padayipms** (`padayipm.js`): each has a list of legs (`go`, `floor`, `climb`, `leap`, `rest`), and `think()` adds the next when it runs out: along a
+  ridge, down a wall head first and up another, a leap or a glide to the next roof, lamp or tree, a squabble. By day, every half minute or more
+  near a food stall, `raid()` drops one on the awning and the counter; the keeper turns on it (`onTheft`, act `scold`) and it eats its loot up high.
+  Poses are in `POSE.padayipm`, their clips in `PADY_CLIPS`; `STRIDE` ties a clip to the ground covered.
+- **Jobs**: everything that has to be sculpted, welded or baked is a generator in `jobs`, a few milliseconds at a time.
+- Check: `node tools/aritor_street_test.mjs`, `node tools/aritor_beast_test.mjs` (the beasts' feet), `node tools/aritor_walk_test.mjs` (the people's).
 - **Sound**: `aritor-market/college/villa/tavern/shop` soundscapes; anvils, boots, lute, laughter and hawkers come from where the people are.
 
 ## Street events (`src/aritor/events/`)
 
 One descriptor a file (`_template.js`), listed in `index.js`: the ball game, a padayipm with a baker's loaf, a spilled cart, the priests of Gado,
-the lamplighter, the bard's lights, a thief and the guard, a noble's carriage, the Barbitseum's horns, dice in a tavern. The director starts one
+the lamplighter, the bard's lights, a thief and the guard, a noble's carriage, the Barbitseum's horns, dice in a tavern, a duel, the census. The director starts one
 every 1-3 minutes of walking, never the same twice running nor within 80 m of the last, out of sight, and ends it quietly once the player has gone.
 People are `life.actor`; props and animals are `stage.js` (models in `src/assets/aritor-events.js`), drawn in the city's material. A party shares
 one event through the room's messages (`kind:'ev'`; the host keeps the last in `room.shared.ev`): the start and seed, what a player does to it,
 and where things stand according to whoever acted last. What the player does in one is a deed (`onDeed`, third person with `{name}`), and each
 start is news for the neighbors (`onStart`). The ball game always has the same two children, and the spilled cart the same carter. `curios.js` works the
 gadoscope (hold use), flipper books and wishing basin of `P.curios`. `node tools/aritor_events_test.mjs` runs them all headless.
+
+People of an event can speak (`ctx.say(name,line,actor)`: a caption within earshot, and a voice), say who they are (`actor({as})`, merged by
+`people/passers.js`, so they can be talked with afterwards), be dressed (`actor({dress})`), put words to the press (`ctx.label`), leave news of how
+it came out (`ctx.news(text)`, `@` for where) and help a job along (`ctx.lead(name)`, a step's `ways`, `jobs/rules.js`). `ctx.act(name,true)` tells
+the party without taking over the clock.
+
+**The duel** (`duel.js`) is the Law of Duel: two men of age quarrel, both consent aloud, a lord of law hears it and says the terms, people
+make a ring, and they fight with swords or staves to first blood, or until one yields. Mortal combat is only ever a word of the law. The whole
+of it is a timeline made by `duel-script.js` from what is sent to the party (quarrel, arms, end, number, the lord's way), so only its clock is shared; add a quarrel as a row
+of `QUARRELS`. It wants a level place out of the way of `P.coach` and `P.beats` (`offRoads`). The player may ask and cheer; neither changes how
+it ends. The moves are `src/assets/fight-moves.js` (pure: stances, footwork, strikes and what meets them; `PAIRS` share the moment they meet),
+posed with hands and feet put where they belong by `src/assets/person-limbs.js`, and baked for the two bodies that fight as the acts `sword` and `quarterstaff`.
+
+**The census** (`census.js`, `census-script.js`) goes to three to five doors of the common, old and slum quarters by day. `P.answering` (a set of
+lots) opens a house's door for somebody else than the player (`home-stream.js`). A household is a row of `DOORS`. While a job step has
+`ways.census`, the census taker's word finishes that step. `node tools/aritor_duel_test.mjs` plays both to every end.
 
 ## The metal dragon
 
@@ -487,7 +544,9 @@ have their own voice; sercies have their own hellos and otherwise talk as schola
 powerstones, guiding the stone's power and having none of their own (a stone can be taken from one), some are healers, they wear dark blue
 robes with white stripes, they serve on the northern front, where acolytes also go, and their seat is Sercie Tower, on its rock in the bay
 ("Sercie Tower" below). Lines touch on this lightly and claim nothing more.
-Generated names are Koshan: about a third carry a Holy Name (`HOLY_NAMES`, shared, never by neighbors), and surnames follow a trade or place.
+Generated names are Koshan: about a third carry a Holy Name (`HOLY_NAMES`, shared, never by neighbors), and last names
+(`lastName` in `people/book.js`) come from a place, a trade or a byname; at most one in eight ends in -son, and somebody already met keeps theirs
+(`keepNames`).
 Person ids are spot ids and stay; a save made earlier keeps its old names in its journal copy until the next visit.
 
 - **Talk:** use while looking at anybody (2.3 m; 3.2 m across a market stall), in the same room and on the same floor. They greet and the reply
@@ -500,7 +559,7 @@ Person ids are spot ids and stay; a save made earlier keeps its old names in its
   hidden from anything that lists `book.people`, and nothing of theirs is saved or put in the journal. `node tools/aritor_passers_test.mjs`.
 - **Remarks:** now and then someone close says something: more often a piece of the day's news, which counts as heard, else something about
   the player from what they have heard and how the player stands.
-- **Alms:** use on a pauper gives one gem, once a person a visit; after that, or with an empty purse, one talks with them.
+- **Alms:** use on a pauper, a beggar or a street child with a hand out gives one gem, once a person a visit; after that, or with an empty purse, one talks with them.
 - **Stalls:** crouch at the customer's side of a stall and use it: something small, worth a gem, once a stall a visit. The keeper and
   whoever is near may see (not if turned away; night and a tight crowd help). Unseen, it is a crime with no name until someone works it out.
 - **Witnesses:** an unnamed City Guard counts as the nearest post sergeant, an unnamed King's Guard as the royal captain, and passers-by

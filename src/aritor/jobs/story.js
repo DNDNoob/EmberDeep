@@ -11,7 +11,7 @@ export const THEMES=[
   theme(['bell','ferry','boat','lake','water','island','sail'],'The bell under the landing','Somebody hears a bell from under the far landing every dusk. The ferry hands will not tie up there.','the far quay',
     [C('Jenna Orduson','a ferry hand','to tie up in peace'),C('Old Corvan','a net mender','to be asked about it')],'quay:3','It is a net float with a brass cup caught in it.','coin'),
   theme(['thief','feathers','cat','padayipm','bird','animal','bruskav','basodor','pet','lost'],'The thief with feathers','Spoons are going missing all along the food market, one a day, and each owner blames the next.','the food market',
-    [C('Lusa Kilnson','a soup seller','her spoons back'),C('Tibbet Reedson','a sweeper','to clear their name')],'market:food','A padayipm has been building something very shiny.','purse'),
+    [C('Lusa Goldloom','a soup seller','her spoons back'),C('Tibbet Reedson','a sweeper','to clear their name')],'market:food','A padayipm has been building something very shiny.','purse'),
   theme(['bread','food','cook','recipe','soup','fruit','gobum'],'The recipe nobody wrote down','A cook\'s mother made one sauce that nobody can make again, and the wedding feast is soon.','the cloth market',
     [C('Marit Rowson','a cook','the sauce back'),C('Kellan Potterson','a potter','to be paid for a jar')],'market:cloth','The secret is scratched under the lid of an old jar.','crate'),
   theme(['tune','song','music','ghost','light','dark','night','spooky','strange'],'The tune from the empty stall','A tune is heard at an empty stall after closing, and the neighbors have started leaving it bread.','the Public Square',

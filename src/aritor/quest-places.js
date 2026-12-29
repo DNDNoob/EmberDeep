@@ -21,19 +21,19 @@ const at=(p,x,z)=>{const c=Math.cos(p.yaw),s=Math.sin(p.yaw);return [p.x+x*c+z*s
 const face=(dx,dz)=>Math.atan2(-dx,-dz);
 
 /* ---------- the seven windows ---------- */
-// one for each god, shared among the four temples: [god, the temple's site, the hymn's line about them, the same in the letters of the Koshid]
+// one for each god, each in the god's own temple (civic/temples.js): [god, the temple's site, the hymn's line about them, the same in the letters of the Koshid]
 // (written out, as src/market-languages.js scrambles it: only the job engine and the market read that module; the test compares them)
 export const SEVEN=[
   ['tega','old','Tega as his strength!','Tu her qa qaztovy!'],
   ['gado','noble','In shining brilliance as Gado!','Tu qaqaz qavywus vy her!'],
-  ['vando','noble','Vando as his foresight!','Vyba qa ku wustoqaz!'],
-  ['kalon','old','The power to end as Kalon!','Wus qazqa ba ba to zaqba!'],
+  ['vando','market','Vando as his foresight!','Vyba qa ku wustoqaz!'],
+  ['kalon','kalon','The power to end as Kalon!','Wus qazqa ba ba to zaqba!'],
   ['ari','south','Ari as his power to give life!','Vy ku wus qaqaz zaq ba ba!'],
-  ['tomah','market','Tomah-like, watching!','Wuswuswus, qazzaqher!'],
-  ['fraya','market','Granting freedom as Freya!','Toqazto tuto vy tuqaz!'],
+  ['tomah','tomah','Tomah-like, watching!','Wuswuswus, qazzaqher!'],
+  ['fraya','fraya','Granting freedom as Freya!','Toqazto tuto vy tuqaz!'],
 ];
 
-// other stands of faddras: [place, x, z] in that place's frame; the nearest open spot is taken
+// other stands of faddras: [place, x, z] in that place's frame; the nearest open spot is taken, until there are the eleven a save knows
 const STANDS=[['quad',-24,-14],['quad',25,16],['quad',22,-22],['palace',250,-40],['palace',-250,-40],['palace',36,216],['palace',-36,216],['square',-62,-34],['square',63,36],['market',-30,20]];
 
 
@@ -61,7 +61,7 @@ export function questPlaces(P){
   // (a spot that is grass, on no road or deck and against nothing solid)
   const good=(x,z)=>{if(P.deckAt(x,z)!==null||P.shoreAt(x,z)<3||P.coverAt(x,z)[0]>0.45)return false;const h=P.heightAt(x,z);if(Math.abs(P.heightAt(x+1,z)-h)>0.35||Math.abs(P.heightAt(x,z+1)-h)>0.35)return false;
     return !(P.solidsOf(chunkAt(x,z))||[]).some(s=>s.r!==undefined?Math.hypot(s.x-x,s.z-z)<s.r+0.9:Math.abs((x-s.x)*Math.cos(s.yaw)-(z-s.z)*Math.sin(s.yaw))<s.w/2+0.9&&Math.abs((x-s.x)*Math.sin(s.yaw)+(z-s.z)*Math.cos(s.yaw))<s.d/2+0.9)};
-  for(const [i,[id,lx,lz]] of STANDS.entries()){const p=where(id);if(!p)continue;const [x0,z0]=at(p,lx,lz);for(let n=0;n<160;n++){const q=Math.sqrt(n)*1.5,x=x0+Math.cos(n*2.4)*q,z=z0+Math.sin(n*2.4)*q;if(good(x,z)&&T.faddras.every(f=>Math.hypot(f.x-x,f.z-z)>5)){stand(x,z,i+11);break}}}
+  for(const [i,[id,lx,lz]] of STANDS.entries()){const p=where(id);if(!p||T.faddras.length>=11)continue;const [x0,z0]=at(p,lx,lz);for(let n=0;n<160;n++){const q=Math.sqrt(n)*1.5,x=x0+Math.cos(n*2.4)*q,z=z0+Math.sin(n*2.4)*q;if(good(x,z)&&T.faddras.every(f=>Math.hypot(f.x-x,f.z-z)>5)){stand(x,z,i+11);break}}}
   T.cover=(i,v=null)=>{const c=T.blossoms?.covers[i];if(!c)return false;c.want=v===null?null:clamp(v,0,1);touch();return true};
   T.gather=(i,on=true)=>{const f=T.faddras[i];if(!f||f.gathered===!!on)return false;f.gathered=!!on;touch();return true};
   T.lit=null;T.ignite=(v=null)=>{T.lit=v===null?null:clamp(v,0,1);touch()};

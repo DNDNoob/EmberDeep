@@ -9,5 +9,5 @@ export default {
   // Draw no random numbers that the party does not share: use hash(ctx.seed,n)
   start(ctx,place){},
   tick(ctx,dt){return true},                              // every frame; true when it is over
-  // optional: end(ctx); snap(ctx) -> state and apply(ctx,state) for what a player can change (send it with ctx.act(name)); busy(ctx)
+  // optional: end(ctx); snap(ctx) -> state and apply(ctx,state) for what a player can change (send it with ctx.act(name)); ctx.say(name,line,actor) is said aloud; busy(ctx)
 };

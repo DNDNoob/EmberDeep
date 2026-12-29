@@ -12,7 +12,9 @@ import {adaptPose,sway} from '../lib/anim.js';
 import {smoothstep as ss} from '../lib/math.js';
 import {mulberry32} from '../lib/rng.js';
 import {marketPersonModel,ROBES,WRAPS,SKINS} from './market.js';
-import {createActor} from './person-acts.js';
+import {createActor,PERSON_ACTS} from './person-acts.js';
+import {createGait} from './person-gait.js';
+import {createLimbs} from './person-limbs.js';
 import {DERIVED,deriveBody} from './aritor-bodies.js';
 import {HAIR_CUTS,figureHair,figureHairMaterial,figureHairReady,loadFigureHair,releaseFigureHair} from './figure-hair.js';
 
@@ -32,13 +34,14 @@ export const NPC_BODIES={man:'models/npc-man.glb',woman:'models/npc-woman.glb',a
 // The rest of Aritor is made from those four once they are here (aritor-bodies.js): children, guards, robes and gowns. A woman's file is
 // remade the same way, for the bones that let her skirt sit.
 for(const b in DERIVED)NPC_BODIES['aritor-'+b]??='models/npc-aritor-'+DERIVED[b].base+'.glb';
-// legs: how far each leg turns in from the model's wide stance, for a person whose legs show. stride: shorter steps, for feet that stay inside a skirt. smile: the face at rest.
+// legs: how far each leg turns in from the model's wide stance, for a person whose legs show. stride: shorter steps, for feet that stay inside a skirt. smile: the face at rest. sole: how far
+// over the ground the shoes stand in the file. heel: how far they reach behind the ankle.
 // crowd: the light copies are drawn by crowd-person.js, so there is no NAME-far.glb
 const OWN={aritea:{skin:0xe8ba9a,stride:0.45,smile:0.06},ezonai:{skin:0xdba888,legs:0.06,smile:0.04},
-  'aritor-boy':{legs:0.075,stride:0.95,crowd:true},'aritor-girl':{stride:0.7,crowd:true},'aritor-guard':{legs:0.075,stride:0.85,crowd:true},'aritor-royal':{legs:0.075,stride:0.8,crowd:true},
-  'aritor-robe':{legs:0.075,stride:0.45,skirt:true,crowd:true},'aritor-gown':{stride:0.45,skirt:true,crowd:true},
-  'aritor-sage':{legs:0.075,stride:0.5,skirt:true,crowd:true},'aritor-linguist':{stride:0.45,skirt:true,crowd:true},
-  'aritor-carter':{legs:0.075,stride:0.85,crowd:true},'aritor-merchant':{legs:0.075,stride:0.55,crowd:true},'aritor-weaver':{stride:0.45,skirt:true,crowd:true},'aritor-matron':{stride:0.42,skirt:true,crowd:true}};
+  'aritor-boy':{heel:0.05,sole:0.0125,legs:0.075,stride:0.95,crowd:true},'aritor-girl':{heel:0.028,stride:0.7,crowd:true},'aritor-guard':{sole:0.016,legs:0.075,stride:0.85,crowd:true},'aritor-royal':{sole:0.016,legs:0.075,stride:0.8,crowd:true},
+  'aritor-robe':{sole:0.016,legs:0.075,stride:0.45,skirt:true,crowd:true},'aritor-gown':{heel:0.042,stride:0.45,skirt:true,crowd:true},
+  'aritor-sage':{sole:0.016,legs:0.075,stride:0.5,skirt:true,crowd:true},'aritor-linguist':{heel:0.042,stride:0.45,skirt:true,crowd:true},
+  'aritor-carter':{sole:0.016,legs:0.075,stride:0.85,crowd:true},'aritor-merchant':{sole:0.016,legs:0.075,stride:0.55,crowd:true},'aritor-weaver':{heel:0.042,stride:0.45,skirt:true,crowd:true},'aritor-bard':{sole:0.016,stride:0.5,skirt:true,crowd:true},'aritor-matron':{heel:0.045,stride:0.42,skirt:true,crowd:true}};
 
 // The face's morphs a recipe can set (0..1 each). The files also hold mouthOpen, pucker and blink, which the motion drives.
 export const NPC_SHAPES=['smile','browsUp'];
@@ -173,7 +176,7 @@ function dress(model,R){
 // Each turn is a rotation in the model's own frame (x to the person's left, y up, z forward), taken at the bone, so a
 // child bone carries its parent's turn along. rest() records the current pose as the frame the turns start from.
 const BONES=['pelvis','spine_01','spine_02','spine_03','neck_01','head','clavicle_l','clavicle_r','upperarm_l','upperarm_r','lowerarm_l','lowerarm_r',
-  'hand_l','hand_r','eye_l','eye_r','thigh_l','thigh_r','calf_l','calf_r','foot_l','foot_r',
+  'hand_l','hand_r','eye_l','eye_r','thigh_l','thigh_r','calf_l','calf_r','foot_l','foot_r','ball_l','ball_r',
   'skirtP_l','skirtP_r','skirtPK_l','skirtPK_r','skirtTK_l','skirtTK_r'];
 const FINGERS=['index','middle','ring','pinky'];
 const qa=new THREE.Quaternion(),qb=new THREE.Quaternion(),X=new THREE.Vector3(1,0,0),Y=new THREE.Vector3(0,1,0),Z=new THREE.Vector3(0,0,1);
@@ -189,8 +192,9 @@ function rigOf(model){
   const ease=(n,q,w)=>{const j=J[n];if(!j)return;qb.copy(j.wi).multiply(q).multiply(j.w);j.b.quaternion.slerp(eased.copy(j.rest).multiply(qb),w)};   // turn(), but only w of the way from how it is
   const reset=()=>{for(const n in J)J[n].b.quaternion.copy(J[n].rest)};
   const turnOn=(n,q)=>{const j=J[n];if(!j)return;qb.copy(j.wi).multiply(q).multiply(j.w);j.b.quaternion.multiply(qb)};   // turn() on top of how it is
+  const turned=(n,out)=>{const j=J[n];if(!j)return out.identity();return out.copy(j.rest).invert().multiply(j.b.quaternion).premultiply(j.w).multiply(j.wi)};   // the turn a bone has now, as turn() takes it
   const at=n=>J[n]?.b.getWorldPosition(new THREE.Vector3());
-  return {J,rest,turn,turnOn,ease,reset,at};
+  return {J,rest,turn,turnOn,turned,ease,reset,at};
 }
 const about=(axis,a)=>new THREE.Quaternion().setFromAxisAngle(axis,a);
 const both=(...qs)=>qs.reduce((p,q)=>p.multiply(q),new THREE.Quaternion());
@@ -230,34 +234,47 @@ function relax(model,rig,legs=0){
 
 // The motion. t seconds; speed 0..1 walks; talk 0..1 is a person in conversation (moving mouth while they speak, nods, a hand
 // gesture); attack 0..1 swings the right arm; armUp 0..1 raises the left arm (a seller calling out). Blinks on its own. act names one of
-// person-acts.js (sitting, a trade, a load), eased in by weight.
+// person-acts.js (sitting, a trade, a load), eased in by weight. For the people of Aritor: style is one of GAITS (person-gait.js), slope how the
+// ground lies, step the pairs of steps taken so far (else the clock counts them).
 function animate(rig,morph,hips,R){
-  let talkFrom=-1e9,wasTalk=0;const stride=OWN[R.body]?.stride??1,actor=createActor(rig,hips,OWN[R.body]?.skirt);
-  return (t,speed=0,talk=0,attack=0,armUp=0,act=null,weight=1,gaze=0)=>{
+  let talkFrom=-1e9,wasTalk=0;const stride=OWN[R.body]?.stride??1,actor=createActor(rig,hips,OWN[R.body]?.skirt,()=>limbs);
+  // the people of Aritor put their feet down (person-gait.js); one clock drives both ways of walking
+  const gait=R.body.startsWith('aritor-')?createGait(rig,hips,{skirt:!!OWN[R.body]?.skirt,sole:OWN[R.body]?.sole,heel:OWN[R.body]?.heel}):null,limbs=gait?createLimbs(rig,hips,{sole:OWN[R.body]?.sole}):null,stance={x:0,list:0,sink:0};
+  return (t,speed=0,talk=0,attack=0,armUp=0,act=null,weight=1,gaze=0,style=null,slope=null,step=null)=>{
     rig.reset();
-    const ph=t*7.5,idle=1-speed;
+    const ph=t*7.5,idle=1-speed,cycle=step??ph/(2*Math.PI);
     // breathing and a slow weight shift
     const breath=sway(t,0.025,1.7);
     rig.turn('spine_02',about(X,-breath));rig.turn('spine_03',about(X,-breath*0.6));
     rig.turn('pelvis',about(Z,sway(t,0.03*idle,0.4)));rig.turn('spine_01',about(Z,-sway(t,0.03*idle,0.4)));
     // walking: hips swing the legs, knees bend on the way through, arms swing against the legs. The stride is short, as in a
     // long robe, so the legs stay inside the skirt
-    const step=sway(ph,0.3*speed);
-    rig.turn('thigh_l',about(X,-step*stride));rig.turn('thigh_r',about(X,step*stride));
+    const swing=gait?0:sway(ph,0.3*speed);let walk=null;
+    if(gait){
+      const A=PERSON_ACTS[act],still=act&&!A?.carry?1-weight:1,s=sway(t,1,0.4);style??=A?.gait||'walk';   // (standing, the weight goes slowly from foot to foot over planted feet)
+      stance.x=s*0.022*still;stance.list=s*0.03*still;stance.sink=0.004*still;
+      walk=gait.pose(cycle,speed,style,slope,stance);
+      rig.turn('spine_01',both(about(X,walk.back*0.25),about(Y,walk.yaw*0.3),about(Z,walk.list)));rig.turn('spine_02',both(about(X,walk.back*0.45-breath),about(Y,walk.yaw*0.35)));rig.turn('spine_03',both(about(X,walk.back*0.3-breath*0.6),about(Y,walk.yaw*0.35)));
+    }else{
+    rig.turn('thigh_l',about(X,-swing*stride));rig.turn('thigh_r',about(X,swing*stride));
     rig.turn('calf_l',about(X,Math.max(0,Math.sin(ph+1.4))*0.5*speed*stride));rig.turn('calf_r',about(X,Math.max(0,Math.sin(ph+1.4+Math.PI))*0.5*speed*stride));
     hips.position.y=hips.userData.y0+Math.abs(Math.sin(ph))*0.03*speed;
+    }
     // talking: nods and a slow look around, an open hand now and then
     if(talk>0&&!wasTalk)talkFrom=t;wasTalk=talk;
     const look=sway(t,0.28*idle*(1-talk*0.7),0.7);
-    rig.turn('neck_01',about(Y,look*0.4));rig.turn('head',both(about(Y,look*0.6),about(X,talk?sway(t,0.07*talk,4.5)+0.05:sway(t,0.03,0.9))));
+    const keep=walk?walk.head:0,nod=walk?walk.nod:0;
+    rig.turn('neck_01',both(about(Y,look*0.4+keep*0.5),about(X,nod*0.5)));rig.turn('head',both(about(Y,look*0.6+keep*0.5),about(X,nod*0.5+(talk?sway(t,0.07*talk,4.5)+0.05:sway(t,0.03,0.9)))));
     const gesture=talk*Math.max(0,Math.sin(t*0.9))**2;
+    if(gait)gait.arms(1-armUp,1-gesture);
     // left arm: the swing, the seller's raised arm
-    rig.turn('upperarm_l',both(about(X,step*1.2-armUp*2.5),about(Z,armUp*0.25)));
-    rig.turn('lowerarm_l',about(X,-armUp*0.5));
+    if(!gait||armUp)rig.turn('upperarm_l',both(about(X,swing*1.2-armUp*2.5),about(Z,armUp*0.25)));
+    if(!gait||armUp)rig.turn('lowerarm_l',about(X,-armUp*0.5));
     // right arm: the swing, the talking hand, the strike
     const strike=attack>0?Math.sin(Math.min(1,attack)*Math.PI):0;
-    rig.turn('upperarm_r',both(about(X,-step*1.2-gesture*0.5-strike*2.3),about(Z,-gesture*0.2)));
-    rig.turn('lowerarm_r',about(X,-gesture*1.1-strike*0.6));
+    if(!gait||gesture>0||strike){const own=gait?gait.sides[1]:null,k=1-gesture;
+      rig.turn('upperarm_r',both(about(X,-swing*1.2-(own?own.swing*k:0)-gesture*0.5-strike*2.3),about(Z,-gesture*0.2)));
+      rig.turn('lowerarm_r',about(X,-(own?own.bend*k:0)-gesture*1.1-strike*0.6))}
     rig.turn('hand_r',about(Z,gesture*0.6));
     // eyes that move on their own: they lead the head a little, flick to something new every second or so, and settle ahead in talk
     const tick=t*0.9+R.wander,beat=Math.floor(tick),flick=k=>Math.sin(beat*k)*0.5+Math.sin(beat*k*2.7)*0.5,
@@ -269,7 +286,8 @@ function animate(rig,morph,hips,R){
     morph('mouthOpen',mouth*0.55);morph('pucker',speaking*Math.max(0,Math.sin(t*5.3+1))*0.35);
     const bt=(t*0.31+0.37*Math.sin(t*0.13))%1;
     morph('blink',act==='lie'?1:bt<0.035?Math.sin(bt/0.035*Math.PI):0);
-    if(act)actor(act,t,weight);
+    if(act)actor(act,t,weight,walk?speed:0);
+    if(gait&&(act==='stick'||act==='staff'))gait.cane(cycle,speed,act,style,slope);
     // the head turned toward somebody (radians, + to their left), over whatever else they are doing
     if(gaze){rig.turnOn('neck_01',about(Y,gaze*0.4));rig.turnOn('head',about(Y,gaze*0.6))}
   };
@@ -279,7 +297,7 @@ function animate(rig,morph,hips,R){
 // `model`, which hangs on `root`.
 export function personMotion(model,body,wander=0){
   const rig=rigOf(model),root=new THREE.Group();relax(model,rig,OWN[body]?.legs);root.add(model);root.userData.y0=0;
-  return {root,pose:animate(rig,()=>{},root,{body,wander})};
+  return {root,pose:animate(rig,()=>{},root,{body,wander}),gait:createGait(rig,root,{skirt:!!OWN[body]?.skirt,sole:OWN[body]?.sole,heel:OWN[body]?.heel})};
 }
 
 // Pointed ears for one person: the tips of the skin's ears are drawn up and back. That person's skin gets a geometry of its own (marked
@@ -342,8 +360,8 @@ export function sharedPersonModel(o={}){
   const stand=marketPersonModel({...o,robe:R.robe,wrap:R.wrap||undefined,skin:R.skin,sash:R.sash,beard:R.beard,beardColor:R.beardColor,scale:1});
   root.add(stand);
   let live=null;
-  root.userData.pose=(t,speed=0,talk=0,attack=0,armUp=0,act=null,weight=1,gaze=0)=>{
-    if(live)live.pose(t,speed,talk,attack,armUp,act,weight,gaze);
+  root.userData.pose=(t,speed=0,talk=0,attack=0,armUp=0,act=null,weight=1,gaze=0,style=null,slope=null,step=null)=>{
+    if(live)live.pose(t,speed,talk,attack,armUp,act,weight,gaze,style,slope,step);
     else stand.userData.pose(t,{speed,talk,attack,armUp});
   };
   const make=file=>{
@@ -356,5 +374,5 @@ export function sharedPersonModel(o={}){
     loadFigureHair(R.hairStyle).then(()=>make(file),e=>{console.warn('A hairstyle did not load:',e?.message||e);R.hairStyle=undefined;R.hide=R.hide?.filter(n=>n!=='Hair'&&n!=='Twists'&&n!=='HairPin');make(file)});
   });
   root.userData.shared=()=>!!live;   // true once the 3D body has replaced the stand-in
-  return adaptPose(root,['speed','talk','attack','armUp','act','weight','gaze']);
+  return adaptPose(root,['speed','talk','attack','armUp','act','weight','gaze','style','slope','step']);
 }

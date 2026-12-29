@@ -23,6 +23,15 @@ export function bandOf({score=0,tier,level=0}={}){
   return tier==='liked'||score>=10?'warm':'plain';
 }
 const L=s=>s.split('|');
+// those with a bowl or a hand held out: what they say as somebody comes by, and once they have been given something
+export const ASKING={
+  beggar:L('A coin, if you can spare one.|Gado keep you. Anything helps.|I hauled nets until my back went. Anything you can spare.|I laid half the stones in this street. A coin for an old mason?|Good day to you. That is free. The rest is up to you.|Even a kind word. A coin is better, mind.'),
+  urchin:L('Got a coin? I\'ll watch your boots for you.|Please? We only had the one loaf, and there\'s all of us.|You look rich. Are you rich?|One coin! I know a song. It\'s a good one.|My sister\'s hungry. She won\'t say, but she is.'),
+};
+export const THANKS={
+  beggar:L('"Bless your door."|"That is supper. Thank you."|"You are kinder than most."|"May your road be short."|"I will remember your face, and not for anything bad."|"Thank you. I mean that."'),
+  urchin:L('"Really? Really! Come on, come on!"|"Thank you! You\'re all right, you are!"|"It\'s a whole one! Look!"|"We\'ll split it. We always split it."'),
+};
 // a voice's lines in a table: its own, else the scholars' for a sercie
 const own=(table,v)=>table[v]||(v==='sercie'?table.scholar:undefined);
 const pick=(list,ctx)=>list[Math.min(list.length-1,Math.max(0,((ctx?.rng?ctx.rng():Math.random())*list.length)|0))]||'';
@@ -167,6 +176,8 @@ const NEWS={
   thief:[-1,L('There was a thief running past @ with the watch behind|Hold on to your purse by @, there was a thief about')],
   carriage:[0,L('A grand carriage came through by @ and everyone had to jump|Somebody very important drove past @ without looking at anyone')],
   barbitseum:[0,L('You could hear the horns of the Barbitseum all the way to @|The horns blew, and half of @ argued about the bout')],
+  duel:[0,L('Two men have called each other out by @, and somebody has gone for a lord of law|There is a quarrel by @, and the words Law of Duel have been said aloud')],
+  census:[0,L('The census is going from door to door by @, with a ledger as big as a tray|Somebody is counting heads by @. Say you are in, they only come back')],
   tavern:[0,L('There was a loud game of dice by @ and somebody is poorer for it|The dice were hot by @ and the whole room was shouting')],
 };
 export function eventNews(eventId,place){

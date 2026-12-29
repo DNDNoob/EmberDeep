@@ -16,9 +16,11 @@ export function createPlaces(P,book){
     let over=false;P.float?.near(x,z,s=>{over||=hit(s)});return over;
   };
   const dry=(x,z)=>P.float?.at(x,z)!=null||P.deckAt(x,z)!==null||P.shoreAt(x,z)>1;
+  // (on an island not at its very rim: one has to be able to stand round the thing)
+  const rim=(x,z)=>P.float?.at(x,z)!=null&&[[1.4,0],[-1.4,0],[0,1.4],[0,-1.4]].some(([a,b])=>P.float.at(x+a,z+b)==null);
   // the nearest clear, dry footing to (x,z)
   function free(x,z){
-    for(let i=0;i<220;i++){const a=i*2.4,d=Math.sqrt(i)*0.8,px=x+Math.cos(a)*d*(i?1:0),pz=z+Math.sin(a)*d*(i?1:0);if(dry(px,pz)&&!blocked(px,pz))return {x:px,z:pz}}
+    for(let i=0;i<220;i++){const a=i*2.4,d=Math.sqrt(i)*0.8,px=x+Math.cos(a)*d*(i?1:0),pz=z+Math.sin(a)*d*(i?1:0);if(dry(px,pz)&&!rim(px,pz)&&!blocked(px,pz))return {x:px,z:pz}}
     return {x,z};
   }
   const quays=()=>{const m=P.markets.find(q=>q.trade==='fish')||P.place('square');return P.places.filter(p=>p.id==='quay').sort((a,b)=>Math.hypot(a.x-m.x,a.z-m.z)-Math.hypot(b.x-m.x,b.z-m.z))};

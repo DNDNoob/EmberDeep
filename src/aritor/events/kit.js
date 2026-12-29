@@ -8,6 +8,14 @@ export const yawTo=(x,z,tx,tz)=>Math.atan2(x-tx,z-tz);   // the turn that makes 
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const r2=v=>Math.round(v*100)/100;
 export const face=(a,x,z)=>{a.yaw=yawTo(a.x,a.z,x,z)};
+// turned toward a heading, k quarter circles or so a second
+export const turnTo=(a,yaw,dt,k=4)=>{const d=Math.atan2(Math.sin(yaw-a.yaw),Math.cos(yaw-a.yaw));a.yaw+=d*Math.min(1,dt*k)};
+// out of the way of the carriages (carriages.js) and of the guards' beats, by r meters
+export function offRoads(P,x,z,r=7){
+  const q=P.coach?.project(x,z);if(q&&Math.abs(q.off)<r+2.4)return false;
+  for(const b of P.beats||[]){const L=b.pts,n=L.length/2;for(let i=0;i<n;i++){const a=i*2,c=(i+1)%n*2,dx=L[c]-L[a],dz=L[c+1]-L[a+1],t=Math.max(0,Math.min(1,((x-L[a])*dx+(z-L[a+1])*dz)/(dx*dx+dz*dz||1)));if(Math.hypot(x-L[a]-dx*t,z-L[a+1]-dz*t)<r)return false}}
+  return true;
+}
 // free of houses, walls, posts and the lake
 export function freeAt(P,x,z,r=0.35){
   const c=chunkAt(x,z);if(c<0)return false;

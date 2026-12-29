@@ -9,6 +9,10 @@ import {hull,shape,line} from './aritor-boats.js';
 import {lifeParts,poseParts,partMatrices} from './aritor-life.js';
 import {ribsOf,ribAt,DECK,STAGE,ROWS,ROW,PLOT} from '../aritor/isles.js';
 import {FERRY,BENCHES} from '../aritor/ferry.js';
+import {insideOf} from '../aritor/isle-homes.js';
+import {brush} from './aritor-interiors.js';
+import {thing} from './aritor-housewares.js';
+import {fowl} from './island-fauna.js';
 import {TAU,clamp,lerp} from '../lib/math.js';
 import {mulberry32,valueNoise2} from '../lib/rng.js';
 
@@ -112,14 +116,16 @@ export function ordusRow({seed=1,lod=0,ripe=3}={}){
 export function ordusPlot({seed=1,lod=0,ripe=3}={}){
   const k=new Kit(),r=rng(seed*13+ripe),L=PLOT-1,H=ripe?1.7:0.4,n=lod?1:6;
   if(lod>1){for(let i=0;i<3;i++){const z=(i-1)*L/3,w=L/6.4,x=L/2,g=[0.068,0.145,0.032];k.mat(LEAVES,{color:tint(ripe?[g[0]*1.5,g[1]*1.35,g[2]*1.9]:g,0.8+r()*0.4),y:0.02,seed:r()});k.quad([x,0,z-w],[-x,0,z-w],[-x,H,z],[x,H,z]);k.quad([-x,0,z+w],[x,0,z+w],[x,H,z],[-x,H,z])}return k.build()}
+  const later=[];   // (lod 1: the ridges come first in the mesh, so a view from far off can leave out the rest)
   for(let i=0;i<ROWS;i++){if(lod&&i%2)continue;const z=(i+0.5-ROWS/2)*ROW,w=lod?1.15:0.5,G=[0.068,0.145,0.032];
     const at=j=>H*(0.88+(lod?0:valueNoise2(j*1.7,i*3.1+seed,5)*0.3));
     for(let j=0;j<n;j++){const x0=-L/2+L*j/n,x1=-L/2+L*(j+1)/n,a=at(j),b=at(j+1);k.mat(LEAVES,{color:tint(G,0.7+r()*0.6),y:0.02,seed:r()});
       k.quad([x1,0,z-w],[x0,0,z-w],[x0,a,z-w*0.3],[x1,b,z-w*0.3]);k.quad([x0,0,z+w],[x1,0,z+w],[x1,b,z+w*0.3],[x0,a,z+w*0.3]);k.quad([x0,a,z+w*0.3],[x1,b,z+w*0.3],[x1,b,z-w*0.3],[x0,a,z-w*0.3])}
-    if(ripe)for(let j=0;j<(lod?6:26);j++){const fruit=j%4===3,x=(r()-0.5)*L,y=fruit?H*(0.35+r()*0.4):H*(0.75+r()*0.42),s=fruit?0.14:lod?0.5:0.3,e=fruit?w*0.9:(r()-0.5)*w*1.6,side=r()<0.5?-1:1;k.mat(PAINT,{color:fruit?FRUIT[ripe-1]:[0.9,0.89,0.84],seed:r()});
-      const o=fruit?z+side*e*(1-y/H*0.7):z+e;if(fruit)for(const d of [1,-1])k.tri([x-s*d,y,o],[x+s*d,y,o],[x,y+s*1.4,o]);else k.tri([x-s,y+0.1,o+s*0.6],[x+s,y+0.1,o+s*0.6],[x,y+0.05,o-s*0.8])}}
-  return k.build();
+    const deck=()=>{for(let j=0;j<(lod?6:26);j++){const fruit=j%4===3,x=(r()-0.5)*L,y=fruit?H*(0.35+r()*0.4):H*(0.75+r()*0.42),s=fruit?0.14:lod?0.5:0.3,e=fruit?w*0.9:(r()-0.5)*w*1.6,side=r()<0.5?-1:1;k.mat(PAINT,{color:fruit?FRUIT[ripe-1]:[0.9,0.89,0.84],seed:r()});
+      const o=fruit?z+side*e*(1-y/H*0.7):z+e;if(fruit)for(const d of [1,-1])k.tri([x-s*d,y,o],[x+s*d,y,o],[x,y+s*1.4,o]);else k.tri([x-s,y+0.1,o+s*0.6],[x+s,y+0.1,o+s*0.6],[x,y+0.05,o-s*0.8])}};if(ripe)lod?later.push(deck):deck()}
+  for(const f of later)f();return k.build();
 }
+export const RIDGES=Math.ceil(ROWS/2)*18;   // how much of a lod 1 plot's index the ridges are
 
 /* ---------- huts and gear ---------- */
 const lantern=(k,x,y,z,s=1)=>{k.mat(PAINT,{color:[0.03,0.028,0.025]});for(const [a,b] of [[-1,-1],[1,-1],[-1,1],[1,1]])k.box(x+a*0.1*s-0.012,y-0.14*s,z+b*0.1*s-0.012,x+a*0.1*s+0.012,y+0.14*s,z+b*0.1*s+0.012);k.box(x-0.13*s,y+0.14*s,z-0.13*s,x+0.13*s,y+0.18*s,z+0.13*s);k.box(x-0.13*s,y-0.18*s,z-0.13*s,x+0.13*s,y-0.14*s,z+0.13*s);
@@ -134,17 +140,22 @@ const thatch=(k,r,w,d,y,h,lod)=>{const n=lod?4:9,m=lod?6:14,W=w/2+0.65,D=d/2+0.7
   if(!lod){for(const s of [-1,1])for(let j=0;j<46;j++){const x=(j/45*2-1)*W,l=0.14+r()*0.26,z=s*D;k.mat(CLOTH,{color:tint(THATCH,0.55+r()*0.7),seed:r()});for(const q of [1,-1])k.tri([x-0.09*q,y-0.27,z],[x+0.09*q,y-0.27,z],[x+(r()-0.5)*0.05,y-0.32-l,z+s*0.05])}
     k.mat(TIMBER,{color:DARK,seed:r()});k.tube([-1,-0.5,0,0.5,1].map(t=>[t*W*0.86,y+h+0.11,Math.sin(t*5)*0.04]),0.075,{seg:5});for(let j=0;j<7;j++){const x=(j/6*2-1)*W*0.8;for(const s of [-1,1])line(k,[x-0.12,y+h+0.18,-s*0.1],[x+0.12,y+h*0.72,s*D*0.42],0.026)}}};
 // walls of upright reeds in a frame: the farm islands' hut. long: the hamlet's
-export function islandHut({seed=1,lod=0,long=false}={}){
+// open: one that is lived in and walked into (islandHutInside stands in it)
+export function islandHut({seed=1,lod=0,long=false,open=false}={}){
   const k=new Kit(),r=rng(seed+7),w=long?6.4:4.4,d=long?4.8:3.6,H=2.15,X=w/2,Z=d/2;
   k.mat(TIMBER,{color:tint(WOOD,0.7),seed:r()});k.box(-X-0.2,-0.45,-Z-0.95,X+0.2,0.12,Z+0.15);   // its floor of poles
   if(lod){k.mat(TIMBER,{color:tint(REED,0.8),seed:r()});k.box(-X,0.1,-Z,X,H,Z,{faces:'wens'});k.mat(PAINT,{color:[0.012,0.01,0.008]});k.box(-0.5,0.12,-Z-0.03,0.5,1.8,-Z+0.02,{faces:'n'});thatch(k,r,w,d,H,long?2.1:1.65,1);return k.build()}
-  const reeds=(x0,z0,x1,z1,y0,y1)=>{const L=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.round(L/0.115));for(let i=0;i<n;i++){const t=(i+0.5)/n;k.mat(TIMBER,{color:tint(REED,0.62+r()*0.62),seed:r()});const x=lerp(x0,x1,t),z=lerp(z0,z1,t);k.cyl(x,y0,z,0.062,0.056,y1-y0-r()*0.03,5,{caps:false})}};
+  // (the walls of an open one go all the way up to the thatch)
+  const under=(x,z)=>H-0.34+((long?2.1:1.65)+0.42)*(1-0.16*Math.pow(Math.min(1,Math.abs(x)/(X+0.6)),6))*Math.pow(1-Math.pow(Math.abs(z)/(Z+0.75),1.55),0.9);
+  const reeds=(x0,z0,x1,z1,y0,y1)=>{const L=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.round(L/0.115));for(let i=0;i<n;i++){const t=(i+0.5)/n;k.mat(TIMBER,{color:tint(REED,0.62+r()*0.62),seed:r()});const x=lerp(x0,x1,t),z=lerp(z0,z1,t);const top=open&&y1===H?under(x,z):y1;k.cyl(x,y0,z,0.062,0.056,top-y0-r()*0.03,open?4:5,{caps:false})}};
   const dx=0.52;reeds(-X,-Z,-dx,-Z,0.1,H);reeds(dx,-Z,X,-Z,0.1,H);reeds(-dx,-Z,dx,-Z,1.88,H);reeds(X,-Z,X,Z,0.1,1.05);reeds(X,-Z,X,-0.55,1.05,H);reeds(X,0.55,X,Z,1.05,H);reeds(X,-0.55,X,0.55,1.75,H);reeds(-X,-Z,-X,Z,0.1,H);reeds(-X,Z,X,Z,0.1,H);
-  k.mat(PAINT,{color:[0.014,0.011,0.008]});k.box(-X+0.09,0.1,-Z+0.09,X-0.09,H,Z-0.09,{faces:'wens'});
+  if(!open){k.mat(PAINT,{color:[0.014,0.011,0.008]});k.box(-X+0.09,0.1,-Z+0.09,X-0.09,H,Z-0.09,{faces:'wens'})}
+  else{   // rafters under the thatch, and reed over the gaps at the gables
+    k.mat(TIMBER,{color:DARK,seed:r()});line(k,[-X,H+0.02,0],[X,H+0.02,0],0.06);for(let i=0;i<(long?5:4);i++){const x=lerp(-X+0.35,X-0.35,i/(long?4:3));line(k,[x,H,-Z],[x,H,Z],0.045)}}
   k.mat(TIMBER,{color:DARK,seed:r()});for(const [x,z] of [[-X,-Z],[X,-Z],[-X,Z],[X,Z],[-dx-0.05,-Z],[dx+0.05,-Z]])k.cyl(x,-0.4,z,0.095,0.08,H+0.5,7);
   for(const y of [0.55,1.45]){k.mat(TIMBER,{color:tint(WOOD,0.6),seed:r()});for(const s of [-1,1]){line(k,[-X,y,s*(Z+0.07)],[s<0?-dx:X,y,s*(Z+0.07)],0.035);if(s<0)line(k,[dx,y,-Z-0.07],[X,y,-Z-0.07],0.035);if(y<1||s<0)line(k,[s*(X+0.07),y,-Z],[s*(X+0.07),y,Z],0.035)}}
   // a hide half across the door, a shelf with pots, a net on the wall
-  k.mat(CLOTH,{color:[[0.32,0.09,0.05],[0.10,0.16,0.22],[0.36,0.25,0.08]][seed%3],seed:r()});k.sheet([0,1,2,3].map(i=>[0,1,2,3].map(j=>[-dx+j*0.2,1.86-i*0.55,-Z-0.04-Math.sin(j*2+i)*0.035])),{wind:(u,v)=>v*0.03});
+  k.mat(CLOTH,{color:[[0.32,0.09,0.05],[0.10,0.16,0.22],[0.36,0.25,0.08]][seed%3],seed:r()});k.sheet([0,1,2,3].map(i=>[0,1,2,3].map(j=>[-dx+j*(open?0.085-0.02*Math.sin(i*1.4):0.2),1.86-i*0.55,-Z-0.04-Math.sin(j*2+i)*0.035*(open?1.6:1)])),{wind:(u,v)=>v*0.03,...(open&&{double:true})});
   k.mat(TIMBER,{color:GRAY,seed:r()});for(let i=0;i<Math.round((w+0.4)/0.32);i++)k.box(-X-0.18+i*0.32,0.1,-Z-0.95,-X+0.11+i*0.32,0.17,-Z-0.05);
   k.mat(PAINT,{color:[0.33,0.13,0.06],seed:r()});for(let i=0;i<3;i++)k.lathe([[0.07,0],[0.14,0.12],[0.12,0.26],[0.06,0.31],[0.08,0.35]],9,{x:X-0.55-i*0.34,y:0.17,z:-Z-0.35});
   k.mat(TIMBER,{color:DARK});line(k,[X-0.3,2.42,-Z-0.1],[X-0.3,2.42,-Z-0.5],0.035);line(k,[X-0.3,2.42,-Z-0.45],[X-0.3,2.16,-Z-0.45],0.012);lantern(k,X-0.3,2,-Z-0.45,0.9);
@@ -182,6 +193,53 @@ export function islandRack({seed=1,lod=0}={}){
   for(let i=0;i<(lod?7:19);i++){const top=i%2,x=-1.65+i*(lod?0.52:0.18),y=top?1.79:1.19,z=top?0:(i&2?0.22:-0.22),l=(fish?0.3:0.38)+r()*0.12,w=lod?0.13:0.07;k.mat(fish?PAINT:LEAVES,{color:fish?tint([0.42,0.36,0.27],0.7+r()*0.6):tint([0.17,0.17,0.05],0.7+r()*0.6),y:fish?0:0.03,seed:r()});
     for(const s of [1,-1]){k.quad([x-w*s*0.5,y-l*0.45,z+0.015*s],[x+w*s*0.5,y-l*0.45,z+0.015*s],[x+w*s*0.35,y,z],[x-w*s*0.35,y,z]);k.tri([x-w*s*0.5,y-l*0.45,z+0.015*s],[x,y-l,z],[x+w*s*0.5,y-l*0.45,z+0.015*s])}}
   return k.build();
+}
+// what a family has in it (src/aritor/isle-homes.js insideOf): sleeping mats, a clay hearth with the pot on, a low table laid for supper
+export function islandHutInside({seed=1,long=false,baby=false}={}){
+  const k=new Kit(),r=rng(seed*3+211+(long?50:0)),B=brush(k,{seed:0.37,x:0,z:0},false),P=insideOf(long),F=0.12,pick=a=>a[r()*a.length|0],T=(n,x,y,z,s=1,yaw=0)=>thing(B,n,r,x,F+y,z,s,yaw),H=2.15;
+  const STRAW=[0.46,0.33,0.12],LINEN=[0.58,0.51,0.37],DYES=[[0.27,0.07,0.045],[0.07,0.12,0.19],[0.4,0.25,0.07],[0.12,0.15,0.06],[0.3,0.13,0.055]];
+  // a woven mat over the middle of the floor
+  B.cloth(tint(STRAW,0.8)).at(P.hearth.x,F,long?0.2:-0.15,long?2.2:1.5,0.012,long?1.8:1.5);for(let i=0;i<7;i++)B.cloth(tint(STRAW,i%2?0.5:1.1)).at(P.hearth.x,F+0.012,(long?0.2:-0.15)+(i-3)*(long?0.26:0.21),long?2.1:1.4,0.004,0.05);
+  for(const [i,m] of P.mats.entries()){k.push({x:m.x,y:F,z:m.z,yaw:m.turn?Math.PI:0});const w=m.w/2,d=m.d/2,c=DYES[(seed*2+i)%5];
+    B.cloth(tint(STRAW,0.7+r()*0.4)).box(-w,0,-d,w,0.08,d);B.cloth(LINEN).box(-w+0.05,0.08,-d+0.04,w-0.05,0.18,d-0.05);
+    // the blanket, thrown back from the pillows by day
+    const n=8,at=(u,v)=>[(u*2-1)*(w+0.02),0.2+Math.sin(u*9+v*5+i)*0.012+(v>0.85?0.03:0)-(u<0.01||u>0.99?0.12:0),-d+0.02+v*(d*1.1)];B.cloth(c);for(let a=0;a<n;a++)for(let b=0;b<n;b++)k.quad(at(a/n,(b+1)/n),at((a+1)/n,(b+1)/n),at((a+1)/n,b/n),at(a/n,b/n));
+    B.cloth(tint(c,1.8));for(const v of [0.3,0.62])for(let a=0;a<n;a++){const p=at(a/n,v),q=at((a+1)/n,v),o=[0,0.006,0],e=0.035;k.quad([p[0],p[1]+o[1],p[2]+e],[q[0],q[1]+o[1],q[2]+e],[q[0],q[1]+o[1],q[2]-e],[p[0],p[1]+o[1],p[2]-e])}
+    for(const x of m.for==='old'?[0]:[-w*0.5,w*0.5])thing(B,'pillow',r,x,0.17,d-0.26,m.for==='kids'?0.75:0.95);if(m.for==='kids')thing(B,seed%2?'doll':'toyhorse',r,w*0.4,0.21,-0.15,0.8,0.7);k.pop()}
+  // the hearth: a shelf of clay with the fire in its mouth
+  {k.push({x:P.hearth.x,y:F,z:P.hearth.z});const C=[0.33,0.19,0.1];B.m(PAINT,C).box(-0.48,0,-0.36,0.48,0.12,0.34);k.lathe([[0.4,0.1],[0.43,0.3],[0.36,0.5],[0.24,0.62],[0.2,0.64]],12,{z:0.02});B.m(PAINT,[0.03,0.02,0.015]).box(-0.2,0.13,-0.425,0.2,0.4,-0.38);B.glow([1,0.36,0.06]).ball(0,0.16,-0.4,0.15,0.09,0.06,8,5);for(let i=0;i<4;i++)B.glow([1,0.62,0.14]).turned(-0.12+i*0.08,0.18,-0.42,[[0.03,0],[0.022,0.07],[0.003,0.13+0.04*(i&1)]],5);
+    thing(B,'cookpot',r,0,0.6,0.02,1.15);thing(B,'ladle',r,0.4,0.12,-0.15,0.9);thing(B,'firewood',r,-0.75,0,0.1,0.75);k.pop();
+    for(const [n,x] of [['herbs',-0.55],['onions',0.5],['herbs',0.8]])thing(B,n,r,P.hearth.x+x,H-0.02,P.hearth.z-0.3,0.9)}
+  // the table, no higher than a knee, and who sits on what
+  {const {x,z,w,d}=P.table;B.wood([0.2,0.115,0.05]);for(const a of [-1,1])for(const b of [-1,1])B.at(x+a*(w/2-0.07),F,z+b*(d/2-0.07),0.07,0.34,0.07);B.wood([0.3,0.185,0.085]).at(x,F+0.34,z,w,0.05,d);
+    for(const [a,b,,act] of P.seats){if(act==='sit'){k.mat(TIMBER,{color:tint(BARK,1.4),seed:r()});k.cyl(a,F,b,0.2,0.18,0.42,10);B.cloth(tint(REED,0.8)).cyl(a,F+0.42,b,0.18,0.17,0.03,10)}
+      const u=clamp(a,x-w/2+0.13,x+w/2-0.13),v=clamp(b,z-d/2+0.13,z+d/2-0.13);if(Math.hypot(a-u,b-v)<0.9)thing(B,'bowl',r,u,F+0.39,v,0.95)}
+    T('loaf',x-0.04,0.39,z,0.9);T('jug',x+w*0.2,0.39,z+0.06,0.9)}
+  if(baby){k.push({x:P.cradle.x,y:F,z:P.cradle.z,yaw:0.25});B.wood([0.32,0.2,0.09]).box(-0.4,0.16,-0.22,0.4,0.22,0.22);for(const q of [-0.22,0.18])B.box(-0.4,0.22,q,0.4,0.42,q+0.04);for(const q of [-0.4,0.36])B.box(q,0.22,-0.22,q+0.04,0.5,0.22);B.cloth(LINEN).ball(0,0.27,0,0.34,0.09,0.17,9,6);B.m(MAT.SKIN,[0.5,0.3,0.19]).ball(0.2,0.36,0,0.075,0.07,0.075,9,7);B.cloth(DYES[(seed+2)%5]).ball(-0.08,0.29,0,0.25,0.12,0.18,10,6);
+    B.wood([0.2,0.115,0.05]);for(const i of [-0.3,0.3])B.rod([[i,0.17,-0.27],[i,0.03,0],[i,0.17,0.27]],0.03,5);k.pop()}
+  // along the walls: a shelf, a net and floats, a chest, water, oars and a broom
+  T('shelf',P.shelf.x,1.3,P.shelf.z-(P.shelf.turn?-0.05:0.05),0.95,P.shelf.turn?Math.PI:0);
+  T(seed%2?'net':'pegs',P.net.x,1.35,P.net.z+0.06,0.85,Math.PI);
+  {k.push({x:P.chest.x,y:F,z:P.chest.z});B.wood([0.24,0.14,0.06]).box(-0.32,0,-0.2,0.32,0.36,0.2);B.wood([0.3,0.18,0.08]).box(-0.34,0.36,-0.22,0.34,0.42,0.22);B.iron().box(-0.04,0.27,-0.215,0.04,0.37,-0.2);thing(B,pick(['basket','blanket','yarn']),r,0,0.42,0,0.8);k.pop()}
+  T('waterjar',P.jars.x,0,P.jars.z,0.8);T('jug',P.jars.x-0.3,0,P.jars.z+0.05,1.1);
+  k.push({x:P.tools.x,y:F,z:P.tools.z});B.wood([0.33,0.22,0.11]);for(let i=0;i<2;i++){const x=i*0.14-0.07;B.rod([[x,0,0.16],[x+0.05,1.75,-0.05]],0.022,6);B.at(x+0.05,1.55,-0.05,0.13,0.42,0.02)}k.pop();T('broom',P.tools.x+0.2,0,P.tools.z+0.05,0.9);
+  k.mat(TIMBER,{color:DARK});line(k,[P.table.x,H+0.02,P.table.z],[P.table.x,H-0.08,P.table.z],0.01);lantern(k,P.table.x,H-0.2,P.table.z,0.55);return k.build();
+}
+// a blanket over somebody asleep on a mat, feet to -z
+export function islandBlanket({seed=1}={}){
+  const k=new Kit(),c=[[0.27,0.07,0.045],[0.07,0.12,0.19],[0.4,0.25,0.07],[0.12,0.15,0.06]][seed%4],n=8,m=9,at=(i,j)=>{const u=i/n*2-1,v=j/m;return [u*0.47,0.19+(1-u*u*u*u)*0.48*Math.min(1,0.1+v*8)+Math.sin(u*5+v*9+seed)*0.014,-1.13+1.49*v]};
+  k.mat(CLOTH,{color:c,seed:0.37});for(let i=0;i<n;i++)for(let j=0;j<m;j++)k.quad(at(i,j+1),at(i+1,j+1),at(i+1,j),at(i,j));
+  k.mat(CLOTH,{color:tint(c,1.7),seed:0.37});for(let i=0;i<n;i++){const a=at(i,m),b=at(i+1,m);k.quad([a[0],a[1]+0.014,a[2]],[b[0],b[1]+0.014,b[2]],[b[0],b[1]+0.016,b[2]-0.12],[a[0],a[1]+0.016,a[2]-0.12])}
+  return k.build();
+}
+// half a log before a door, flat side up (y 0)
+export function islandDoorlog({seed=1}={}){const k=new Kit(),r=rng(seed+61);k.mat(TIMBER,{color:tint(BARK,1.4),seed:r()});k.push(new Matrix4().makeRotationZ(Math.PI/2).setPosition(0.75,-0.17,0));k.cyl(0,0,0,0.26,0.24,1.5,12);k.pop();k.mat(TIMBER,{color:tint(WOOD,1.15),seed:r(),y:1});k.box(-0.74,-0.05,-0.23,0.74,0,0.23);return k.build()}
+// the yard's hens (island-fauna.js), standing or with the beak at the ground: neck and tail turn about the hips
+export function yardFowl({cock=false,peck=false}={}){
+  const g=fowl(cock?0:1),k=new Kit(),p=g.attributes.position,q=g.attributes.normal,a=g.attributes.aux;
+  if(peck){const lean=(v,y0,z0,w)=>{const c=Math.cos(w),s=Math.sin(w),y=v[1]-y0,z=v[2]-z0;return [v[0],y0+y*c+z*s,z0-y*s+z*c]};
+    for(let i=0;i<p.count;i++){let v=[p.getX(i),p.getY(i),p.getZ(i)],n=[q.getX(i),q.getY(i),q.getZ(i)];if(v[1]<0.17||a.getX(i))continue;const f=clamp((-v[2]-0.07)/0.05,0,1)*(v[1]>0.26?1:0)*1.35+0.42;v=lean(v,0.26,-0.02,0.42);if(f>0.43)v=lean(v,0.24,-0.13,f-0.42);n=lean(n,0,0,f);p.setXYZ(i,...v);q.setXYZ(i,...n)}}
+  g.deleteAttribute('uv');k.mat(PAINT,{color:[1,1,1],seed:0.4,ao:0.9});k.add(g,{});g.dispose();return k.build();
 }
 export function islandStool({seed=1}={}){const k=new Kit();k.mat(TIMBER,{color:tint(BARK,1.3),seed:(seed*0.37)%1});k.cyl(0,-0.2,0,0.24,0.21,0.66,10);k.mat(CLOTH,{color:tint(REED,0.8)});k.cyl(0,0.45,0,0.2,0.18,0.03,10);return k.build()}
 // embers in a bowl of lake stones, on a hearth of wet clay

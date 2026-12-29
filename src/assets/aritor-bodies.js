@@ -3,7 +3,7 @@
 //
 //   DERIVED[body] = {base, child?}                 which shipped body each is made from
 //   deriveBody(body, scene, light) -> a new scene  `scene` is the base's loaded file (the full person, or with light=true the crowd's copies)
-//   STRIPE_GLSL                                    vec3 aritorStripes(color, rest position, kind): 1 priest, 2 scholar, 3 sercie, 4 gold trim
+//   STRIPE_GLSL                                    vec3 aritorStripes(color, rest position, kind): 1 priest, 2 scholar, 3 sercie, 4 gold trim, 5 to 5.4 rags (the fraction: whose)
 //
 // Everything is worked out in the files' own rest pose (A-pose, meters). Armor is either the cloth's own surface pushed out (so it can never
 // show through, however the body moves) or a modeled piece skinned to the bones. A piece is a mesh of its own on the full person (named, so a
@@ -26,6 +26,13 @@ export const STRIPE_GLSL=`vec3 aritorStripes(vec3 c,vec3 p,float kind){
   if(k==1)return mix(c,vec3(0.012,0.009,0.006),step(f,0.2));
   if(k==2)return mix(mix(c,vec3(0.025,0.07,0.33),step(f,0.15)),vec3(0.72,0.47,0.02),step(0.15,f)*step(f,0.27));
   if(k==3)return mix(c,vec3(0.66,0.69,0.72),step(f,0.11));
+  if(k==5){ // rags: sewn-on patches in other cloth, a hem and cuffs gone dark and frayed, old stains
+    float w=(kind-5.0)*47.0+0.7,side=p.z>0.0?1.0:2.0,edge=0.5+0.5*sin(p.x*90.0+sin(p.y*70.0)*2.0+w);vec2 q=vec2(p.x*7.5+w,p.y*6.0+w*1.7),g=floor(q),d=abs(fract(q)-0.5);
+    float h=fract(sin(dot(vec3(g,side+w),vec3(127.1,311.7,74.7)))*43758.5),h2=fract(h*91.7),in_=step(d.x,0.30+0.12*h2)*step(d.y,0.28+0.14*h)*step(0.62,h);
+    vec3 other=mix(vec3(0.10,0.075,0.05),mix(vec3(0.20,0.17,0.13),vec3(0.085,0.10,0.105),step(0.5,h2)),step(0.35,fract(h*37.0)))*(0.86+0.14*sin(q.x*60.0)*sin(q.y*60.0));
+    float seam=in_*(1.0-step(d.x,0.27+0.12*h2)*step(d.y,0.25+0.14*h))*step(0.0,sin((q.x+q.y)*46.0));
+    float stain=smoothstep(0.25,0.9,sin(p.x*11.0+w*3.0)*sin(p.y*9.0+w)*sin(p.z*13.0+w*2.0)+0.35),low=1.0-smoothstep(0.28,0.62,p.y+edge*0.05),cuff=smoothstep(0.42,0.60,abs(p.x));
+    c=mix(mix(c,other,in_*0.92),vec3(0.035,0.028,0.02),seam*0.8);return c*(1.0-0.38*stain)*mix(vec3(1.0),vec3(0.42,0.37,0.31),max(low,cuff*0.7));}
   float band=max(step(abs(p.y-0.56),0.03),step(abs(p.x),0.016)*step(0.02,p.z)*step(p.y,1.45));
   return mix(c,vec3(0.6,0.38,0.08),band);}
 `;
@@ -129,7 +136,7 @@ function underRobe(q,rig,top,bottom,col,r0=[0.158,0.135],r1=[0.305,0.25]){
   const hip=rig.at.thigh_l.y,knee=rig.at.calf_l.y,rows=[];
   for(let j=0;j<=12;j++){const k=j/12,y=lerp(top,bottom,k),rx=lerp(r0[0],r1[0],k),rz=lerp(r0[1],r1[1],k);
     rows.push(Array.from({length:28},(_,i)=>{const a=i/28*TAU,fold=1+0.05*k*Math.sin(a*11),x=Math.sin(a)*rx*fold,z=Math.cos(a)*rz*fold-0.012;
-      const down=ss(hip+0.08,hip-0.14,y),low=ss(knee+0.06,knee-0.08,y),left=ss(-0.07,0.07,x);
+      const down=ss(hip+0.08,hip-0.14,y),low=ss(knee+0.06,knee-0.08,y)*0.72,left=ss(-0.13,0.13,x);   // (below the knee it hangs between thigh and shin; a robe never bends its knees to sit)
       return q.point([x,y,z],col,[['pelvis',1-down],['thigh_l',down*(1-low)*left],['thigh_r',down*(1-low)*(1-left)],['calf_l',down*low*left],['calf_r',down*low*(1-left)]])}))}
   q.sheet(rows);
 }
@@ -362,7 +369,7 @@ export function stripes(kind){
     m.skeleton.bones[0].updateWorldMatrix(true,false);rest.value.copy(m.skeleton.bones[0].matrixWorld).multiply(m.skeleton.boneInverses[0]).multiply(m.bindMatrix);
     // the files' cloth points are packed small; the stripes go by where a point stands in the rest pose, in meters
     q.onBeforeCompile=(sh,r)=>{before.call(q,sh,r);sh.uniforms.uRest=rest;sh.vertexShader=sh.vertexShader.replace('void main() {','uniform mat4 uRest;varying vec3 vRest;\nvoid main() {\nvRest=(uRest*vec4(position,1.0)).xyz;');
-      sh.fragmentShader=sh.fragmentShader.replace('void main() {',`varying vec3 vRest;\n${STRIPE_GLSL}void main() {`).replace('#include <color_fragment>',`#include <color_fragment>\ndiffuseColor.rgb=aritorStripes(diffuseColor.rgb,vRest,${k}.0);`)};
+      sh.fragmentShader=sh.fragmentShader.replace('void main() {',`varying vec3 vRest;\n${STRIPE_GLSL}void main() {`).replace('#include <color_fragment>',`#include <color_fragment>\ndiffuseColor.rgb=aritorStripes(diffuseColor.rgb,vRest,${k.toFixed(2)});`)};
     q.customProgramCacheKey=()=>key()+'|stripe'+k;
   };
 }

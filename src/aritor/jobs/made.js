@@ -62,7 +62,7 @@ export const TROUBLES={
         {kind:'find',at,off:[Math.round(R()*16-8),Math.round(R()*16-8)],thing:'crate',text:'Search near '+PLACES[at],say:'There it is, pushed in behind somebody else\'s goods.'},
         {kind:'give',who:a,text:'Bring the parcel back to '+NAMES[a],say:'Oh, that is a weight off. Here.'}]}}},
   quarrel:{tier:'Silver',skill:'persuasion',about:'a quarrel between two farm islands',make(R){
-    const [x,y]=two(R,['Bett Raftson','Ossan Rowson','Jenna Orduson','Kellan Reedson','Marit Rowson']),what=pick(R,['a plank way that drifted across','a rake nobody will give back','whose ducks ate whose seedlings','a mooring rope tied to the wrong root']);
+    const [x,y]=two(R,['Bett Raftson','Ossan Longoar','Jenna Orduson','Kellan Reedson','Marit of Long Rows']),what=pick(R,['a plank way that drifted across','a rake nobody will give back','whose ducks ate whose seedlings','a mooring rope tied to the wrong root']);
     return {title:'Two islands, one quarrel',giver:'harbormaster',folk:{a:{name:x,role:'a farmer on the basket island',kind:'farmhand',at:'isle:1',off:[4,3]},b:{name:y,role:'a farmer on the raft island',kind:'farmhand',at:'isle:2',off:[4,3]}},
       paper:'Two farmers out on the lake are quarreling over '+what+'. Vandri wants it settled.',lead:x+' and '+y+' are not speaking, all over '+what,
       steps:[{kind:'talk',who:'harbormaster',text:'Hear the trouble from Vandri',say:'It is '+what+'. Take the ferry and hear them both.'},
