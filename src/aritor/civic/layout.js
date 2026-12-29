@@ -4,6 +4,7 @@
 //   openCell(P,i) / shutCell(P,i)   the i-th cell door of the jail, its solid with it
 import {CIVIC_DEFS,HALL_DEFS,DEEP_DEFS} from './index.js';
 import {openFront} from '../palace-front.js';
+import {openArena} from '../arena/shape.js';
 import {toWorld} from '../plan.js';
 import {chunkAt} from '../config.js';
 
@@ -96,15 +97,15 @@ function lay(P,def,p){
   for(const [x,y,z,k=1] of def.yardlamps||[]){const [wx,wz]=b.world(x,z);P.yardLamps.push([wx,F+y,wz,k])}
   // cells: the door's solid is in while it is shut
   for(const c of def.cells||[]){
-    const [x,z]=b.world(c.x,c.z),[dx,dz]=b.world(c.door.x,c.door.z),r=box(c.door.x,c.door.z,c.door.w,0.14);
-    const door={x:dx,z:dz,yaw:p.yaw,w:c.door.w,open:true,solid:null};
+    const [x,z]=b.world(c.x,c.z),[dx,dz]=b.world(c.door.x,c.door.z),side=c.door.axis==='z',r=side?box(c.door.x,c.door.z,0.14,c.door.w):box(c.door.x,c.door.z,c.door.w,0.14);
+    const door={x:dx,z:dz,yaw:p.yaw+(side?Math.PI/2:0),w:c.door.w,open:true,solid:null};
     const cell={x,y:F+levelAt(def,c.x,c.z),z,yaw:p.yaw+(c.yaw||0),door,empty:!!c.empty,
       shut(){if(!door.open)return;door.open=false;door.solid=solid(r,cell.y+2.6)},
       open(){if(door.open)return;door.open=true;P.removeSolid(door.solid);b.solids.splice(b.solids.indexOf(door.solid),1);door.solid=null}};
     if(!c.open)cell.shut();
     b.cells.push(cell);
   }
-  if(def.cells){
+  if(def.release){
     const R=def.release,[x,z]=b.world(R.x,R.z),cells=[...b.cells].sort((a,c)=>c.empty-a.empty);
     P.jail={cells,release:{x,z,yaw:p.yaw+(R.yaw||0)},openCell:i=>openCell(P,i),shutCell:i=>shutCell(P,i)};
   }
@@ -118,7 +119,9 @@ export function layoutCivic(P,defs=CIVIC_DEFS){
   P.seats||=[];P.yardLamps||=[];P.civic=[];
   for(const p of P.places)if(p.id==='civic'&&defs[p.site])P.civic.push(lay(P,defs[p.site],p));
   // the rooms inside the palace: its front is opened, and they stand on its own floor
-  const pal=openFront(P);if(pal)for(const def of Object.values(HALL_DEFS)){const [x,z]=toWorld(pal.p,0,-7.5);P.civic.push(lay(P,def,{x,z,yaw:pal.p.yaw,y:pal.F-RISE,w:def.size[0]+2,d:def.size[1]+1}))}
+  const pal=openFront(P);if(pal)for(const def of Object.values(HALL_DEFS))if(def.at==='palace'){const [x,z]=toWorld(pal.p,0,-7.5);P.civic.push(lay(P,def,{x,z,yaw:pal.p.yaw,y:pal.F-RISE,w:def.size[0]+2,d:def.size[1]+1}))}
+  // and those under the seats of the Barbitseum
+  const ar=openArena(P);if(ar)for(const def of Object.values(HALL_DEFS))if(def.at==='barbitseum')P.civic.push(lay(P,def,{...ar.hall,w:def.size[0]+2,d:def.size[1]+1}));
   // what lies under a building: its own list of solids and floors, which only somebody down there meets (P.under)
   P.deep=[];for(const def of Object.values(DEEP_DEFS)){const top=P.civic.find(b=>b.id===def.at);if(!top)continue;const b=lay(P,def,{x:top.x,z:top.z,yaw:top.yaw,y:top.p.y-def.down,w:def.size[0]+2,d:def.size[1]+2});b.top=top;P.deep.push(b);P.civic.push(b)}
   // the floor under the ground at a point, for feet at `foot`: {b,y}, or null for whoever is above it

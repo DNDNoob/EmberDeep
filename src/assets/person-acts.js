@@ -15,7 +15,7 @@ import {sway} from '../lib/anim.js';
 import {STYLES,poseOf} from './fight-moves.js';
 
 const sat=(t,k,a=0,b=1)=>ss(a,b,Math.sin(t*k));
-const FIGHTERS=['carter','merchant'],CALLERS=['merchant','carter','robe'];
+const FIGHTERS=['carter','merchant','fighter','brute'],ARENA=['fighter','brute'],CALLERS=['merchant','carter','robe'];
 const NURSED={hold:{p:[0.09,1.00,0.27]},off:{p:[-0.005,1.115,0.33],wrist:0.1}};
 const fighting=style=>({span:STYLES[style].span,n:Math.round(STYLES[style].span*30),hold:style==='staff'?'quarterstaff':'sword',only:FIGHTERS,exact:true,pose(t,A){A.limbs(poseOf(style,t))}});
 export const PERSON_ACTS={
@@ -86,6 +86,14 @@ export const PERSON_ACTS={
   // with a cloth round the arm and a hand over it; somebody else has carried the weapons there
   sword:fighting('sword'),quarterstaff:fighting('staff'),
   armband:{span:6,n:12,carry:true,gait:'stroll',only:FIGHTERS,pose(t,A){A.lean(0.06);A.head(0.16,0,0.03);A.limbs(NURSED)}},
+  // the arena's (aritor/arena/): struck down onto the back or the face, and lying there (the clip's last picture); carried by two; the left arm
+  // up behind its bracer or shield; and the blade held high when it is over
+  fall:{span:1.2,n:30,only:ARENA,exact:true,pose(t,A){const u=ss(0.05,0.62,t),give=ss(0,0.25,t)*(1-u);A.tip(-1,u*u*(1.6-0.6*u),0.13);A.lean(-0.35*give+0.02);for(const s of [1,-1]){A.arm(s,0.15+give*1.3+u*0.25,0.6+give*0.5-u*0.35,0.25+u*0.75);A.leg(s,0.5*give+0.12*u*(s>0?1:0.3),0.9*give+0.25*u*(s>0?1:0.4),0.12*u)}A.head(0.2*give-0.1*u,0.4*u,0)}},
+  drop:{span:1.4,n:32,only:ARENA,exact:true,pose(t,A){const k=ss(0,0.35,t),u=ss(0.4,0.85,t);A.tip(1,u,0.12,k);A.lean(0.4*k*(1-u));for(const s of [1,-1]){A.arm(s,0.4*k+u*1.6,0.9*k*(1-u*0.4),0.2+u*0.45);A.leg(s,0.7*k*(1-u),1.7*k*(1-u)+0.12*u,0.10*u)}A.head(0.35*k-0.3*u,0.5*u,0)}},
+  borne:{span:4,n:8,only:ARENA,pose(t,A){A.tip(-1,1,0.92+Math.sin(t*TAU/2)*0.012);for(const s of [1,-1]){A.arm(s,0.25,0.4,0.35);A.leg(s,0.18,0.5,0.06)}A.head(-0.25,0.3,0)}},
+  bear:{span:8,n:16,carry:true,gait:'load',only:ARENA,pose(t,A){for(const s of [1,-1])A.arm(s,0.22,0.95,0.12);A.lean(-0.05)}},
+  shielded:{span:3,n:16,only:ARENA,hold:'sword',pose(t,A){A.knees(0.22);A.lean(0.12,-0.28);A.arm(1,1.25+sway(t,0.04,TAU/3),1.75,0.05,-0.45);A.arm(-1,0.35,1.15,0.25);A.head(0.1,0.1,0)}},
+  victor:{span:4,n:24,only:ARENA,hold:'sword',pose(t,A){const u=0.5+0.5*Math.sin(t*TAU/2);A.arm(-1,2.75+0.12*u,0.12,0.1);A.arm(1,0.2,0.5,0.14);A.head(-0.22,0,0);A.lean(-0.05)}},
   // at a stranger's door: three knocks; and written down in the book on the arm, with a look up now and then
   knock:{span:2.4,n:36,hold:'book',only:CALLERS,pose(t,A){A.arm(1,0.22,1.55,0.08,-0.55);const u=t%2.4,up=ss(0,0.35,u)*(1-ss(1.5,2.0,u)),k=u>0.4&&u<1.3?Math.max(0,Math.sin((u-0.4)/0.3*TAU))**2:0;A.arm(-1,0.12+up*1.22-k*0.12,0.3+up*1.0-k*0.32,0.06,-0.1*up);A.lean(0.02+up*0.05);A.head(-0.02,0,0.03)}},
   write:{span:6,n:48,hold:'ledger',only:CALLERS,pose(t,A){const u=t%6,look=ss(4.2,4.6,u)*(1-ss(5.4,5.9,u)),w=(1-look)*(0.6+0.4*Math.sin(u*1.7)),x=u%2.1/2.1;
@@ -154,6 +162,8 @@ export function createActor(rig,hips,skirt=false,limbsOf=()=>null){
   };
   // flat on the back, head behind where they stood, the hips at height y
   A.lie=y=>{set('pelvis',-Math.PI/2);sink(H-y)};
+  // tipped over onto the back (-1) or the face (1), u of the way, the hips going down to height y; knees: how far they have given first
+  A.tip=(way,u,y,knees=0)=>{set('pelvis',way*Math.PI/2*u);sink((H-y)*u+(1-u)*knees*(H-T*0.35-S*0.75))};
   A.hop=h=>{hips.position.y+=h*w};
   return (name,t,weight=1)=>{const act=PERSON_ACTS[name];if(!act||weight<=0)return;w=Math.min(1,weight);onTop=!!act.carry;act.pose(t,A)};
 }

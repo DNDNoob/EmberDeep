@@ -111,6 +111,27 @@ function blade(sheath){
 }
 const shaft=()=>{const c=(STAFF.front-STAFF.back)/2-HANDS.r,l=STAFF.front+STAFF.back,L=[[along(rod(0.0165,0.0165,l,8)),0x7a5630,0,0,c]];
   for(const z of [c-l/2+0.05,c+l/2-0.05])L.push([along(rod(0.0195,0.0195,0.09,8)),0x55585c,0,0,z]);for(const h of [0,HANDS.l-HANDS.r])L.push([along(rod(0.0185,0.0185,0.15,8)),0x4a3220,0,0,h]);return built(L)};
+// the arena's (aritor/arena/), all held as the sword is or as the staff is: a curved blade, an axe, the Tega School's hammer (its head a gray
+// block of trostium, its handle notched for every one it has put down), a broad battle spear, the Spadillites' spear with a point at both ends
+function curved(){
+  const P=[],I=[],n=9;for(let i=0;i<=n;i++){const u=i/n,z=0.045+u*(BLADE-0.045),y=0.10*u*u*u+0.02*u,h=0.021+0.013*Math.sin(u*2.6)-(u>0.85?(u-0.85)*0.2:0),w=0.0042*(1-u*0.6);P.push(w,y,z,0,y+h*0.55,z,-w,y,z,0,y-h,z)}
+  for(let r=0;r<n;r++)for(let i=0;i<4;i++){const a=r*4+i,b=r*4+(i+1)%4;I.push(a,b,b+4,a,b+4,a+4)}
+  let g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setIndex(I);g=g.toNonIndexed();g.computeVertexNormals();g.setIndex([...Array(g.attributes.position.count).keys()]);
+  return built([[g,0xc4cad2],[box(0.022,0.13,0.018),0x9a7a34,0,0,0.045],[along(rod(0.0135,0.0125,0.11,8)),0x3c2618,0,0,-0.018],[ball(0.022),0x9a7a34,0,0.012,-0.085]]);
+}
+function axe(){
+  const s=new THREE.Shape([[-0.03,-0.02],[0.05,-0.02],[0.09,-0.15],[0.02,-0.175],[-0.07,-0.15]].map(p=>new THREE.Vector2(...p))),g=new THREE.ExtrudeGeometry(s,{depth:0.012,bevelEnabled:false});g.translate(0,0,-0.006);g.rotateY(-Math.PI/2);g.setIndex([...Array(g.attributes.position.count).keys()]);
+  return built([[along(rod(0.0145,0.0165,0.92,7)),0x6b4a2a,0,0,0.30],[g,0xb8bec6,0,0,0.69],[box(0.05,0.06,0.07),0x6a6e74,0,0,0.70],[along(rod(0.002,0.015,0.09,4)),0xb4bac2,0,0,0.80],[along(rod(0.0175,0.0175,0.16,8)),0x3c2618,0,0,-0.02]]);
+}
+function warhammer(){
+  const L=[[along(rod(0.017,0.019,1.08,8)),0x5a3c22,0,0,0.29],[box(0.085,0.21,0.10),0x6d7076,0,0,0.76],[box(0.10,0.045,0.115),0x868a90,0,0.105,0.76],[box(0.10,0.045,0.115),0x868a90,0,-0.105,0.76],[along(rod(0.003,0.02,0.10,4)),0x868a90,0,0,0.87],[along(rod(0.0215,0.0215,0.2,8)),0x2c1b10,0,0,-0.02],[ball(0.026),0x6d7076,0,0,-0.255]];
+  for(let i=0;i<9;i++)L.push([box(0.037,0.0035,0.004),0xd8c49a,0,0.0135,0.12+i*0.045]);return built(L);   // (sixty-seven or sixty-eight, there is some argument)
+}
+function polePoint(z,dir,l,w){const g=new THREE.CylinderGeometry(0.001,w,l,4);g.scale(0.34,1,1);g.rotateX(dir>0?Math.PI/2:-Math.PI/2);g.translate(0,0,z+dir*l/2);return g}
+function battlespear(){const c=(STAFF.front-STAFF.back)/2-HANDS.r,l=STAFF.front+STAFF.back,e=c+l/2;
+  return built([[along(rod(0.016,0.0175,l,8)),0x6b4a2a,0,0,c],[polePoint(e,1,0.34,0.045),0xc4cad2],[along(rod(0.024,0.02,0.1,8)),0x8a6a2a,0,0,e-0.02],[along(rod(0.012,0.022,0.09,6)),0x55585c,0,0,c-l/2-0.03],[along(rod(0.0195,0.0195,0.14,8)),0x3a2417,0,0,0],[along(rod(0.0195,0.0195,0.14,8)),0x3a2417,0,0,HANDS.l-HANDS.r]])}
+function rystaff(){const c=(STAFF.front-STAFF.back)/2-HANDS.r,l=STAFF.front+STAFF.back,e=c+l/2,b=c-l/2,L=[[along(rod(0.0175,0.0175,l*0.72,8)),0x2e2a28,0,0,c]];
+  for(const [z,d] of [[e,1],[b,-1]])L.push([along(rod(0.021,0.021,0.24,8)),0x7a7f86,0,0,z-d*0.16],[polePoint(z-d*0.05,d,0.30,0.04),0xd0d5da]);for(const h of [0,HANDS.l-HANDS.r])L.push([along(rod(0.0195,0.0195,0.14,8)),0x6a1a16,0,0,h]);return built(L)}
 // two swords in their sheaths across the arms, tied round; two staves upright in one hand
 function blades(){const a=blade(true),b=blade(true);a.rotateX(0).rotateZ(Math.PI/2).rotateY(Math.PI/2).translate(-0.36,0.02,0.03);b.rotateZ(Math.PI/2).rotateY(-Math.PI/2).translate(0.36,0.045,0.10);
   return built([...[a,b].map(g=>[g,null]),[box(0.03,0.08,0.13),0x8c806c,-0.13,0.03,0.065],[box(0.03,0.08,0.13),0x8c806c,0.13,0.03,0.065]])}
@@ -157,6 +178,11 @@ export const HELD={
   crutch:{make:crutch,bone:'hand_r',act:'crutch'},
   sword:{make:()=>toFist(blade(),'sword'),bone:'hand_r',act:'sword'},
   quarterstaff:{make:()=>toFist(shaft(),'staff'),bone:'hand_r',act:'quarterstaff'},
+  scimitar:{make:()=>toFist(curved(),'sword'),bone:'hand_r',act:'sword'},
+  axe:{make:()=>toFist(axe(),'sword'),bone:'hand_r',act:'sword'},
+  warhammer:{make:()=>toFist(warhammer(),'sword'),bone:'hand_r',act:'sword'},
+  battlespear:{make:()=>toFist(battlespear(),'staff'),bone:'hand_r',act:'quarterstaff'},
+  rystaff:{make:()=>toFist(rystaff(),'staff'),bone:'hand_r',act:'quarterstaff'},
   blades:{make:blades,bone:'spine_03',at:['hand_r','hand_l'],lift:0.02,act:'bread'},
   staves:{make:staves,bone:'hand_r',act:'spear'},
   armband:{make:armband,bone:'lowerarm_r',along:['lowerarm_r','hand_r'],act:'stand'},
@@ -164,6 +190,8 @@ export const HELD={
   pen:{make:pen,bone:'hand_r',act:'write'},
 };
 export const HELD_NAMES=Object.keys(HELD);
+// a weapon as it is modeled, before a hand has turned it: the grip at the origin, z ahead, y up (a view of one's own, aritor/arena/things.js)
+export const armModel=name=>({sword:blade,scimitar:curved,axe,warhammer,battlespear,quarterstaff:shaft,rystaff}[name]||blade)();
 
 export function heldThing(name){
   const H=HELD[name];if(H?.make)return {at:y=>H.make(y),bone:H.bone,holds:H.at||[H.bone],lift:H.lift||0,act:H.act,t:0,with:H.with,along:H.along,worn:false,dispose(){}};

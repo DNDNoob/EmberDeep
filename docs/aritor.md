@@ -419,6 +419,19 @@ evenings and is held back until this has been seen (`allow` of `createEvents`).
 - A party (`bard` room events): the first `start` of a day wins, the leader tells the second it stands at, and the cake goes to whoever takes it first.
 - `node tools/aritor_bard_test.mjs`.
 
+## The Barbitseum (`src/aritor/arena/`)
+The arena is walked into, and on game days a Kirodon is fought in it: a hundred fighters of five schools until half are down. Everything is in the arena's own frame (`shape.js`): the middle at 0,0, the chief gate toward local -z, angles as cos a on x and sin a on z.
+- `shape.js` (pure): the numbers of the place, and `openArena(P)` -> `P.arena`, which takes the plan's one solid disc away and puts in walls, five gates with a flight each up into the seats, aisles, the nobles' box, the wall round the sand with ten mouths and their bars, four hills with one ramp each and the hundred stone circles. `walk.js` asks it first for ground and solids inside the outer wall. Townsfolk stay out (`off` boxes in the gateways).
+- `kirodon.js` (pure): the fight as numbers. The leader steps it at 20 Hz; `K.ev` says what happened, `K.pack()` is about 1.1 kB and goes to the party four times a second. The story Kirodon (the first one anybody sees) also plays the book's own turn on the hill; those it names do not go down before it is over.
+- `script.js` (pure): days (`FIRST_DAY` the 18th of Sufin at midday; after the first has been seen, every other day), weapons (`ARMS`), a crawler's strength from their desert market sheet (`strengthOf`), prize, the school's cut, the healer's bill, everybody's lines and looks.
+- `games.js`: puts it together: the trainer, the cells and who is in them, names and weapons, the horn that frees the cells (`civic/arenacells.js` is the building), one's own fighting, what is heard and shown, being carried out or standing to the end, the stretcher bearers, the box, and the wait for the next game. Save key `ariKirodon`.
+- `crowd.js` (thousands of seated people in two draws; the seats nearest the eye go to the lifelike crowd), `things.js` (bars, flags, the red light, the rolls, dust, stretchers, the weapon in one's hand), models in `src/assets/aritor-arena.js`.
+- Points: one for each fighter put down, three for whoever the tower's red light is on, two if they are of one's own school. Whoever keeps out of the fighting for some twenty seconds is named by the tower. Press strikes, Alternate blocks (it stops about nine tenths of a blow from the front).
+- A crawler never dies here: they wake in the sick bay and Fayodan pays the healer from their purse, or writes it down (`debt`).
+- Blood is off unless the player turns on "Blood in fights" in Settings (save key `gore`): dust otherwise.
+- A party: kind `games` in `door-rooms/aritor.js`. Only the leader may start it and say how it stands; the others send that they have put their name down, their guard and their blows. The leader's client finds everybody's place from their poses.
+- `node tools/aritor_kirodon_test.mjs` walks the building, runs the fights, and plays a whole day alone, watching, and as two.
+
 ## The places of the side quests (`quest-places.js`)
 
 There for everybody at any time; a job only changes a state. `P.quest = questPlaces(P)` (also `C.quest`) is the one table, pure, in world

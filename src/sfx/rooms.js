@@ -174,6 +174,15 @@ export const ROOMS={
   aritorLeaves:(p,o={})=>{const v=o.vol??1;p.noise(2.6,0.06*v,2600,0.5);for(let i=0;i<16;i++)p.noise(0.05,0.025*v,3000+Math.random()*2500,2,0.2+Math.random()*2.6);p.tone(440,2.4,'sine',0.02*v,0.1,-150)},
   aritorDice:(p,o={})=>{const v=o.vol??1;for(let i=0;i<6;i++)p.noise(0.025,0.09*v,2200+Math.random()*1400,3,i*0.06+Math.random()*0.02)},
   aritorCoin:(p,o={})=>{const v=o.vol??1;p.noise(0.3,0.1*v,1400,0.8);p.tone(2100,0.25,'sine',0.04*v,0,-300);p.tone(520,0.2,'sine',0.05*v,0.05,400)},
+  // the Kirodon (src/aritor/arena/): bellows and the great horns (o.n: which of them; the last is long), the three notes sung after, the horn of the
+  // coward, the pulleys that free the cells, a blow that lands, and all the people in the seats
+  aritorBellows:(p,o={})=>{const v=o.vol??1;for(let i=0;i<3;i++){p.noise(1.1,0.10*v,240,0.6,i*1.25);p.noise(0.5,0.05*v,700,0.7,i*1.25+0.9)}},
+  aritorArenaHorn:(p,o={})=>{const v=o.vol??1,L=o.n===4?4.6:o.n===3?3.2:2.2;for(let r=0;r<(o.n===2?2:1);r++)for(const [f,g] of [[82,0.15],[123,0.10],[164,0.07],[246,0.03]])p.tone(f*0.98,L,'sawtooth',g*v,r*2.0,f*0.03)},
+  aritorAnthem:(p,o={})=>{const v=o.vol??1;[[196,0],[262,1.5],[220,3.0]].forEach(([f,w])=>{for(let k=0;k<5;k++)p.tone(f*(k%2?0.5:1)*(0.99+Math.random()*0.02),1.7,'sawtooth',0.017*v,w+Math.random()*0.09,0);p.tone(f*1.5,1.5,'triangle',0.012*v,w+0.05)})},
+  aritorCoward:(p,o={})=>{const v=o.vol??1;for(let i=0;i<3;i++){p.tone(311,0.62,'sawtooth',0.075*v,i*0.72,-95);p.tone(208,0.62,'square',0.03*v,i*0.72,-64)}},
+  aritorPulleys:(p,o={})=>{const v=o.vol??1;for(let i=0;i<9;i++){p.noise(0.06,0.11*v,1500+Math.random()*900,1.6,i*0.13);p.tone(150+Math.random()*40,0.08,'triangle',0.05*v,i*0.13,-40)}for(let i=0;i<7;i++){p.noise(0.05,0.16*v,2300+Math.random()*900,1.8,1.25+i*0.05);p.tone(520+Math.random()*200,0.12,'triangle',0.05*v,1.25+i*0.05,-180)}p.tone(330,0.9,'sawtooth',0.012*v,1.6,-120)},
+  aritorStrike:(p,o={})=>{const v=o.vol??1;p.noise(0.07,0.20*v,520,0.9);p.tone(120,0.12,'triangle',0.14*v,0,-60);p.noise(0.05,0.07*v,2200,1.2,0.01);if(o.hard)p.tone(66,0.22,'sine',0.14*v,0.01,-24)},
+  aritorSeats:(p,o={})=>{const v=o.vol??1;p.noise(4.2,0.10*v,520,0.45);p.noise(4.2,0.05*v,1150,0.6,0.2);for(let i=0;i<10*v;i++)p.tone(170+Math.random()*260,0.7+Math.random()*0.9,'sawtooth',0.006*v,Math.random()*3,(Math.random()-0.3)*80)},
   aritorHorn:(p,o={})=>{const v=o.vol??1,a=o.pan||0;for(const [f,g] of [[73,0.16],[110,0.1],[147,0.05]])p.tone(f,2.4,'sawtooth',g*v,0,4,a)},
   aritorRoar:(p,o={})=>{const v=o.vol??1,a=o.pan||0;for(let i=0;i<14;i++)p.tone(150+Math.random()*260,1.1+Math.random(),'sawtooth',0.012*v,Math.random()*0.7,(Math.random()-0.35)*90,a);p.noise(1.8,0.07*v,520,0.5)},
 };
