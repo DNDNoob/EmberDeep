@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-29',title:'Stop and say hello',body:'Everyone in the great city on the lake will talk with you now, whoever they are, and the screen shows which key to press for that, for your journal and for your map. You also look like the person you made there, and the city should catch its breath far less often on long walks and flights.'},
   {date:'2026-12-29',title:'Work wanted in Aritor',body:'There is a board in the Public Square with papers for every sort of visitor, and the work is spread all over the great city on the lake: high up, far out and in quiet corners. Stop, look around, and lend a hand. What you do for people stays done.'},
   {date:'2026-12-29',title:'A story by the fire',body:'Somebody new has been seen in the great city on the lake, and people who were there will not stop talking about it. If an evening finds you among a crowd, stay to the end.'},
   {date:'2026-12-29',title:'Rides round the great road',body:'Carriages now make their rounds of the great road in the city on the lake. Watch for one at the roadside, settle into a seat, and let the streets come to you; lanterns are lit for the evening run.'},

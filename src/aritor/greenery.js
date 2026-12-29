@@ -72,19 +72,21 @@ export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
     for(let j=0;j<SIZE;j++){const v=(j+0.5)/STEP,b=v|0,fv=v-b;for(let i=0;i<SIZE;i++){const u=(i+0.5)/STEP,a=u|0,fu=u-a,q=(b*N+a)*3,k=(j*SIZE+i)*4;
       for(let m=0;m<3;m++)back[k+m]=((G[q+m]*(1-fu)+G[q+3+m]*fu)*(1-fv)+(G[q+N*3+m]*(1-fu)+G[q+N*3+3+m]*fu)*fv)*255;back[k+3]=0}
       if(j%ROWS===ROWS-1)yield}
-    const x1=x0+SPAN,z1=z0+SPAN,done=new Set();
-    chunksIn(x0,z0,x1,z1,c=>{
+    const x1=x0+SPAN,z1=z0+SPAN,done=new Set(),about=[];chunksIn(x0,z0,x1,z1,c=>about.push(c));
+    for(const c of about){
       for(const o of P.solidsOf(c)){if(done.has(o))continue;done.add(o);if(o.r!==undefined)stamp(x0,z0,o.x,o.z,0,o.r+0.1,0,true);else stamp(x0,z0,o.x,o.z,o.yaw,o.w/2+0.2,o.d/2+0.2)}
       const L=P.lotsIn(c);for(let i=0;i<L.length;i+=LOT)stamp(x0,z0,L[i],L[i+1],L[i+5],L[i+3]/2+0.25,L[i+4]/2+0.25);
-      for(const p of P.props[c]||[])if(p.kind!=='spot'&&p.kind!=='flock'&&p.kind!=='laundry')stamp(x0,z0,p.x,p.z,0,p.kind==='stall'?1.8:0.7,0,true)});
+      for(const p of P.props[c]||[])if(p.kind!=='spot'&&p.kind!=='flock'&&p.kind!=='laundry')stamp(x0,z0,p.x,p.z,0,p.kind==='stall'?1.8:0.7,0,true);yield}
     for(const d of P.decks)if(Math.abs(d.x-cx)<SPAN&&Math.abs(d.z-cz)<SPAN)stamp(x0,z0,d.x,d.z,d.yaw,d.w/2+0.2,d.d/2+0.2);
     for(const g of P.garden||[])if((g.kind==='flowerbed'||g.kind==='pool'||g.kind==='pavilion'||g.kind==='hedge')&&Math.abs(g.x-cx)<SPAN&&Math.abs(g.z-cz)<SPAN){const r=g.kind==='pavilion';stamp(x0,z0,g.x,g.z,g.yaw,r?(g.r||4.4)+0.5:g.w/2+0.15,g.d/2+0.15,r)}
     for(let i=0;i<nS;i++)if(Math.abs(S[i*4]-cx)<SPAN&&Math.abs(S[i*4+2]-cz)<SPAN)stamp(x0,z0,S[i*4],S[i*4+2],0,half(i),0,true);
+    yield;
     // which 4 m tiles have any grass at all
     const tiles=new Set();for(let j=0;j<SIZE;j++)for(let i=0;i<SIZE;i++)if(back[(j*SIZE+i)*4]>20)tiles.add((Math.floor((z0+j*RES)/4)+4096)*8192+Math.floor((x0+i*RES)/4)+4096);
-    front.set(back);tex.needsUpdate=true;win.value.set(x0,z0,SPAN,0);has=tiles;center.set(cx,cz);place(cx,cz);
+    front.set(back);tex.needsUpdate=true;win.value.set(x0,z0,SPAN,0);has=tiles;center.set(cx,cz);yield;
+    place(cx,cz);
   }
-  let has=new Set(),job=null;const center=new THREE.Vector2(1e9,1e9);
+  let has=new Set(),job=null;const center=new THREE.Vector2(1e9,1e9),was=new THREE.Vector2(1e9,1e9);
 
   /* ---------- the grass ---------- */
   const mk=(vs,fs,u,D)=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+vs,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+fs,uniforms:u,defines:D,side:THREE.DoubleSide});mats.push(m);return m};
@@ -201,10 +203,12 @@ export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
 
   const fr=new THREE.Frustum(),pm=new THREE.Matrix4(),sp=new THREE.Sphere(),data=new Float32Array(8),stats={plants:0,tris:0};
   const update=(eye,cam)=>{
-    const far=Math.hypot(eye.x-center.x,eye.z-center.y);
-    // a jump builds the map at once; walking builds it a few rows a frame
-    if(far>24){job=null;for(const _ of paint(eye.x,eye.z));}else if(far>6&&!job)job=paint(eye.x,eye.z);
-    if(job&&job.next().done)job=null;
+    const far=Math.hypot(eye.x-center.x,eye.z-center.y),jump=Math.hypot(eye.x-was.x,eye.z-was.y)>24;was.set(eye.x,eye.z);
+    // a jump builds the map at once; walking builds it a few rows a frame, and flying a few more, never all of it. Up high and far out over the
+    // water there is no grass to see, so nothing is built until the ground is near again
+    const bare=eye.y-Math.max(0,P.heightAt(eye.x,eye.z))>70||P.shoreAt(eye.x,eye.z)<-SPAN*0.75;
+    if(jump&&far>24&&!bare){job=null;for(const _ of paint(eye.x,eye.z));}else if(far>6&&!job&&!bare)job=paint(eye.x,eye.z);
+    for(let n=far>16?3:1;job&&n>0;n--)if(job.next().done)job=null;
     if(cam){pm.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);fr.setFromProjectionMatrix(pm);grass.view(cam,eye,fr.planes)}
     stats.plants=stats.tris=0;
     for(const k of names){const d=KIND[k],b=d.b;b.n=0;if(d.sh)d.sh.n=0;

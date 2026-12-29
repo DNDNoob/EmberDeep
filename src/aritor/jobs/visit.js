@@ -245,6 +245,12 @@ export function createVisit({P,C,o,A,self=null,book,society=()=>null,trade=()=>n
     return stopping;
   }
 
+  // the townsfolk ask on a press (society.js `adopt`): whether this one is stopped here, and speaks when ready
+  function takes(q,me){
+    if(q.id.startsWith('job:')||q.id.startsWith('ev')||!canStop(q.kind)||folk.length>=MADE_MAX||(life.seedOf?.(q.id)??null)===null)return false;
+    if(!stopping)stop(q,me);return true;
+  }
+
   /* ---------- every frame ---------- */
   let daily=false;
   function update(dt,me,{busy=false,aloft=false}={}){
@@ -286,7 +292,7 @@ export function createVisit({P,C,o,A,self=null,book,society=()=>null,trade=()=>n
     if(target&&me.press&&!used){used=true;stop(target,me);target=null}
   }
   return {
-    update,after,onDay,recv,recvPlaces,onHeard,speech,engine:jobs,tongues,folk,tale,stop,passer,heard,tellParty,
+    update,after,onDay,recv,recvPlaces,onHeard,speech,engine:jobs,tongues,folk,tale,stop,takes,passer,heard,tellParty,
     get board(){return b},get seat(){return seat},get stands(){return stands},get open(){return open},get rows(){return rows},get canvases(){return {board:board?.canvas,sheet:sheet?.canvas}},
     get aimed(){return !!aimed||!!target},get used(){return used},
     label:()=>aimed==='job'?jobs.label():aimed==='paper'?open?'choose':'read':aimed==='book'?'buy':aimed==='teller'?'talk':target?'stop':'',

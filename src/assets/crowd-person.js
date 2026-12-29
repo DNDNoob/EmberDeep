@@ -8,11 +8,14 @@
 //
 //   const crowd=createCrowd({island:{U,taps}})     island: draw with the island's light (src/island/standard.js); leave it out for three.js lights
 //   scene.add(crowd.group); shadowScene?.add(crowd.shadowGroup)      (with three.js lights the group casts its own shadows)
+//   compile:(object)=>Promise                      compiles an object's shaders for the scene in the background, so nobody waits for them
 //   await crowd.load()                             fetches the light copies, then the full ones; false if there are none (a page from disk)
 //   crowd.update(dt,people,eye,heading[,edge])     people: plain objects the scene keeps, {x,y,z,yaw,look,walk:0..1 or a speed in m/s,talk:0..1,on,lite (never in full)}
 //                                                  and for what they are doing: act (a name in person-acts.js, at: its clock in seconds) and
 //                                                  carry (a load: basket, sack, bread or stick); and for one a scene directs: gaze (a yaw they turn
-//                                                  their head toward, full copy only) and chat (they may talk as they walk)
+//                                                  their head toward, full copy only) and chat (they may talk as they walk); near: their distance counts
+//                                                  as this many times what it is (under 1 keeps them in full farther off); lean: a quaternion that
+//                                                  tips the full person (a rider)
 //   island.inside: {U,glsl} lights whoever is indoors by the room's own light (islandLit)
 //   crowd.stats                                    {full,ready,mid,far,...}
 // The models face +z at yaw 0; `front:-1` turns them for a scene whose people face -z.
@@ -171,7 +174,7 @@ function faceTexture(g){
   g.setAttribute('aFace',new THREE.BufferAttribute(id,1));const t=new THREE.DataTexture(d,W,H,THREE.RGBAFormat,THREE.FloatType);t.needsUpdate=true;return t;
 }
 
-export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,shadowLayer=3,bodies=CROWD_BODIES,...levelOptions}={}){
+export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow=FINE_SHADOW,shadowLayer=3,bodies=CROWD_BODIES,...levelOptions}={}){
   const group=new THREE.Group(),shadowGroup=new THREE.Group();group.name='crowd';
   const casters=[];   // (the batches that cast, for a scene that leaves out those with nobody in a shadow map: aritor/shade.js)
   const own=[],sources=[],kinds=new Map(),state=new Map(),rows=[];for(let i=max-1;i>=0;i--)rows.push(i);
@@ -232,7 +235,7 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
       q.customProgramCacheKey=()=>key()+'|melt';
       if(island)islandLit(q,island.U,{taps:island.taps,skin,inside:island.inside});
     }});
-    model.traverse(m=>{if(m.isMesh)m.castShadow=false});return {model,show,things:{},holding:null,head:look.head||1};   // the light copy casts for all
+    model.traverse(m=>{if(m.isMesh)m.castShadow=false});return {model,show,things:{},holding:null,head:look.head||1,ok:!compile,busy:null};   // the light copy casts for all
   }
   // A person is two dozen meshes; those of one stuff (cuffs, belt and hems of one braid) are joined into one draw. A set is joined once a body.
   const joins=new Map(),MOUTH=/^(teeth|gum|lash)$/;
@@ -254,10 +257,32 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
       .replace('#include <color_fragment>','#include <color_fragment>\n{float l=dot(diffuseColor.rgb,vec3(0.3,0.6,0.1)),k=smoothstep(0.004,0.02,l)*(1.0-smoothstep(0.09,0.22,l));diffuseColor.rgb=mix(diffuseColor.rgb,uIris*clamp(l*9.0,0.35,1.0),k);}')};
     q.customProgramCacheKey=()=>key()+'|iris';
   }
-  const drop=model=>{model.removeFromParent();const bones=new Set();model.traverse(m=>{if(m.isMesh&&m.material!==held)m.material.dispose();if(m.skeleton)bones.add(m.skeleton)});for(const b of bones)b.dispose()};
-  const levels=createLevels({...levelOptions,isReady:s=>!!heroes[s]?.model.userData.shared(),onSlot(s,p){
-    const was=heroes[s];if(was){drop(was.model);heroes[s]=null}
-    if(!p)return;const t0=performance.now(),H=heroes[s]=heroOf(p.look);H.model.visible=false;group.add(H.model);stats.dressMs=Math.max(stats.dressMs,performance.now()-t0);
+  // A full person is drawn by a dozen big shaders, and a graphics card can take seconds over them. So nobody is shown in full before theirs are
+  // compiled in the background (`compile`, from the scene; the light copy stands in), and one material of each kind is kept for as long as the
+  // crowd is, because three.js throws a shader away with its last material and the next person met would wait for it all over again.
+  const kept=new Map();
+  const signOf=m=>{const q=m.material,g=m.geometry;return [q.type,q.customProgramCacheKey(),q.side,q.alphaTest>0,q.transparent,q.vertexColors,...['map','normalMap','roughnessMap','metalnessMap','aoMap','alphaMap','envMap'].map(k=>q[k]?1:0),...['sheen','clearcoat','iridescence','transmission','anisotropy'].map(k=>q[k]>0?1:0),
+    ...Object.keys(g.attributes).sort(),g.morphAttributes.position?.length|0,m.isSkinnedMesh?1:0].join()};
+  const hold=model=>model.traverse(m=>{if(!m.isMesh||m.material===held)return;const k=signOf(m);if(!kept.has(k))kept.set(k,m.material)});
+  const known=model=>{let all=true;model.traverse(m=>{if(all&&m.isMesh&&m.material!==held&&!kept.has(signOf(m)))all=false});return all};
+  let heldAsked=false;
+  function ready(H){
+    if(!H?.model.userData.shared())return false;
+    if(H.ok||H.busy)return H.ok;
+    if(!H.joined)join(H,H.body);   // (before the shaders are asked for: joining throws materials away)
+    if(known(H.model))return H.ok=true;
+    const jobs=[compile(H.model)];
+    // and what is in their hands, once
+    if(!heldAsked){const T=Object.values(thingsOf).flatMap(o=>Object.values(o))[0];if(T){heldAsked=true;jobs.push(compile(new THREE.Mesh(T.local,held)))}}
+    H.busy=Promise.all(jobs).catch(e=>console.warn('A person of Aritor was not compiled ahead:',e?.message||e)).then(()=>{H.busy=null;H.ok=true;if(!gone)hold(H.model);if(gone||H.gone)drop(H.model)});
+    return false;
+  }
+  const drop=(model,all=gone)=>{model.removeFromParent();const bones=new Set(),keep=all?null:new Set(kept.values());model.traverse(m=>{if(m.isMesh&&m.material!==held&&!keep?.has(m.material))m.material.dispose();if(m.skeleton)bones.add(m.skeleton)});for(const b of bones)b.dispose()};
+  // (one still compiling is thrown away when that is done: three.js looks at its materials until then)
+  const letGo=H=>{H.model.removeFromParent();H.gone=true;if(!H.busy)drop(H.model)};
+  const levels=createLevels({...levelOptions,isReady:s=>ready(heroes[s]),onSlot(s,p){
+    const was=heroes[s];if(was){letGo(was);heroes[s]=null}
+    if(!p)return;const t0=performance.now(),H=heroes[s]=heroOf(p.look);H.body=p.look.body;H.model.visible=false;group.add(H.model);stats.dressMs=Math.max(stats.dressMs,performance.now()-t0);
   }});
 
   const fa=[0,0,0],fb=[0,0,0];
@@ -276,7 +301,7 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
   const seen=new Set();
   // edge: the cosine of the angle from the heading to the picture's corner, when the scene knows it: whoever is wholly outside is not drawn
   function update(dt,people,eye,heading,edge=0){
-    if(gone||!kinds.size)return stats;let fresh=false;if(primers[0]?.parent)for(const m of primers)m.removeFromParent();
+    if(gone||!kinds.size)return stats;let fresh=false;;
     const here=people.length>max?[...people].filter(p=>p.on!==false).sort((a,b)=>(a.x-eye.x)**2+(a.z-eye.z)**2-(b.x-eye.x)**2-(b.z-eye.z)**2).slice(0,max):people;
     seen.clear();for(const p of here)if(p.on!==false&&p.look&&kinds.has(p.look.body))seen.add(p);
     for(const [p,S] of state)if(!seen.has(p)){rows.push(S.row);state.delete(p)}
@@ -313,7 +338,7 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
           if(H.head!==1)H.model.getObjectByName('head')?.scale.setScalar(H.head);
           const moving=S.walk>0.5,doing=moving?p.carry:act?p.act:p.carry;
           handOver(H,p.look.body,at.full>=0.5?thing:null);
-          H.model.position.set(p.x,y,p.z);H.model.rotation.y=S.yaw;H.model.userData.poseRaw(moving?S.clock:own,S.walk,S.talk*(p.chat?1:1-S.walk),0,0,doing||null,moving?1:act?S.x:1,S.gaze)}}
+          H.model.position.set(p.x,y,p.z);H.model.rotation.set(0,S.yaw,0);if(p.lean)H.model.quaternion.premultiply(p.lean);H.model.userData.poseRaw(moving?S.clock:own,S.walk,S.talk*(p.chat?1:1-S.walk),0,0,doing||null,moving?1:act?S.x:1,S.gaze)}}
     }
     // the fine copies that cast come first in their batch, the simple ones that only cast come last in theirs
     for(const p of fine)putBoth(p,1);for(const p of rest)putBoth(p,2);for(const p of rest)putBoth(p,3);for(const p of behind)putBoth(p,4);
@@ -332,12 +357,14 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
     return true;
   }
   // One full person of each body, unseen, so a scene that compiles and draws everything in it ahead of time (Aritor's W.warm) has their shaders and
-  // pictures on the card before anyone comes near. They leave the scene at the first update and are kept, so nothing is thrown away again.
+  // pictures on the card before anyone comes near. They stay in the scene until it says that is done (`primed`), and are kept, so nothing is
+  // thrown away again.
   const primers=[];
   async function prime(pause=()=>new Promise(r=>setTimeout(r)),wait=8000){
     const t0=performance.now();while(!gone&&fullReady.size<bodies.length&&performance.now()-t0<wait)await pause();
     for(const b of fullReady){if(gone)return;const m=heroOf(aritorLook(1,{body:b}));m.model.visible=false;group.add(m.model);primers.push(m.model);await pause()}
   }
-  function dispose(){gone=true;levels.clear();for(const m of primers)drop(m);for(const o of own)o.dispose();for(const g of joins.values())g?.dispose();for(const s of sources)giveBack(s);for(const b of fullReady)releaseBody('aritor-'+b);for(const H of heroes)if(H)H.things={};group.removeFromParent();shadowGroup.removeFromParent()}
-  return {group,shadowGroup,casters,load,prime,update,dispose,stats,levels,heroes,get ready(){return kinds.size===bodies.length},fullReady};
+  function primed(){for(const m of primers)if(m.parent){m.removeFromParent();hold(m)}}
+  function dispose(){gone=true;levels.clear();for(const m of primers)drop(m);for(const m of kept.values())m.dispose();kept.clear();for(const o of own)o.dispose();for(const g of joins.values())g?.dispose();for(const s of sources)giveBack(s);for(const b of fullReady)releaseBody('aritor-'+b);for(const H of heroes)if(H)H.things={};group.removeFromParent();shadowGroup.removeFromParent()}
+  return {group,shadowGroup,casters,load,prime,primed,update,dispose,stats,levels,heroes,get ready(){return kinds.size===bodies.length},fullReady};
 }
