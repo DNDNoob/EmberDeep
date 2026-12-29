@@ -8683,6 +8683,8 @@ addEventListener('keydown',e=>{
     const walking=activeStation&&/^Key[WASD]$/.test(e.code);
     if(!walking||isTextEntry(e.target))return;
   }
+  // An open reply list gets its keys before the archive finish. A key it took is not also held: Q shutting it must not be the room's `alternate` next frame.
+  if(state==='room'&&!e.repeat&&!lobbyPaused&&!roomPaused&&!phone.open&&ROOMS.state()?.listKey?.(e)){keys[e.code]=false;e.preventDefault();return}
   if(archiveRun&&(actionPressed('finishArchive',e)||actionPressed('finishArchiveEsc',e)&&state==='room'&&roomMode!=='table'&&roomMode!=='read')){
     e.preventDefault();finishArchive();return;
   }
@@ -8757,8 +8759,6 @@ addEventListener('keydown',e=>{
     if(ap('emote',e))emoteNext();   // dance (chat is on Enter)
     if(ap('chat',e)&&MP.on){e.preventDefault();chatOpenBox()}
   }else if(state==='room'){
-    // a key the list took is not also held: Q shutting it must not be the room's `alternate` next frame
-    if(ROOMS.state()?.listKey?.(e)){keys[e.code]=false;e.preventDefault();return}
     if(ap('mash',e))ROOMS.mash();
     if((ap('roomChat',e)||roomMode!=='table'&&ap('roomChatEnter',e))&&MP.on){e.preventDefault();chatOpenBox()}
   }else if(state==='talk'&&talk&&talk.inv)invKey(e);

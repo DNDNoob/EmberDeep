@@ -117,7 +117,7 @@ export const ACTIONS={
   // ---- a reply list open in a room (src/talk-list.js): the player walks on; up and down (navUp, navDown) pick a row instead ----
   replyChoose:row(digits(9),[],null,['1-9','',''],['room']),
   replyType:row(K('KeyT'),[],null,['T','',''],['room']),   // the list wins over room chat while it is open
-  replyClose:row(K('KeyQ'),[],null,['Q','',''],['room']),   // Esc frees a captured mouse (and pauses) before the page sees it; pad and Esc still close by `back`
+  replyClose:row(K('KeyQ','Escape'),[],null,['Q','',''],['room']),   // a captured mouse takes Esc (and pauses) before the page sees it; pad closes by `back`
 
   // ---- pause, lobby and room overlays, death --------------------------------------------------
   pauseResume:row(K('Enter','KeyP'),[PAD.A,PAD.START],null,['Enter','Menu','Resume'],['pause']),
