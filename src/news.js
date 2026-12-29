@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-29',title:'Old doors, new company',body:'The doors in the Door Archive now open in a shared game too. Step through one and your friends can follow you in by the same door, whoever is hosting.'},
   {date:'2026-12-29',title:'Voices in the street',body:'The people of the great city on the lake have more to settle among themselves than they used to. If you hear raised voices, you are welcome to stop and watch, as long as you mind where you stand. And if somebody with a very large book looks tired, be kind.'},
   {date:'2026-12-29',title:'Supper on the islands',body:'Families now live out on the floating islands of the great city\'s bay, with gardens, hens and a pot on the hearth. Take the ferry, say hello, and duck in at an open door. It is worth staying to see how their day ends.'},
   {date:'2026-12-29',title:'Old streets, quiet courtyards',body:'The great city on the lake feels older and closer now: walls lean together over narrow alleys, paving follows every street, and front doors sit right where your feet expect them. Look through the gates in the finer quarters, because some of them stand open. And there are new temples to find, each one with a light of its own.'},

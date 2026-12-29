@@ -12,6 +12,7 @@ const sharedNrShot={from:'any',handle(m,from,ctx){
 defineMessages('door-rooms',{
   sr:{from:'any',handle(m,from,ctx){
     const {inRun,here,R,MP,doorHostRecv,fromHost,doorClientRecv}=ctx;
+    if(ctx.archiveDoorRecv(m,from))return;   // `av`: a Door Archive visit, whose record one of its visitors keeps
     if(!inRun||!here||m.seed!==R.seed||ctx.state==='trans')return;
     if(MP.host)doorHostRecv(m,from);else if(fromHost)doorClientRecv(m);
   }},
