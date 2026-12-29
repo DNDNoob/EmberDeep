@@ -38,8 +38,8 @@ const I=(id,x,z,reach,w,d,district,name)=>({id,x,z,reach,w,d,district,name,built
 CIVIC.push(
   I('latrine-square',740,-332,190,22,15.4,'market','Square Restrooms'),
   I('latrine-market',300,-386,150,14,11.4,'market','Market Restrooms'),
-  I('latrine-harbor',-2352,24,160,9.6,7.2,'harbor','Harbor Restrooms'),
+  I('latrine-harbor',-2263,-41,90,9.6,7.2,'harbor','Harbor Restrooms'),
   I('latrine-arena',1160,-1112,240,22,15.4,'arena','Barbitseum Restrooms'),
-  I('latrine-gate',-2960,-570,160,9.6,7.2,'gate','West Gate Restrooms'),
+  I('latrine-gate',-3084,-526,90,9.6,7.2,'gate','West Gate Restrooms'),
   I('latrine-baths',500,-848,150,14,11.4,undefined,'Bathhouse Restrooms'),
   I('latrine-college',-232,-1112,190,14,11.4,'college','College Restrooms'));

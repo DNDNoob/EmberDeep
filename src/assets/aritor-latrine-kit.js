@@ -52,7 +52,7 @@ export const LATRINE={
   keybench:P(4,SEAT.d,SEAT.h,function*(B,it){
     const L=it.L,h=SEAT.h,D=SEAT.d,at=seatsOf(L),c=it.m||WHITE,edge=[-L/2,...at.slice(1).map((v,i)=>(v+at[i])/2),L/2],zf=-D/2,r=0.115,zc=-0.015,slot=0.046,T=0.07;
     // the channel under it
-    B.m(1,DEEP,0,0.12).box(-L/2,0.03,-D/2+0.05,L/2,0.05,D/2,'t');B.m(9,WATER,0,0.3).box(-L/2,0.05,-D/2+0.16,L/2,0.115,D/2-0.12,'t');B.m(1,DEEP,0,0.1);B.k.quad([L/2,0,D/2-0.01],[-L/2,0,D/2-0.01],[-L/2,h-T,D/2-0.01],[L/2,h-T,D/2-0.01]);
+    B.m(1,DEEP,0,0.12).box(-L/2,0.03,-D/2+0.05,L/2,0.05,D/2,'t');B.m(9,WATER,0,0.3).box(-L/2,0.05,-D/2+0.16,L/2,0.115,D/2-0.12,'t');B.m(1,DEEP,0,0.1);B.k.quad([L/2,0,D/2-0.07],[-L/2,0,D/2-0.07],[-L/2,h-T/2,D/2-0.07],[L/2,h-T/2,D/2-0.07]);
     const cut=z=>{const q=z-zc;return Math.max(q<-r*0.75?slot:0,Math.abs(q)<r?Math.sqrt(r*r-q*q):0)},Z=[zf,-0.2,zc-r*0.93,...[-0.75,-0.5,-0.2,0.1,0.4,0.65,0.85,0.97,1].map(q=>zc+q*r),D/2];
     for(const [i,x] of at.entries()){
       const a=edge[i],b=edge[i+1],v=0.93+B.R()*0.10,m=c.map(q=>q*v);B.m(2,m,1,0.8);
