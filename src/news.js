@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-29',title:'Something growing in the walls',body:'The great city on the lake has shown us its plumbing, and it is alive. Follow the pale roots along walls and ceilings from the baths to the back streets, and stop for a drink where one ends in a tap. The locals say the water tastes sweeter that way.'},
   {date:'2026-12-29',title:'A seat for everyone',body:'The great city on the lake now has public restrooms in the grand old style: marble benches, running water, painted walls and an open roof. Step in, have a seat, wash your hands and catch up on the gossip. A coin for the attendant is always appreciated.'},
   {date:'2026-12-29',title:'Beyond the West Wall',body:'The west gate of the great city on the lake stands open. Past it lies the rest of the island: farms and vineyards, great estates, deep woods, hills in the middle and a small village on the far southwest shore. It is a long walk, so bring good boots, or find a quicker way to see it.'},
   {date:'2026-12-29',title:'Old doors, new company',body:'The doors in the Door Archive now open in a shared game too. Step through one and your friends can follow you in by the same door, whoever is hosting.'},
