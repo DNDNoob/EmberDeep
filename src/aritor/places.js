@@ -209,7 +209,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   const sculpted=new Map(),adorned=[];for(const c of P.props)for(const p of c)if(p.kind==='adorn')adorned.push({...p,r:3,w:0});
   family(adorned,56,function*(p,lod){const v=p.form==='shrine'||p.form==='relief'||p.form==='bust'?1+(p.seed*3|0):2,k=p.form+v+'.'+lod;
     if(!sculpted.has(k))sculpted.set(k,own(yield*monumentSteps({form:p.form,seed:v,lod})));
-    return world(sculpted.get(k).clone(),p)},{d0:20,d1:300,far:false,shadow:false,cast:true});
+    return world(sculpted.get(k).clone(),p)},{d0:20,d1:210,far:false,shadow:false,cast:true});
   // ---- the spring, the stream and the fall ----
   family(places('spring'),1,function*(p,lod){return world(A.spring({seed:5,lod}),p)},{d0:170,d1:700,far:false});
   const fall=places('waterfall')[0];let lip=null;
@@ -264,7 +264,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     for(const a of [-1,1])for(const b of [-1,1])y=Math.max(y,P.heightAt(...toWorld(p,a*w,b*d)));return Math.max(p.y,y-SINK[p.kind]);
   };
   const FLAT={flowerbed:1,urn:1,bench:1};
-  for(const c of clusters(garden.filter(p=>!GROWS[p.kind]&&p.kind!=='lantern'),230))addItem({x:c.x,z:c.z,r:c.r,d0:55,d1:700,
+  for(const c of clusters(garden.filter(p=>!GROWS[p.kind]&&p.kind!=='lantern'),230))addItem({x:c.x,z:c.z,r:c.r,d0:55,d1:520,
     *geo(lod,cast){const parts=[];for(const p of c.list){if(cast&&FLAT[p.kind])continue;const had=shared.size,g=piece(p,lod);if(shared.size>had)yield;if(g)parts.push([g,p.x,footing(p),p.z,p.yaw])}return yield*merge(parts)},
     *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),false)];if(!lod){const low=yield*this.geo(1,true);if(low){const c=caster(own(low));c.main.layers.set(3);objs.push(c)}}return objs}});
   // the trees, flowers and vines are leaves and blossom (trees.js): all gathered here, instanced there
@@ -504,7 +504,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
   }
   const bm=new THREE.Matrix4(),bq=new THREE.Quaternion(),bp=new THREE.Vector3(),one=new THREE.Vector3(1,1,1),eu=new THREE.Euler();
   const sailing=[],HULL=[[12.5,22.5],[9,17],[8,3.6],[3.8,6.4],[9.5,14]];   // by kind: half its length, its masthead
-  function sail(t,eye,tide,budget){
+  function sail(t,eye,tide,budget,view){
     const team=[];sailing.length=0;for(const f of fleet.values())f.main.count=0;
     for(const b of boats){
       let x=b.x,z=b.z,yaw=b.yaw;
@@ -520,7 +520,10 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
       const shownFar=b.lod>0;b.m.visible=b.lod===0;b.sm.visible=b.m.visible&&d<120;
       if(b.lod<0)continue;
       const w=b.phase+t*0.9;eu.set(Math.sin(w*1.1)*0.014,yaw,Math.sin(w)*0.028,'YXZ');
-      bm.compose(bp.set(x,tide+Math.sin(w*1.3)*0.08,z),bq.setFromEuler(eu),one);if(shownFar){const key=b.kind+'.'+b.lod+'.'+(b.harness?1:0);let f=fleet.get(key);if(!f){f=mesh(boatGeo(b.kind,b.lod,b.harness),false,{count:boats.length,cull:false});f.main.count=0;fleet.set(key,f)}f.main.setMatrixAt(f.main.count++,bm);f.main.instanceMatrix.needsUpdate=true}else{b.m.matrix.copy(bm);b.m.matrixWorldNeedsUpdate=true}
+      bm.compose(bp.set(x,tide+Math.sin(w*1.3)*0.08,z),bq.setFromEuler(eu),one);if(shownFar){
+        // (the far ones share a mesh, so those out of the picture are left out one by one)
+        if(view&&(x-eye.x)*view.x-eye.y*view.y+(z-eye.z)*view.z<view.edge*Math.hypot(d,eye.y)-40)continue;
+        const key=b.kind+'.'+b.lod+'.'+(b.harness?1:0);let f=fleet.get(key);if(!f){f=mesh(boatGeo(b.kind,b.lod,b.harness),false,{count:boats.length,cull:false});f.main.count=0;fleet.set(key,f)}f.main.setMatrixAt(f.main.count++,bm);f.main.instanceMatrix.needsUpdate=true}else{b.m.matrix.copy(bm);b.m.matrixWorldNeedsUpdate=true}
       if(b.sm.visible){b.sm.matrix.copy(bm);b.sm.matrixWorldNeedsUpdate=true}
       if(b.harness&&b.route&&d<450)team.push([d,b,x,z,yaw]);
     }
@@ -585,7 +588,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
   const own_=frameBudget(Q.build,clock);
   const eyeAt=new THREE.Vector3(),last=new THREE.Vector3(1e9,0,0),vel=new THREE.Vector2();
   // frame: the city's shared budget for this frame (stream.js), or one of our own
-  function update(dt,t,eye,W,frame){
+  function update(dt,t,eye,W,frame,view){
     if(!frame){frame=own_;frame.begin()}
     time=t??time+dt;eyeAt.copy(eye);
     if(W&&!lamped&&W.lampsFrom){lamped=true;
@@ -609,7 +612,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     // what floats rides the tide; moored boats also lift a little
     for(const it of items){if(!it.float||it.shown<0||it.shown>1)continue;const y=tide+(it.r<60?Math.sin(time*1.1+it.x)*0.04:0);for(const o of it.built[it.shown]||[])if(Math.abs(o.main.position.y-y)>0.003)setPos(o,0,y,0)}
     for(const e of extras)if(e.g)e.g.visible=e.s.visible=Math.hypot(e.x-eye.x,e.z-eye.z)<600;
-    sail(time,eye,tide,{boats:1});
+    sail(time,eye,tide,{boats:1},view);
   }
   const tmpColor=new THREE.Color();
   // everything wanted from here, now: for tests and loading screens
@@ -625,6 +628,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     afloat:()=>sailing,
     group,shadowGroup,items,boats,beasts,planting,stats,door,dial,prepare,update,flush,propsFor,hooks,
     get ready(){return ready},
+    casters:groves.casters,
     addTo(scene,shadowScene){scene.add(group);shadowScene.add(shadowGroup)},
     dispose(){
       stream?.dispose();job=null;

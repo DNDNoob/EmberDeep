@@ -136,7 +136,7 @@ export function createLife({P,materials,light,quality='high',full}){
     const B={L,cap,n:0,A:at('iA',4),B:at('iB',4),C:at('iC',1),meshes:[new THREE.Mesh(G,pair.mat)]};group.add(B.meshes[0]);
     // (a list for `shadow`: the simpler shape that casts)
     let S=G;if(Array.isArray(shadow)){S=weld(shadow);for(const [n,a] of [['iA',B.A],['iB',B.B],['iC',B.C]])S.setAttribute(n,a);own.push(S);B.S=S}
-    if(shadow){B.meshes.push(new THREE.Mesh(S,pair.shadow));B.meshes[1].layers.set(3);shadowGroup.add(B.meshes[1])}
+    if(shadow){B.meshes.push(new THREE.Mesh(S,pair.shadow));B.meshes[1].layers.set(3);shadowGroup.add(B.meshes[1]);crowd.casters.push({m:B.meshes[1],A:B.A,r:name.startsWith('near')?1.5:6,y:1})}
     for(const m of B.meshes){m.frustumCulled=false;m.matrixAutoUpdate=false;m.visible=false}
     G.instanceCount=0;B.G=G;own.push(G,tex);batches[name]=B;return B;
   }
@@ -548,7 +548,7 @@ export function createLife({P,materials,light,quality='high',full}){
 
   /* ---------- a frame ---------- */
   let first=true,hour=0,want=0,frame=0;const prev=new THREE.Vector3(1e9,0,0);
-  function update(dt,t,eye,W,look){
+  function update(dt,t,eye,W,look,edge){
     if(jobs.length){build();if(jobs.length)return}
     if(later.length&&++frame%20===0)later.shift()();
     if(W?.scene&&!group.parent)addTo(W.scene,W.shadowScene);
@@ -611,7 +611,7 @@ export function createLife({P,materials,light,quality='high',full}){
       if(w.clip==='walk')w.f+=w.speed*dt*20/1.35;
       person(w,w.x+w.ox,w.y,w.z+w.oz,w.yaw,w.clip,w.clip==='walk'?w.f:workFrame(w.clip,w.tint,t))}
     spread();
-    if(lifelike){crowd.update(dt,folk,eye,look);near0+=crowd.stats.full+crowd.stats.mid}
+    if(lifelike){crowd.update(dt,folk,eye,look,edge);near0+=crowd.stats.full+crowd.stats.mid}
     pool.material.color.setScalar(lit);pool.count=pools;pool.visible=pools>0;pool.instanceMatrix.needsUpdate=true;
     // bruskav
     for(let i=0;i<beasts.length;i++){const b=beasts[i];
@@ -660,6 +660,6 @@ export function createLife({P,materials,light,quality='high',full}){
   }
   const addTo=(scene,shadowScene)=>{scene.add(group);shadowScene?.add(shadowGroup)};
   function dispose(){actors.clear();borrowed.clear();attended.clear();crowd.dispose();group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
-  const api={group,shadowGroup,addTo,warm,update,seen,roofed,actor,near:nearby,lookOf,borrow,attend,personOf:null,dispose,stats,crowd,lists:{walkers,fixed,beasts,padys,tides,guards:squadMen,hits},zone:null};   // zone: {x,z,r} kept clear (events)
+  const api={group,shadowGroup,casters:crowd.casters,addTo,warm,update,seen,roofed,actor,near:nearby,lookOf,borrow,attend,personOf:null,dispose,stats,crowd,lists:{walkers,fixed,beasts,padys,tides,guards:squadMen,hits},zone:null};   // zone: {x,z,r} kept clear (events)
   return api;
 }

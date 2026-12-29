@@ -68,16 +68,19 @@ function leafKit(materials){
     uShape:{value:SHAPE.map(s=>new THREE.Vector4(...s,0))},uTint:{value:['broad','pine','cypress','olive','bush','froughter'].map(k=>new THREE.Vector3(...(GREEN[k]||[0.085,0.15,0.055])))}};
   const mk=(vs,fs,D={})=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+vs,fragmentShader:HEAD+fs,uniforms:U,defines:{...BODY_DEFS,...D},side:THREE.DoubleSide});mats.push(m);return m};
   const mat=mk(VS,FS),depth=mk(VS,DEPTH_FS),farMat=mk(FAR_VS,FS);
+  const casters=[];   // (shade.js)
   // an instanced draw with its own buffers over a shared mesh
   const batch=(g,material,cap,into)=>{
     const ig=new THREE.InstancedBufferGeometry();for(const k in g.attributes)ig.setAttribute(k,g.attributes[k]);ig.setIndex(g.index);
     const A=new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4),B=new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4);A.setUsage(THREE.DynamicDrawUsage);B.setUsage(THREE.DynamicDrawUsage);
     ig.setAttribute('iA',A);ig.setAttribute('iB',B);ig.instanceCount=0;const m=new THREE.Mesh(ig,material);m.frustumCulled=false;m.matrixAutoUpdate=false;m.visible=false;into.add(m);geos.push(ig);
+    // (a tree may be drawn out up to a quarter taller than its shape)
+    if(material===depth){if(!g.boundingSphere)g.computeBoundingSphere();const {center:c,radius:r}=g.boundingSphere;casters.push({m,A,y:c.y,r:r*1.3+Math.hypot(c.x,c.z),scaled:true})}
     return {m,ig,A,B,n:0,cap,tris:g.index.count/3,
       push(d,o){if(this.n>=cap)return;const k=this.n++*4;for(let i=0;i<4;i++){A.array[k+i]=d[o+i];B.array[k+i]=d[o+4+i]}},
       end(){m.visible=this.n>0;ig.instanceCount=this.n;if(this.n){for(const a of [A,B]){a.clearUpdateRanges();a.addUpdateRange(0,this.n*4);a.needsUpdate=true}}}};
   };
-  return {atlas,U,mat,depth,farMat,mats,geos,batch,dispose(){for(const g of geos)g.dispose();for(const m of mats)m.dispose();atlas.dispose()}};
+  return {atlas,U,mat,depth,farMat,mats,geos,batch,casters,dispose(){for(const g of geos)g.dispose();for(const m of mats)m.dispose();atlas.dispose()}};
 }
 
 /* ---------- the palace gardens' planting ---------- */
@@ -128,7 +131,7 @@ export function createGroves({materials,quality='medium',list}){
     }
     for(const k in B)for(const set of B[k])for(const b of set)b?.end();
   };
-  return {group,shadowGroup,update,build,reset(){last.x=1e9},get ready(){return built},done(){built=true},
+  return {group,shadowGroup,update,build,casters:K.casters,reset(){last.x=1e9},get ready(){return built},done(){built=true},
     dispose(){K.dispose();group.removeFromParent();shadowGroup.removeFromParent();group.clear();shadowGroup.clear()}};
 }
 
@@ -236,7 +239,7 @@ export function createTrees({P,materials,quality='high'}){
     for(const [batches,key] of [[nearB,'near'],[new Set(midB),'mid'],[small,'under']])for(const B of batches){B.end();stats[key]+=B.n;stats.tris+=B.n*B.tris}
   };
   return {
-    group,shadowGroup,update,stats,green,materials:[mat,farMat],records:T,get under(){return under},
+    group,shadowGroup,update,stats,green,casters:K.casters,materials:[mat,farMat],records:T,get under(){return under},
     addTo(scene,shadowScene){scene.add(group);shadowScene.add(shadowGroup)},
     dispose(){green.dispose();K.dispose();group.removeFromParent();shadowGroup.removeFromParent()},
   };

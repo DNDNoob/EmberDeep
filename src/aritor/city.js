@@ -13,6 +13,7 @@ import {createLife} from './life.js';
 import {createInteriors} from './interiors.js';
 import {createHomes} from './home-stream.js';
 import {createRoomLight} from './roomlight.js';
+import {castInto} from './shade.js';
 import {createIndoors} from './indoors.js';
 import {storeQueries} from './stores.js';
 import {layoutCivic} from './civic/layout.js';
@@ -53,6 +54,7 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
       CV=C.civic=createCivic({P,materials:M});CV.addTo(W.scene);
       RL=createRoomLight({P,materials:M,life:L,homes:HM});ID=createIndoors({P,homes:HM});
       H.addTo(W.scene,W.shadowScene);T.addTo(W.scene,W.shadowScene);PL.addTo(W.scene,W.shadowScene);L.addTo(W.scene,W.shadowScene);
+      W.beforeShadow.push((i,cam)=>{for(const q of [T,PL,L])castInto(q.casters,cam)});
       W.setSky&&await W.setSky(state||skyState(step));if(gone)return free();
       copyLight();await L.warm(()=>breathe(0.72,'The people'));
       // the landmarks and everything standing near the door
@@ -63,13 +65,15 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
     }catch(e){if(gone||e.dropped)return free();throw e}
   };
   const copyLight=()=>{M.U.uGlowK.value=W.light.U.uGlowK.value;M.U.uLit.value=Math.min(1,W.lampK??0)};
-  let lx=NaN,lz=NaN;const ahead=new Vector3();
+  // the cosine of the angle from the middle of the picture to its corner
+  const edgeOf=cam=>{const h=Math.tan(cam.fov*Math.PI/360)/(cam.zoom||1);return 1/Math.hypot(1,h,h*cam.aspect)};
+  let lx=NaN,lz=NaN;const view=new Vector3();   // where the camera looks, and .edge
   const frame=frameBudget(Q.build);
   // everything that moves or streams, once a frame, round the camera
   C.update=(dt,cam,look)=>{
     if(!C.ready)return;const e=cam.position;
     let vx=0,vz=0;if(dt>0&&Math.hypot(e.x-lx,e.z-lz)<40){vx=(e.x-lx)/dt;vz=(e.z-lz)/dt}lx=e.x;lz=e.z;
-    copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);IN.update(dt,W.time,e,W,frame);HM.update(dt,e,frame);CV.update(dt,e,frame);RL.update(dt,e);W.indoor=ID.update(e);PL.update(dt,W.time,e,W,frame);L.update(dt,W.time,e,W,look??cam.getWorldDirection(ahead));
+    copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);IN.update(dt,W.time,e,W,frame);HM.update(dt,e,frame);CV.update(dt,e,frame);RL.update(dt,e);W.indoor=ID.update(e);cam.getWorldDirection(view);view.edge=edgeOf(cam);PL.update(dt,W.time,e,W,frame,view);L.update(dt,W.time,e,W,look??view,view.edge);
   };
   C.render=(cam,dt,w,h)=>W&&W.render(cam,dt,w,h,null);
   C.warm=cam=>W.warm(cam);

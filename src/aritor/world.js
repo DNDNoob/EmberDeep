@@ -361,7 +361,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     renderer.setRenderTarget(light.target);if(fresh||W.frame<4||W.shadowAll)renderer.clear(true,true,false);
     for(let i=0;i<4;i++){
       // indoors the eye hardly moves, so beyond the first map one at most is redrawn in a frame; a skipped map keeps its picture
-      const due=W.indoor&&!W.changing()?i<1||(i===1?W.frame%4===0:i===2?W.frame%16===1:W.frame%32===2):i<2||(i===2?W.frame%4===0:W.frame%9===1);
+      const due=W.indoor&&!W.changing()?i<1||(i===1?W.frame%4===0:i===2?W.frame%16===1:W.frame%32===2):i<2||(i===2?W.frame%4===0:W.frame%8===2);   // (never two of the wide ones in one frame)
       if(!(due||W.shadowAll||W.frame<4))continue;
       light.fit(i,eye,look);const c=light.cams[i],s=light.size;light.target.viewport.set((i&1)*s,(i>>1)*s,s,s);light.target.scissor.copy(light.target.viewport);light.target.scissorTest=true;
       renderer.setRenderTarget(light.target);renderer.clear(false,true,false);for(const f of W.beforeShadow)f(i,c,light);renderer.render(shadowScene,c);
