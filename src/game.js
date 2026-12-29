@@ -8687,6 +8687,7 @@ function leaveRelease(){
 }
 // it shuts by itself when what it asked about is over: a friend ended the challenge, the floor changed, the player fell
 function leaveWatch(){
+  if(lostEsc&&!--lostEsc)keys.Escape=false;
   const h=leaveHeld;if(!h)return;
   if(!leaveAsk.isOpen){leaveRelease();return}
   const now=h.over==='play'?'pause':h.over==='roomPause'?'room':h.over;
@@ -8729,7 +8730,8 @@ addEventListener('keydown',e=>{
     const walking=activeStation&&/^Key[WASD]$/.test(e.code);
     if(!walking||isTextEntry(e.target))return;
   }
-  if(archiveRun&&(actionPressed('finishArchive',e)||actionPressed('finishArchiveEsc',e)&&state==='room'&&roomMode!=='table'&&roomMode!=='read')){
+  // a reply list open in the room (its S.listOpen) has first call on Esc and T: they shut it and type
+  if(archiveRun&&!replyListOpen()&&(actionPressed('finishArchive',e)||actionPressed('finishArchiveEsc',e)&&state==='room'&&roomMode!=='table'&&roomMode!=='read')){
     e.preventDefault();if(!e.repeat)askLeave();return;
   }
   if((state==='title'||activeStation)&&(e.code==='Tab'||e.target?.closest?.('button')&&(e.code==='Enter'||e.code==='Space')))return;
@@ -8864,8 +8866,11 @@ document.addEventListener('pointerlockchange',()=>{
 // Esc with the mouse captured only ever reaches the page as a lost pointer. Not when another window took the focus, and not where the room keeps Esc for itself.
 function archiveLockLost(){
   if(touch.on||!document.hasFocus()||onMooseTable()||['table','read'].includes(ROOMS.controlMode()))return;
+  if(replyListOpen()){keys.Escape=true;lostEsc=2;return}   // the room sees the Esc the browser kept, for one frame, and shuts its list
   askLeave(true);
 }
+let lostEsc=0;
+const replyListOpen=()=>state==='room'&&!!ROOMS.state()?.listOpen;
 const onMooseTable=()=>state==='room'&&ROOMS.kind==='moose'&&ROOMS.state()?.table;
 document.addEventListener('pointerdown',e=>{
   noteDevice(e.pointerType==='touch'?'touch':'keyboard');
