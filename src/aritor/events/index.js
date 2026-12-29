@@ -1,8 +1,9 @@
 // The street events of Aritor and the director that starts one now and then. An event is one descriptor a file (see _template.js).
 // A party sees the same one: the start, the seed and whatever a player does to it go through the room's event messages (kind 'ev'), the host
 // keeps the last of them for late comers, and whoever acted last says where things stand.
-//   createEvents({P,life,scene,shadowScene,materials,sfx,send,onDeed,onStart,seed}) -> {update(dt,me,hour),recv(data),shared(rec),aimed,used,dispose}
+//   createEvents({P,life,scene,shadowScene,materials,sfx,send,onDeed,onStart,allow,seed}) -> {update(dt,me,hour),recv(data),shared(rec),aimed,used,dispose}
 //   onStart(id,x,z): an event has begun here (news for the neighbors). used: this update's press went to the event
+//   allow(id): may this one happen here yet (the bard's small evenings wait for his first, bardshow/)
 //   me: {x,y,z,yaw,fx,fz,pitch,press,vx,vz}  (press: the use action went down this frame; fx,fz: the way one looks)
 import ball from './ball.js';
 import snatch from './snatch.js';
@@ -26,7 +27,7 @@ export const eventDef=id=>EVENTS.find(e=>e.id===id);
 export function deed(d){}
 const GAP=[60,180],APART=80,AWAY=90;
 
-export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send=()=>{},onDeed=deed,onStart=()=>{},seed=(Math.random()*1e9)|0}){
+export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send=()=>{},onDeed=deed,onStart=()=>{},allow=()=>true,seed=(Math.random()*1e9)|0}){
   const stage=createStage({scene,shadowScene,materials}),rand=mulberry32(seed>>>0);
   let sky=0,cur=null,rec=null,n=0,wait=30+rand()*40,last=null,serial=0,prev=null,clock=0,used=false;
   const me={x:0,y:0,z:0,yaw:0,pitch:0,fx:0,fz:-1,vx:0,vz:0,speed:0,press:false};
@@ -79,7 +80,7 @@ export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send
   }
   // try to start one now; only: that event and no other
   function direct(hour,only){
-    const pool=(only?[eventDef(only)]:EVENTS.filter(e=>e.id!==last?.id)).map(e=>[e,Math.pow(rand(),1/e.weight)]).sort((a,b)=>b[1]-a[1]);
+    const pool=(only?[eventDef(only)]:EVENTS.filter(e=>e.id!==last?.id&&allow(e.id))).map(e=>[e,Math.pow(rand(),1/e.weight)]).sort((a,b)=>b[1]-a[1]);
     for(const [def] of pool)for(let k=0;k<8;k++){
       const place=def.where(where,me,hour,rand);if(!place)continue;
       if(!only&&!def.far&&(!hidden(place.x,place.z)||last&&Math.hypot(place.x-last.x,place.z-last.z)<APART))continue;

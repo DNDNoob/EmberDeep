@@ -62,11 +62,11 @@ const THEMES=[
     villain:{name:'Sticky Paw Gremlin',description:'A small, giggling gremlin with sap on its fingers.',many:true},
     treasures:[{name:'Gremlin\'s Pouch',kind:'potion'},{name:'Thief-Catcher\'s Cudgel',kind:'weapon'}],quest:{name:'Sticky Fingers',goal:'Track the thief to its den and get the gems back.'}},
 ];
-export function pickTheme(prompt){
+export function pickTheme(prompt,themes=THEMES){
   const words=String(prompt||'').toLowerCase().match(/[a-z]+/g)||[];
   let best=null,score=0;
-  for(const t of THEMES){const n=t.words.filter(w=>words.some(x=>x.startsWith(w))).length;if(n>score){score=n;best=t}}
-  return best||THEMES[hashStr(String(prompt))%THEMES.length];
+  for(const t of themes){const n=t.words.filter(w=>words.some(x=>x.startsWith(w))).length;if(n>score){score=n;best=t}}
+  return best||themes[hashStr(String(prompt))%themes.length];
 }
 
 /* ---------- checking each tool's answer ---------- */
@@ -167,19 +167,22 @@ function presetPremise(theme,text){
 }
 // The plan: the premise and the outline, which plan mode shows the player before anything else is made.
 // take: a number for "a different take" (the AI is told to try something else; without the AI, the next ready-made story)
-export async function planEpisode(prompt,{ask=null,crawler=null,market='',onStep=()=>{},take=0}={}){
-  const idea=str(prompt,MAX_PROMPT)||'a strange adventure in the market';
+// setting: another city's episodes by the same steps: {themes, tasks:{premise,episode}, idea, outline(answer), build(plan,{ask,tool})}
+// (src/aritor/jobs/story.js). Left out: the desert market
+export async function planEpisode(prompt,{ask=null,crawler=null,market='',onStep=()=>{},take=0,setting=null}={}){
+  const idea=str(prompt,MAX_PROMPT)||setting?.idea||'a strange adventure in the market';
+  const themes=setting?.themes||THEMES,tasks=setting?.tasks||{premise:'premise',episode:'episode'},clean=setting?.outline||cleanOutline;
   const tool=toolFor(ask),from={},seed=(hashStr(idea)+take*7919)>>>0;
-  const theme=take?THEMES[(THEMES.indexOf(pickTheme(idea))+take)%THEMES.length]:pickTheme(idea);
+  const theme=take?themes[(themes.indexOf(pickTheme(idea,themes))+take)%themes.length]:pickTheme(idea,themes);
   const crawlerText=crawlerLine(crawler);
   onStep(0);
-  let premise=await tool({task:'premise',prompt:idea,crawler:crawlerText,market,take:take?'Try a different take from the obvious one (take '+(take+1)+').':''},cleanPremise);
+  let premise=await tool({task:tasks.premise,prompt:idea,crawler:crawlerText,market,take:take?'Try a different take from the obvious one (take '+(take+1)+').':''},cleanPremise);
   from.premise=premise?'ai':'preset';
   if(!premise)premise=presetPremise(theme,idea);
   onStep(1);
-  let outline=await tool({task:'episode',prompt:idea,premise:premiseText(premise),crawler:crawlerText,market},cleanOutline);
+  let outline=await tool({task:tasks.episode,prompt:idea,premise:premiseText(premise),crawler:crawlerText,market},clean);
   from.outline=outline?'ai':'preset';
-  if(!outline)outline=cleanOutline(theme);
+  if(!outline)outline=clean(theme);
   return {v:1,idea,seed,take,premise,outline,from};
 }
 // a plan from the save, checked again
@@ -207,7 +210,8 @@ export async function revisePlan(plan,feedback,{ask=null,market=''}={}){
 
 // Make the whole episode. plan: an agreed plan from plan mode, so only the steps after it are asked. fabricator: whether the
 // Fabricator can build custom props right now (the place tool is asked for them only then).
-export async function makeEpisode(prompt,{ask=null,crawler=null,market='',onStep=()=>{},plan=null,fabricator=false}={}){
+export async function makeEpisode(prompt,{ask=null,crawler=null,market='',onStep=()=>{},plan=null,fabricator=false,setting=null}={}){
+  if(setting){const made=await planEpisode(prompt,{ask,crawler,market,onStep,setting});return setting.build(made,{ask,tool:toolFor(ask)})}
   const text=str(plan?.idea||prompt,MAX_PROMPT)||'a strange adventure in the market';
   const seed=hashStr(text),rng=mulberry32(seed),theme=pickTheme(text);
   const tool=toolFor(ask);

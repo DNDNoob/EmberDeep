@@ -94,7 +94,7 @@ export function columnRow(k,x0,z0,x1,z1,n,y,h,r,L,o){for(let i=0;i<n;i++){const 
 
 // a stone balustrade along a path: base, turned balusters, rail, pedestals with balls at the corners and every `every` meters
 export function balustrade(k,path,y,L,o={}){
-  const {h=1.1,closed=false,color=COL.marble,every=8,space=0.75,balls=true}=o;if(L>=2)return k;
+  const {h=1.1,closed=false,color=COL.marble,every=8,space=0.75,balls=true,fine=false}=o;if(L>=2)return k;
   const n=closed?path.length:path.length-1;marble(k,color);
   for(let i=0;i<n;i++){const a=path[i],b=path[(i+1)%path.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<0.3)continue;
     k.push({x:a[0],y,z:a[1],yaw:Math.atan2(-dz,dx)});
@@ -102,9 +102,9 @@ export function balustrade(k,path,y,L,o={}){
     if(L===1){k.box(0,0,-0.07,len,h-0.18,0.07,{faces:'ns'});k.pop();continue}
     k.box(0,0,-0.15,len,0.16,0.15,{faces:'nst'});
     const m=Math.max(1,Math.round(len/every));
-    for(let j=0;j<=m;j++){const x=len*j/m;if(j===m&&(closed||i<n-1))continue;k.box(x-0.24,0,-0.24,x+0.24,h+0.12,0.24);if(balls)k.lathe([[0.09,h+0.12],[0.24,h+0.3],[0.2,h+0.48],[0,h+0.58]],6,{x})}
+    for(let j=0;j<=m;j++){const x=len*j/m;if(j===m&&(closed||i<n-1))continue;k.box(x-0.24,0,-0.24,x+0.24,h+0.12,0.24);if(balls)k.lathe(fine?[[0.09,h+0.12],[0.15,h+0.17],[0.215,h+0.25],[0.24,h+0.35],[0.21,h+0.46],[0.13,h+0.54],[0,h+0.58]]:[[0.09,h+0.12],[0.24,h+0.3],[0.2,h+0.48],[0,h+0.58]],fine?14:6,{x})}
     for(let j=0;j<m;j++){const s=len/m,c=Math.max(1,Math.round((s-0.5)/space));for(let q=0;q<c;q++){const x=j*s+0.25+(s-0.5)*(q+0.5)/c;
-      k.lathe([[0.07,0.16],[0.13,0.42],[0.06,h-0.18]],5,{x})}}
+      k.lathe(fine?[[0.085,0.16],[0.085,0.2],[0.06,0.24],[0.125,0.42],[0.11,0.52],[0.05,h-0.3],[0.08,h-0.22],[0.08,h-0.18]]:[[0.07,0.16],[0.13,0.42],[0.06,h-0.18]],fine?8:5,{x})}}
     k.pop();
   }
   return k;
@@ -222,4 +222,21 @@ export function tree(k,x,y,z,r,L,color=COL.leaf){
   k.sphere(x,y+r*1.7,z,r,r*0.8,r,{seg:L?6:12,rings:L?4:8,noise:n});
   if(!L)for(let i=0;i<3;i++){const a=i*2.1+x;k.sphere(x+Math.cos(a)*r*0.6,y+r*(1.45+0.3*i),z+Math.sin(a)*r*0.6,r*0.55,r*0.45,r*0.55,{seg:9,rings:6,noise:n})}
   return k;
+}
+
+// what weather does to the masonry added since vertex `from`: damp and moss at the foot, runs of dirt under each ledge (drips: their heights),
+// patches of old and new stone. y0 is the ground. Only as fine as the vertices are: pair it with ashlar()
+export function weathered(k,from,{y0=0,foot=2.2,drips=[],reach=2.4,n0=0}={}){
+  const P=k.A[0],C=k.A[3];for(let i=from;i<k.count;i++){const x=P[i*3],y=P[i*3+1]-y0,z=P[i*3+2],u=x*0.83+z*0.57+n0,n=0.5+0.28*Math.sin(u*0.31+y*0.23)+0.22*Math.sin(u*0.97-y*0.41+1.7),r=0.5+0.5*Math.sin(u*2.3+Math.sin(u*0.7)*2);
+    let a=Math.max(0,1-(y+(n-0.5)*foot)/foot)*0.55;for(const d of drips)if(y<d+0.05)a=Math.max(a,r*r*Math.max(0,1-(d-y)/reach)*0.52);a=Math.min(0.75,Math.max(0,a));
+    const v=0.83+0.32*n;for(let c=0;c<3;c++)C[i*3+c]=C[i*3+c]*v*(1-a)+[0.07,0.072,0.045][c]*a}
+  return k;
+}
+// a face of squared stone looking -z between x0..x1 and y0..y1, its foot at zf and leaning back `lean` a meter: lifts fine enough to stain,
+// some stones proud of it and some renewed. R: dice
+export function ashlar(k,R,x0,x1,y0,y1,z,{color=COL.stone,lean=0,proud=0.4,nx=6,ny=6}={}){
+  const seed=k.seed;stone(k,color);const f=y=>z+(y-y0)*lean;
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=x0+(x1-x0)*i/nx,b=x0+(x1-x0)*(i+1)/nx,c=y0+(y1-y0)*j/ny,d=y0+(y1-y0)*(j+1)/ny;k.quad([b,c,f(c)],[a,c,f(c)],[a,d,f(d)],[b,d,f(d)],{uv:[[-b,c],[-a,c],[-a,d],[-b,d]]})}
+  for(let i=0,n=(x1-x0)*(y1-y0)*proud|0;i<n;i++){const l=0.28+R()*0.5,h=0.24+R()*0.14,x=x0+l+R()*Math.max(0.01,x1-x0-2*l),y=y0+R()*(y1-y0-h);k.mat(1,{color:tint(color,0.72+R()*0.55),seed:R()});k.box(x-l,y,f(y)-0.03-R()*0.04,x+l,y+h,f(y)+0.08,{faces:'wnet'})}
+  k.mat(1,{color,seed});return k;
 }

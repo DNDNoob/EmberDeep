@@ -5982,6 +5982,8 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   brain:(path,body,ms=20000)=>brainPost(path,body,ms),
   // open talk with a room's own characters: a turn-taker with the AI and voices wired, and the player's spoken words (docs/strange-doors.md)
   exchange:opts=>npcTalk.roomExchange(opts),onVoice:v=>npcTalk.onVoice(v),
+  // a scripted line of a room's character, in the game's voice for them (src/npc-voice.js); resolves to its handle or null
+  voice:(text,opts)=>speak(text,opts),
   // a prop built from words by the Fabricator (src/fabrication.js), for a room that furnishes itself: {mesh,scale}, or a rejection
   fabricateProp:prompt=>fabricateTextProp(prompt),fabricatorReady:()=>fabricatorAvailable(),
   // a room's own save slot (emberdeep.<key>, synced with the account like the rest)

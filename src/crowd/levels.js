@@ -1,5 +1,6 @@
 // Who in a crowd is drawn how well. Pure arithmetic, no three.js: a scene hands over its people each frame and reads back their levels.
 //
+// (a person marked `lite` is never drawn in full)
 // Three levels. 2 is the full person (every hair and fold, a face of their own), 1 a light copy of the same person, 0 a few hundred triangles
 // in the same clothes and colors. Full people are dear, so at most `cap` are drawn at once, the nearest first; `spare` more are dressed ahead
 // of time, unseen, so that stepping closer never waits. A change of level melts over `fade` seconds instead of popping.
@@ -11,6 +12,7 @@
 // A slot is a full copy somebody holds. `onSlot(slot,p)` is called when a person takes one (dress it then) and `onSlot(slot,null)` when it is free.
 const DEFAULTS={
   cap:6,        // full people drawn at once
+  most:99,      // fewer than that for a while, where there is much else to draw (options.most, changed as it runs; the rest melt)
   spare:2,      // more that are dressed and waiting
   near:7,       // meters inside which a person may be full
   ready:11,     // meters inside which they are dressed ahead
@@ -44,8 +46,8 @@ export function createLevels(options={}){
     let full=0,held=0,dressed=0;
     for(const S of list){
       const k=S.slot>=0?O.hold:1;
-      S.keep=held<slots.length&&S.d<O.ready*k;if(S.keep)held++;
-      S.want=S.keep&&full<O.cap&&S.d<O.near*(S.full>0?O.hold:1)?1:0;if(S.want)full++;
+      S.keep=held<slots.length&&S.d<O.ready*k&&!S.p.lite;if(S.keep)held++;
+      S.want=S.keep&&full<O.cap&&full<O.most&&S.d<O.near*(S.full>0?O.hold:1)?1:0;if(S.want)full++;
     }
     // a copy goes back only once it has melted away
     for(const S of list)if(S.slot>=0&&!S.keep&&S.full<=0)free(S.slot);

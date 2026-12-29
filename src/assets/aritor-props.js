@@ -8,6 +8,8 @@ import {TAU,clamp,lerp,smoothstep} from '../lib/math.js';
 import {mulberry32,valueNoise2} from '../lib/rng.js';
 import {signFace} from '../aritor/signs.js';
 import {strew} from './aritor-gardens.js';
+import {weathered} from './aritor-masonry.js';
+import {leaves,GREENS} from './aritor-wayside.js';
 
 const {PLASTER,STONE,MARBLE,TILE,TIMBER,GADINIUM,CLOTH,GLASS,FADDRAS,WATER,LEAVES,LEAD,ROCK,WIVER,PAINT}=MAT;
 const rng=seed=>mulberry32((seed|0)*9973+17);
@@ -379,6 +381,19 @@ export function stallCover({seed=1,lod=0}={}){
   k.mat(TIMBER,{color:[0.3,0.22,0.1]});for(const x of [-0.8,0.8])k.tube([[x,0.3,-0.89],[x,1.02,-0.83],[x,1.58,-0.5],[x,1.6,0.05],[x,1.0,0.37]],0.014,{seg:3});
   return k.build();
 }
+// The cover pulled over its stall from the back, k 0 (folded behind the counter) to 1 (tied down in front). out, rest: positions, already where the
+// stall p {x,y,z,yaw} stands, of n vertices from `from`; rest as stallCover made them.
+const PULL=[[0.55,0.40],[1.0,0.34],[1.56,0.05],[1.5,-0.55],[0.98,-0.80],[0.25,-0.86]],PULLED=PULL.reduce((s,q,i)=>i?[...s,s[i-1]+Math.hypot(q[0]-PULL[i-1][0],q[1]-PULL[i-1][1])]:[0],[]);
+export function drawCover(out,rest,from,n,p,k){
+  const c=Math.cos(p.yaw),s=Math.sin(p.yaw),end=k*PULLED[5];let ei=0;while(ei<4&&PULLED[ei+1]<end)ei++;
+  const f=(end-PULLED[ei])/(PULLED[ei+1]-PULLED[ei]),ey=PULL[ei][0]+(PULL[ei+1][0]-PULL[ei][0])*f,ez=PULL[ei][1]+(PULL[ei+1][1]-PULL[ei][1])*f;
+  for(let i=from*3;i<(from+n)*3;i+=3){
+    const y=rest[i+1]-p.y,z=(rest[i]-p.x)*s+(rest[i+2]-p.z)*c;let best=1e9,at=0,by=0,bz=0;
+    for(let j=0;j<5;j++){const a=PULL[j],b=PULL[j+1],dy=b[0]-a[0],dz=b[1]-a[1],t=clamp(((y-a[0])*dy+(z-a[1])*dz)/(dy*dy+dz*dz),0,1),qy=a[0]+dy*t,qz=a[1]+dz*t,d=(y-qy)**2+(z-qz)**2;
+      if(d<best){best=d;at=PULLED[j]+t*(PULLED[j+1]-PULLED[j]);by=qy;bz=qz}}
+    // what is not yet pulled over lies in the fold at the leading edge
+    const far=at>end,my=far?ey-by:0,mz=far?ez-bz:0;out[i]=rest[i]+mz*s;out[i+1]=rest[i+1]+my;out[i+2]=rest[i+2]+mz*c}
+}
 export function stall({seed=1,lod=0,trade=null}={}){
   const k=kit(),r=rng(seed),kind=(seed%5+5)%5,A=AWNINGS[trade],faded=c=>{const m=(c[0]+c[1]+c[2])/3;return c.map(v=>(v+(m-v)*0.24)*0.86+0.018)},
     stripe=faded(A?A[seed&1]:[KOSH[0],KOSH[1],KOSH[2],[0.05,0.2,0.14],[0.32,0.05,0.2]][(seed*3+1)%5]),pale=faded(A?A[1-(seed&1)]:[0.66,0.56,0.38]),tent=!(seed&1);
@@ -454,9 +469,14 @@ export function cart({seed=1,lod=0,load=null}={}){
   else if(kind===2){for(let i=0;i<9;i++)basket(k,-0.4+(i%3)*0.4,0.9,-0.6+(i/3|0)*0.66,FRUIT[(i/3|0)%4],r,lod)}
   return k.build();
 }
-export function carriage({seed=1,lod=0}={}){
-  const k=kit(),r=rng(seed),lac=[[0.14,0.012,0.02],[0.012,0.03,0.1],[0.015,0.06,0.04]][seed%3];
-  for(const s of [-1,1]){wheel(k,s*0.95,0.82,0.75,0.82,lod);wheel(k,s*0.92,0.56,-0.85,0.56,lod)}
+// where its wheels are: [out from the middle, radius (and the axle's height), along]; aritorCarriageWheel is one of them at the origin
+export const CARRIAGE_WHEELS={back:[0.95,0.82,0.75],front:[0.92,0.56,-0.85]};
+export function carriageWheel({R=0.82,lod=0}={}){const k=kit();wheel(k,0,0,0,R,lod);return k.build()}
+// wheels:false leaves them off, for whoever turns them. riding:true is one people get into (the carriage service): a taller cabin with the
+// curtains tied back at the corners and, up close (lod 0), a lining and two facing benches
+export function carriage({seed=1,lod=0,wheels=true,riding=false}={}){
+  const k=kit(),r=rng(seed),up=riding?0.2:0,inside=riding&&!lod,lac=[[0.14,0.012,0.02],[0.012,0.03,0.1],[0.015,0.06,0.04]][seed%3];
+  if(wheels)for(const [x,R,z] of Object.values(CARRIAGE_WHEELS))for(const s of [-1,1])wheel(k,s*x,R,z,R,lod);
   k.mat(PAINT,{color:IRON});for(const z of [0.75,-0.85])k.tube([[-0.92,z>0?0.82:0.56,z],[0.92,z>0?0.82:0.56,z]],0.05,{seg:6});
   if(!lod)for(const s of [-1,1])k.tube([[s*0.6,0.8,-1.2],[s*0.66,0.66,-0.4],[s*0.66,0.74,0.4],[s*0.6,1.0,1.3]],0.04,{seg:5});
   // the cabin: swelling lacquered sides, windows with gadinium frames, a domed roof
@@ -464,13 +484,21 @@ export function carriage({seed=1,lod=0}={}){
   const side=[[0.62,0.82],[0.78,1.1],[0.8,1.55]];
   for(const s of [-1,1]){const rows=side.map(([x,y])=>{const zs=[-0.65,-0.3,0.3,0.9,1.3];return (s>0?zs.slice().reverse():zs).map(z=>[s*x,y,z])});k.sheet(rows,{double:false})}
   k.box(-0.62,0.78,-0.65,0.62,0.86,1.3);
+  if(inside){
+    // the lining: the same sides seen from within, end walls, a ceiling, and a cushioned bench at either end
+    const lining=[0.2,0.1,0.045];k.mat(TIMBER,{color:lining,seed:r(),ao:0.7});
+    for(const s of [-1,1]){const zs=[-0.65,-0.3,0.3,0.9,1.3],rows=side.map(([x,y])=>(s>0?zs:zs.slice().reverse()).map(z=>[s*(x-0.015),y,z]));k.sheet(rows,{double:false})}
+    for(const [z,d] of [[-0.64,1],[1.29,-1]]){const all=[...side.map(q=>[q[0]-0.015,q[1],z]),...side.map(q=>[-q[0]+0.015,q[1],z]).reverse()];k.poly(d>0?all:all.slice().reverse(),[0,0,d])}
+    k.quad([-0.78,2.19+up,-0.66],[0.78,2.19+up,-0.66],[0.78,2.19+up,1.31],[-0.78,2.19+up,1.31]);
+    for(const [a,b,back] of [[-0.62,-0.22,-0.62],[0.87,1.27,1.21]]){k.mat(TIMBER,{color:DARKWOOD,seed:r()});k.box(-0.66,0.86,a,0.66,1.24,b);k.mat(CLOTH,{color:KOSH[seed%3],seed:r()});k.box(-0.66,1.24,a,0.66,1.31,b,{bevel:0.02});k.box(-0.7,1.31,back,0.7,1.6,back+0.07,{bevel:0.02})}
+  }
   for(const [z,d] of [[-0.65,-1],[1.3,1]]){const P=side.map(p=>[p[0],p[1],z]),Q=side.map(p=>[-p[0],p[1],z]).reverse(),all=[...P,...Q];k.poly(d>0?all:all.slice().reverse(),[0,0,d])}
-  for(const x of [-0.76,0.76])for(const z of [-0.62,0.28,1.26])k.box(x-0.045,1.55,z-0.045,x+0.045,2.25,z+0.045);
-  k.box(-0.8,2.2,-0.68,0.8,2.32,1.33,{bevel:0.03});
-  k.mat(CLOTH,{color:KOSH[seed%3],seed:r()});for(const s of [-1,1])for(const [a,b] of [[-0.56,-0.25],[0.0,0.22],[0.33,0.62],[0.95,1.2]])k.sheet([[[s*0.77,2.2,a],[s*0.77,2.2,b]],[[s*0.77,1.6,a],[s*0.77,1.6,a+(b-a)*0.45]]],{wind:(u,v)=>v*0.02});
-  k.mat(PAINT,{color:tint(lac,0.6)});k.push({z:0.32,y:2.32,scale:[0.82,0.34,1.02]});k.dome(1,1,lod?10:24,lod?3:7);k.pop();
-  k.mat(GADINIUM,{color:HEM});k.sphere(0,2.7,0.32,0.07,0.1,0.07,{seg:8,rings:5});
-  for(const s of [-1,1]){k.tube([[s*0.805,1.55,-0.65],[s*0.805,1.55,1.3]],0.028,{seg:4});k.tube([[s*0.82,2.24,-0.68],[s*0.82,2.24,1.33]],0.028,{seg:4});
+  for(const x of [-0.76,0.76])for(const z of [-0.62,0.28,1.26])k.box(x-0.045,1.55,z-0.045,x+0.045,2.25+up,z+0.045);
+  k.box(-0.8,2.2+up,-0.68,0.8,2.32+up,1.33,{bevel:0.03});
+  k.mat(CLOTH,{color:KOSH[seed%3],seed:r()});for(const s of [-1,1])for(const [a,b] of riding?[[-0.58,-0.4],[1.06,1.23]]:[[-0.56,-0.25],[0.0,0.22],[0.33,0.62],[0.95,1.2]])k.sheet([[[s*0.77,2.2+up,a],[s*0.77,2.2+up,b]],[[s*0.77,1.6,a],[s*0.77,1.6,a+(b-a)*0.45]]],{wind:(u,v)=>v*0.02});
+  k.mat(PAINT,{color:tint(lac,0.6)});k.push({z:0.32,y:2.32+up,scale:[0.82,0.34,1.02]});k.dome(1,1,lod?10:24,lod?3:7);k.pop();
+  k.mat(GADINIUM,{color:HEM});k.sphere(0,2.7+up,0.32,0.07,0.1,0.07,{seg:8,rings:5});
+  for(const s of [-1,1]){k.tube([[s*0.805,1.55,-0.65],[s*0.805,1.55,1.3]],0.028,{seg:4});k.tube([[s*0.82,2.24+up,-0.68],[s*0.82,2.24+up,1.33]],0.028,{seg:4});
     if(!lod){k.tube(ring(0.17,0,16).map(p=>[s*0.815,1.2+p[2],0.32+p[0]]),0.018,{seg:4,caps:false});k.sphere(s*0.82,1.2,0.32,0.03,0.08,0.08,{seg:8,rings:5})}}
   if(!lod)for(const s of [-1,1]){k.mat(PAINT,{color:IRON});k.tube([[s*0.8,1.9,-0.66],[s*0.98,2.0,-0.72]],0.015,{seg:4});lamp(k,s*0.98,1.85,-0.72,{lod:1,seed:r()})}
   // the driver's bench and the shafts
@@ -518,6 +546,13 @@ export function rock({seed=1,lod=0,r=1,base=0}={}){
 
 /* ---------- bridges, quays, piers ---------- */
 // A stone bridge: deck w wide and d long, its walkable top exactly a ramp from y0 (at -z) to y1 (at +z), standing on `base`
+// a lamp on an iron standard, for the end pier of a bridge
+function standard(k,x,y,z,lod){
+  const n=lod?5:9;k.mat(LEAD,{color:[0.045,0.05,0.045],y:-1});k.lathe([[0.17,y],[0.15,y+0.08],[0.06,y+0.2],[0.045,y+0.62],[0.09,y+0.68],[0.04,y+0.74],[0.04,y+1.16],[0.15,y+1.24]],n,{x,z});
+  if(!lod)for(let i=0;i<4;i++){const a=(i+0.5)*TAU/4,c=Math.cos(a),q=Math.sin(a);k.box(x+c*0.17-0.014,y+1.24,z+q*0.17-0.014,x+c*0.17+0.014,y+1.62,z+q*0.17+0.014)}
+  k.lathe([[0.23,y+1.6],[0.2,y+1.67],[0.07,y+1.8],[0.03,y+1.94]],n,{x,z});
+  k.mat(FADDRAS,{color:[1,0.42,0.1],y:0.8,seed:0.5});k.box(x-0.11,y+1.25,z-0.11,x+0.11,y+1.6,z+0.11);
+}
 export function bridge({seed=1,lod=0,w=8,d=30,y0=3.6,y1=3.6,base=0}={}){
   const k=kit(),r=rng(seed),W=w/2,D=d/2,deck=z=>lerp(y0,y1,(z+D)/d),stone=[0.45,0.38,0.28];
   const bottom=base-1.2,span=Math.min(14,d*0.62),R=span/2,crownGap=0.45,spring=base-0.2;
@@ -527,10 +562,11 @@ export function bridge({seed=1,lod=0,w=8,d=30,y0=3.6,y1=3.6,base=0}={}){
   const zs=[-D,D];for(const [c,a] of arches){const n=lod?8:18;for(let i=0;i<=n;i++)zs.push(c-Math.cos(Math.PI*i/n)*a)}
   if(!lod)for(let z=-D+3;z<D;z+=3)zs.push(z);
   zs.sort((a,b)=>a-b);
-  k.mat(STONE,{color:stone,seed:r()});
+  k.mat(STONE,{color:stone,seed:r()});const from=k.count,tiers=lod?1:4;
   for(let i=0;i<zs.length-1;i++){const a=zs[i],b=zs[i+1];if(b-a<0.01)continue;const m=(a+b)/2,open=under(m)!==null,
       lo=z=>open?(under(clamp(z,a+1e-4,b-1e-4))??spring):bottom;
-    for(const s of [-1,1]){const P=[[s*W,lo(a),a],[s*W,lo(b),b],[s*W,deck(b)-0.02,b],[s*W,deck(a)-0.02,a]];
+    // (each side in tiers, so that the stains have somewhere to run)
+    for(const s of [-1,1])for(let q=0;q<tiers;q++){const y=(z,t)=>lerp(lo(z),deck(z)-0.02,t/tiers),P=[[s*W,y(a,q),a],[s*W,y(b,q),b],[s*W,y(b,q+1),b],[s*W,y(a,q+1),a]];
       const uv=P.map(p=>[p[2]*-s,p[1]-bottom]);if(s>0){P.reverse();uv.reverse()}k.quad(...P,{uv})}
     if(open)k.quad([-W,lo(b),b],[-W,lo(a),a],[W,lo(a),a],[W,lo(b),b]);
   }
@@ -543,6 +579,10 @@ export function bridge({seed=1,lod=0,w=8,d=30,y0=3.6,y1=3.6,base=0}={}){
       const A=q(t0,0),B=q(t1,0);for(const s of [-1,1]){const x0=s*(W+0.07),x1=s*(W-0.02),P=[[x0,A[1],A[0]],[x0,B[1],B[0]],[x1,B[1],B[0]],[x1,A[1],A[0]]];if(s<0)P.reverse();k.quad(...P)}}}
     // cutwaters on the piers
     for(const [c,a] of arches)for(const e of [c-a-0.9,c+a+0.9])if(Math.abs(e)<D-0.5)for(const s of [-1,1]){k.mat(STONE,{color:tint(stone,0.92),seed:r()});const top=spring+1.3,pts=s<0?[[-W,e-0.9],[-W-1.3,e],[-W,e+0.9]]:[[W,e+0.9],[W+1.3,e],[W,e-0.9]];k.prism(pts,bottom,top);k.mat(MARBLE,{color:[0.58,0.52,0.42]});k.prism(pts,top,top+0.16)}}
+  // moss from the water, streaks from under the string course; ivy where it has got a hold
+  weathered(k,from,{y0:spring-0.5,foot:2.4,drips:[Math.min(y0,y1)-0.1],reach:2.1,n0:seed%97});
+  if(!lod)for(const s of [-1,1])for(const e of [-1,1])if(r()<0.6){const z=e*(D-1.4-r()*1.6);k.push({x:s*(W+0.05),y:0,z,yaw:-s*Math.PI/2});
+    let y=deck(z)-0.2,o=0;for(let n=7;n--;){leaves(k,r,o,y,0,0.55+n*0.06,0.42,0.03,20,0.24,GREENS[n%3],true);y-=0.42;o+=(r()-0.5)*0.5;if(y<base+0.2)break}k.pop()}
   // the deck, the kerbed footways, and the parapets
   const slope=(x0,x1,dy,z0=-D,z1=D)=>k.quad([x0,deck(z1)+dy,z1],[x1,deck(z1)+dy,z1],[x1,deck(z0)+dy,z0],[x0,deck(z0)+dy,z0],{uv:[[x0,z1],[x1,z1],[x1,z0],[x0,z0]]});
   k.mat(STONE,{color:[0.30,0.26,0.21],seed:r()});slope(-W,W,0);
@@ -553,14 +593,20 @@ export function bridge({seed=1,lod=0,w=8,d=30,y0=3.6,y1=3.6,base=0}={}){
     k.quad(P(x1,z1,h0),P(x1,z0,h0),P(x1,z0,h1),P(x1,z1,h1),{uv:[[-z1,h0],[-z0,h0],[-z0,h1],[-z1,h1]]});
     k.quad(P(x1,z0,h0),P(x0,z0,h0),P(x0,z0,h1),P(x1,z0,h1));k.quad(P(x0,z1,h0),P(x1,z1,h0),P(x1,z1,h1),P(x0,z1,h1))};
   for(const s of [-1,1]){
-    k.mat(STONE,{color:tint(stone,1.05),seed:r()});bar(Math.min(s*(W-0.38),s*W),Math.max(s*(W-0.38),s*W),0,0.9);
+    k.mat(STONE,{color:tint(stone,1.05),seed:r()});const rail=(h0,h1,z0,z1)=>bar(Math.min(s*(W-0.38),s*W),Math.max(s*(W-0.38),s*W),h0,h1,z0,z1),bays=Math.max(1,Math.round(d/9));
+    // a street's bridge has turned balusters between its piers, a footbridge a plain wall
+    if(lod||w<=6)rail(0,0.9);else{rail(0,0.24);
+      for(let i=0;i<bays;i++){const a=-D+d*i/bays,b=a+d/bays,e0=a+(i?0.95:1.3),e1=b-(i<bays-1?0.95:1.3);k.mat(STONE,{color:tint(stone,1.05),seed:r()});rail(0.24,0.9,a,e0);rail(0.24,0.9,e1,b);
+        const n=Math.max(2,Math.floor((e1-e0)/0.36));for(let j=0;j<n;j++){const z=e0+(e1-e0)*(j+0.5)/n,y=deck(z),x=s*(W-0.19);k.mat(MARBLE,{color:tint([0.60,0.54,0.43],0.86+r()*0.2),seed:r()});
+          k.lathe([[0.10,y+0.22],[0.10,y+0.30],[0.055,y+0.36],[0.115,y+0.52],[0.05,y+0.76],[0.095,y+0.82],[0.095,y+0.92]],7,{x,z})}}}
     k.mat(MARBLE,{color:[0.62,0.56,0.45],seed:r()});bar(Math.min(s*(W-0.46),s*(W+0.12)),Math.max(s*(W-0.46),s*(W+0.12)),0.9,1.04);
     if(!lod){k.mat(STONE,{color:tint(stone,1.2)});bar(Math.min(s*W,s*(W+0.14)),Math.max(s*W,s*(W+0.14)),-0.28,0.02);
       if(w>6){k.mat(STONE,{color:[0.42,0.37,0.3]});bar(Math.min(s*(W-1.7),s*(W-0.38)),Math.max(s*(W-1.7),s*(W-0.38)),0,0.012)}}
     const np=Math.max(1,Math.round(d/9));
     for(let i=0;i<=np;i++){const z=clamp(-D+d*i/np,-D+0.35,D-0.35),y=deck(z),x=s*(W-0.19),end=i===0||i===np;
       k.mat(STONE,{color:tint(stone,1.12),seed:r()});k.box(x-0.3,y,z-0.3,x+0.3,y+(end?1.45:1.18),z+0.3,{bevel:0.04});
-      if(lod<2){k.mat(MARBLE,{color:[0.62,0.56,0.45]});k.box(x-0.36,y+(end?1.45:1.18),z-0.36,x+0.36,y+(end?1.58:1.28),z+0.36,{bevel:0.03});if(end)k.sphere(x,y+1.78,z,0.2,0.22,0.2,{seg:lod?6:12,rings:lod?4:8})}}
+      if(lod<2){k.mat(MARBLE,{color:[0.62,0.56,0.45]});k.box(x-0.36,y+(end?1.45:1.18),z-0.36,x+0.36,y+(end?1.58:1.28),z+0.36,{bevel:0.03});
+        if(end&&w>6)standard(k,x,y+1.58,z,lod);else if(end)k.sphere(x,y+1.78,z,0.2,0.22,0.2,{seg:lod?6:12,rings:lod?4:8})}}
   }
   return k.build();
 }

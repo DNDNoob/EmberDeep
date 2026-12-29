@@ -3,6 +3,7 @@
 // are the same hand. All geometry is read from the plan and src/aritor/map.js; nothing secret or hidden is drawn (no hidden clearings,
 // private courts, guards or people). Paint is transparent where the paper shows: the page multiplies it over its own.
 import {foot,world as cragPoint,BRIDGE,TERRACE,HALLS,TOWER} from '../../aritor/sercie.js';
+import {isleEdge,isleSeed} from '../../aritor/isles.js';
 import * as M from '../../aritor/map.js';
 import {WORLD,CELL,N,CHUNK,CHUNKS} from '../../aritor/config.js';
 import {LOT,FLAG,TREE,TREE_KINDS,KIND_NAMES} from '../../aritor/plan.js';
@@ -125,7 +126,7 @@ export function*prepare(P,b,{s,fonts,home=b}){
   // the title, the compass and the lake's name stand in what the view opens on; a tall page keeps them clear of what lies over its ends
   const tall=home.x1-home.x0<(home.z1-home.z0)*.8,h=home.z1-home.z0,room=tall?{...home,z0:home.z0+h*.13,z1:home.z1-h*.08}:home;
   const c=outline(b),res=Math.max(7,(b.x1-b.x0)/1400);
-  const isles=(P.isles||[]).map((o,k)=>{const r=mulberry32(k+5),path=new Path2D(),pts=[];for(let i=0;i<18;i++){const t=i/18*Math.PI*2,q=o.r*(.82+r()*.3);pts.push([o.x+Math.cos(t)*q,o.z+Math.sin(t)*q])}pts.push(pts[0]);pts.forEach(([x,z],i)=>i?path.lineTo(x,z):path.moveTo(x,z));return {...o,pts,path}});
+  const isles=(P.isles||[]).map((o,k)=>{const edge=isleEdge(o.r,isleSeed(o,k)).edge,n=o.r>300?120:28,path=new Path2D(),pts=[];for(let i=0;i<n;i++){const t=i/n*Math.PI*2,q=edge(t);pts.push([o.x+Math.cos(t)*q,o.z+Math.sin(t)*q])}pts.push(pts[0]);pts.forEach(([x,z],i)=>i?path.lineTo(x,z):path.moveTo(x,z));return {...o,pts,path}});
   // the Sercies' crag: its own waterline, turned to where it stands
   const crag=P.places.find(p=>p.id==='sercie');if(crag){const pts=[],path=new Path2D();for(let i=0;i<=40;i++)pts.push(cragPoint(Math.cos(i/20*Math.PI)*foot(i%40/20*Math.PI),Math.sin(i/20*Math.PI)*foot(i%40/20*Math.PI)));pts.forEach(([x,z],i)=>i?path.lineTo(x,z):path.moveTo(x,z));isles.push({x:crag.x,z:crag.z,r:50,rock:crag,pts,path})}
   const land=new Path2D(c.path);for(const o of isles)land.addPath(o.path);

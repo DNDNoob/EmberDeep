@@ -35,7 +35,7 @@ void main(){
 }`;
 
 // a person's eyes in their own color: the painted iris is the dark of the eye
-export const iris=hex=>(q)=>{
+const iris=hex=>(q)=>{
   if(q.name!=='eye')return;const color={value:new THREE.Color(hex)};
   q.onBeforeCompile=sh=>{sh.uniforms.uIris=color;sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uIris;')
     .replace('#include <map_fragment>','#include <map_fragment>\n{ float l=dot(diffuseColor.rgb,vec3(.3,.6,.1)); diffuseColor.rgb=mix(uIris*(.35+l*5.),diffuseColor.rgb,smoothstep(.06,.2,l)); }')};

@@ -8,7 +8,7 @@ import {createTextures,createCaustics} from '../island/textures.js';
 import {createOcean} from '../island/ocean.js';
 import {createPost} from '../island/post.js';
 import {QUALITY,PALETTE,WORLD} from './config.js';
-import {SUN_HALF,drawnSizes} from './hours.js';
+import {SUN_HALF,drawnSizes,skyAtTime} from './hours.js';
 import {cullGrid,waterIn} from './clipcull.js';
 import {createGround,planMapSteps,MAP_CENTER} from './ground.js';
 import {clamp,smoothstep,mix as lerp,TAU} from '../lib/math.js';
@@ -103,42 +103,55 @@ vec3 over(vec3 d,vec3 c,float clear){
 const NIGHT_KEY=[0.62,0.46,1.0],KALON_KEY=[1.0,0.27,0.18];
 // which way from Kalon's middle Gado stands behind it (a fixed lean where the two are dead in line)
 function offCenter(sun,kalon){const s=sun.clone().addScaledVector(kalon,-sun.dot(kalon));if(s.length()<3e-4)s.set(0.8,-0.6,0.2).addScaledVector(kalon,-kalon.dot(V(0.8,-0.6,0.2)));return s.normalize()}
+// where Gado is drawn: far from Kalon where it is; near it, as much farther from Kalon's middle as both are drawn larger than life, so the
+// drawn disks cover one another when the true ones do. In the total dark it stays a little off center.
+function gadoSeen(sun,kalon,size,S){
+  const off=sun.clone().addScaledVector(kalon,-sun.dot(kalon)),sep=Math.acos(clamp(sun.dot(kalon),-1,1)),reach=(S.sun.diamDeg+S.bodies.kalon.diamDeg)*Math.PI/360;
+  const near=1-smoothstep(reach,reach*3,sep);if(near<=0)return sun.clone();
+  const side=offCenter(sun,kalon);let l=off.length()*lerp(1,size.enlarge,near);
+  l=Math.max(l,0.36*size.gado*smoothstep(0.9,1,S.eclipse));
+  return kalon.clone().addScaledVector(side,l).normalize();
+}
 function lookOf(S){
   const e=S.sun.el*Math.PI/180,a=S.sun.az*Math.PI/180,sun=V(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e));
-  const size=drawnSizes(S),B=S.bodies,ecl=S.eclipse,day=S.sun.el>-3,low=day?1-smoothstep(4,24,S.sun.el):0,dusk=S.hour===1,night=S.night,glow=S.kalonGlow;
-  const up=b=>smoothstep(-0.05,0.18,b.dir[1]),tom=up(B.tomah)*(0.35+0.65*B.tomah.lit),kal=up(B.kalon)*(0.25+0.45*B.kalon.lit+0.3*glow)*0.8,red=kal>tom;
-  const moon=V3((red?B.kalon:B.tomah).dir);if(moon.y<0.12){moon.y=0.12;moon.normalize()}
-  const L={el:S.sun.el,sun,moon,moonE:(day?0:0.075)*Math.max(0.35,red?kal:tom),tint:V3(red?KALON_KEY:NIGHT_KEY),day,
-    night,lamp:S.lamp*(1-0.25*S.shade),glowK:S.lamp*(1-0.3*S.shade),shade:S.shade,tide:S.tide,mist:S.mist,gush:S.gush,cover:(0.22+0.55*S.clouds)*(S.hour===0?0.4:dusk?0.45:1),
-    streak:S.hour===0?1:dusk?0.5:S.hour===5?0.12:0,
+  const size=drawnSizes(S),B=S.bodies,ecl=S.eclipse,day=smoothstep(-5,-1.5,S.sun.el),low=day*(1-smoothstep(4,24,S.sun.el)),dusk=S.dusk,night=S.night,glow=S.kalonGlow,winter=S.winterK;
+  // ek: how far the dark hour has taken over the air; nk: the night
+  const ek=smoothstep(0,0.35,ecl),nk=smoothstep(0.3,0.75,night),dim=nk*(1-day);
+  const up=b=>smoothstep(-0.05,0.18,b.dir[1]),tom=up(B.tomah)*(0.35+0.65*B.tomah.lit),kal=up(B.kalon)*(0.25+0.45*B.kalon.lit+0.3*glow)*0.8,red=smoothstep(-0.08,0.08,kal-tom);
+  const moon=V3(B.tomah.dir).lerp(V3(B.kalon.dir),red).normalize();if(moon.y<0.12){moon.y=0.12;moon.normalize()}
+  const two=(x,y,k)=>V(...x).lerp(V(...y),k);
+  const L={el:S.sun.el,sun,moon,moonE:(1-day)*0.075*Math.max(0.35,lerp(tom,kal,red)),tint:two(NIGHT_KEY,KALON_KEY,red),day,
+    night,lamp:S.lamp*(1-0.25*S.shade),glowK:S.lamp*(1-0.3*S.shade)*(1+1.2*ecl*ecl*ecl),   // faddras burns brighter in the dark hour
+    shade:S.shade,tide:S.tide,mist:S.mist,gush:S.gush,cover:(0.22+0.55*S.clouds)*S.coverK,
+    streak:S.streak,
     veil:V(0.0032,0.0019,0.0064).multiplyScalar(night*(1-0.5*ecl)),
     dim:V(1,1,1).lerp(V(0.050,0.018,0.052),ecl),
-    band:ecl>0?V(0.13,0.022,0.012).multiplyScalar(ecl*ecl):V(0.014,0.0016,0.001).multiplyScalar(night*glow+(dusk?1:0)),horizon:ecl>0?9:13,
+    band:V(0.014,0.0016,0.001).multiplyScalar(night*glow+dusk).lerp(V(0.13,0.022,0.012).multiplyScalar(ecl*ecl),ek),horizon:lerp(13,9,ek),
     // the second moon fills the shade from the other side
-    extra:V3(red?NIGHT_KEY:KALON_KEY).multiplyScalar(night*(1-ecl)*0.012*(0.4+(red?tom:kal))),
+    extra:two(KALON_KEY,NIGHT_KEY,red).multiplyScalar(night*(1-ecl)*0.012*(0.4+lerp(kal,tom,red))),
     kalon:V3(B.kalon.dir),tomah:V3(B.tomah.dir),tega:V3(B.tega.dir),vando:V3(B.vando.dir),
     litK:V3(B.kalon.litDir),litT:V3(B.tomah.litDir),litG:V3(B.tega.litDir),
     // drawn larger than life where life would be a speck; Gado and Kalon by one and the same measure (hours.js)
-    disc:new THREE.Vector4(size.kalon,B.tomah.diamDeg*(2.6+6*(dusk?1:0))*Math.PI/360,0.22*Math.PI/360,0.06*Math.PI/360),sunR:size.gado,side:offCenter(sun,V3(B.kalon.dir)),
-    kglow:glow,ecl,dayAir:day?smoothstep(-3,12,S.sun.el)*(1-ecl)*0.75:dusk?0.2:0,
+    disc:new THREE.Vector4(size.kalon,B.tomah.diamDeg*(2.6+6*dusk)*Math.PI/360,0.22*Math.PI/360,0.06*Math.PI/360),sunR:size.gado,side:offCenter(sun,V3(B.kalon.dir)),gado:gadoSeen(sun,V3(B.kalon.dir),size,S),
+    kglow:glow,ecl,dayAir:lerp(0.2*dusk,smoothstep(-3,12,S.sun.el)*(1-ecl)*0.75,day),
     // the sun's color on the disk, and on the ground
-    disk:smoothstep(3,22,S.sun.el),lowSun:day?(1-smoothstep(3,12,S.sun.el))*(1-ecl):0,soft:0.55*low,fill:V(0.22,0.21,0.34).multiplyScalar(low*(1-ecl)),keyK:(1+1.1*low)*(1-0.86*ecl),keyTint:V(1,1-0.05*low,1-0.1*low).lerp(V(0.85,0.36,0.46),ecl),
-    green:day&&ecl<=0?1-0.6*low:0,
-    twilight:dusk?V(0.075,0.05,0.13):night>0.5&&!day?V(0.022,0.017,0.045):V(0,0,0),
-    twi:dusk?1:0,
-    haze:ecl>0?0.3:!day||dusk?0.07:S.winter?0.5:0.42,
-    expHi:day?lerp(ecl>0?1.35:13,2.3,low):dusk?4.8:4.2,
-    cool:night>0.5&&!day?V(0.97,0.93,1.13):S.winter?V(0.955,0.99,1.06):V(0.975,1.0,1.035),
-    warm:day&&low>0.5?V(1.08,0.99,0.91):night>0.5?V(1.05,0.975,0.99):S.winter?V(1.015,1.0,0.985):V(1.035,1.0,0.955),
+    diskK:smoothstep(3,22,S.sun.el),lowSun:day*(1-smoothstep(3,12,S.sun.el))*(1-ecl),soft:0.55*low,fill:V(0.22,0.21,0.34).multiplyScalar(low*(1-ecl)),keyK:(1+1.1*low)*(1-0.86*ecl),keyTint:V(1,1-0.05*low,1-0.1*low).lerp(V(0.85,0.36,0.46),ecl),
+    green:day*(1-ek)*(1-0.6*low),
+    twilight:V(0.022,0.017,0.045).multiplyScalar(dim*(1-dusk)).addScaledVector(V(0.075,0.05,0.13),dusk),
+    twi:dusk,
+    haze:lerp(lerp(0.07,lerp(0.42,0.5,winter),day*(1-dusk)),0.3,ek),
+    expHi:lerp(lerp(4.2,4.8,dusk),lerp(lerp(13,1.35,ek),2.3,low),day),
+    cool:V(0.975,1.0,1.035).lerp(V(0.955,0.99,1.06),winter).lerp(V(0.97,0.93,1.13),dim),
+    warm:V(1.035,1.0,0.955).lerp(V(1.015,1.0,0.985),winter).lerp(V(1.05,0.975,0.99),nk).lerp(V(1.08,0.99,0.91),day*smoothstep(0.35,0.65,low)),
     sat:1.4-0.12*ecl,
     // ground mist takes the color of the hour, or it lies across the dark sky as a pale stripe
-    fogCol:night>0.8?V(0.016,0.016,0.040):dusk?V(0.045,0.030,0.070):ecl>0?V(0.030,0.012,0.030):V(0.145,0.171,0.225),
+    fogCol:V(0.145,0.171,0.225).lerp(V(0.030,0.012,0.030),ek).lerp(V(0.045,0.030,0.070),dusk).lerp(V(0.016,0.016,0.040),smoothstep(0.7,0.92,night)),
   };
   return L;
 }
+const DIRS=new Set(['sun','moon','kalon','tomah','tega','vando','litK','litT','litG','side','gado']);
 const blend=(a,b,k,o)=>{for(const key in a){const x=a[key],y=b[key];
-    if(typeof x==='number')o[key]=x+(y-x)*k;else if(typeof x==='boolean')o[key]=k<0.5?x:y;
-    else{(o[key]??=x.clone()).copy(x).lerp(y,k);if(['sun','moon','kalon','tomah','tega','vando','litK','litT','litG','side'].includes(key)){if(o[key].lengthSq()<1e-6)o[key].y=1;o[key].normalize()}}}
+    if(typeof x==='number')o[key]=x+(y-x)*k;else{(o[key]??=x.clone()).copy(x).lerp(y,k);if(DIRS.has(key)){if(o[key].lengthSq()<1e-6)o[key].y=1;o[key].normalize()}}}
   return o};
 
 // ---- the far shore: the rest of Setil and the mainland round the lake
@@ -239,29 +252,37 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   const key=new THREE.DirectionalLight(0xffffff,1),fill=new THREE.HemisphereLight(0xffffff,0x665544,1);W.guestLights=[key,key.target,fill];
 
   // ---- the hour
-  let now=null,next=null,cur={},mixK=1,seenPaint=0;
+  // Two things move at two speeds. All that is only numbers (lamps, mist, tide, the sun's disk, the colors laid over the sky) follows the
+  // moment every frame. The sky itself is painted a few tiles a frame for a little ahead of now, and melts in; the light that comes off it (sun
+  // and moon color, the light of the sky's dome) eases from the last painting to the new one.
+  const BAKE=7,MELT=4,LEAD=BAKE+MELT/2,STEP=0.006;   // seconds; radians the shadows' light moves at a time
+  const painted=()=>({sh:Array.from({length:9},()=>V()),sunCol:V(),moonCol:V()}),was_=painted(),to=painted(),at=painted();
+  let live=null,cur={},jump=null,cycle=null,lightK=1,lightT=1,owed=0,started=false;
   const coverTo=L=>{sky.U.uCover.value=L.cover};
   const dressWith=L=>{skyU.uVeil.value.copy(L.veil);skyU.uDim.value.copy(L.dim);skyU.uBand.value.copy(L.band);skyU.uSunAt.value.copy(L.sun);skyU.uStreak.value=L.streak;skyU.uGreen.value=L.green;skyU.uHorizon.value=L.horizon};
-  const keyOf=(L,sunCol,moonCol,o)=>{if(!L.day)return o.copy(moonCol);o.copy(sunCol).multiply(L.keyTint);
+  const tmpKey=V(),keyOf=(L,sunCol,o)=>{o.copy(sunCol).multiply(L.keyTint);
   // a low sun is redder than the eye believes: ease it toward a warm white
-  const y=o.x*0.35+o.y*0.55+o.z*0.1;return o.lerp(V(y*1.5,y,y*0.7),L.soft).multiplyScalar(L.keyK)};
+  const y=o.x*0.35+o.y*0.55+o.z*0.1;return o.lerp(tmpKey.set(y*1.5,y,y*0.7),L.soft).multiplyScalar(L.keyK)};
   const aim=L=>{coverTo(L);sky.setSun(L.sun,L.moon,L.moonE,L.tint.toArray());
     // the light the sky bounces off the ground follows the light that falls on it
-    L.rawSun=sky.sunCol.clone();sky.sunCol.multiply(L.keyTint).multiplyScalar(1-0.86*L.ecl);sky.begin(now?9:5);return L};
-  const capture=L=>{L.sunCol=L.rawSun;L.moonCol=sky.moonCol.clone();L.sh=sky.sh.map(v=>v.clone());L.keyCol=keyOf(L,L.sunCol,L.moonCol,V())};
+    L.rawSun=sky.sunCol.clone();sky.sunCol.multiply(L.keyTint).multiplyScalar(1-0.86*L.ecl);return L};
+  const mixPaint=(a,b,k,o)=>{for(let i=0;i<9;i++)o.sh[i].copy(a.sh[i]).lerp(b.sh[i],k);o.sunCol.copy(a.sunCol).lerp(b.sunCol,k);o.moonCol.copy(a.moonCol).lerp(b.moonCol,k)};
+  // take the light of the painting just finished, to be eased in over `over` seconds
+  const capture=(L,over)=>{mixPaint(was_,to,lightK,at);mixPaint(at,at,0,was_);for(let i=0;i<9;i++)to.sh[i].copy(sky.sh[i]);to.sunCol.copy(L.rawSun);to.moonCol.copy(sky.moonCol);lightK=0;lightT=over};
   const bake=(L,n,later)=>{dressWith(L);const done=sky.step(n,later);if(cur.sun)dressWith(cur);return done};
-  const disk=V(),gado=V(),behind=V(),keyDir=V(),keyCol=V(),moonShow=V();
+  const disk=V(),keyDir=V(),keyCol=V(),moonCol_=V(),moonShow=V();
   const relight=()=>{
-    const a=now,b=next&&mixK<1?next:now,k=mixK<1?mixK*mixK*(3-2*mixK):1;
-    const from={...a},to={...b};for(const o of [from,to])for(const n of ['sh','keyCol','rawSun','sunCol','moonCol'])delete o[n];
-    blend(from,to,k,cur);
-    for(let i=0;i<9;i++)U.uSH.value[i].copy(a.sh[i]).lerp(b.sh[i],k);
-    const ka=a.day?a.sun:a.moon,kb=b.day?b.sun:b.moon;
-    if(a.day===b.day){keyDir.copy(ka).lerp(kb,k);keyCol.copy(a.keyCol).lerp(b.keyCol,k)}
-    else{const q=k<0.5;keyDir.copy(q?ka:kb);keyCol.copy(q?a.keyCol:b.keyCol).multiplyScalar(Math.abs(k*2-1))}
-    if(keyDir.lengthSq()<1e-4)keyDir.y=1;keyDir.normalize();// the key stands a little higher than the sun itself, or flat ground at sunset would get nothing
+    if(jump){const k=jump.k;blend(jump.hold,live,k*k*(3-2*k),cur)}else blend(live,live,0,cur);
+    mixPaint(was_,to,lightK,at);
+    for(let i=0;i<9;i++)U.uSH.value[i].copy(at.sh[i]);
+    // the sun or a moon casts the light; where one hands over to the other it dips to nothing
+    const d=cur.day,sunUp=d>=0.5;
+    keyDir.copy(sunUp?cur.sun:cur.moon);(sunUp?keyOf(cur,at.sunCol,keyCol):keyCol.copy(at.moonCol)).multiplyScalar(Math.abs(d*2-1));
+    // the key stands a little higher than the sun itself, or flat ground at sunset would get nothing
     if(keyDir.y<0.11){keyDir.y=0.11;keyDir.normalize()}
-    U.uSunDir.value.copy(keyDir);U.uSunCol.value.copy(keyCol);
+    // shadows move in small steps, not by a hair every frame
+    if(!started||keyDir.angleTo(U.uSunDir.value)>STEP){U.uSunDir.value.copy(keyDir);started=true}
+    U.uSunCol.value.copy(keyCol);
     U.uSH.value[0].addScaledVector(cur.veil,4.2).add(cur.extra).add(cur.fill).add(cur.twilight);
     dressWith(cur);
     bodyU.uBody.value[0].copy(cur.kalon);bodyU.uBody.value[1].copy(cur.tomah);bodyU.uBody.value[2].copy(cur.tega);bodyU.uBody.value[3].copy(cur.vando);
@@ -269,10 +290,8 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     bodyU.uDisc.value.copy(cur.disc);bodyU.uKGlow.value=cur.kglow;bodyU.uEcl.value=cur.ecl;bodyU.uDayAir.value=cur.dayAir;bodyU.uLowSun.value=cur.lowSun;bodyU.uTwi.value=cur.twi;
     // the sun's disk: a great red one by the water, white-gold high up. Into and out of the dark hour Gado slides behind Kalon: it is hidden, not
     // faded, until the last sliver
-    const dark=a.ecl>b.ecl?a:b;gado.copy(cur.sun);
-    if(dark.ecl>0){behind.copy(cur.kalon).addScaledVector(dark.side,cur.sunR*(0.36+(1-cur.ecl)*4)).normalize();gado.lerp(behind,smoothstep(0,0.5,cur.ecl/dark.ecl)).normalize()}
-    const sc=(dark.ecl>0?dark:mixK<0.5?a:b).sunCol;disk.set(5.0,0.62,0.10).lerp(V(sc.x,sc.y,sc.z).multiplyScalar(3500),dark.ecl>0?1:cur.disk).multiplyScalar((1-smoothstep(0.93,1,cur.ecl))*(1-cur.lowSun)/3500);
-    sky.look(gado,disk,moonShow.set(0,0,0),0);bodyU.uSunR.value=cur.sunR;
+    disk.set(5.0,0.62,0.10).lerp(moonCol_.copy(at.sunCol).multiplyScalar(3500),Math.max(cur.diskK,smoothstep(0,0.2,cur.ecl))).multiplyScalar((1-smoothstep(0.93,1,cur.ecl))*(1-cur.lowSun)/3500);
+    sky.look(cur.gado,disk,moonShow.set(0,0,0),0);bodyU.uSunR.value=cur.sunR;
     U.uLampK.value=cur.lamp*0.62;U.uGlowK.value=cur.glowK*0.05;U.uNight.value=cur.night;U.uHazeK.value=cur.haze;ocean.U.uTide.value=cur.tide;
     U.uFogK.value.set(0.022*cur.mist,4.5,0.017,0.72);U.uFogCol.value.copy(cur.fogCol);
     Object.assign(W,{night:cur.night,lampK:cur.lamp,shade:cur.shade,tide:cur.tide,mist:cur.mist,gush:cur.gush,eclipse:cur.ecl});
@@ -280,18 +299,36 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     const c=U.uSunCol.value,s0=U.uSH.value[0];key.position.copy(U.uSunDir.value).multiplyScalar(100);key.color.setRGB(c.x,c.y,c.z);key.intensity=Math.PI;const q=0.282095*Math.PI;fill.color.setRGB(s0.x*q,s0.y*q,s0.z*q);fill.groundColor.copy(fill.color).multiplyScalar(0.45);fill.intensity=1;
   };
   // at once, behind the loading screen
-  W.setSky=async state=>{begin();W.state=state;W.ask=null;const L=aim(lookOf(state));
+  W.setSky=async state=>{begin();W.state=state;jump=null;cycle=null;const L=aim(lookOf(state));sky.begin(5);
     for(;;){const quiet=slice()<12,d=bake(L,quiet?1:4,quiet);if(d){if(quiet){end();await sky.reading;begin()}break}end();await breathe(0.66+0.2*sky.part,'sky');begin()}
-    sky.fade=0.999;sky.tick(1,W.time);sky.tick(0,W.time);capture(L);now=L;next=null;mixK=1;seenPaint=sky.painted;cur={};relight();lampTick=0;post.cut();end()};
-  // during play: a few tiles of the new sky each frame, then five seconds of change
-  W.goSky=state=>{W.state=state;W.ask=lookOf(state)};
-  W.changing=()=>!!W.ask||!!next;
+    sky.fade=0.999;sky.tick(1,W.time);sky.tick(0,W.time);capture(L,1);lightK=1;live=lookOf(W.state);cur={};started=false;relight();lampTick=0;post.cut();end()};
+  // the clock running: the moment to show now. Cheap; the sky follows by itself
+  W.setTime=state=>{W.state=state;live=lookOf(state);W.dirty=true};
+  // a leap of the clock (the dial, a party's time): a few tiles of the new sky each frame, then five seconds of change. Nothing moves till then.
+  W.goSky=state=>{if(!live)return;jump={hold:blend(cur,cur,0,{}),k:0,ready:false,id:{}};cycle=null;W.setTime(state)};
+  W.changing=()=>!!jump;
+  W.rate=0;   // days of the city a second, so the sky can be painted ahead
+  // one painting after another: the sun and the air are set up in two frames of their own, then the clouds a few tiles a frame
+  const paint=dt=>{
+    if(!cycle){
+      if(sky.busy&&!jump)return;
+      if(sky.fade<1){if(jump)sky.fadeTime=1;return}
+      const ahead=W.rate*LEAD;
+      cycle={L:aim(lookOf(ahead?skyAtTime(W.state.t+ahead):W.state)),jump:jump?.id,stage:1};owed=0;return}
+    const c=cycle;
+    if(c.stage===1){sky.fadeTime=c.jump?5:MELT;sky.begin(c.jump?5:LEAD);c.stage=2;return}
+    if(c.stage===2){
+      owed=Math.min(2,owed+dt*sky.tiles/BAKE);const n=c.jump?W.skyRate||4:owed|0;if(!n)return;if(!c.jump)owed-=n;
+      if(bake(c.L,n,true)){c.stage=3;(sky.reading||Promise.resolve()).then(()=>{if(cycle!==c)return;capture(c.L,c.jump?5:BAKE+MELT);if(jump&&jump.id===c.jump)jump.ready=true;cycle=null})}
+    }
+  };
   const advance=W.advance=dt=>{
-    if(!now)return;
-    if(W.ask&&!next){if(sky.fade<1)sky.fadeTime=1;else{next=aim(W.ask);W.ask=null;mixK=1;sky.fadeTime=5}}
-    if(next&&sky.busy){if(bake(next,W.skyRate||4,true)){const L=next;(sky.reading||Promise.resolve()).then(()=>{capture(L);if(next===L)mixK=0})}}
-    else if(next){if(next.sh){mixK=Math.min(1,mixK+dt/5);if(mixK>=1){now=next;next=null;seenPaint=sky.painted}relight()}}
-    else if(!W.ask){sky.drift(dt);if(seenPaint!==sky.painted){for(let i=0;i<9;i++)now.sh[i].lerp(sky.sh[i],1-Math.exp(-dt/3));relight()}}
+    if(!live)return;
+    paint(dt);
+    let moved=W.dirty;W.dirty=false;
+    if(lightK<1){lightK=Math.min(1,lightK+dt/lightT);moved=true}
+    if(jump?.ready){jump.k=Math.min(1,jump.k+dt/5);moved=true;if(jump.k>=1)jump=null}
+    if(moved)relight();
     sky.tick(dt,W.time);
   };
   // ---- lanterns: the twelve nearest are real lamps
@@ -300,9 +337,9 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   W.lampsFrom=list=>{lamps=[];if(!list)return;if(typeof list[0]==='number')for(let i=0;i<list.length;i+=4)lamps.push([list[i],list[i+1]+2.55,list[i+2],1]);else lamps=list.map(l=>[l[0],l[1],l[2],l[3]??1]);lampTick=0};
   W.lampsFrom(plan.lanterns);
   const near=[];
-  const lampsAt=eye=>{if(lampTick--%8)return;near.length=0;let worst=Infinity;
-    const extra=W.extraLamps;
-    for(const l of extra?.length?lamps.concat(extra):lamps){const d=(l[0]-eye.x)**2+(l[1]-eye.y)**2+(l[2]-eye.z)**2;if(near.length<LAMPS||d<worst){near.push([d,l]);near.sort((a,b)=>a[0]-b[0]);if(near.length>LAMPS)near.pop();worst=near[near.length-1][0]}}
+  const lampsAt=eye=>{if(lampTick--%8){for(let i=0;i<near.length;i++)if(near[i][1].moves){const l=near[i][1];U.uLamp.value[i].set(l[0],l[1],l[2],4.5*l[3])}return}near.length=0;let worst=Infinity;
+    const extra=W.extraLamps,moving=W.movingLamps;   // (these two are lists of the same kind; a moving one is {moves} and its place is changed as it goes)
+    for(const l of extra?.length||moving?.length?lamps.concat(extra||[],moving||[]):lamps){const d=(l[0]-eye.x)**2+(l[1]-eye.y)**2+(l[2]-eye.z)**2;if(near.length<LAMPS||d<worst){near.push([d,l]);near.sort((a,b)=>a[0]-b[0]);if(near.length>LAMPS)near.pop();worst=near[near.length-1][0]}}
     for(let i=0;i<LAMPS;i++){const n=near[i],v=U.uLamp.value[i];if(n)v.set(n[1][0],n[1][1],n[1][2],4.5*n[1][3]);else v.set(0,-999,0,0)}};
   U.uLampCol.value.set(...PALETTE.lamplight);
 
@@ -324,7 +361,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     renderer.setRenderTarget(light.target);if(fresh||W.frame<4||W.shadowAll)renderer.clear(true,true,false);
     for(let i=0;i<4;i++){
       // indoors the eye hardly moves, so beyond the first map one at most is redrawn in a frame; a skipped map keeps its picture
-      const due=W.indoor&&!W.changing()?i<1||(i===1?W.frame%4===0:i===2?W.frame%16===1:W.frame%32===2):i<2||(i===2?W.frame%4===0:W.frame%9===1);
+      const due=W.indoor&&!W.changing()?i<1||(i===1?W.frame%4===0:i===2?W.frame%16===1:W.frame%32===2):i<2||(i===2?W.frame%4===0:W.frame%8===2);   // (never two of the wide ones in one frame)
       if(!(due||W.shadowAll||W.frame<4))continue;
       light.fit(i,eye,look);const c=light.cams[i],s=light.size;light.target.viewport.set((i&1)*s,(i>>1)*s,s,s);light.target.scissor.copy(light.target.viewport);light.target.scissorTest=true;
       renderer.setRenderTarget(light.target);renderer.clear(false,true,false);for(const f of W.beforeShadow)f(i,c,light);renderer.render(shadowScene,c);

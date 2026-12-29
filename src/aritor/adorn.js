@@ -19,16 +19,26 @@ export const TALL={poplar:[2,19],spire:[1.3,18],oak:[7.5,17],umbrella:[6,16],fro
 export function adornPlan(P,rng=mulberry32(5151),{kinds,heightAt=P.heightAt,shoreAt=P.shoreAt}={}){
   const R=rng,ra=(a,b)=>a+(b-a)*R(),X0=WORLD.x0,Z0=WORLD.z0;
   /* ---------- what is already there, hashed in 16 m cells ---------- */
-  const H=16,grid=new Map(),key=(i,j)=>i*8192+j;
-  const file=o=>{const r=o.r??Math.hypot(o.hw,o.hd);for(let i=Math.floor((o.x-r)/H);i<=Math.floor((o.x+r)/H);i++)for(let j=Math.floor((o.z-r)/H);j<=Math.floor((o.z+r)/H);j++){const k=key(i,j);let l=grid.get(k);if(!l)grid.set(k,l=[]);l.push(o)}};
-  const box=(x,z,w,d,yaw,tag)=>file({x,z,hw:w/2,hd:d/2,c:Math.cos(yaw||0),s:Math.sin(yaw||0),tag});
-  const disc=(x,z,r,tag)=>file({x,z,r,tag});
+  // (packed flat, a chain a cell: there are over a hundred thousand of them. Eight numbers a thing: x,z, half width or radius, half depth
+  // (-1 for a disc), cos, sin, tag)
+  const H=16,TAGS=[undefined,'lot','spot','prop','stream','tree','road','tall'],heads=new Int32Array(1<<20).fill(-1),key=(i,j)=>(i+512&1023)<<10|j+512&1023;
+  let T=new Float64Array(1<<20),things=0,chain=new Int32Array(1<<20),links=0;
+  const file=(x,z,hw,hd,c,s,tag,r)=>{
+    if(things*8+8>T.length){const t=T;T=new Float64Array(t.length*2);T.set(t)}
+    const o=things++*8;T[o]=x;T[o+1]=z;T[o+2]=hw;T[o+3]=hd;T[o+4]=c;T[o+5]=s;T[o+6]=TAGS.indexOf(tag);
+    for(let i=Math.floor((x-r)/H),i1=Math.floor((x+r)/H),j0=Math.floor((z-r)/H),j1=Math.floor((z+r)/H);i<=i1;i++)for(let j=j0;j<=j1;j++){
+      if(links*2+2>chain.length){const t=chain;chain=new Int32Array(t.length*2);chain.set(t)}
+      const k=key(i,j);chain[links*2]=o;chain[links*2+1]=heads[k];heads[k]=links++}
+  };
+  const box=(x,z,w,d,yaw,tag)=>file(x,z,w/2,d/2,Math.cos(yaw||0),Math.sin(yaw||0),tag,Math.hypot(w/2,d/2));
+  const disc=(x,z,r,tag)=>file(x,z,r,-1,1,0,tag,r);
   // is a disc of radius r clear of everything? door: how far a lot keeps off; skip: a tag that does not count
   const clear=(x,z,r,door=0,skip)=>{
-    for(let i=Math.floor((x-r-door)/H);i<=Math.floor((x+r+door)/H);i++)for(let j=Math.floor((z-r-door)/H);j<=Math.floor((z+r+door)/H);j++)for(const o of grid.get(key(i,j))||[]){
-      if(skip&&o.tag===skip)continue;const q=r+(o.tag==='lot'?door:0),dx=x-o.x,dz=z-o.z;
-      if(o.r!==undefined){if(dx*dx+dz*dz<(o.r+q)**2)return false}
-      else{const a=Math.abs(dx*o.c-dz*o.s)-o.hw,b=Math.abs(dx*o.s+dz*o.c)-o.hd;if(Math.hypot(Math.max(a,0),Math.max(b,0))<q&&(a<q&&b<q))return false}}
+    const not=skip?TAGS.indexOf(skip):-1;
+    for(let i=Math.floor((x-r-door)/H);i<=Math.floor((x+r+door)/H);i++)for(let j=Math.floor((z-r-door)/H);j<=Math.floor((z+r+door)/H);j++)for(let n=heads[key(i,j)];n>=0;n=chain[n*2+1]){
+      const o=chain[n*2],tag=T[o+6];if(tag===not)continue;const q=r+(tag===1?door:0),dx=x-T[o],dz=z-T[o+1];
+      if(T[o+3]<0){if(dx*dx+dz*dz<(T[o+2]+q)**2)return false}
+      else{const a=Math.abs(dx*T[o+4]-dz*T[o+5])-T[o+2],b=Math.abs(dx*T[o+5]+dz*T[o+4])-T[o+3];if(a<q&&b<q&&Math.hypot(Math.max(a,0),Math.max(b,0))<q)return false}}
     return true;
   };
   const L=P.lots;for(let i=0;i<L.length;i+=12)box(L[i],L[i+1],L[i+3],L[i+4],L[i+5],'lot');

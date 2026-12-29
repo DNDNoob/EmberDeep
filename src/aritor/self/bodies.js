@@ -6,11 +6,10 @@
 //     self(): who the player is (cleanSelf); send(data): told to the party, {people,look}; data from it is made safe by lookOf()
 import * as THREE from 'three';
 import {lookOf} from './look.js';
-import {iris} from './place.js';
 
 const MOVING=0.25;
 // what the crowd draws for this crawler: their look, and their own eyes
-export const guestLook=self=>{const L=lookOf(self);return {...L,finish:iris(L.eyes)}};
+export const guestLook=self=>{const L=lookOf(self);return {...L,iris:L.eyes}};
 const safe=d=>d&&typeof d==='object'&&typeof d.people==='string'&&d.people.length<24&&d.look&&typeof d.look==='object'?{people:d.people,look:d.look}:null;
 
 export function createBodies({life,self,send=()=>{}}){

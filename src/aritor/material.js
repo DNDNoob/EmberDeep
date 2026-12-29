@@ -399,10 +399,10 @@ void leadRoof(inout Surf S,vec2 uv,float seed){
   float lap=1.0-smoothstep(0.01,0.02+fw,abs(fract(uv.y/1.9+h2(sh,3.0))-0.5)*1.9);S.al*=1.0-0.35*lap*det(0.15);S.al*=1.0+0.25*rib*k;S.al*=1.0-0.25*exp(-pow(abs(u)-0.04,2.0)/0.0002)*k;
   bumpG(S,vec2(clamp(-u/0.00035*0.03*rib,-1.2,1.2)*k,lap*0.3*det(0.08))+grad2(uv*7.0,0.4)*0.12*det(0.14));S.ro=0.46+0.2*pa;S.f0=0.09;
 }
-void rock(inout Surf S,float seed){
+void rock(inout Surf S,float seed,float par){   // par 1: the stone brings its own tide band (aritor-tiderocks.js)
   vec2 p=vec2(vP.x+vP.z*0.8+seed*9.0,vP.y*2.6+in2(vP.xz*0.21)*3.0),q=vec2(vP.x-vP.z*0.9,vP.z*0.7+vP.y);float a=ifb(p*0.45),b=ifb(q*1.7);
-  S.al*=0.55+0.9*a;S.al*=mix(vec3(1.0),vec3(0.55,0.34,0.20),smoothstep(0.55,0.2,abs(vP.y-0.3+0.3*(b-0.5))));S.al*=1.0+(b-0.5)*0.5*det(0.3);S.al=mix(S.al,S.al*vec3(1.2,1.02,0.82),smoothstep(0.5,0.7,in2(p*vec2(0.1,0.9))));
-  float cr=abs(in2(q*1.3+a*2.0)-0.5);S.al*=1.0-0.5*(1.0-smoothstep(0.01,0.03+fw,cr))*det(0.1);bumpG(S,grad2(q*2.2,0.4)*0.55*det(0.3)+grad2(p*3.0,0.4)*0.35*det(0.25)+grad2(q*11.0,0.4)*0.25*det(0.08));S.ro=0.88;
+  S.al*=par>0.5?0.85+0.3*a:0.55+0.9*a;S.al*=mix(vec3(1.0),vec3(0.55,0.34,0.20),(par>0.5?0.0:smoothstep(0.55,0.2,abs(vP.y-0.3+0.3*(b-0.5)))));S.al*=1.0+(b-0.5)*0.5*det(0.3);S.al=mix(S.al,S.al*vec3(1.2,1.02,0.82),smoothstep(0.5,0.7,in2(p*vec2(0.1,0.9))));
+  float cr=abs(in2(q*1.3+a*2.0)-0.5);S.al*=1.0-(par>0.5?0.15:0.5)*(1.0-smoothstep(0.01,0.03+fw,cr))*det(0.1);bumpG(S,grad2(q*2.2,0.4)*0.55*det(0.3)+grad2(p*3.0,0.4)*0.35*det(0.25)+grad2(q*11.0,0.4)*0.25*det(0.08));S.ro=0.88;
 }
 // shutters, doors: a painted or plain board with battens and louvres
 ${DGL('dPaint','paint',2)}
@@ -698,12 +698,34 @@ Surf surface(vec3 Vt,vec3 Lt,bool inside,Cell C){
   else if(id==10){vec3 q=vP*7.0;float a=in2(q.xz+q.y*0.73+seed*9.0),b=in2(q.xy*2.7+q.z*1.9);S.al*=mix(1.0,0.35+1.3*a*(0.5+b),det(0.14));S.al*=mix(vec3(1.0),vec3(1.35,1.15,0.6),smoothstep(0.6,0.8,in2(vP.xz*1.3+vP.y+seed))*0.7);
     S.n=normalize(S.n+(vec3(in2(q.yz*1.9),in2(q.zx*1.9+4.0),in2(q.xy*1.9+9.0))-0.5)*1.5*det(0.14));S.ro=0.55;S.mode=1;}
   else if(id==11)leadRoof(S,uv,seed);
-  else if(id==12)rock(S,seed);
+  else if(id==12&&par<-2.5){   // a farm island's mat (isle-view.js): uv is meters on the island, vC how much of a field, trodden, of the edge
+    vec2 q=uv;float far1=det(0.25),a=ifb(q*0.32+seed*9.0),b=in2(q*2.3+seed*5.0),c=in2(q*vec2(41.0,37.0)+b*3.0),m=ifb(q*1.15+7.0);
+    // roots: three layers of strands that cross, each rounded and lying over the next
+    float hi=0.0;vec2 gr=vec2(0.0);float dark=1.0;
+    for(int i=0;i<3;i++){float an=float(i)*1.05+0.35,k=i==0?0.62:i==1?0.95:1.7;vec2 d=vec2(cos(an),sin(an)),t=vec2(-d.y,d.x);float w=dot(q,t)*k+0.55*sin(dot(q,d)*0.9+float(i)*2.0)+1.5*in2(q*0.45+float(i)*7.0),l=fract(w)-0.5,r=1.0-smoothstep(0.10,0.30,abs(l)),on=smoothstep(0.35,0.6,in2(vec2(floor(w)*3.7,dot(q,d)*0.35)));
+      r*=on;if(r>hi*0.9){hi=max(hi,r);gr=t*l*r*6.0;dark=0.75+0.5*in2(vec2(floor(w)*7.1,float(i)));}}
+    vec3 bark=vec3(0.115,0.072,0.040)*dark*(0.7+0.6*b),peat=vec3(0.050,0.036,0.022)*(0.6+0.8*b),moss=vec3(0.060,0.112,0.022)*(0.55+0.95*c*b+0.35*a)*mix(vec3(1.0),vec3(1.6,1.25,0.7),smoothstep(0.5,0.75,m));
+    float green=smoothstep(0.30,0.52,a*0.55+m*0.45+(c-0.5)*0.12*det(0.04)-vC.b*0.35-hi*0.12);
+    vec3 al=mix(mix(peat,bark,hi),moss,green*0.92);vec3 bump=vec3(gr.x,0.0,gr.y)*far1*(1.0-green*0.6);
+    // rows: turned earth between the stalks, wet in the furrow, leaves fallen under the plants
+    vec2 g=q/17.0;ivec2 pl=ivec2(floor(g));float across=((pl.x+pl.y)&1)==1?fract(g.x)*17.0-8.5:fract(g.y)*17.0-8.5,ro=fract(across/2.3)-0.5,ridge=0.5+0.5*cos((ro+0.0)*6.2832),inrow=step(abs(across),8.05);
+    vec3 soil=mix(vec3(0.062,0.040,0.024),vec3(0.115,0.078,0.046),ridge)*(0.65+0.6*b)*(0.85+0.3*c*det(0.04));soil=mix(soil,vec3(0.070,0.135,0.028)*(0.6+0.8*b),smoothstep(0.55,0.95,ridge)*0.75);
+    float f=smoothstep(0.35,0.7,vC.r+(b-0.5)*0.25)*inrow;al=mix(al,soil,f);
+    // trodden: pressed earth and straw
+    float tr=smoothstep(0.25,0.75,vC.g+(b-0.5)*0.3);vec3 straw=vec3(0.165,0.122,0.070)*(0.6+0.55*b)*(0.75+0.5*in2(vec2(dot(q,vec2(9.0,3.0)),dot(q,vec2(-14.0,40.0)))));al=mix(al,straw,tr*0.85);bump*=(1.0-f)*(1.0-tr*0.8);
+    S.al=al*(1.0-0.35*vC.b);S.n=normalize(S.n+bump*0.55+(vec3(in2(q*11.0),in2(q*11.0+5.0),in2(q*11.0+9.0))-0.5)*0.75*det(0.09));S.ro=mix(0.96,0.6,(1.0-green)*(1.0-hi)*(1.0-tr)*0.5);S.f0=0.018;}
+  else if(id==12&&par<-0.5){   // turf and earth laid by hand (mt.y -1 sods, -2 bare soil): clods, roots and thin grass over it, never a shine
+    vec2 q=vP.xz+vP.y*vec2(0.31,0.47);float a=ifb(q*2.1+seed*9.0),b=in2(q*9.0+seed*5.0),c=in2(q*vec2(61.0,47.0)+b*3.0),e=ifb(q*5.3+41.0);vec3 soil=vec3(0.150,0.108,0.070)*(0.55+0.75*b)*(0.8+0.4*c*det(0.03));
+    float g=par<-1.5?smoothstep(0.74,0.86,a*0.6+e*0.5)*0.6:smoothstep(0.34,0.56,a*0.55+e*0.45+(c-0.5)*0.16*det(0.03)+(N.y-0.75)*0.35);
+    vec3 blade=S.al*(0.45+0.95*c*b+0.35*a)*mix(vec3(1.0),vec3(1.55,1.28,0.72),smoothstep(0.55,0.8,e));
+    S.al=mix(soil,blade,g);S.n=normalize(S.n+(vec3(in2(q*13.0),in2(q*13.0+5.0),in2(q*13.0+9.0))-0.5)*mix(1.1,0.8,g)*det(0.08));S.ro=0.97;S.f0=0.015;}
+  else if(id==12)rock(S,seed,par);
   else if(id==13){float t=ifb(uv*3.0+vP.y+seed*7.0);S.al*=0.8+0.4*t;S.al=mix(S.al,vec3(0.45,0.30,0.55),pow(1.0-max(dot(N,V),0.0),2.0)*0.6);S.al*=1.0+0.25*sin(uv.x*18.0+t*9.0-uTime*0.4)*det(0.15);S.ro=0.20+0.2*t;S.mode=2;}
   else if(id==14&&par>0.5){S.al*=0.95+0.1*ifb(uv*40.0+seed*9.0);S.ro=par<1.5?0.56:0.6;if(par>1.5)bumpG(S,grad2(uv*vec2(260.0,40.0),0.4)*0.3*det(0.012));}
   else if(id==14){S.al*=0.82+0.36*ifb(uv*9.0+vP.y*3.0+seed*9.0);S.al*=1.0+(in2(uv*90.0)-0.5)*0.2*det(0.015);bumpG(S,grad2(uv*55.0,0.4)*0.2*det(0.02));S.ro=0.66;}
   else if(id==16){   // lettering from the sign atlas (signs.js): uv is atlas coordinates, mt.y 1 is gilt or enamel
-    vec4 t=texture(uSign,uv);vec2 q=vec2(vP.x+vP.z,vP.y);S.al=mix(S.al,t.rgb,t.a)*(0.80+0.40*ifb(q*2.3+seed*9.0));S.al*=1.0+(in2(q*40.0)-0.5)*0.2*det(0.02);S.ro=par>0.5?0.42:0.7;S.f0=par>0.5?0.07:0.03;}
+    vec4 t=texture(uSign,uv);vec2 q=vec2(vP.x+vP.z,vP.y);S.al=mix(S.al,t.rgb,t.a)*(0.80+0.40*ifb(q*2.3+seed*9.0));S.al*=1.0+(in2(q*40.0)-0.5)*0.2*det(0.02);S.ro=par>0.5?0.42:0.7;S.f0=par>0.5?0.07:0.03;
+    if(par>1.5){S.ro=0.85;S.f0=0.02;S.em=S.al*vec3(1.0,0.82,0.62)*(0.06+0.34*uLit);}}   // a paper to be read: it keeps a little lamplight
   else if(id==17){   // stained glass (sacred.js): the day behind it, or a lamp-lit nave seen from the dark street; mt.y how bright
     vec3 t=texture(uGlass,uv).rgb;float lead=smoothstep(0.03,0.10,max(t.r,max(t.g,t.b))),rough=in2(uv*vec2(420.0,300.0));vec3 sky=skyLight(vec3(0.0,1.0,0.0));S.ro=0.12;S.f0=0.06*lead;
     S.n=normalize(N+T*(rough-0.5)*0.10+B*(in2(uv*vec2(300.0,420.0)+9.0)-0.5)*0.10);

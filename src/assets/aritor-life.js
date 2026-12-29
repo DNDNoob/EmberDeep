@@ -1,4 +1,4 @@
-// The living things of Aritor: the tidewalker, the padayipm, the basodor, the bruskav and the city's silent people. They face -z, stand on
+// The living things of Aritor: the tidewalker, the padayipm, the basodor, the jecooth, the bruskav and the city's silent people. They face -z, stand on
 // y=0 and are built in meters in the mesh format of docs/aritor.md (position, normal, uv, color, mt, fc).
 //
 // Each one is a set of rigid parts, so the room can draw crowds with instancing and the catalog Group is put together from the same parts:
@@ -565,7 +565,30 @@ function citizen(p,r,lod,{role,sex,seed=0}){
 }
 
 /* ---------- parts and poses ---------- */
-const MAKE={tidewalker,padayipm,basodor,bruskav};
+/* ---------- jecooth: a lake fish 0.6 m long, deep in the shoulder, with a mouth full of sharp teeth ---------- */
+function jecooth(p,r,lod){
+  const hi=!lod,back=mix(rgb(0x24382f),rgb(0x2b3550),r()*0.5),side=rgb(0x7f8f6a),belly=rgb(0xd8c9a0),bar=rgb(0x15201c),fin=mix(rgb(0x9a3b22),rgb(0xb8862c),r()*0.6),tooth=rgb(0xefe6cf),gum=rgb(0x5a1c1c),black=rgb(0x050506);
+  const skin=(i,a,q)=>{const v=Math.sin(a);let c=v>0.35?mix(side,back,ss(0.35,0.8,v)):mix(belly,side,ss(-0.75,0.1,v));c=mix(c,bar,ss(0.62,0.95,Math.sin(q[2]*46+Math.sin(q[1]*30)*0.6))*ss(-0.2,0.3,v)*0.75);return tone(c,0.82+0.36*noise(q[0]*60,q[1]*60,q[2]*60))};
+  const o={seg:hi?16:6,color:skin,par:0.8},b=p('body',[0,0,0]);
+  loft(b,[[0,0.012,-0.262,0.020,0.022],[0,0.016,-0.235,0.034,0.036],[0,0.020,-0.185,0.044,0.056],[0,0.020,-0.11,0.052,0.078],[0,0.014,-0.02,0.050,0.086],[0,0.010,0.06,0.042,0.074]],o);
+  // the lower jaw juts, and the teeth stand outside the lips
+  const j=p('jaw',[0,-0.014,-0.165],'body');loft(j,[[0,-0.030,-0.150,0.030,0.020],[0,-0.030,-0.215,0.030,0.017],[0,-0.022,-0.272,0.020,0.013],[0,-0.013,-0.292,0.008,0.008]],{...o,seg:hi?10:4,color:(i,a)=>Math.sin(a)>0.4?gum:tone(belly,0.85)});
+  const n=hi?8:3;for(let i=0;i<n;i++)for(const s of [-1,1]){const u=i/(n-1),z=-0.275+u*0.085,x=s*(0.011+0.021*Math.sqrt(u)),l=(i%3===1?0.034:0.021)*(1-u*0.35);tube(j,[[x,-0.018-u*0.004,z,0.0042],[x*1.12,-0.018+l,z-0.005,0.0007]],tooth,{seg:hi?5:3,mat:PAINT});if(hi||i===1)tube(b,[[x*0.95,-0.002,z+0.014,0.0038],[x*1.08,-0.002-l*0.85,z+0.010,0.0007]],tooth,{seg:hi?5:3,mat:PAINT})}
+  for(const s of [-1,1]){ball(b,[s*0.037,0.042,-0.205],[0.010,0.015,0.015],rgb(0xd9a520),{seg:hi?10:4,rings:hi?6:3,mat:PAINT});ball(b,[s*0.0435,0.042,-0.206],[0.006,0.010,0.009],black,{seg:hi?8:4,rings:hi?5:3,mat:GLASS});
+    // gill edge and the paddle behind it
+    if(hi)tube(b,[[s*0.045,0.062,-0.128,0.004],[s*0.055,0.018,-0.112,0.005],[s*0.042,-0.034,-0.130,0.004]],tone(back,0.7),{seg:5});
+    const w=p('pec'+(s<0?'L':'R'),[s*0.050,-0.016,-0.085],'body'),R=[];for(let i=0;i<=(hi?4:1);i++){const t=i/(hi?4:1),row=[];for(let k=0;k<=(hi?4:1);k++){const v=(k/(hi?4:1)-0.5)*1.3;row.push([s*(0.048+Math.cos(v)*0.085*t*(1-0.1*(k%2))),-0.018-0.035*t,-0.085+Math.sin(v)*0.06*(0.25+t)+0.045*t])}R.push(s>0?row:row.reverse())}sheet(w,R,(u)=>mix(tone(side,0.7),fin,u),{par:0.5,thick:0.001})}
+  // spines along the back, a web between
+  const crest=(g,z0,z1,y0,h)=>{const N=hi?9:2,R=[[],[]];for(let i=0;i<=N;i++){const t=i/N,z=lerp(z0,z1,t),y=y0(z),q=h*Math.sin(Math.PI*(0.18+t*0.78))*(hi&&i%2?0.8:1);R[0].push([0,y-0.006,z]);R[1].push([0,y+q,z+q*0.55])}sheet(g,R,u=>mix(tone(back,0.8),fin,u),{par:0.5,thick:0.0012})};
+  crest(b,-0.12,0.055,z=>0.095-Math.pow((z+0.03)*2.6,2)*0.16,0.062);
+  const a1=p('seg1',[0,0.01,0.055],'body');loft(a1,[[0,0.010,0.045,0.043,0.076],[0,0.012,0.115,0.030,0.050],[0,0.014,0.165,0.021,0.034]],o);crest(a1,0.075,0.150,z=>0.075-(z-0.06)*0.42,0.040);
+  {const R=[[],[]];for(let i=0;i<=3;i++){const z=0.055+i*0.028,y=-0.062+(z-0.05)*0.36;R[0].push([0,y+0.008,z]);R[1].push([0,y-0.042*Math.sin(Math.PI*(0.3+i*0.2)),z+0.028])}sheet(a1,R,u=>mix(tone(belly,0.7),fin,u),{par:0.5,thick:0.001})}
+  const a2=p('seg2',[0,0.014,0.160],'seg1');loft(a2,[[0,0.014,0.152,0.022,0.036],[0,0.016,0.205,0.013,0.022],[0,0.016,0.235,0.009,0.026]],o);
+  const t=p('tail',[0,0.016,0.228],'seg2'),R=[],M=hi?8:2;for(let i=0;i<=(hi?3:1);i++){const u=i/(hi?3:1),row=[];for(let k=0;k<=M;k++){const v=k/M*2-1;row.push([0,0.016+v*(0.020+0.098*u),0.226+(0.050+0.075*Math.abs(v)**1.4-(hi&&k%2?0.012:0))*u])}R.push(row)}sheet(t,R,u=>mix(tone(back,0.9),fin,ss(0,0.8,u)),{par:0.5,thick:0.001});
+  return p.done('jecooth');
+}
+
+const MAKE={tidewalker,padayipm,basodor,bruskav,jecooth};
 export const LIFE_KINDS=Object.keys(MAKE);
 const CACHE=new Map();
 const cached=(key,f)=>{let v=CACHE.get(key);if(!v){v=f();CACHE.set(key,v)}return v};
@@ -608,6 +631,13 @@ const POSE={
       P.body={r:[sway(t,0.02*w,22),0,0],p:[0,bob(f,0.012*w),0]};
       if(climbing){P.root={r:[Math.PI/2,0,sway(f,0.05*w)],p:[0,0.34,0.215]};P.head.r=[-0.6,sway(t,0.5,0.6),0];P.tail1.r=[0.05,sway(t,0.1,1.4),0];P.tail2.r=[0,sway(t,0.14,1.4,-1),0];P.tail3.r=[-0.3,0,0]}
     }
+  },
+  // state: 'still' (caught) or swimming, faster with speed
+  jecooth(P,t,speed,state){
+    if(state==='still'){P.jaw={r:[-0.30,0,0]};P.seg1={r:[0,0.18,0]};P.seg2={r:[0,0.22,0]};P.tail={r:[0,0.15,0]};return}
+    const w=t*(3.2+speed*9),k=0.10+0.10*speed;P.root={p:[0,bob(t,0.012,0.9),0],r:[0,sway(w,k*0.35,1,1.2),sway(t,0.04,0.7)]};
+    P.seg1={r:[0,sway(w,k,1),0]};P.seg2={r:[0,sway(w,k*1.6,1,-0.9),0]};P.tail={r:[0,sway(w,k*2.4,1,-1.8),0]};
+    P.jaw={r:[-0.10-0.10*Math.max(0,Math.sin(t*1.1))-0.25*Math.max(0,Math.sin(t*0.37)-0.85)/0.15,0,0]};for(const [n,s] of [['L',-1],['R',1]])P['pec'+n]={r:[0,s*0.15,s*sway(t,0.35*(1-speed*0.6),3.1,s*0.6)]};
   },
   // slow undulating fins; speed quickens them
   basodor(P,t,speed){

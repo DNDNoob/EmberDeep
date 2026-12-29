@@ -10,17 +10,19 @@
 //   scene.add(crowd.group); shadowScene?.add(crowd.shadowGroup)      (with three.js lights the group casts its own shadows)
 //   compile:(object)=>Promise                      compiles an object's shaders for the scene in the background, so nobody waits for them
 //   await crowd.load()                             fetches the light copies, then the full ones; false if there are none (a page from disk)
-//   crowd.update(dt,people,eye,heading)            people: plain objects the scene keeps, {x,y,z,yaw,look,walk:0..1 or a speed in m/s,talk:0..1,on}
+//   crowd.update(dt,people,eye,heading[,edge])     people: plain objects the scene keeps, {x,y,z,yaw,look,walk:0..1 or a speed in m/s,talk:0..1,on,lite (never in full)}
 //                                                  and for what they are doing: act (a name in person-acts.js, at: its clock in seconds) and
-//                                                  carry (a load: basket, sack, bread or stick); near: their distance counts as this many
-//                                                  times what it is (under 1 keeps them in full farther off); lean: a quaternion that tips the
-//                                                  full person (a rider); look.finish(material,mesh): a last word on the full person's materials
+//                                                  carry (a load: basket, sack, bread or stick); and for one a scene directs: gaze (a yaw they turn
+//                                                  their head toward, full copy only) and chat (they may talk as they walk); near: their distance counts
+//                                                  as this many times what it is (under 1 keeps them in full farther off); lean: a quaternion that
+//                                                  tips the full person (a rider)
 //   island.inside: {U,glsl} lights whoever is indoors by the room's own light (islandLit)
 //   crowd.stats                                    {full,ready,mid,far,...}
 // The models face +z at yaw 0; `front:-1` turns them for a scene whose people face -z.
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createLevels} from '../crowd/levels.js';
 import {islandLit} from '../island/standard.js';
 import {PERSON_ACTS} from './person-acts.js';
@@ -128,7 +130,7 @@ void person(out vec3 P,out mat3 R){
   if(aFace>=0.0){int k=int(aFace+0.5);ivec2 w=ivec2(textureSize(uFaces,0).x,0);
     for(int j=0;j<3;j++){vec3 a=texelFetch(uLooks,ivec2(${SLOTS.length}+j,row),0).rgb;for(int i=0;i<3;i++){int t=k*9+j*3+i;P+=a[i]*texelFetch(uFaces,ivec2(t%w.x,t/w.x),0).xyz;}}}
 #endif
-  vRest=vec4(position,slot==1||slot==3?texelFetch(uLooks,ivec2(1,row),0).a:0.0);
+  vRest=vec4(position,slot>0&&slot<4?texelFetch(uLooks,ivec2(1,row),0).a*(slot==2?-1.0:1.0):0.0);   // below 0: the stripes are the apron's
 #ifdef CHILD
   P=uNeck+(P-uNeck)*mix(1.0,texelFetch(uLooks,ivec2(0,row),0).a,aHead);
 #endif
@@ -174,6 +176,7 @@ function faceTexture(g){
 
 export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow=FINE_SHADOW,shadowLayer=3,bodies=CROWD_BODIES,...levelOptions}={}){
   const group=new THREE.Group(),shadowGroup=new THREE.Group();group.name='crowd';
+  const casters=[];   // (the batches that cast, for a scene that leaves out those with nobody in a shadow map: aritor/shade.js)
   const own=[],sources=[],kinds=new Map(),state=new Map(),rows=[];for(let i=max-1;i>=0;i--)rows.push(i);
   const lookData=new Float32Array(LOOK_W*max*4),looks=new THREE.DataTexture(lookData,LOOK_W,max,THREE.RGBAFormat,THREE.FloatType);looks.needsUpdate=true;own.push(looks);
   const stats={people:0,full:0,ready:0,mid:0,far:0,draws:0,dressMs:0};
@@ -196,7 +199,7 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
       const dark=drawnAs(island?new THREE.MeshBasicMaterial({...base,colorWrite:true}):new THREE.MeshDepthMaterial({...base,depthPacking:THREE.RGBADepthPacking}),{...o,shadow:true,normals:null});
       // what casts is not quite what shows, so the shadow has a count of its own over the same buffers
       const B={g,n:0,cast:0,show:0,A:at('iA'),B:at('iB'),C:at('iC'),mesh:new THREE.Mesh(g,mat)};B.meshes=[B.mesh];B.gs=g;
-      if(island){B.gs=new THREE.InstancedBufferGeometry();for(const n in g.attributes)B.gs.setAttribute(n,g.attributes[n]);B.gs.setIndex(g.index);own.push(B.gs);const s=new THREE.Mesh(B.gs,dark);s.layers.set(shadowLayer);shadowGroup.add(s);B.meshes.push(s)}else{B.mesh.castShadow=B.mesh.receiveShadow=true;B.mesh.customDepthMaterial=dark}
+      if(island){B.gs=new THREE.InstancedBufferGeometry();for(const n in g.attributes)B.gs.setAttribute(n,g.attributes[n]);B.gs.setIndex(g.index);own.push(B.gs);const s=new THREE.Mesh(B.gs,dark);s.layers.set(shadowLayer);shadowGroup.add(s);B.meshes.push(s);casters.push({m:s,A:B.A,r:1.4,y:0.9})}else{B.mesh.castShadow=B.mesh.receiveShadow=true;B.mesh.customDepthMaterial=dark}
       group.add(B.mesh);for(const q of B.meshes){q.frustumCulled=false;q.matrixAutoUpdate=false;q.visible=false}
       g.instanceCount=0;own.push(g,mat,dark);K[far?'far':'mid']=B;
     });
@@ -225,13 +228,34 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
     const show={value:new THREE.Vector2(-1,0)};
     const striped=stripes(look.stripe);
     const model=sharedPersonModel({...personRecipe(look),finish:(q,m,{skin})=>{
-      striped(q,m);look.finish?.(q,m);
+      striped(q,m);
+      if(look.iris&&q.name==='eye')paleIris(q,look.iris);
       const before=q.onBeforeCompile,key=q.customProgramCacheKey.bind(q);
       q.onBeforeCompile=(sh,r)=>{before.call(q,sh,r);sh.uniforms.uShow=show;sh.fragmentShader=sh.fragmentShader.replace('void main() {',`uniform vec2 uShow;\nvoid main() {\n{float d=${DOTS};if(d<uShow.x||d>=uShow.y)discard;}`)};
       q.customProgramCacheKey=()=>key()+'|melt';
       if(island)islandLit(q,island.U,{taps:island.taps,skin,inside:island.inside});
     }});
     model.traverse(m=>{if(m.isMesh)m.castShadow=false});return {model,show,things:{},holding:null,head:look.head||1,ok:!compile,busy:null};   // the light copy casts for all
+  }
+  // A person is two dozen meshes; those of one stuff (cuffs, belt and hems of one braid) are joined into one draw. A set is joined once a body.
+  const joins=new Map(),MOUTH=/^(teeth|gum|lash)$/;
+  const form=m=>Object.entries(m.geometry.attributes).map(([k,a])=>k+a.array.constructor.name+a.itemSize+a.normalized).sort().join();
+  function join(H,body){
+    H.joined=true;H.mouth=[];const by=new Map();
+    H.model.traverse(m=>{if(!m.isSkinnedMesh)return;if(MOUTH.test(m.material.name))H.mouth.push(m);
+      if(m.visible&&!m.geometry.morphAttributes.position?.length){const k=m.material.name+form(m);(by.get(k)||by.set(k,[]).get(k)).push(m)}});
+    for(const [k,L] of by){
+      if(L.length<2)continue;const key=body+k+L.map(m=>m.name),inv=L[0].skeleton.boneInverses;
+      if(!joins.has(key))joins.set(key,L.every(m=>m.material.color.equals(L[0].material.color)&&m.skeleton.boneInverses.length===inv.length&&m.skeleton.boneInverses.every((q,i)=>q.equals(inv[i])))?mergeGeometries(L.map(m=>m.geometry)):null);
+      const g=joins.get(key);if(!g)continue;L[0].geometry=g;for(const m of L.slice(1)){m.removeFromParent();m.material.dispose();m.skeleton.dispose()}
+    }
+  }
+  // eyes of another color than the brown they are painted: whatever of the eye is darker than its white and lighter than its pupil takes it
+  function paleIris(q,hex){
+    const color={value:new THREE.Color(hex)},before=q.onBeforeCompile,key=q.customProgramCacheKey.bind(q);
+    q.onBeforeCompile=(sh,r)=>{before.call(q,sh,r);sh.uniforms.uIris=color;sh.fragmentShader=sh.fragmentShader.replace('void main() {','uniform vec3 uIris;\nvoid main() {')
+      .replace('#include <color_fragment>','#include <color_fragment>\n{float l=dot(diffuseColor.rgb,vec3(0.3,0.6,0.1)),k=smoothstep(0.004,0.02,l)*(1.0-smoothstep(0.09,0.22,l));diffuseColor.rgb=mix(diffuseColor.rgb,uIris*clamp(l*9.0,0.35,1.0),k);}')};
+    q.customProgramCacheKey=()=>key()+'|iris';
   }
   // A full person is drawn by a dozen big shaders, and a graphics card can take seconds over them. So nobody is shown in full before theirs are
   // compiled in the background (`compile`, from the scene; the light copy stands in), and one material of each kind is kept for as long as the
@@ -245,6 +269,7 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
   function ready(H){
     if(!H?.model.userData.shared())return false;
     if(H.ok||H.busy)return H.ok;
+    if(!H.joined)join(H,H.body);   // (before the shaders are asked for: joining throws materials away)
     if(known(H.model))return H.ok=true;
     const jobs=[compile(H.model)];
     // and what is in their hands, once
@@ -257,14 +282,14 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
   const letGo=H=>{H.model.removeFromParent();H.gone=true;if(!H.busy)drop(H.model)};
   const levels=createLevels({...levelOptions,isReady:s=>ready(heroes[s]),onSlot(s,p){
     const was=heroes[s];if(was){letGo(was);heroes[s]=null}
-    if(!p)return;const t0=performance.now(),H=heroes[s]=heroOf(p.look);H.model.visible=false;group.add(H.model);stats.dressMs=Math.max(stats.dressMs,performance.now()-t0);
+    if(!p)return;const t0=performance.now(),H=heroes[s]=heroOf(p.look);H.body=p.look.body;H.model.visible=false;group.add(H.model);stats.dressMs=Math.max(stats.dressMs,performance.now()-t0);
   }});
 
   const fa=[0,0,0],fb=[0,0,0];
   function put(B,p,S,y,lo,hi,casts){
     if(!B||B.n>=max)return;const o=B.n++*4,a=B.A.array,b=B.B.array,c=B.C.array,L=p.look;
     a[o]=p.x;a[o+1]=y;a[o+2]=p.z;a[o+3]=S.yaw;b[o]=S.a;b[o+1]=S.b;b[o+2]=S.k;b[o+3]=L.scale||1;c[o]=lo;c[o+1]=hi;c[o+2]=S.row;
-    let w=(L.extra?1:0)+(L.beard?2:0)+(casts?4:0);if(L.wear)for(const n of L.wear)if(WORN[n])w|=1<<WORN[n];if(L.body==='royal')w|=1<<WORN.Cloak;c[o+3]=w;
+    let w=(L.extra?1:0)+(L.beard?2:0)+(casts?4:0);if(L.wear)for(const n of L.wear)if(WORN[n])w|=1<<WORN[n];if(L.body==='royal')w|=1<<WORN.Cloak;if(L.body==='royal'||L.body==='guard')w|=1<<WORN.Sword;c[o+3]=w;
   }
   // close by, the finer copy casts the shadow, so it fits the face it falls on; farther off the simple one does
   const fine=[],rest=[],behind=[];
@@ -274,8 +299,9 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
     else if((round===4||!far)&&at.d<CAST)put(K.far,p,S,y,0,0,true);
   }
   const seen=new Set();
-  function update(dt,people,eye,heading){
-    if(gone||!kinds.size)return stats;let fresh=false;if(primers[0]?.parent)for(const m of primers){m.removeFromParent();hold(m)}
+  // edge: the cosine of the angle from the heading to the picture's corner, when the scene knows it: whoever is wholly outside is not drawn
+  function update(dt,people,eye,heading,edge=0){
+    if(gone||!kinds.size)return stats;let fresh=false;if(primers[0]?.parent)for(const m of primers){m.removeFromParent();hold(m)};
     const here=people.length>max?[...people].filter(p=>p.on!==false).sort((a,b)=>(a.x-eye.x)**2+(a.z-eye.z)**2-(b.x-eye.x)**2-(b.z-eye.z)**2).slice(0,max):people;
     seen.clear();for(const p of here)if(p.on!==false&&p.look&&kinds.has(p.look.body))seen.add(p);
     for(const [p,S] of state)if(!seen.has(p)){rows.push(S.row);state.delete(p)}
@@ -283,10 +309,12 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
     for(const K of kinds.values())for(const n in K)K[n].n=K[n].cast=K[n].show=0;fine.length=rest.length=behind.length=0;
     const hl=heading?Math.hypot(heading.x,heading.y||0,heading.z)||1:1,hy=heading?.y||0;
     for(const p of seen){
-      let S=state.get(p);if(!S){S={row:rows.pop(),clock:(p.look.seed*0.618%1)*PACE*14,walk:p.walk>0?1:0,talk:p.talk||0,look:null,a:0,b:0,k:0,yaw:0,still:null,was:'stand',x:1};state.set(p,S)}
+      let S=state.get(p);if(!S){S={row:rows.pop(),clock:(p.look.seed*0.618%1)*PACE*14,walk:p.walk>0?1:0,talk:p.talk||0,look:null,a:0,b:0,k:0,yaw:0,still:null,was:'stand',x:1,gaze:0};state.set(p,S)}
       if(S.look!==p.look){S.look=p.look;writeLook(lookData,S.row,p.look);fresh=true}
       // the clock runs with the ground under them, so feet don't slide; standing, it runs on its own
       const v=p.walk||0,goal=v>0.05?1:0,step=dt/0.28;S.walk+=Math.max(-step,Math.min(step,goal-S.walk));S.talk+=Math.max(-step,Math.min(step,(p.talk?1:0)-S.talk));
+      // the head comes round to whoever they look at, as far as a neck goes
+      const turn=p.gaze===undefined||p.gaze===null?0:Math.max(-1.15,Math.min(1.15,Math.atan2(Math.sin(p.gaze-(p.yaw||0)),Math.cos(p.gaze-(p.yaw||0)))));S.gaze+=(turn-S.gaze)*Math.min(1,dt*5);
       S.clock+=dt*(goal?Math.max(0.55,v*PACE/(ARITOR_BODIES[p.look.body].step||1.1)):1);S.yaw=(p.yaw||0)+(front<0?Math.PI:0);
       // what they do when not walking: their act, else standing with whatever they carry, else standing or talking
       const act=p.act&&!PERSON_ACTS[p.act]?.carry?STILL[p.act]:undefined,still=act||STILL[p.carry]||(S.talk>0.5?'talk':'stand'),walking=WALKING[p.carry]||'walk',own=act&&p.at!==undefined?p.at:S.clock;
@@ -297,17 +325,20 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
       else{frameOf(still,own,fa);S.a=fa[0];S.b=fa[1];S.k=fa[2]}
       const at=levels.of(p),y=p.y||0;
       // nobody sees who stands behind the camera: only their shadow is drawn, the simple one
-      const out=heading&&at.d>3&&((p.x-eye.x)*heading.x+(y+0.9-eye.y)*hy+(p.z-eye.z)*heading.z)/hl<OUT*at.d;
+      const out=heading&&at.d>3&&((p.x-eye.x)*heading.x+(y+0.9-eye.y)*hy+(p.z-eye.z)*heading.z)/hl<(edge>OUT?Math.max(OUT*at.d,edge*at.d-1.1):OUT*at.d);
       (out?behind:at.d<fineShadow?fine:rest).push(p);
       // what is in their hands: a tool while at work, else what they carry
       const thing=(S.walk<0.5&&act&&PERSON_ACTS[p.act].hold)||(!act||S.walk>=0.5?p.carry:null)||null,H=at.slot>=0?heroes[at.slot]:null;
       if(thing&&at.full<0.5&&!out){const K=kinds.get(p.look.body);put(K.held,p,S,y,0,2,false);if(K.held.n)K.held.C.array[K.held.n*4-1]=HELD_NAMES.indexOf(thing)+1;K.held.show=K.held.n}
-      if(H){H.model.visible=at.full>0;H.show.value.set(-1,at.full>=1?2:at.full);
+      if(H){H.model.visible=at.full>0&&!out;if(!H.joined&&H.model.userData.shared())join(H,p.look.body);
+        // past a few meters nobody sees teeth or lashes; teeth stay behind the lips of someone who is not talking
+        if(H.joined){const near=at.d<4.5,see=near?S.talk>0?2:1:0;if(H.near!==see){H.near=see;for(const m of H.mouth)m.visible=m.material.name==='lash'?near:see===2}}
+        H.show.value.set(-1,at.full>=1?2:at.full);
         if(H.model.visible){
           if(H.head!==1)H.model.getObjectByName('head')?.scale.setScalar(H.head);
           const moving=S.walk>0.5,doing=moving?p.carry:act?p.act:p.carry;
           handOver(H,p.look.body,at.full>=0.5?thing:null);
-          H.model.position.set(p.x,y,p.z);H.model.rotation.set(0,S.yaw,0);if(p.lean)H.model.quaternion.premultiply(p.lean);H.model.userData.poseRaw(moving?S.clock:own,S.walk,S.talk*(1-S.walk),0,0,doing||null,moving?1:act?S.x:1)}}
+          H.model.position.set(p.x,y,p.z);H.model.rotation.set(0,S.yaw,0);if(p.lean)H.model.quaternion.premultiply(p.lean);H.model.userData.poseRaw(moving?S.clock:own,S.walk,S.talk*(p.chat?1:1-S.walk),0,0,doing||null,moving?1:act?S.x:1,S.gaze)}}
     }
     // the fine copies that cast come first in their batch, the simple ones that only cast come last in theirs
     for(const p of fine)putBoth(p,1);for(const p of rest)putBoth(p,2);for(const p of rest)putBoth(p,3);for(const p of behind)putBoth(p,4);
@@ -332,6 +363,6 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
     const t0=performance.now();while(!gone&&fullReady.size<bodies.length&&performance.now()-t0<wait)await pause();
     for(const b of fullReady){if(gone)return;const m=heroOf(aritorLook(1,{body:b}));m.model.visible=false;group.add(m.model);primers.push(m.model);await pause()}
   }
-  function dispose(){gone=true;levels.clear();for(const m of primers)drop(m);for(const m of kept.values())m.dispose();kept.clear();for(const o of own)o.dispose();for(const s of sources)giveBack(s);for(const b of fullReady)releaseBody('aritor-'+b);for(const H of heroes)if(H)H.things={};group.removeFromParent();shadowGroup.removeFromParent()}
-  return {group,shadowGroup,load,prime,update,dispose,stats,levels,heroes,get ready(){return kinds.size===bodies.length},fullReady};
+  function dispose(){gone=true;levels.clear();for(const m of primers)drop(m);for(const m of kept.values())m.dispose();kept.clear();for(const o of own)o.dispose();for(const g of joins.values())g?.dispose();for(const s of sources)giveBack(s);for(const b of fullReady)releaseBody('aritor-'+b);for(const H of heroes)if(H)H.things={};group.removeFromParent();shadowGroup.removeFromParent()}
+  return {group,shadowGroup,casters,load,prime,update,dispose,stats,levels,heroes,get ready(){return kinds.size===bodies.length},fullReady};
 }
