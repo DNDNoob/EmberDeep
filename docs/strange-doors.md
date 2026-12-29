@@ -212,7 +212,11 @@ to. A room declares which actions it uses (through `roomInput()` and
   follows the device the player used last, so never branch on
   `touch.on` or `pad.id` for a prompt.
 - Menu pauses everywhere, so a room must not reuse it. Controller Back
-  is free in rooms (it finishes an archive run only). RT starts a round.
+  is free in rooms (on an archive visit it asks to leave). RT starts a round.
+- No single press ends a visit or a run. Esc, T and controller Back open the
+  "Leave the game?" window (`src/leave-ask.js`, `askLeave` in `src/game.js`);
+  only its Exit button goes to the lobby. Esc still closes a room's own
+  tabletop or reading view first. `node tools/leave_ask_test.mjs` checks it.
 - A new action is one row. The same key in another scene is a separate
   row on purpose (Q is the pickaxe in the maze and Alternate in a room).
 - Key handlers skip form fields through `isTypingTarget`; do not test

@@ -6,7 +6,7 @@
 //   pad     standard-mapping gamepad button indices (Xbox names in PAD)
 //   touch   id of the on-screen button (or null when touch uses a gesture or nothing)
 //   label   what to show the player: [keyboard, controller, touch]
-//   scenes  where the row applies: title, play, room, talk, pause, dead, lobbyPause, roomPause, journal, any
+//   scenes  where the row applies: title, play, room, talk, pause, dead, lobbyPause, roomPause, leaveAsk, journal, any
 //
 // Same key, different scene = different row (Q is pickaxe in the maze, alternate in a room and
 // close in a conversation); they are meant to stay separate. Handlers ask the table instead of
@@ -117,7 +117,7 @@ export const ACTIONS={
   // ---- a reply list open in a room (src/talk-list.js): the player walks on; up and down (navUp, navDown) pick a row instead ----
   replyChoose:row(digits(9),[],null,['1-9','',''],['room']),
   replyType:row(K('KeyT'),[],null,['T','',''],['room']),   // the list wins over room chat while it is open
-  replyClose:row(K('KeyQ','Escape'),[],null,['Q','',''],['room']),   // a captured mouse takes Esc (and pauses) before the page sees it; pad closes by `back`
+  replyClose:row(K('KeyQ'),[],null,['Q','',''],['room']),   // Esc frees a captured mouse (and pauses) before the page sees it; pad and Esc still close by `back`
 
   // ---- pause, lobby and room overlays, death --------------------------------------------------
   pauseResume:row(K('Enter','KeyP'),[PAD.A,PAD.START],null,['Enter','Menu','Resume'],['pause']),
@@ -126,6 +126,10 @@ export const ACTIONS={
   overlayBack:row(K('Escape'),[],null,['Esc','',''],['lobbyPause','roomPause']),
   lobbyResumeAlt:row(K('Space'),[PAD.B],null,['Space','B',''],['lobbyPause']),
   quitToTitle:row(K('KeyT'),[PAD.BACK],null,['T','Back','Quit'],['pause','roomPause','dead']),
+  // the "leave the game?" window (src/leave-ask.js): Esc, B and the Back press that opened it all mean keep playing
+  leaveStay:row(K('Escape'),[PAD.B,PAD.BACK,PAD.START],null,['Esc','B','Keep playing'],['leaveAsk']),
+  leaveMove:row(K('ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS','Tab'),[PAD.LEFT,PAD.RIGHT,PAD.UP,PAD.DOWN],null,['Arrow keys','D-pad',''],['leaveAsk']),
+  leavePick:row(K('Enter','NumpadEnter','Space'),[PAD.A],null,['Enter','A',''],['leaveAsk']),
   stationClose:row(K('Escape'),[PAD.B,PAD.BACK],null,['Esc','B','Close'],['station']),
   stationActivate:row([],[PAD.A,PAD.X],null,['','A','Select'],['station']),
   stationUp:row([],[PAD.UP],null,['','D-pad ↑',''],['station']),

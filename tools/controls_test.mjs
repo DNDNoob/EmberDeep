@@ -60,6 +60,7 @@ try{
     const leave=()=>{
       if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();
       if(g.journal.isOpen)g.journal.close('auto');
+      if(g.leaveAsk.isOpen){g.leaveAsk.close();tick(1)}
       if(g.activeStation)g.closeStation();
       if(g.state==='room')g.roomLeave();
       if(g.talk)g.closeTalk();
@@ -112,7 +113,7 @@ try{
       state:g.state,lobbyPaused:g.lobbyPaused,roomPaused:g.roomPaused,station:g.activeStation||'',
       mode:g.state==='room'?g.ROOMS.controlMode():'',kind:g.state==='room'?g.ROOMS.kind:'',
       toast:document.getElementById('toast').textContent,
-      vis:['pause','talk','dead','lobbyPause','chat','phone','journal'].filter(vis).join(','),
+      vis:['pause','talk','dead','lobbyPause','chat','phone','journal','leaveAsk'].filter(vis).join(','),
       body:[...document.body.classList].filter(c=>c!=='playing').sort().join(' '),
       keys:Object.keys(g.keys).filter(k=>g.keys[k]).join(','),
       ri,jumpQ:+(g.P.jumpQ||0)>0,sel:g.pot.sel,depth:g.R.depth,
@@ -192,7 +193,7 @@ if(!process.env.SCENES){
       return {taken,after}});
     check(q.taken,'room: Q that shuts a reply list is not also alternate');
     check(q.after,'room: Q is alternate again once the list is shut');
-    // in an archive visit (a mastery challenge) an open reply list takes T and Esc; they finish the visit once it is shut.
+    // in an archive visit (a mastery challenge) an open reply list takes T and Esc; they ask to leave once it is shut.
     // Its own page with real frames: the loading screen queues animation frames that the ticked pages would drop.
     // Keys are ignored until that screen is gone.
     const actx=await b2.newContext({viewport:{width:800,height:500}});await actx.addInitScript(()=>{localStorage.setItem('emberdeep.quality','"low"');window.__norender=true});
@@ -202,12 +203,12 @@ if(!process.env.SCENES){
     await a.waitForFunction(()=>__game.state==='room'&&!document.getElementById('archiveBack').hidden&&document.getElementById('loading').hidden,null,{timeout:120000});
     const visit=await a.evaluate(()=>{
       const g=__game,S=g.ROOMS.state(),send=code=>{for(const t of ['keydown','keyup'])window.dispatchEvent(new KeyboardEvent(t,{code,bubbles:true,cancelable:true}))};
-      const visiting=()=>g.state==='room'&&!document.getElementById('archiveBack').hidden;
-      const took=[];let open=true;S.listKey=e=>{if(!open)return false;took.push(e.code);return true};
+      const visiting=()=>g.state==='room'&&!g.leaveAsk.isOpen;
+      const took=[];let open=true;Object.defineProperty(S,'listOpen',{configurable:true,get:()=>open});S.listKey=e=>{if(!open)return false;took.push(e.code);return true};
       send('KeyT');send('Escape');const stayed=visiting()&&took.join()==='KeyT,Escape';
-      open=false;send('KeyT');return {stayed,finished:!visiting()}});
-    check(visit.stayed,'archive room: T and Esc go to an open reply list, not finish');
-    check(visit.finished,'archive room: T finishes the visit once the list is shut');
+      open=false;send('KeyT');return {stayed,finished:g.leaveAsk.isOpen}});
+    check(visit.stayed,'archive room: T and Esc go to an open reply list, not the leave window');
+    check(visit.finished,'archive room: T asks to leave once the list is shut');
     await actx.close();
     const typed=await d.evaluate(()=>{
       const out={};
