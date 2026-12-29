@@ -7,6 +7,7 @@
 //   exteriorKit(k,b,lod) -> X       buttress, arch, gateArch, crenels, colonnade, dome, stairs, bars, tower, banner, lantern, sign, chimney, hill
 import {Kit,MAT,catalogMesh} from './aritor-kit.js';
 import {brush,barrel,tankard} from './aritor-interiors.js';
+import {nimrootDraw} from './aritor-nimroot.js';
 import {KIT} from './aritor-civic-kit.js';
 import {stained,vaultOver,domeOver,roundWall,archFill,roundArch,TEMPLE} from './aritor-temple-kit.js';
 import {latrineDraw} from './aritor-latrine-kit.js';
@@ -306,6 +307,8 @@ export function civicFurnitureModel(){
   names.forEach((n,i)=>{k.push({x:(i%7)*3.6-11,z:(i/7|0)*4});const q=all[n](B,{L:n==='stall'?3:1.8,D:n==='stall'?2.4:0.7,w:1.8,y:0});if(q?.next)for(const s of q)void s;k.pop()});
   return catalogMesh(k.build());
 }
+// the living pipes (aritor-nimroot.js)
+export function nimrootModel(){const k=new Kit();nimrootDraw(brush(k,{seed:0.3,x:0,z:0},false));return catalogMesh(k.build())}
 // and the public restrooms' own, in rows (aritor-latrine-kit.js)
 export function latrineFurnitureModel(){
   const k=new Kit(),B=brush(k,{seed:0.3,x:0,z:0},false);B.R=mulberry32(5);
