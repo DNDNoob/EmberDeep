@@ -20,6 +20,7 @@
 //   mt.z > 0.5 marks a part of a shared template (roof, chimney, parapet, awning) shaped per lot from iC.w: see HOUSE_VS.
 //   uv and fc are computed here. lotLook(style,seed) gives the same materials and colors to meshes built by hand (near houses):
 //   build them with mat(look.wall.id,{color:look.wall.color,seed}) and win({bay:look.bay,floor:3.3,kind:look.kind}).
+import {GROUND_GLSL,GLOW_OF} from './country/glsl.js';
 import * as THREE from 'three';
 import {HEAD} from '../island/gpu.js';
 import {LIGHT,NOISE,BODY_DEFS} from '../island/light.js';
@@ -256,7 +257,8 @@ vec3 roomLight(Cell C,vec3 p,vec3 n,vec3 gn,vec3 v,vec3 al,float ro,vec3 spec,fl
   return al*light*(1.0-0.55*soot)+gloss*spec*(0.5+0.5*ao)+shaft*day;
 }`;
 const FS=`layout(location=0) out vec4 o;${NOISE}${LIGHT}
-uniform sampler2D uGlow,uHeight,uSign,uMural;uniform float uGlowK,uLit;in vec3 vP,vN,vC;in vec2 vUv;flat in vec4 vM,vF;
+uniform sampler2D uGlow,uHeight,uSign,uMural;${GROUND_GLSL}${GLOW_OF}
+uniform float uGlowK,uLit;in vec3 vP,vN,vC;in vec2 vUv;flat in vec4 vM,vF;
 const vec3 FAD=${v3(PALETTE.lamplight)},AMBER=vec3(1.0,0.50,0.15);
 // what surface() hands to the light: mode 0 opaque, 1 cloth and leaves, 2 metal
 struct Surf{vec3 al,n,em;float ro,f0,ao,sun;int mode;};
@@ -771,8 +773,7 @@ void main(){
   float lx=length(du1),ly=length(du2);fm=max(max(lx,ly),1e-4);fw=max(max(min(lx,ly),fm*0.30),1e-4);
   // noise on position needs the true footprint where uv is missing
   if(lx+ly<1e-7)fw=fm=length(fwidth(vP));
-  vec2 wuv=(vP.xz-vec2(${f(WORLD.x0)},${f(WORLD.z0)}))/${f(WORLD.size)};
-  hg=vP.y-textureLod(uHeight,wuv,0.0).r;
+  hg=vP.y-groundH(vP.xz);
   float room=roomOf();Cell C=Cell(vec2(0.0),vec4(0.0),-1,3.0,room,1.0);if(room>0.5)C=cellAt(vP,N,room,vM.w<1.5);
   Surf S=surface(vec3(dot(V,T),dot(V,B),dot(V,N)),vec3(dot(uSunDir,T),dot(uSunDir,B),dot(uSunDir,N)),vM.w>1.5,C);
   if(room>0.5){o=vec4(min(indoor(S,C,room),vec3(200.0)),1.0);return;}
@@ -794,7 +795,7 @@ void main(){
   // light bouncing off the sunlit street, and faddras light pooled below the lanterns
   c+=S.al*uSunCol*vec3(1.12,0.96,0.74)*(max(uSunDir.y,0.0)*0.95+0.05)*(0.060*upr+0.05*max(-N.y,0.0))*S.ao*cloudShade(vP);
   // (squared, so each pool keeps to its lantern and leaves the night between; amber in the red, so walls keep their own color)
-  float g=textureLod(uGlow,wuv,0.0).r,glow=g*(0.2+0.8*g)*uGlowK*exp(-max(hg,0.0)/4.2);
+  float g=glowOf(uGlow,vP.xz),glow=g*(0.2+0.8*g)*uGlowK*exp(-max(hg,0.0)/4.2);
   c+=(S.al+0.008)*mix(FAD,AMBER,0.45)*glow*(0.6+0.4*max(N.y,0.0))*10.0*S.ao;
   o=vec4(min(haze(c+S.em,vP),vec3(200.0)),1.0);
 }`;

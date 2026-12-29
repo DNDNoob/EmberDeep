@@ -9,7 +9,7 @@ import {createFlight,METAL_DRAGON as D} from '../src/flight.js';
 import {createDragonRide} from '../src/aritor/dragon-ride.js';
 import {dragonParts} from '../src/assets/metal-dragon.js';
 import {LOT} from '../src/aritor/plan.js';
-import {WORLD} from '../src/aritor/config.js';
+import {WORLD,LAND} from '../src/aritor/config.js';
 import {mulberry32} from '../src/lib/rng.js';
 import room from '../src/door-rooms/aritor.js';
 
@@ -42,7 +42,7 @@ const run=(F,s,it,each)=>{for(let i=0;i<s/DT;i++){const ev=F.step(DT,it);each?.(
   let turned=0;run(F,1,{turn:1},ev=>turned+=ev.turned);assert.ok(Math.abs(turned-D.stick)<0.1,'the turn stick swings the look');
   run(F,60,{rise:1});assert.ok(b.y<=D.ceiling+0.01&&b.y>D.ceiling-3,'a thousand feet and no more');
   run(F,3.5,{fwd:1,pitch:-0.9,yaw:0});assert.ok(F.speed>D.cruise*1.2,'a dive is faster');
-  run(F,150,{fwd:1,surge:true,yaw:0});assert.ok(b.z>=WORLD.z0-EDGE-1,'the lake wind holds at the edge');run(F,5,{fwd:1,yaw:Math.PI});assert.ok(b.z>WORLD.z0-EDGE+20,'and lets it go home');
+  run(F,150,{fwd:1,surge:true,yaw:0});assert.ok(b.z>=LAND.z0-EDGE-1&&b.z<LAND.z0,'the lake wind holds at the edge of the island\'s waters');run(F,5,{fwd:1,yaw:Math.PI});assert.ok(b.z>LAND.z0-EDGE+20,'and lets it go home');
   F.place({x:door.x,y:40,z:door.z-300,yaw:0});F.mode='fly';run(F,20,{rise:-1});assert.ok(b.y>A.tide+0.8&&b.y<A.tide+3.5,'over the lake it skims');assert.equal(F.land(),false,'and does not set down on water');assert.equal(F.mode,'fly');
   console.log('  flying ok');
 }

@@ -9,6 +9,7 @@ import {TREE,TREE_KINDS} from './plan.js';
 import {paintAtlas,treeGeometry,froughterGeometry,vineGeometry,flowerGeometry,smallGeometry,farGeometry,setDense,GREEN,BLOOMS,AW,AH,islandPlant,TALL_KINDS} from '../assets/aritor-plants.js';
 import {createGreenery} from './greenery.js';
 import {WORLD,PALETTE} from './config.js';
+import {GROUND_GLSL,GLOW_OF} from './country/glsl.js';
 import {hash2,valueNoise2} from '../lib/rng.js';
 import {TAU,clamp} from '../lib/math.js';
 
@@ -26,18 +27,23 @@ void main(){float c=cos(iB.x),s=sin(iB.x);vec3 q=position*iA.w;q.y*=iB.z;q.xz=ve
   if(aux.x>1.5&&aux.x<2.5)vC=uBloom[int(iB.w+0.5)];vT=uv;vA=vec4(aux.x,iB.y,position.y,0.0);
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}`;
 // far: three cards, shaped and colored by kind; instances near the player are left to the full meshes
-const FAR_VS=`${NOISE}${COMMON}uniform vec3 uNear;uniform vec4 uShape[6];uniform vec3 uTint[6];
+const FAR_VS=`${NOISE}${COMMON}uniform vec3 uNear;uniform vec2 uFar;uniform vec4 uShape[12];uniform vec3 uTint[12];
 in vec4 iA,iB;out vec3 vP,vN,vC;out vec2 vT;out vec4 vA;
-void main(){if(distance(iA.xz,uNear.xy)<uNear.z){gl_Position=vec4(2.0,2.0,2.0,1.0);return;}
+void main(){float away=distance(iA.xz,uNear.xy),keep=1.0;
+#ifdef COUNTRY
+  keep=1.0-smoothstep(uFar.x,uFar.y,away+(iB.y-0.5)*(uFar.y-uFar.x)*0.5);
+#endif
+  if(away<uNear.z||keep<0.02){gl_Position=vec4(2.0,2.0,2.0,1.0);return;}
   int k=int(iB.w+0.5);vec4 S=uShape[k];float a=iB.x+position.z,c=cos(a),s=sin(a);vec3 q;
   if(position.z<9.0){q=vec3(c*position.x*S.x,S.z+position.y*S.y,-s*position.x*S.x);}else{q=vec3(position.x*S.x*0.95,S.z+S.y*0.52,(position.y-0.5)*S.x*0.95);}
-  q*=iA.w;vec3 p=iA.xyz+q;vec3 out_=vec3(q.x,(q.y-(S.z+S.y*0.45)*iA.w)*1.2,q.z);vN=normalize(out_+vec3(0.0,0.6,0.0));
+  q*=iA.w*mix(0.4,1.0,keep);vec3 p=iA.xyz+q;vec3 out_=vec3(q.x,(q.y-(S.z+S.y*0.45)*iA.w)*1.2,q.z);vN=normalize(out_+vec3(0.0,0.6,0.0));
   vP=p;vC=uTint[k]*mix(0.8,1.2,iB.y);vT=k==5?vec2((1.0+uv.x)*0.25,(2.0+uv.y)/3.0):vec2((3.0+uv.x)*0.25,(1.0+uv.y)/3.0);vA=vec4(k==5?3.0:1.0,iB.y,position.y*6.0,1.0);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}`;
 const FS=`layout(location=0) out vec4 o;${NOISE}${LIGHT}
-uniform sampler2D uLeaf,uGlow,uHeight;uniform float uGlowK;in vec3 vP,vN,vC;in vec2 vT;in vec4 vA;
+uniform sampler2D uLeaf,uGlow,uHeight;uniform float uGlowK;${GROUND_GLSL}${GLOW_OF}
+in vec3 vP,vN,vC;in vec2 vT;in vec4 vA;
 void main(){
   vec3 N=normalize(vN),V=normalize(uCamPos-vP),al=vC,c;float dith=ign(gl_FragCoord.xy);
-  vec2 wuv=(vP.xz-vec2(${WORLD.x0.toFixed(1)},${WORLD.z0.toFixed(1)}))/${WORLD.size.toFixed(1)};float hg=vP.y-textureLod(uHeight,wuv,0.0).r;
+  float hg=vP.y-groundH(vP.xz);
   if(vA.x>0.5){
     vec4 t=texture(uLeaf,vT);vec2 du=dFdx(vT)*vec2(${AW}.0,${AH}.0),dv=dFdy(vT)*vec2(${AW}.0,${AH}.0);float lod=max(0.5*log2(max(max(dot(du,du),dot(dv,dv)),1e-6)),0.0);
     if(t.a*(1.0+lod*0.3)<0.4)discard;
@@ -56,18 +62,19 @@ void main(){
     float st=in2(vec2(vT.x*23.0,vT.y*2.3+vA.y*9.0)),sc=ifb(vec2(vT.x*9.0,vT.y*5.0));al*=0.45+0.8*st+0.35*sc;al=mix(al,vec3(0.07,0.09,0.025),smoothstep(0.55,0.75,ifb(vP.xz*1.7+vP.y))*smoothstep(2.5,0.3,hg)*0.7);
     float vis=sunVis(vP,N,dith)*cloudShade(vP);c=shade(al,N,V,0.9,0.02,mix(0.5,1.0,smoothstep(0.0,1.6,hg)),vis);
   }
-  c+=al*vec3(${PALETTE.faddras.map(v=>v.toFixed(3))})*textureLod(uGlow,wuv,0.0).r*uGlowK*exp(-max(hg,0.0)/6.5)*0.9;
+  c+=al*vec3(${PALETTE.faddras.map(v=>v.toFixed(3))})*glowOf(uGlow,vP.xz)*uGlowK*exp(-max(hg,0.0)/6.5)*0.9;
   o=vec4(min(haze(c,vP),vec3(200.0)),1.0);}`;
 const DEPTH_FS=`layout(location=0) out vec4 o;uniform sampler2D uLeaf;in vec2 vT;in vec4 vA;void main(){if(vA.x>0.5&&texture(uLeaf,vT).a<0.4)discard;o=vec4(1.0);}`;
 
-// far clump per kind: half width, height, foot; and its color
-const SHAPE=[[3.9,6.6,2.6],[3.9,4.2,6.4],[1.15,10.2,0.2],[2.8,3.8,1.0],[1.15,1.6,-0.1],[4.6,4.4,1.1]];
+// far clump per kind: half width, height, foot; and its color. From 6 on: the country's (country/trees.js FAR_KIND)
+const SHAPE=[[3.9,6.6,2.6],[3.9,4.2,6.4],[1.15,10.2,0.2],[2.8,3.8,1.0],[1.15,1.6,-0.1],[4.6,4.4,1.1],[7.6,11.4,4.2],[6.2,4.4,11.2],[2.3,2.9,1.3],[2.2,2.8,1.2],[2.3,17.5,1.6],[1.5,17.6,0.4]];
+const FARTINT=['broad','pine','cypress','olive','bush','froughter','broad2','pine','olive','broad2','broad2','cypress'];
 // the atlas, the materials and instanced draws that both the city's trees and the gardens' are made of
 function leafKit(materials){
   const atlas=paintAtlas(),mats=[],geos=[],U={...materials.U,uLeaf:{value:atlas},uNear:{value:new THREE.Vector3(0,0,-1)},uBloom:{value:BLOOMS.map(c=>new THREE.Vector3(...c))},
-    uShape:{value:SHAPE.map(s=>new THREE.Vector4(...s,0))},uTint:{value:['broad','pine','cypress','olive','bush','froughter'].map(k=>new THREE.Vector3(...(GREEN[k]||[0.085,0.15,0.055])))}};
+    uShape:{value:SHAPE.map(s=>new THREE.Vector4(...s,0))},uFar:{value:new THREE.Vector2(1e6,1e6)},uTint:{value:FARTINT.map(k=>new THREE.Vector3(...(GREEN[k]||[0.085,0.15,0.055])))}};
   const mk=(vs,fs,D={})=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+vs,fragmentShader:HEAD+fs,uniforms:U,defines:{...BODY_DEFS,...D},side:THREE.DoubleSide});mats.push(m);return m};
-  const mat=mk(VS,FS),depth=mk(VS,DEPTH_FS),farMat=mk(FAR_VS,FS);
+  const mat=mk(VS,FS),depth=mk(VS,DEPTH_FS),farMat=mk(FAR_VS,FS),countryFar=()=>mk(FAR_VS,FS,{COUNTRY:1});
   const casters=[];   // (shade.js)
   // an instanced draw with its own buffers over a shared mesh
   const batch=(g,material,cap,into)=>{
@@ -80,7 +87,7 @@ function leafKit(materials){
       push(d,o){if(this.n>=cap)return;const k=this.n++*4;for(let i=0;i<4;i++){A.array[k+i]=d[o+i];B.array[k+i]=d[o+4+i]}},
       end(){m.visible=this.n>0;ig.instanceCount=this.n;if(this.n){for(const a of [A,B]){a.clearUpdateRanges();a.addUpdateRange(0,this.n*4);a.needsUpdate=true}}}};
   };
-  return {atlas,U,mat,depth,farMat,mats,geos,batch,casters,dispose(){for(const g of geos)g.dispose();for(const m of mats)m.dispose();atlas.dispose()}};
+  return {atlas,U,countryFar,mat,depth,farMat,mats,geos,batch,casters,dispose(){for(const g of geos)g.dispose();for(const m of mats)m.dispose();atlas.dispose()}};
 }
 
 /* ---------- the palace gardens' planting ---------- */
@@ -157,9 +164,9 @@ export function createTrees({P,materials,quality='high'}){
     V[i]=base[k]+(VAR[TREE_KINDS[k]]>1?(h<0.5?0:1):0);
     const key=hkey(Math.floor(T[o]/HC),Math.floor(T[o+2]/HC));if(!hash.has(key))hash.set(key,[]);hash.get(key).push(i);
   }
-  const nearB=[],midB=[],shadowB=[];
+  const nearB=[],midB=[],shadowB=[],shapes=[];   // (shapes: country/trees.js plants its own with them)
   for(const k of TREE_KINDS)for(let v=0;v<VAR[k];v++){
-    setDense(DENSE);const g0=treeGeometry(k,v,0);setDense(1);const g1=treeGeometry(k,v,1);geos.push(g0,g1);
+    setDense(DENSE);const g0=treeGeometry(k,v,0);setDense(1);const g1=treeGeometry(k,v,1);geos.push(g0,g1);shapes.push({k,v,g0,g1});
     nearB.push(batch(g0,mat,700,group));shadowB.push(v?shadowB.at(-1):batch(g1,depth,1800,shadowGroup));
     if(!v&&(k==='bush'||k==='olive'))shadowB.at(-1).m.layers.set(3);
     midB.push(v?midB.at(-1):batch(g1,mat,3500,group));   // past the near ring one shape a kind: turn, size and tint tell them apart
@@ -197,7 +204,7 @@ export function createTrees({P,materials,quality='high'}){
     const h=hash2(i,j*3+1),x=(i+hash2(i,j+11))*size,z=(j+hash2(i+7,j))*size,d=Math.hypot(x-cx,z-cz);
     const c=P.coverAt(x,z,cv),wood=c[2]>0.55,green=c[1]>0.55&&c[0]<0.35;if(!wood&&!green)return;
     const y=P.heightAt(x,z);if(y<1.3||P.deckAt(x,z)!==null)return;   // nothing grows up through stairs or a floor
-    const gi=Math.floor((x-WORLD.x0)/4),gj=Math.floor((z-WORLD.z0)/4);if(P.road[2*(gj*1920+gi)]>190)return;if(wood&&pathDist(x,z)<(size===4?3.4:1.9))return;
+    if(P.roadAt(x,z)>190||P.sownAt?.(x,z))return;if(wood&&pathDist(x,z)<(size===4?3.4:1.9))return;
     let kind,s;
     let fade=0;
     if(size===4){   // bigger things
@@ -239,7 +246,7 @@ export function createTrees({P,materials,quality='high'}){
     for(const [batches,key] of [[nearB,'near'],[new Set(midB),'mid'],[small,'under']])for(const B of batches){B.end();stats[key]+=B.n;stats.tris+=B.n*B.tris}
   };
   return {
-    group,shadowGroup,update,stats,green,casters:K.casters,materials:[mat,farMat],records:T,get under(){return under},
+    group,shadowGroup,update,stats,green,kit:K,shapes,casters:K.casters,materials:[mat,farMat],records:T,get under(){return under},
     addTo(scene,shadowScene){scene.add(group);shadowScene.add(shadowGroup)},
     dispose(){green.dispose();K.dispose();group.removeFromParent();shadowGroup.removeFromParent()},
   };

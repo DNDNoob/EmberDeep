@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {Kit} from '../assets/aritor-kit.js';
 import {homeModel,doorLeaf} from '../assets/aritor-homes.js';
 import {homeOf,homePlan,homePhysics,openHome,closeHome,lotToWorld,lotLocal,T} from './homes.js';
-import {chunkAt,CHUNK,CHUNKS,WORLD} from './config.js';
+import {chunkAt,chunkIJ,CHUNK,WORLD} from './config.js';
 import {LOT} from './plan.js';
 
 const MAKE=40,KEEP=70,MAX=56;
@@ -22,7 +22,7 @@ export function createHomes({P,materials}){
   const look=eye=>{
     want=[];
     for(let j=Math.floor((eye.z-MAKE-20-WORLD.z0)/CHUNK);j<=(eye.z+MAKE+20-WORLD.z0)/CHUNK;j++)for(let i=Math.floor((eye.x-MAKE-20-WORLD.x0)/CHUNK);i<=(eye.x+MAKE+20-WORLD.x0)/CHUNK;i++){
-      if(i<0||j<0||i>=CHUNKS||j>=CHUNKS)continue;const [start,n]=P.lotsOf[j*CHUNKS+i]||[0,0];
+      const [start,n]=P.lotsOf[chunkIJ(i,j)]||[0,0];
       for(let q=start;q<start+n;q++){
         const o=q*LOT,L=P.lots;if(Math.abs(L[o]-eye.x)>MAKE+20||Math.abs(L[o+1]-eye.z)>MAKE+20||made.has(q))continue;
         const h=homeOf(P,q);if(!h)continue;const [x,z]=doorAt(h),d=Math.hypot(x-eye.x,z-eye.z);if(d<MAKE)want.push([d,h]);

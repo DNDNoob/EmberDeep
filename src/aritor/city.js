@@ -7,6 +7,8 @@ import {createAritor} from './world.js';
 import {createMaterials} from './material.js';
 import {createHouses} from './houses.js';
 import {createTrees} from './trees.js';
+import {createCountryTrees} from './country/trees.js';
+import {createCrops} from './country/crops.js';
 import {createStream,frameBudget} from './stream.js';
 import {createPlaces} from './places.js';
 import {createLife} from './life.js';
@@ -34,11 +36,11 @@ export const warmCity=()=>loadPlan();
 
 export function createCity({renderer,quality='high',progress=()=>{},pause=()=>new Promise(r=>setTimeout(r)),slice=()=>24,plan,overrides}){
   const Q={...QUALITY[quality],...overrides};
-  let W=null,M=null,H=null,T=null,S=null,PL=null,L=null,IN=null,HM=null,RL=null,ID=null,CV=null,IS=null,FE=null,CA=null,QV=null,gone=false,mark=performance.now();
+  let W=null,M=null,H=null,T=null,S=null,PL=null,L=null,IN=null,HM=null,RL=null,ID=null,CV=null,IS=null,FE=null,CA=null,QV=null,CT=null,CR=null,gone=false,mark=performance.now();
   const C={ready:false,Q};
   // hand the page back whenever a slice has run long
   const breathe=async(p,label)=>{if(p!==undefined)progress(p,label);if(performance.now()-mark>slice()){await pause();mark=performance.now();if(gone)throw Object.assign(new Error('city dropped'),{dropped:true})}};
-  const free=()=>{S?.dispose();L?.dispose();IN?.dispose();HM?.dispose();CV?.dispose();IS?.dispose();FE?.dispose();CA?.dispose();QV?.dispose();PL?.dispose();T?.dispose();H?.dispose();M?.dispose();W?.dispose();S=QV=L=IN=HM=CV=IS=FE=CA=PL=T=H=M=W=C.W=null;C.ready=false};
+  const free=()=>{S?.dispose();CT?.dispose();CR?.dispose();L?.dispose();IN?.dispose();HM?.dispose();CV?.dispose();IS?.dispose();FE?.dispose();CA?.dispose();QV?.dispose();PL?.dispose();T?.dispose();H?.dispose();M?.dispose();W?.dispose();S=CT=CR=C.country=QV=L=IN=HM=CV=IS=FE=CA=PL=T=H=M=W=C.W=null;C.ready=false};
 
   // spawn: {x,z} where the player will stand; eye: a Vector3 at that spot; step: the dial's count; state: the moment, if the clock has its own
   const at=v=>typeof v==='number'?skyState(v):v;
@@ -54,6 +56,8 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
       for(const q of M.paintSacred(renderer)){void q;await breathe()}
       H=C.houses=createHouses({P,materials:M,quality});await breathe(0.66);
       T=C.trees=createTrees({P,materials:M,quality});await breathe(0.7);
+      // the woods, orchards, vines and hedges of the country (country/)
+      if(P.growth){CT=C.country=createCountryTrees({P,trees:T,growth:P.growth,quality});CR=C.crops=createCrops({trees:T,growth:P.growth,quality});await breathe(0.71)}
       S=C.stream=createStream({...H.hooks,near:Q.near,cache:Q.keep,budgetMs:Q.build});
       PL=C.places=createPlaces({P,materials:M,light:W.light,quality,ownStream:true});
       IS=C.isles=createIsles({P,materials:M,quality});PL.isleUp=IS.up;IS.addTo(W.scene,W.shadowScene);FE=C.ferries=createFerries({P,materials:M,quality});PL.ferries=FE;FE?.addTo(W);for(const _ of IS.warm()){void _;await breathe()}
@@ -71,7 +75,7 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
       // the landmarks and everything standing near the door
       for(let still=0,was=-1;still<12;){PL.update(0,0,eye,W);const n=PL.stats.built+PL.stats.chunks*1000;still=PL.ready&&n===was?still+1:0;was=n;await breathe(0.75,'The great houses')}
       while(!S.ready(Q.near,eye.x,eye.z)){S.update(eye.x,eye.z,0,0);await breathe(0.86,'The streets')}
-      IN.flush(eye,W);CA?.flush();HM.flush(eye);CV.flush(eye);IS.flush(eye);QV.flush(eye,W);RL.update(0,eye);
+      CT?.flush(eye);IN.flush(eye,W);CA?.flush();HM.flush(eye);CV.flush(eye);IS.flush(eye);QV.flush(eye,W);RL.update(0,eye);
       C.ready=true;progress(0.92,'The beach');
     }catch(e){if(gone||e.dropped)return free();throw e}
   };
@@ -84,7 +88,7 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
   C.update=(dt,cam,look)=>{
     if(!C.ready)return;const e=cam.position;
     let vx=0,vz=0;if(dt>0&&Math.hypot(e.x-lx,e.z-lz)<40){vx=(e.x-lx)/dt;vz=(e.z-lz)/dt}lx=e.x;lz=e.z;
-    copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);IN.update(dt,W.time,e,W,frame);HM.update(dt,e,frame);CV.update(dt,e,frame);IS.update(dt,e,frame);RL.update(dt,e);W.indoor=ID.update(e);cam.getWorldDirection(view);view.edge=edgeOf(cam);PL.update(dt,W.time,e,W,frame,view);FE?.update(dt,e,W,frame,L);CA?.update(dt,e,W,L);QV.update(dt,e,W);L.update(dt,W.time,e,W,look??view,view.edge);
+    copyLight();H.update(e);T.update(e,cam);CT?.update(e,cam);CR?.update(e);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);IN.update(dt,W.time,e,W,frame);HM.update(dt,e,frame);CV.update(dt,e,frame);IS.update(dt,e,frame);RL.update(dt,e);W.indoor=ID.update(e);cam.getWorldDirection(view);view.edge=edgeOf(cam);PL.update(dt,W.time,e,W,frame,view);FE?.update(dt,e,W,frame,L);CA?.update(dt,e,W,L);QV.update(dt,e,W);L.update(dt,W.time,e,W,look??view,view.edge);
   };
   C.render=(cam,dt,w,h)=>W&&W.render(cam,dt,w,h,null);
   // (the full people of the crowd are only there to be warmed)

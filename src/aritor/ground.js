@@ -10,16 +10,17 @@ import {N,CELL,WORLD} from './config.js';
 import {RING,RING_W,APEX_W,ROADS,WALL} from './map.js';
 import {districtAt} from './town.js';
 import {clamp,smoothstep} from '../lib/math.js';
+import {ATLAS,GROUND_GLSL,GLOW_OF} from './country/glsl.js';
+import {atlasOf} from './country/maps.js';
 
-const HALFN=112,CELL0=0.5,SEA=-30,SHADOW_N=36,SHADOW_CELL=1;
+const HALFN=112,CELL0=0.5,SHADOW_N=36,SHADOW_CELL=1;
 export const MAP_CENTER=[WORLD.x0+WORLD.size/2,WORLD.z0+WORLD.size/2,WORLD.size];
 const V4=`vec4(${MAP_CENTER.join('.0,')}.0,0.0)`;
-// height of the land anywhere (needs uHeight); outside the plan's square there is only lake bed and backdrop
-export const HGT=`uniform sampler2D uHeight;
-float groundH(vec2 p){vec2 u=(p-${V4}.xy)/${V4}.z+0.5;return any(greaterThan(abs(u-0.5),vec2(0.4999)))?${SEA}.0:textureLod(uHeight,u,0.0).r;}`;
+// height of the land anywhere (country/glsl.js)
+export const HGT=`uniform sampler2D uHeight;${GROUND_GLSL}${GLOW_OF}`;
 // faddras light pooled on the ground, for anything standing on it (needs HGT, uGlowT, uGlowK, uLampCol): add albedo*glowAt(p) to the color
 export const GLOW_GLSL=`uniform sampler2D uGlowT;uniform float uGlowK;
-vec3 glowAt(vec3 p){if(uGlowK<0.001)return vec3(0.0);vec2 u=(p.xz-${V4}.xy)/${V4}.z+0.5;float g=textureLod(uGlowT,u,0.0).r;return mix(uLampCol,vec3(1.0,0.50,0.15),0.45)*uGlowK*g*(0.2+0.8*g)*8.5*exp(-max(p.y-groundH(p.xz),0.0)/3.2);}`;
+vec3 glowAt(vec3 p){if(uGlowK<0.001)return vec3(0.0);float g=glowOf(uGlowT,p.xz);return mix(uLampCol,vec3(1.0,0.50,0.15),0.45)*uGlowK*g*(0.2+0.8*g)*8.5*exp(-max(p.y-groundH(p.xz),0.0)/3.2);}`;
 
 const westOfWall=(x,z)=>{for(let i=1;i<WALL.length;i++){const [ax,az]=WALL[i-1],[bx,bz]=WALL[i];if(z>=Math.min(az,bz)&&z<=Math.max(az,bz))return x<ax+(bx-ax)*(z-az)/(bz-az||1)-14}return x<WALL[WALL.length-1][0]-14&&z>WALL[WALL.length-1][1]};
 
@@ -55,9 +56,9 @@ export function*planMapSteps(P){
     // the slums and the far south arm have earth lanes, not cobbles
     const kind=districtAt(P.seed,x,z);field[k+1]=kind==='slum'||kind==='south'?255:0;
     const t_=PAVING[kind],o=(j*Q+i)*4;for(let c=0;c<3;c++)pave[o+c]=t_[c]*128;pave[o+3]=t_[3]*255}if((j&31)===31)yield}
-  const t=(a,f,type,o)=>dataTex(a,N,N,f,type,o);
+  const all=yield*atlasOf(P,H,s),t=(a,f,type,o)=>dataTex(a,N,N,f,type,o);
   return {
-    height:t(H,THREE.RedFormat,THREE.FloatType),grad:t(g,THREE.RGFormat,THREE.HalfFloatType,mip),shore:t(s,THREE.RGBAFormat,THREE.HalfFloatType),
+    height:dataTex(all.height,ATLAS.w,ATLAS.h,THREE.RedFormat,THREE.FloatType),grad:t(g,THREE.RGFormat,THREE.HalfFloatType,mip),shore:dataTex(all.shore,ATLAS.w,ATLAS.h,THREE.RGBAFormat,THREE.HalfFloatType),
     cover:t(P.cover,THREE.RGBAFormat,THREE.UnsignedByteType,mip),road:t(P.road,THREE.RGFormat,THREE.UnsignedByteType,mip),glow:t(P.glow,THREE.RedFormat,THREE.UnsignedByteType,mip),
     way:t(way,THREE.RedFormat,THREE.HalfFloatType),field:dataTex(field,Q,Q,THREE.RGFormat,THREE.UnsignedByteType),pave:dataTex(pave,Q,Q,THREE.RGBAFormat,THREE.UnsignedByteType),
   };
@@ -70,7 +71,7 @@ const PAVING={old:[1.12,0.90,0.70,0],gate:[1.02,0.98,0.90,0.5],harbor:[0.82,0.93
 const VS=half=>`${CLIP(half)}
 uniform vec3 uCamPos;uniform sampler2D uGrad,uCover;${HGT}${NOISE}
 out vec3 vP;out vec2 vB;
-void main(){float c;vec2 p=clipXZ(position,uGridAt,c);vec3 q=vec3(p.x,groundH(p),p.y);
+void main(){float c;vec2 p=clamp(clipXZ(position,uGridAt,c),vec2(${WORLD.x0}.0,${WORLD.z0}.0),vec2(${WORLD.x0+WORLD.size}.0,${WORLD.z0+WORLD.size}.0));vec3 q=vec3(p.x,groundH(p),p.y);   // (beyond the city's square the country has its own land: country/ground.js)
   // break a cliff face out of the smooth height map: push it in and out by ledges and ribs
   vec2 s=textureLod(uGrad,(p-${V4}.xy)/${V4}.z+0.5,0.0).rg;float k=max(smoothstep(1.0,2.4,length(s)),0.22*smoothstep(0.62,0.95,length(s)))*step(c,6.0);
   // in the town, where people walk along the foot of it, hardly at all
@@ -313,7 +314,7 @@ export function createGround({P,light,textures,caustic,levels=10,half=HALFN,maps
     return [new THREE.Vector4(p.x+(lz??0)*s,p.z+(lz??0)*c,c,s),lz?new THREE.Vector2(48,60):new THREE.Vector2(p.w/2,p.d/2)]};
   const sq=floor_('square'),fore=floor_('palace',-250);
   const U={...light.U,uSq:{value:sq[0]},uSqHalf:{value:sq[1]},uFore:{value:fore[0]},uForeHalf:{value:fore[1]},uGridAt:at,uGrad:{value:maps.grad},uCover:{value:maps.cover},uRoad:{value:maps.road},uWay:{value:maps.way},uField:{value:maps.field},uPave:{value:maps.pave},uCaustic:{value:caustic},tCol:{value:textures.color},tNor:{value:textures.normal},
-    uShoreT:water.uShoreT||{value:maps.shore},uMap:water.uMap||{value:new THREE.Vector4(...MAP_CENTER,0)},uTide:water.uTide||{value:0},uSurf:water.uSurf||{value:0.6}};
+    uShoreT:water.uShoreT||{value:maps.shore},uMap:water.uMap||{value:new THREE.Vector4(...MAP_CENTER,0)},uTide:water.uTide||{value:0},uSurf:water.uSurf||{value:0.6},uBlock:water.uBlock||{value:new THREE.Vector4(1e6,1e6,1,1)},uBlockUV:water.uBlockUV||{value:new THREE.Vector4(0,1,1,1)}};
   const head=HEAD+'uniform vec2 uGridAt;\n',low=clipGrid(SHADOW_N,Math.max(6,levels-4),SHADOW_CELL);
   const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:head+VS(half),fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+FS,uniforms:U,defines:{...BODY_DEFS,LAKE:1}});
   const dep=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:head+DVS,fragmentShader:HEAD+'layout(location=0) out vec4 o;void main(){o=vec4(1.0);}',uniforms:U,side:THREE.DoubleSide});

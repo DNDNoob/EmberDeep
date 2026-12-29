@@ -11,7 +11,8 @@
 //   F.land(): come down to the nearest good spot, false if there is none; any stick but down takes the reins back
 //   ev {tookOff,landed (speed it touched at),bump (0..1),turned: radians the turn stick swung the look}
 //
-// air: floor(x,z,out?)  the highest thing under a craft at (x,z), water included       clear(x,z) how far above it to stay (waves, roofs)
+// air: ceiling?(x,z)  how high one may go there, where that is not the profile's own
+//      floor(x,z,out?)  the highest thing under a craft at (x,z), water included       clear(x,z) how far above it to stay (waves, roofs)
 //      spot(x,z,yaw)    the nearest place to set down -> {x,y,z, maybe yaw,pitch,roll} or null           push(b) -> how strongly the edge of the world holds: writes
 //                                                                                     b.vx, b.vz; optional
 import {clamp} from './lib/math.js';
@@ -69,7 +70,7 @@ export function createFlight(C,air,at={}){
     else along=Math.abs(along)<0.4?0:along*Math.exp(-C.coast*dt)-Math.sign(along)*Math.min(Math.abs(along),2.4*dt);
     if(along>3)along=clamp(along-C.weight*Math.sin(b.pitch)*dt,0,C.dive);
     // rising and sinking, held to the ceiling
-    const room=clamp((C.ceiling-b.y)/14,0,1);lift=damp(lift,u>0?u*C.lift*room:u*C.sink,C.liftEase,dt);
+    const top_=air.ceiling?.(b.x,b.z)??C.ceiling,room=clamp((top_-b.y)/14,0,1);lift=damp(lift,u>0?u*C.lift*room:u*C.sink,C.liftEase,dt);
     if((fresh-=dt)>0)lift=Math.max(lift,C.takeoff*0.8);
     const cp=Math.cos(b.pitch),wx=Math.sin(b.yaw)*cp*along,wz=-Math.cos(b.yaw)*cp*along,wy=Math.sin(b.pitch)*along;
     const k=1-Math.exp(-C.grip*dt);b.vx+=(wx-b.vx)*k;b.vz+=(wz-b.vz)*k;b.vy=damp(b.vy,(wy>0?wy*room:wy)+lift,C.grip*1.6,dt);
@@ -110,7 +111,7 @@ export function createFlight(C,air,at={}){
     b.x=x;b.z=z;
     const low=need(x,z);
     if(ny<low){ny=Math.max(ny,Math.min(low,b.y+22*dt));if(b.vy<0){if(b.vy<-9)ev.bump=Math.max(ev.bump,clamp(-b.vy/40,0,1));b.vy=0;lift=Math.max(0,lift)}}
-    if(ny>C.ceiling){ny=C.ceiling;b.vy=Math.min(0,b.vy)}
+    {const c=air.ceiling?.(x,z)??C.ceiling;if(ny>c){ny=c;b.vy=Math.min(0,b.vy)}}
     b.y=ny;
   }
   F.step=(dt,it={})=>{

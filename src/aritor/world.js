@@ -11,10 +11,12 @@ import {QUALITY,PALETTE,WORLD} from './config.js';
 import {SUN_HALF,drawnSizes,skyAtTime} from './hours.js';
 import {cullGrid,waterIn} from './clipcull.js';
 import {createGround,planMapSteps,MAP_CENTER} from './ground.js';
+import {createCountryGround,cityIn,lakeIn} from './country/ground.js';
+import {LAND_BOX,LAND_UV} from './country/glsl.js';
 import {clamp,smoothstep,mix as lerp,TAU} from '../lib/math.js';
 import {valueNoise2} from '../lib/rng.js';
 
-export const CAMERA={near:0.12,far:14000,fov:72};
+export const CAMERA={near:0.12,far:21000,fov:72};
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),V3=a=>new THREE.Vector3(...a);
 const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=i/b|0}return r};
 
@@ -154,7 +156,7 @@ const blend=(a,b,k,o)=>{for(const key in a){const x=a[key],y=b[key];
     if(typeof x==='number')o[key]=x+(y-x)*k;else{(o[key]??=x.clone()).copy(x).lerp(y,k);if(DIRS.has(key)){if(o[key].lengthSq()<1e-6)o[key].y=1;o[key].normalize()}}}
   return o};
 
-// ---- the far shore: the rest of Setil and the mainland round the lake
+// ---- the far shore: the mainland round the lake
 const BVS=`uniform vec3 uCamPos;in vec3 color;in float aFar;out vec3 vP,vN,vC;out float vF;
 void main(){vP=position;vN=normal;vC=color;vF=aFar;vec3 p=position;float d=length(p.xz-uCamPos.xz);p.y-=d*d/12742000.0;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}`;
 const BFS=`${NOISE}${LIGHT}
@@ -163,38 +165,22 @@ in vec3 vP,vN,vC;in float vF;
 void main(){vec3 n=normalize(vN);float a=ifb(vP.xz*0.021),b=ifb(vP.xz*0.004+5.0);
   // canopy and field edges, standing in for what is too far to model
   vec3 al=vC*(0.55+0.9*a)*(0.8+0.4*b);n=normalize(n+vec3(in2(vP.xz*0.06)-0.5,0.0,in2(vP.xz*0.06+9.0)-0.5)*0.9);
-  // close by the square's edge a flyer looks straight down on it: earth, fields and single trees like the land inside
-  float out_=length(max(max(vec2(${WORLD.x0}.0,${WORLD.z0}.0)-vP.xz,vP.xz-vec2(${WORLD.x0+WORLD.size}.0,${WORLD.z0+WORLD.size}.0)),0.0)),close=(1.0-vF)*smoothstep(2200.0,500.0,out_)*smoothstep(2.5,5.0,vP.y);
-  if(close>0.0){vec2 q=vP.xz/vec2(90.0,64.0)+in2(vP.xz*0.01)*0.8,i=floor(q);float k=ih(i),fw=max(fwidth(vP.x),fwidth(vP.z));
-    vec3 land=mix(vec3(0.17,0.115,0.055),vec3(0.085,0.12,0.035),smoothstep(0.35,0.7,b))*(0.8+0.4*a);if(k>0.82)land=mix(vec3(0.33,0.25,0.09),vec3(0.11,0.17,0.045),ih(i+7.0))*(0.85+0.3*a);
-    vec2 t=vP.xz/11.0,j=floor(t);float r=ih(j+31.0),dot_=step(0.55-0.3*in2(vP.xz*0.006),r)*smoothstep(0.42,0.28,length(fract(t)-0.5-(vec2(ih(j+3.0),ih(j+5.0))-0.5)*0.5));
-    land=mix(land,vec3(0.035,0.09,0.018),mix(dot_*step(k,0.82),0.18,smoothstep(3.0,9.0,fw)));al=mix(al,land*2.1,close);}
   vec3 c=al*(uSunCol*max(dot(n,uSunDir),0.0)+skyLight(n));c=haze(c,vP);
   // the green haze that far lands are lost in
   float l=dot(c,vec3(0.3,0.55,0.15));c=mix(c,l*vec3(0.78,1.12,0.92),vF*0.6);
   c*=mix(1.0,0.35,uNight*vF);   // far lands are dark shapes against the evening
   o=vec4(c,1.0);}`;
 const fbm=(x,z,s)=>valueNoise2(x,z,s)*0.55+valueNoise2(x*2.1,z*2.1,s+1)*0.29+valueNoise2(x*4.3,z*4.3,s+2)*0.16;
-function backdrop(P){
+function backdrop(){
   const pos=[],col=[],far=[],idx=[];
   const vert=(x,y,z,c,f)=>{pos.push(x,y,z);col.push(...c);far.push(f);return pos.length/3-1};
   const grid=(nu,nv,at)=>{const base=[];for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){const [x,y,z,c,f]=at(i/nu,j/nv);base.push([vert(x,y,z,c,f),y])}
     for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){const a=base[j*(nu+1)+i],b=base[j*(nu+1)+i+1],c=base[(j+1)*(nu+1)+i],d=base[(j+1)*(nu+1)+i+1];if(Math.max(a[1],b[1],c[1],d[1])<-3)continue;idx.push(a[0],c[0],b[0],b[0],c[0],d[0])}};
-  const wood=[0.028,0.065,0.02],fieldA=[0.16,0.17,0.055],fieldB=[0.28,0.22,0.09],sand=[0.5,0.44,0.32];
-  const hills=(x,z)=>{const n=fbm(x/1500,z/1500,11),r=fbm(x/520,z/520,23);return 4+Math.max(0,n-0.34)*330+r*r*46};
-  const cover=(x,z,h)=>{const w=fbm(x/700,z/700,5),f=valueNoise2(x/240,z/240,41);return h<2.5?sand:w>0.5?wood:f>0.55?fieldA:f>0.4?fieldB:[0.07,0.13,0.03]};
-  // Setil west of the city's square: it meets the plan's own ground at the edge and climbs into round hills
-  // its north coast falls away to the southwest, so that from the arrival beach the sun goes down into open water
-  const X0=WORLD.x0,coast=x=>-1404+(valueNoise2(x/1700,0,3)-0.5)*900*smoothstep(0,2500,X0-x)+smoothstep(300,5000,X0-x)*500;
-  grid(110,150,(u,v)=>{const x=X0-Math.pow(u,1.5)*11500,z=-4200+v*15500,d=X0-x,edge=P.heightAt(X0+3,clamp(z,WORLD.z0+3,WORLD.z0+WORLD.size-3));
-    const inland=smoothstep(-40,500,z-coast(x)),k=smoothstep(0,1000,d),h=lerp(edge,lerp(-30,hills(x,z),inland),k)+(k>0.1?valueNoise2(x/46,z/46,7)*7*inland:0);
-    return [x,h,z,cover(x,z,h),0]});
-  // and south of it, on the west side only
-  grid(60,40,(u,v)=>{const x=X0+u*2600,z=WORLD.z0+WORLD.size+v*7200,d=z-WORLD.z0-WORLD.size,edge=P.heightAt(x,WORLD.z0+WORLD.size-3),inland=smoothstep(-200,500,-3000-d*0.12-x);
-    const h=lerp(edge,lerp(-30,hills(x,z),inland),smoothstep(0,700,d));return [x,h,z,cover(x,z,h),0]});
+  const wood=[0.028,0.065,0.02];
   // the mainland: a long low shore all round the north, east and south
   const C=[MAP_CENTER[0],MAP_CENTER[1]];
-  grid(420,7,(u,v)=>{const a=(-0.33+u*1.1)*TAU/2,side=smoothstep(0,0.06,u)*smoothstep(1,0.94,u),r0=9400+(fbm(u*14,0,61)-0.5)*2600,r=r0+v*4200;
+  // (it begins well east of Setil's own north coast)
+  grid(380,7,(t,v)=>{const u=0.11+t*0.89,a=(-0.33+u*1.1)*TAU/2,side=smoothstep(0,0.07,t)*smoothstep(1,0.94,t),r0=9400+(fbm(u*14,0,61)-0.5)*2600,r=r0+v*4200;
     const x=C[0]+Math.sin(a)*r,z=C[1]-Math.cos(a)*r;const crest=(30+Math.pow(fbm(u*30,v*2.5,71),2)*520+fbm(u*120,v*9,83)*60)*side;
     const h=v===0?-6:v>0.99?-6:crest*Math.sin(Math.PI*Math.min(1,v*0.92+0.05));return [x,h,z,wood,1]});
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pos),3));g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(col),3));g.setAttribute('aFar',new THREE.BufferAttribute(new Float32Array(far),1));
@@ -202,7 +188,7 @@ function backdrop(P){
 }
 
 // the lake: a short fetch, so small waves, and fresh blue-green water
-const LAKE={map:MAP_CENTER,wind:[4.3,3.5,2.5],amp:[0.0036,0.0040,0.0048],dir:[0.34,0.94],chop:1.0,surf:0.6,absorb:[0.50,0.095,0.085],shallow:[0.005,0.100,0.098],deep:[0.004,0.042,0.058]};
+const LAKE={map:MAP_CENTER,block:LAND_BOX,blockUV:LAND_UV,wind:[4.3,3.5,2.5],amp:[0.0036,0.0040,0.0048],dir:[0.34,0.94],chop:1.0,surf:0.6,absorb:[0.50,0.095,0.085],shallow:[0.005,0.100,0.098],deep:[0.004,0.042,0.058]};
 
 export async function createAritor({renderer,quality='high',plan,progress=()=>{},pause=()=>new Promise(r=>setTimeout(r)),slice=()=>24,overrides={}}){
   const Q={...QUALITY[quality],...overrides},W={Q,time:0,frame:0,plan};
@@ -231,13 +217,17 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   const scene=W.scene=new THREE.Scene(),shadowScene=W.shadowScene=new THREE.Scene(),wet=W.wet=new THREE.Scene();
   const ocean=W.ocean=createOcean(renderer,{light,maps,n:Q.fft,ssr:Q.ssr,levels:10,cell:0.25,lake:LAKE});ocean.U.uNight={value:0};await ease(0.5,'lake');wet.add(ocean.mesh);
   const ground=W.ground=createGround({half:{low:72,medium:88,high:112}[quality]||112,P:plan,light,textures:tex,caustic:caus.texture,levels:Q.levels,maps,water:ocean.U});scene.add(ground.mesh);shadowScene.add(ground.shadow);
-  const bg=backdrop(plan),bm=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+BVS,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+BFS,uniforms:U,defines:{...BODY_DEFS},side:THREE.DoubleSide});
+  // the country beyond the city's square, on a grid of its own (country/ground.js)
+  let country=null;{const it=createCountryGround({P:plan,light,textures:tex,levels:10,half:{low:56,medium:72,high:72}[quality]||72,water:ocean.U});for(;;){const r=it.next();if(r.done){country=r.value;break}await ease(0.58,'lake')}}W.country=country;scene.add(country.mesh);
+  const bg=backdrop(),bm=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+BVS,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+BFS,uniforms:U,defines:{...BODY_DEFS},side:THREE.DoubleSide});
   const back=W.backdrop=new THREE.Mesh(bg,bm);back.frustumCulled=false;scene.add(back);await ease(0.6,'lake');
     // the two clip grids, coarser on lesser machines, in wedges that are culled (clipcull.js). The island's ocean and our land both ship at
   // their High size
   let top=8;for(let i=0;i<plan.height.length;i+=7)top=Math.max(top,plan.height[i]);
-  const lake=cullGrid(ocean.mesh,{y0:-10,y1:4,was:88,half:{low:48,medium:64}[quality]||88,cell:0.25,levels:10,wet:waterIn(plan.height)});
-  const land=cullGrid(ground.mesh,{y0:-32,y1:top+8,was:{low:72,medium:88,high:112}[quality]||112,half:{low:56,medium:72,high:72}[quality],cell:0.5,levels:Math.max(7,Q.levels-2)});
+  const lake=cullGrid(ocean.mesh,{y0:-10,y1:4,was:88,half:{low:48,medium:64}[quality]||88,cell:0.25,levels:10,wet:lakeIn(plan,waterIn(plan.height))});
+  const land=cullGrid(ground.mesh,{y0:-32,y1:top+8,was:{low:72,medium:88,high:112}[quality]||112,half:{low:56,medium:72,high:72}[quality],cell:0.5,levels:10,wet:cityIn,force:true});
+  let peak=top;{const h=plan.country.height;for(let i=0;i<h.length;i+=3)peak=Math.max(peak,h[i])}
+  const fields=cullGrid(country.mesh,{y0:-32,y1:peak+16,was:0,cell:0.5,levels:10,wet:country.over});
   // the two near shadow maps take the land from rings of 2 m cells (built with 1 m, finer than the height map), which is a quarter of the
   // triangles; the wide ones keep the full grid, whose far rings shape the cliffs' shadows (Low: coarse everywhere)
   const dep=ground.shadow.material,coarse=clipGrid(24,Math.max(6,Q.levels-4),2);
@@ -355,7 +345,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     cam.updateMatrixWorld();eye.setFromMatrixPosition(cam.matrixWorld);cam.getWorldDirection(look);U.uCamPos.value.copy(eye);
     prj.copy(cam.projectionMatrix);VP.multiplyMatrices(prj,cam.matrixWorldInverse);invVP.copy(VP).invert();
     const n=W.frame%16+1;jit.set(halton(n,2)-0.5,halton(n,3)-0.5);if(W.still)jit.set(0,0);
-    ground.at.set(eye.x,eye.z);ocean.at.set(eye.x,eye.z);{const calm=W.frame>8&&!(lake.finest<2);if(!calm||W.frame&1)caus.update(t);ocean.update(t,calm?W.frame:undefined)}   // (no water within a street or two: its waves take turns)
+    ground.at.set(eye.x,eye.z);country.at.set(eye.x,eye.z);ocean.at.set(eye.x,eye.z);{const calm=W.frame>8&&!(lake.finest<2);if(!calm||W.frame&1)caus.update(t);ocean.update(t,calm?W.frame:undefined)}   // (no water within a street or two: its waves take turns)
     lampsAt(eye);for(const f of W.updaters)f(dt,t,cam,eye,look);
     // shadows: the far cascades refresh less often
     renderer.setRenderTarget(light.target);if(fresh||W.frame<4||W.shadowAll)renderer.clear(true,true,false);
@@ -370,7 +360,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     // jitter the lens by part of a pixel; the temporal pass gathers the samples
     cam.projectionMatrix.elements[8]+=jit.x*2/w;cam.projectionMatrix.elements[9]+=jit.y*2/h;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     jVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);jInv.copy(jVP).invert();
-    const A=post.T.A,B=post.T.B;renderer.setRenderTarget(A);renderer.clear(true,true,false);sky.draw(A,jInv,eye);for(const f of W.beforeView)f(cam);sight(cam);const inside=W.indoor,cut=inside?inside.hide(cam,scene):frustum;land.cull(cut,eye.x,eye.z);lake.cull(cut,eye.x,eye.z);renderer.setRenderTarget(A);renderer.render(scene,cam);if(W.guests?.())renderer.render(W.guestScene,cam);
+    const A=post.T.A,B=post.T.B;renderer.setRenderTarget(A);renderer.clear(true,true,false);sky.draw(A,jInv,eye);for(const f of W.beforeView)f(cam);sight(cam);const inside=W.indoor,cut=inside?inside.hide(cam,scene):frustum;land.cull(cut,eye.x,eye.z);fields.cull(cut,eye.x,eye.z);lake.cull(cut,eye.x,eye.z);renderer.setRenderTarget(A);renderer.render(scene,cam);if(W.guests?.())renderer.render(W.guestScene,cam);
     post.afterOpaque(cam,jInv);
     ocean.U.uScene.value=A.texture;ocean.U.uDepth.value=A.depthTexture;ocean.U.uInvVP.value.copy(jInv);ocean.U.uVP.value.copy(jVP);ocean.U.uRes.value.set(w,h);
     renderer.setRenderTarget(B);renderer.render(wet,cam);inside?.restore();
@@ -401,7 +391,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     const maps=new Set();what.traverse(m=>{for(const k of ['map','normalMap','roughnessMap','metalnessMap'])if(m.material?.[k])maps.add(m.material[k])});
     for(const t of maps){await new Promise(r=>setTimeout(r,16));if(gone)return;renderer.initTexture?.(t)}
   };
-  W.dispose=()=>{gone=true;lake.dispose();land.dispose();coarse.dispose();depNear.dispose();for(const d of [light,sky,tex,caus,ocean,ground,post])d.dispose();bg.dispose();bm.dispose();end()};
+  W.dispose=()=>{gone=true;lake.dispose();land.dispose();fields.dispose();country.dispose();coarse.dispose();depNear.dispose();for(const d of [light,sky,tex,caus,ocean,ground,post])d.dispose();bg.dispose();bm.dispose();end()};
   end();W.begin=begin;W.end=end;
   return W;
 }

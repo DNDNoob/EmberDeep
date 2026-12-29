@@ -4,11 +4,11 @@
 //   o.show/o.hide(chunk,obj), o.dispose(obj,chunk), o.setLevel(chunk,level: 2 near, 0 not)
 //   o.near          meters around the player built in full   o.cache: most objects alive at once   o.budgetMs: building time a frame
 //   o.hysteresis    a shown chunk is kept this much farther  o.lead: seconds of travel looked ahead   o.clock() -> ms
-import {CHUNK,CHUNKS,WORLD} from './config.js';
+import {CHUNK,WORLD,chunkIJ,chunkX,chunkZ} from './config.js';
 
 // meters from a point to a chunk's square
 export function chunkDist(chunk,x,z){
-  const x0=WORLD.x0+(chunk%CHUNKS)*CHUNK,z0=WORLD.z0+(chunk/CHUNKS|0)*CHUNK;
+  const x0=chunkX(chunk),z0=chunkZ(chunk);
   return Math.hypot(Math.max(x0-x,0,x-x0-CHUNK),Math.max(z0-z,0,z-z0-CHUNK));
 }
 // One frame's building time, shared by everything that streams: begin() each frame; `spent` once something finished (its upload is this
@@ -22,7 +22,7 @@ export function createStream({has=()=>true,build,show=()=>{},hide=()=>{},dispose
   // how soon a chunk matters: distance to the stretch from here to where the player is heading, then to the player
   const score=c=>{const d=chunkDist(c,at.x,at.z);let best=d;for(const t of [0.5,1])best=Math.min(best,chunkDist(c,at.x+(at.ax-at.x)*t,at.z+(at.az-at.z)*t));return [best,d]};
   const wanted=()=>{
-    const out=[],R=near+CHUNK,cells=(x,z)=>{for(let j=Math.floor((z-R-WORLD.z0)/CHUNK);j<=(z+R-WORLD.z0)/CHUNK;j++)for(let i=Math.floor((x-R-WORLD.x0)/CHUNK);i<=(x+R-WORLD.x0)/CHUNK;i++)if(i>=0&&j>=0&&i<CHUNKS&&j<CHUNKS)seen.add(j*CHUNKS+i)};
+    const out=[],R=near+CHUNK,cells=(x,z)=>{for(let j=Math.floor((z-R-WORLD.z0)/CHUNK);j<=(z+R-WORLD.z0)/CHUNK;j++)for(let i=Math.floor((x-R-WORLD.x0)/CHUNK);i<=(x+R-WORLD.x0)/CHUNK;i++){const c=chunkIJ(i,j);if(c>=0)seen.add(c)}};
     const seen=new Set();cells(at.x,at.z);cells(at.ax,at.az);
     for(const c of seen){if(!has(c))continue;const [s,d]=score(c);if(s<=near)out.push([s,d,c])}
     // nearest first, and never more than can be held
@@ -74,7 +74,7 @@ export function createStream({has=()=>true,build,show=()=>{},hide=()=>{},dispose
     // is everything within radius of (x,z) standing?
     ready(radius=near,x=at.x,z=at.z){
       for(let j=Math.floor((z-radius-WORLD.z0)/CHUNK);j<=(z+radius-WORLD.z0)/CHUNK;j++)for(let i=Math.floor((x-radius-WORLD.x0)/CHUNK);i<=(x+radius-WORLD.x0)/CHUNK;i++){
-        if(i<0||j<0||i>=CHUNKS||j>=CHUNKS)continue;const c=j*CHUNKS+i;if(has(c)&&chunkDist(c,x,z)<=radius&&!shown.has(c))return false}
+        const c=chunkIJ(i,j);if(c>=0&&has(c)&&chunkDist(c,x,z)<=radius&&!shown.has(c))return false}
       return true;
     },
     // build all that is wanted now, at once (tests, or behind a loading screen)

@@ -56,7 +56,7 @@ export function paintAtlas(){
 
 /* ---------- the plants themselves ---------- */
 const BARK=[0.13,0.085,0.055],PINEBARK=[0.15,0.09,0.06],OLIVEBARK=[0.16,0.14,0.11];
-function mesh(build){
+export function mesh(build){
   const P=[],N=[],U=[],C=[],A=[],I=[];
   const v=(p,n,u,col,leaf,wind)=>{P.push(...p);N.push(...n);U.push(...u);C.push(...col);A.push(leaf,wind);return P.length/3-1};
   const unit=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l)};
@@ -92,7 +92,7 @@ function mesh(build){
 // `dense` trades card size for card count, so leaves close by stay small
 let dense=1;
 export const setDense=v=>{dense=v};
-function crown(card,R,o){
+export function crown(card,R,o){
   const {c,r,n:base,size:wide,cell,col,wind=1,core=0.25,up=0.35,aim=null,kind=1}=o;
   const n=Math.round(base*dense),size=wide/Math.sqrt(dense);
   for(let i=0;i<n;i++){

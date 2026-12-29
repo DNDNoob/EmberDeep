@@ -43,7 +43,7 @@ import {SELF_KEY,cleanSelf} from './self/self.js';
 import {createBodies} from './self/bodies.js';
 import {skyState,skyAtTime,nextHour,HOUR_NAMES,MORNING,RATE} from './hours.js';
 import {FOREWORD,SEED,WORLD} from './config.js';
-import {HARBOR} from './map.js';
+import {HARBOR,GATE} from './map.js';
 import {toWorld} from './plan.js';
 import {CAMERA} from './world.js';
 
@@ -263,6 +263,12 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(spot?.id==='waterfall')return 'aritor-falls';
     if(spot&&spot.id!=='barbitseum')return 'aritor-fountain';
     if(shore<70&&along(harbor,b.x,b.z)<190)return 'aritor-harbor';
+    // out in the country (country/): the village by its cove, the bare tops, the shore, the woods, and fields everywhere else
+    const V=P.country?.village;if(b.x<GATE.x-60||b.z>WORLD.z0+WORLD.size){
+      if(V&&near(V,230)&&!night)return shore<90?'aritor-harbor':'aritor-country';
+      if(h>170)return 'aritor-cliff';
+      if(shore<60&&h<6)return night?'aritor-shore-night':'aritor-shore';
+      return (P.coverAt(b.x,b.z)[2]>0.4?'aritor-woods':'aritor-country')+(night?'-night':'')}
     if(h>16&&shore<90)return 'aritor-cliff';
     if(shore<45&&h<5)return night?'aritor-shore-night':'aritor-shore';
     if(P.coverAt(b.x,b.z)[2]>0.4)return night?'aritor-woods-night':'aritor-woods';
@@ -271,7 +277,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(!night&&P.markets?.some(m=>near(m,Math.max(m.w,m.d)*0.7+8)))return 'aritor-market';
     if(district==='college')return 'aritor-college';
     if(district==='villa')return 'aritor-villa';
-    const c=(b.z-WORLD.z0)/4|0,busy=P.road[2*(c*1920+((b.x-WORLD.x0)/4|0))]>150;
+    const busy=P.roadAt(b.x,b.z)>150;
     return night?'aritor-city-night':busy?'aritor-busy':'aritor-city';
   };
   // bells, carts and the small calls of whatever is close
@@ -429,7 +435,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(validTime(q?.t)){follow(q.t,q.step,!city_.joined);city_.joined=true}else if(validStep(q?.step))setStep(q.step,!S.world)};
   const known_=(id,q)=>{if(String(id)===String(o.roomMe?.()))return;selves.set(String(id),q);if(selves.size>24)selves.delete(selves.keys().next().value);bodies?.learn(id,q)};
   // where the player is, for the journal's map (read only)
-  S.journalMap=()=>C&&!gate&&!A.watching?{id:'aritor',x:walker.b.x,z:walker.b.z,yaw:S.yaw,plan:C.P}:null;
+  S.journalMap=()=>C&&!gate&&!A.watching?{id:C.P.country&&(walker.b.x<GATE.x-850||walker.b.z>WORLD.z0+WORLD.size+200)?'setil':'aritor',x:walker.b.x,z:walker.b.z,yaw:S.yaw,plan:C.P}:null;   // (well out in the country: the island's own sheet)
   S.tap=(nx,ny,camera)=>!!gate&&!leaving&&gate.tap(nx,ny,camera);
   // (a player still in the threshold is, to everyone else, standing by the door)
   S.snap=()=>gate?S.world&&{x:+S.world.P.place('door').x.toFixed(2),z:+(S.world.P.place('door').z-1.8).toFixed(2),y:+walk.ground(S.world.P.place('door').x,S.world.P.place('door').z-1.8).toFixed(2),a:SPAWN_YAW,p:0,h:S.step,ct:+city_.t.toFixed(5),sd:SEED}:({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),a:+S.yaw.toFixed(3),p:+S.pitch.toFixed(3),h:S.step,ct:+city_.t.toFixed(5),st:seats?.seat?1:undefined,/* sitting */sd:SEED,dr:ride?.snap()||undefined,fb:ferry?.snap(),cb:coach?.snap()});
@@ -441,7 +447,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     // (a friend this near is not drawn: they stand where you do)
     if(id!==undefined&&avatar.visible&&bodies?.friend(id,avatar,q=>ride?.leanOf(id,q),S.t))avatar.visible=false;
     ride?.poseAvatar(avatar,id)};
-  S.apply=q=>{for(const k of ['x','z','y','a','p'])if(!Number.isFinite(q[k]))return;if(Math.abs(q.x)>8000||Math.abs(q.z)>8000)return;walker.watch(0.1,q.x,q.z,clamp(q.y,-3,700));S.yaw=q.a;S.pitch=clamp(q.p,-1.3,1.3);S.st=!!q.st;/* sitting */last.x=walker.b.x;last.z=walker.b.z;if(validTime(q.ct))follow(q.ct,q.h,true);else setStep(q.h,true);S.fb=ferry?.apply(q.fb)?q.fb:null;S.cb=coach?.apply(q.cb)?q.cb:null;ride?.apply(q.dr)};
+  S.apply=q=>{for(const k of ['x','z','y','a','p'])if(!Number.isFinite(q[k]))return;if(Math.abs(q.x)>24000||Math.abs(q.z)>24000)return;walker.watch(0.1,q.x,q.z,clamp(q.y,-3,700));S.yaw=q.a;S.pitch=clamp(q.p,-1.3,1.3);S.st=!!q.st;/* sitting */last.x=walker.b.x;last.z=walker.b.z;if(validTime(q.ct))follow(q.ct,q.h,true);else setStep(q.h,true);S.fb=ferry?.apply(q.fb)?q.fb:null;S.cb=coach?.apply(q.cb)?q.cb:null;ride?.apply(q.dr)};
   S.test={get seats(){return seats},/* sitting */event:id=>events?.direct(sky.hour,id),get sky(){return sky},get tide(){return tide},get bard(){return bard},time:t=>{if(city_.set(t))leapt()},save,get events(){return events},get society(){return society},get jobs(){return jobs},get trade(){return trade},step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get air(){return air},get ride(){return ride},get ferry(){return ferry},get coach(){return coach},get ring(){return ring},met};
   onClear(()=>{save();gone=true;rush=false;hush();gate?.dispose();gate=null;freeBodies?.();freeBodies=null;events?.dispose();tide?.dispose();tideStage?.dispose();bard?.dispose();bardStage?.dispose();jobs?.dispose();jobStage?.dispose();jobs=jobStage=null;trade?.dispose();society?.dispose();bodies?.dispose();bodies=null;curios?.dispose();ride?.dispose();ride=sight3=ferry=coach=null;curioStage?.dispose();events=society=trade=curios=curioStage=tide=tideStage=bard=bardStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
   return S;

@@ -12,7 +12,7 @@ import {citizenParts,CITIZEN_ROLES,lifeParts,poseParts,partMatrices} from '../as
 import {createCrowd} from '../assets/crowd-person.js';
 import {aritorLook,ARITOR_BODIES} from '../assets/aritor-people.js';
 import * as PROPS from '../assets/aritor-props.js';
-import {QUALITY,CROWD_BY_HOUR,WORLD,CELL,N,chunkAt} from './config.js';
+import {QUALITY,CROWD_BY_HOUR,WORLD,CELL,N,chunkAt,chunkIJ} from './config.js';
 import {DISTRICT_SEEDS} from './map.js';
 import {FLOOR,roofHeight,ROOM_GLSL} from './material.js';
 import {LOT,toWorld} from './plan.js';
@@ -347,7 +347,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
       o.key=at_;o.waiting=soft&&inView(x,z);o.afloat=!!P.float?.isleAt(x,z);   // (the farm islands ride the tide)
       fixed.push(o);return o};
     const ci=Math.floor((eye.x-WORLD.x0)/128),cj=Math.floor((eye.z-WORLD.z0)/128);let posts=0;
-    for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++)for(const p of P.props[j*60+i]||[]){
+    for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++)for(const p of P.props[chunkIJ(i,j)]||[]){
       if(Math.hypot(p.x-eye.x,p.z-eye.z)>R)continue;
       const u=(p.seed*31.7+p.x*0.173+p.z*0.317)%1,roll=Math.abs(u);
       if(p.kind==='spot'){spot(p,roll,add);
@@ -473,7 +473,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     perches.length=0;perchAt=[eye.x,eye.z];
     const L=P.lanterns;for(let i=0;i<L.length;i+=4)if(Math.abs(L[i]-eye.x)<60&&Math.abs(L[i+2]-eye.z)<60)perches.push([L[i],L[i+1]+2.98,L[i+2]]);
     const c=chunkAt(eye.x,eye.z);if(c<0)return;
-    for(let dc of [0,-1,1,-60,60]){const [start,count]=P.lotsOf[c+dc]||[0,0];
+    for(const [di,dj] of [[0,0],[-1,0],[1,0],[0,-1],[0,1]]){const [start,count]=P.lotsOf[chunkAt(eye.x+di*128,eye.z+dj*128)]||[0,0];
       for(let i=start;i<start+count;i+=3){const o=i*LOT,q=P.lots;if(Math.abs(q[o]-eye.x)>60||Math.abs(q[o+1]-eye.z)>60)continue;
         const flat=q[o+11]&2;perches.push([q[o],q[o+2]+q[o+6]*FLOOR+(flat?0.1:roofHeight(q[o+3],q[o+4])),q[o+1]])}}
   }

@@ -5,7 +5,7 @@ import {terrace,flight,verge} from './stonework.js';
 import * as THREE from 'three';
 import {Kit,MAT} from '../assets/aritor-kit.js';
 import {lotLook,roofHeight,FLOOR,DISTRICT_LOOK} from './material.js';
-import {CHUNKS,CHUNK,WORLD,PALETTE} from './config.js';
+import {CHUNKS,CHUNK,ALL_CHUNKS,WORLD,PALETTE,chunkI,chunkJ,chunkX,chunkZ} from './config.js';
 import {LOT,FLAG} from './plan.js';
 import {chunkAt} from './config.js';
 import {storeTop} from './stores.js';
@@ -15,7 +15,7 @@ import {mulberry32} from '../lib/rng.js';
 import {clamp,TAU} from '../lib/math.js';
 
 const fract=v=>v-Math.floor(v);
-const TILE=4,TN=CHUNKS/TILE,TSIZE=TILE*CHUNK;   // chunks per tile side
+const TILE=4,TSIZE=TILE*CHUNK,ROWS=Math.ceil(ALL_CHUNKS/CHUNKS);   // chunks per tile side
 // the roof of a lot: the same answers here and (through the flags) in the template shader
 export function roofOf(style,seed,flags,w,d){
   const flat=!!(flags&FLAG.flat)||style===6,hip=!flat&&(style===2||style===5||fract(seed*11.3)<0.28);
@@ -667,20 +667,20 @@ function packer(){
 export function createHouses({P,materials,quality='high',detail}){
   detail??={low:0,medium:1,high:2}[quality]??1;
   const L=P.lots,count=L.length/LOT;
-  const levels=new THREE.DataTexture(new Uint8Array(CHUNKS*CHUNKS),CHUNKS,CHUNKS,THREE.RedFormat,THREE.UnsignedByteType);levels.needsUpdate=true;
+  const levels=new THREE.DataTexture(new Uint8Array(CHUNKS*ROWS),CHUNKS,ROWS,THREE.RedFormat,THREE.UnsignedByteType);levels.needsUpdate=true;
   materials.U.uLevels.value=levels;
   const mat=materials.houses;
   const group=new THREE.Group(),nearGroup=new THREE.Group(),shadowGroup=new THREE.Group();group.name='houses';
   for(const g of [group,nearGroup,shadowGroup])g.matrixAutoUpdate=false;
 
   // ---- tiles: one set of instance data, drawn with the mid or the far template ----
-  const bins=Array.from({length:TN*TN},()=>[]),crowns=[];
-  for(let i=0;i<count;i++){const c=L[i*LOT+10],ci=c%CHUNKS,cj=c/CHUNKS|0;bins[(cj/TILE|0)*TN+(ci/TILE|0)].push(i);if(L[i*LOT+7]===6)crowns.push(i)}
+  const bins=new Map(),crowns=[];
+  for(let i=0;i<count;i++){const c=L[i*LOT+10],k=Math.floor(chunkJ(c)/TILE)*1000+Math.floor(chunkI(c)/TILE);(bins.get(k)||bins.set(k,[]).get(k)).push(i);if(L[i*LOT+7]===6)crowns.push(i)}
   const instances=list=>{
     const A=new Float32Array(list.length*4),B=new Float32Array(list.length*4),C=new Float32Array(list.length*4),box=new THREE.Box3(),p=new THREE.Vector3();
     list.forEach((i,j)=>{
       const o=i*LOT,[x,z,y,w,d,yaw,floors,style,seed]=L.subarray(o,o+9),c=L[o+10],flags=L[o+11],r=roofOf(style,seed,flags,w,d);
-      A.set([x,y,z,yaw],j*4);B.set([w,d,floors,style],j*4);C.set([seed,(c%CHUNKS+0.5)/CHUNKS,((c/CHUNKS|0)+0.5)/CHUNKS,(flags&1)|(r.flat?2:0)|(r.hip?4:0)|16*L[o+9]],j*4);
+      A.set([x,y,z,yaw],j*4);B.set([w,d,floors,style],j*4);C.set([seed,(c%CHUNKS+0.5)/CHUNKS,((c/CHUNKS|0)+0.5)/ROWS,(flags&1)|(r.flat?2:0)|(r.hip?4:0)|16*L[o+9]],j*4);
       const R=Math.hypot(w,d)/2+2;box.expandByPoint(p.set(x-R,y-1,z-R));box.expandByPoint(p.set(x+R,y+floors*FLOOR+(style===6?14:6),z+R));
     });
     const at=a=>new THREE.InstancedBufferAttribute(a,4);return {iA:at(A),iB:at(B),iC:at(C),box,n:list.length};
@@ -693,17 +693,17 @@ export function createHouses({P,materials,quality='high',detail}){
   };
   const tpl={mid:midTemplate(),far:farTemplate(),skyline:skylineTemplate(),crown:crownTemplate(),parapet:parapetTemplate()};
   const tiles=[];
-  for(let t=0;t<TN*TN;t++){
-    const list=bins[t];if(!list.length)continue;
+  for(const list of bins.values()){
+    const c0=L[list[0]*LOT+10],out=list[0]>=(P.country?.firstLot??count);   // (out: in the country, where a house stands alone and far off is not drawn at all)
     list.sort((a,b)=>L[b*LOT+3]*L[b*LOT+4]*L[b*LOT+6]-L[a*LOT+3]*L[a*LOT+4]*L[a*LOT+6]);   // biggest first: Low drops the tail far off
-    const d=instances(list),x0=WORLD.x0+(t%TN)*TSIZE,z0=WORLD.z0+(t/TN|0)*TSIZE;
+    const d=instances(list),x0=WORLD.x0+Math.floor(chunkI(c0)/TILE)*TSIZE,z0=WORLD.z0+Math.floor(chunkJ(c0)/TILE)*TSIZE;
     const mid=tileMesh(tpl.mid,d),far=tileMesh(tpl.far,d);mid.visible=false;
-    tiles.push({x0,z0,mid,far,n:d.n,isMid:false,list,d:0});
+    tiles.push({x0,z0,mid,far,n:d.n,isMid:false,list,d:0,out});
   }
   if(crowns.length)tileMesh(tpl.crown,instances(crowns));
   // far off, a square of four tiles is one draw of the far template instead of four
   const supers=[],parapets=[],vast=[],bySize=(a,b)=>L[b*LOT+3]*L[b*LOT+4]*L[b*LOT+6]-L[a*LOT+3]*L[a*LOT+4]*L[a*LOT+6];
-  {const m=new Map();for(const T of tiles){const k=Math.floor((T.x0-WORLD.x0)/(TSIZE*2)+0.01)+','+Math.floor((T.z0-WORLD.z0)/(TSIZE*2)+0.01);(m.get(k)||m.set(k,[]).get(k)).push(T)}
+  {const m=new Map();for(const T of tiles){if(T.out)continue;const k=Math.floor((T.x0-WORLD.x0)/(TSIZE*2)+0.01)+','+Math.floor((T.z0-WORLD.z0)/(TSIZE*2)+0.01);(m.get(k)||m.set(k,[]).get(k)).push(T)}
     for(const four of m.values()){if(four.length<2)continue;const d=instances(four.flatMap(T=>T.list).sort(bySize));
       const mesh=tileMesh(tpl.skyline,d);mesh.visible=false;supers.push({four,mesh,n:d.n,on:false})}
     // the parapets of the flat roofs, a draw for each square of four
@@ -718,7 +718,7 @@ export function createHouses({P,materials,quality='high',detail}){
     for(const T of tiles){
       const dx=Math.max(T.x0-eye.x,0,eye.x-T.x0-TSIZE),dz=Math.max(T.z0-eye.z,0,eye.z-T.z0-TSIZE),d=Math.hypot(dx,dz,Math.max(0,eye.y-120));
       const near=d<midR+(T.isMid?60:0);if(near!==T.isMid){T.isMid=near;T.mid.visible=near;T.far.visible=!near}
-      T.far.geometry.instanceCount=!near&&d>thin[0]?Math.ceil(T.n*thin[1]):T.n;T.mid.geometry.instanceCount=T.n;T.d=d;
+      T.far.geometry.instanceCount=!near&&d>thin[0]?Math.ceil(T.n*thin[1]):T.n;T.mid.geometry.instanceCount=T.n;T.d=d;if(T.out)T.far.visible=!near&&d<5200;
     }
     for(const S of supers){
       const d=S.d=Math.min(...S.four.map(T=>T.d)),on=d>oneR-(S.on?60:0);
@@ -738,7 +738,7 @@ export function createHouses({P,materials,quality='high',detail}){
   // a chunk comes in up to four quarters, each with its own bounds (out of sight is out of the draw) and its own distance
   function*near(chunk){
     const [start,n]=P.lotsOf[chunk]||[0,0];if(!n&&!land.has(chunk))return null;
-    const mx=WORLD.x0+(chunk%CHUNKS+0.5)*CHUNK,mz=WORLD.z0+((chunk/CHUNKS|0)+0.5)*CHUNK,whole=new THREE.Box3(),p=new THREE.Vector3();
+    const mx=chunkX(chunk)+0.5*CHUNK,mz=chunkZ(chunk)+0.5*CHUNK,whole=new THREE.Box3(),p=new THREE.Vector3();
     const est=Math.ceil(Math.max(n,4)/4)*[1400,2400,3400][detail],Q4=[0,1,2,3].map(()=>({pk:null,box:new THREE.Box3()}));
     const kit=new Kit();kit._grow(16384);kit._growI(32768);
     for(let i=start;i<start+n;i++){
@@ -755,7 +755,7 @@ export function createHouses({P,materials,quality='high',detail}){
       const R=Math.hypot(it.w,it.d)/2+1;for(const box of [t.box,whole]){box.expandByPoint(p.set(it.x-R,it.y0-4,it.z-R));box.expandByPoint(p.set(it.x+R,it.y1+1,it.z+R))}
       if(++q%2===0)yield}}
     // the untrodden ground between the houses: all of it small things, drawn within a street or two
-    if(n){const x0=WORLD.x0+(chunk%CHUNKS)*CHUNK,z0=WORLD.z0+(chunk/CHUNKS|0)*CHUNK,S=P.solidsOf?.(chunk)||[];
+    if(n){const x0=chunkX(chunk),z0=chunkZ(chunk),S=P.solidsOf?.(chunk)||[];
       const free=(x,z)=>{for(const s of S){const dx=x-s.x,dz=z-s.z;if(s.r!==undefined){if(dx*dx+dz*dz<(s.r+0.25)**2)return false;continue}const c=Math.cos(s.yaw),t=Math.sin(s.yaw);if(Math.abs(dx*c-dz*t)<s.w/2+0.2&&Math.abs(dx*t+dz*c)<s.d/2+0.2)return false}return P.deckAt(x,z)===null};
       for(const half of [0,1])for(const side of [0,1]){const q=Q4[side+half*2];if(!q.pk)continue;kit.reset();kit.fine=[];kit.mid=[];
         for(const _ of verge(kit,P,{x0:x0+side*CHUNK/2,z0:z0+half*CHUNK/2,size:CHUNK/2,detail,free}))yield;

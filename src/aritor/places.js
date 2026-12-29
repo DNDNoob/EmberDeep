@@ -20,6 +20,7 @@ import {stairs} from './sercie.js';
 import * as A from '../assets/aritor-props.js';
 import * as B from '../assets/aritor-boats.js';
 import * as G from '../assets/aritor-gardens.js';
+import {WORKS,YARD} from '../assets/setil-buildings.js';
 import {monumentSteps} from '../assets/aritor-monuments.js';
 import {priceBoard,SHIP_BOARD} from '../assets/aritor-trade.js';
 import {createGroves} from './trees.js';
@@ -156,6 +157,8 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   family((P.civic||[]).filter(b=>!b.def.at&&!b.def.yard),1,outside,{d0:150,d1:800,wide:true});
   // (a yard full of small things: its middle level casts for it)
   family((P.civic||[]).filter(b=>!b.def.at&&b.def.yard),1,outside,{d0:150,d1:800,shadow:false,cast:true});
+  // ---- the barns, stables and gate piers out in the country (country/sites.js) ----
+  family(places('setil'),120,function*(p,lod){return world(WORKS[p.form]({seed:p.seed%7,lod,w:p.w,d:p.d,h:p.h}),p)},{d0:70,d1:520,shadow:false,cast:true});
   // ---- the plaza and the square ----
   for(const p of places('mosaic'))family([p],1,function*(p,lod){
     // laid on the ground itself, which is not quite level under it
@@ -392,6 +395,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     case 'banner':return ['banner'+s%2,()=>A.banner({seed:s%2})];
     case 'planter':return ['planter'+s%3,()=>A.planter({seed:s%3+1,lod:1,tree:false})];case 'flagpole':return ['flagpole'+s%3,()=>A.flagpole({seed:s%3})];
     case 'flock':return ['flock'+s%3,lod=>A.flock({seed:s%3,lod})];case 'figure':return ['figure'+s%3,lod=>G.statue({seed:s%3,lod})];case 'boat':return ['slip'+s%2,()=>B.fishingBoat({seed:s%2+1})];
+    case 'farm':{const w=p.w?Math.round(p.w*5)/5+(p.form==='high'||p.form==='wall'?.1:0):undefined;return ['farm.'+p.form+(w||'')+'.'+s%3,lod=>YARD[p.form]({seed:s%3,lod,...(w?{w}:{})})]}
     default:return null}};
   const NEAR_PROPS={low:18,medium:28,high:38}[quality]??28;
   const has=chunk=>!!P.props[chunk]?.some(p=>!skip.has(p.kind));
@@ -440,7 +444,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     // made fast at the piers, and here and there along the wall: these lie still enough to share a mesh per stretch of harbor
     const moored=[],moor=o=>moored.push({...o,w:18,d:18});
     for(const p of places('quay')){
-      if(p.pier){for(let z=-p.d/2+14;z<p.d/2-6;z+=17)for(const s of [-1,1])if(r()<0.62){const kind=r()<0.55?3:r()<0.5?0:2,off=p.w/2+(kind===3?1.6:kind===2?3.4:3),[x,wz]=toWorld(p,s*off,z);
+      if(p.pier){for(let z=-p.d/2+14;z<p.d/2-6;z+=p.small?11:17)for(const s of [-1,1])if(r()<0.62){const kind=p.small||r()<0.55?3:r()<0.5?0:2,off=p.w/2+(kind===3?1.6:kind===2?3.4:3),[x,wz]=toWorld(p,s*off,z);
             if(P.shoreAt(x,wz)<-3)moor({x,z:wz,yaw:p.yaw+(r()<0.5?0:Math.PI),kind})}}
       else if(r()<0.35){const [x,z]=toWorld(p,(r()-0.5)*p.w*0.5,p.d/2+2);if(P.shoreAt(x,z)<-2)moor({x,z,yaw:p.yaw+Math.PI/2*(r()<0.5?1:-1),kind:3})}
     }
