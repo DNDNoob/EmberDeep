@@ -4,7 +4,16 @@ export const CELL=4,CHUNK=128,CHUNKS=60,N=1920;
 export const WORLD={x0:-4352,z0:-3584,size:7680};
 // a pixel of the traced map to meters
 export const mapX=px=>(px-1070)*4,mapZ=py=>(py-760)*4;
-export const chunkAt=(x,z)=>{const i=Math.floor((x-WORLD.x0)/CHUNK),j=Math.floor((z-WORLD.z0)/CHUNK);return i<0||j<0||i>=CHUNKS||j>=CHUNKS?-1:j*CHUNKS+i};
+// Chunks. The city's own are 0..CHUNKS*CHUNKS-1; the country beyond its square (country/) carries on the same 128 m lattice, west and south
+// of it, with the numbers after them. chunkIJ takes steps of the lattice from the city's corner (they may be negative) and answers -1 where
+// there is nothing; chunkI and chunkJ are the way back.
+export const LAND={i0:-118,j0:-13,w:136,h:150,cell:16,nx:1088,nz:1200};LAND.x0=WORLD.x0+LAND.i0*CHUNK;LAND.z0=WORLD.z0+LAND.j0*CHUNK;LAND.x1=LAND.x0+LAND.nx*LAND.cell;LAND.z1=LAND.z0+LAND.nz*LAND.cell;
+export const CITY_CHUNKS=CHUNKS*CHUNKS,ALL_CHUNKS=CITY_CHUNKS+LAND.w*LAND.h;
+export const chunkIJ=(i,j)=>i>=0&&j>=0&&i<CHUNKS&&j<CHUNKS?j*CHUNKS+i:(i-=LAND.i0,j-=LAND.j0,i<0||j<0||i>=LAND.w||j>=LAND.h?-1:CITY_CHUNKS+j*LAND.w+i);
+export const chunkI=c=>c<CITY_CHUNKS?c%CHUNKS:(c-CITY_CHUNKS)%LAND.w+LAND.i0,chunkJ=c=>c<CITY_CHUNKS?c/CHUNKS|0:((c-CITY_CHUNKS)/LAND.w|0)+LAND.j0;
+export const chunkX=c=>WORLD.x0+chunkI(c)*CHUNK,chunkZ=c=>WORLD.z0+chunkJ(c)*CHUNK;
+export const chunkAt=(x,z)=>chunkIJ(Math.floor((x-WORLD.x0)/CHUNK),Math.floor((z-WORLD.z0)/CHUNK));
+export const inCity=(x,z)=>x>=WORLD.x0&&z>=WORLD.z0&&x<WORLD.x0+WORLD.size&&z<WORLD.z0+WORLD.size;
 
 // the visit opens on this day (Andrew, Dec 24: arrive at sunset on the 17th of Sufin, the day after that month's eclipse; Oboras's tide walk
 // is at sunset on the 18th, so it is the second evening)

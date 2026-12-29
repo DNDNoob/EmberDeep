@@ -57,6 +57,7 @@ The Map tab (`map.js`) is one sheet over both pages. `maps/index.js` registers o
 
 - `maps/view.js`: pan and zoom (drag, arrows, right stick; wheel, +/-, pinch, triggers), Home finds the player. The whole place is painted once a session in idle slices. Up close, tiles are painted at the view's own scale when the motion stops, kept, and faded in. Nothing runs while the map is shut.
 - On a tall page (a phone upright) the whole-city view opens on the descriptor's `home(aspect)`: the city fills the width, the lake fills above and below, and the rest of the sheet is a drag away.
+- `maps/setil.js`: the whole of Setil Island, read from the plan of the country (`docs/aritor.md`, "The country"). The room asks for it while the player is well out beyond the West Wall, and for Aritor's own sheet in and near the city.
 - `maps/aritor*.js`: Aritor, read from the city's plan, its traced map and its signs. `maps/geom.js`: the arithmetic and the label placing.
 
 A new building only needs an entry in `P.places`. The map draws it and letters its `name` (or `label`, `title`, sign, or else its id) with no change here; give it `w`/`d` or `r`. A burial ground or garden is drawn as open ground (or set `open:true`). A street is lettered when it has a `name` or a `road.<id>` entry in `PLACE_SIGNS` (the ring road has its own).

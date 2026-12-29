@@ -12,8 +12,9 @@
 //    locate(plan,x,z)          {district,near,text}
 //    fonts?()}       a promise of anything the lettering needs
 import aritor from './aritor.js';
+import setil from './setil.js';
 
-export const MAPS=[aritor];
+export const MAPS=[aritor,setil];
 export const mapById=id=>MAPS.find(m=>m.id===id)||null;
 // the maps to offer: of every place visited, and of the one the player is in now (first)
 export function mapsFor(read,place){

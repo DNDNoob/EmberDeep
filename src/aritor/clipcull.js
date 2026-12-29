@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import {clipGrid} from '../island/gpu.js';
 import {N,CELL,WORLD} from './config.js';
 
-export function cullGrid(mesh,{y0,y1,half,was,cell,levels,wet}){
-  if(half&&half!==was){
+export function cullGrid(mesh,{y0,y1,half,was,cell,levels,wet,force=false}){
+  if(half&&(half!==was||force)){
     mesh.geometry.dispose();mesh.geometry=clipGrid(half,levels,cell);
     const m=mesh.material;m.vertexShader=m.vertexShader.replace(`(g.z*${was.toFixed(1)})`,`(g.z*${half.toFixed(1)})`);
   }

@@ -2,12 +2,12 @@
 // To remove: this file, the lines marked [fly] in room.js, the `fly` row in input.js (and in room-controls.js).
 import {MOVE,scaleFor} from '../movement.js';
 import {clamp,smoothstep} from '../lib/math.js';
-import {WORLD} from './config.js';
+import {WORLD,LAND} from './config.js';
 
 const SC=scaleFor(1.6);
 export const FLY={speed:3*MOVE.sprint*SC,climb:16,ease:8,lift:2,clear:1,margin:300,ceil:600,fall:45,g:MOVE.gravity*SC,drift:100};
 
-const X0=WORLD.x0,Z0=WORLD.z0,X1=X0+WORLD.size,Z1=Z0+WORLD.size;
+const X0=LAND.x0,Z0=LAND.z0,X1=WORLD.x0+WORLD.size,Z1=LAND.z1;   // the island and the water round it
 
 // can one walk from (x,z) to `far` meters off, by the walker's own rule? Outward first, so open ground answers at once.
 export function leadsOut(walk,x,z,far=24,G=1.5){
@@ -33,7 +33,7 @@ const good=(walk,x,z)=>{
 export function landingSpot(walk,x,z,home){
   if(good(walk,x,z))return {x,z};
   const cx=clamp(x,X0+12,X1-12),cz=clamp(z,Z0+12,Z1-12);
-  for(let r=0;r<9000;r+=Math.max(1.5,r*0.04)){
+  for(let r=0;r<14000;r+=Math.max(1.5,r*0.04)){
     const n=Math.max(1,Math.ceil(Math.PI*2*r/Math.max(2,r*0.05)));
     for(let i=0;i<n;i++){const a=i/n*Math.PI*2,px=cx+Math.cos(a)*r,pz=cz+Math.sin(a)*r;if(good(walk,px,pz))return {x:px,z:pz}}
   }

@@ -132,7 +132,7 @@ export function createOcean(renderer,{light,maps,n=256,seed=5,levels=9,cell=0.25
   const at={value:new THREE.Vector2()},U={...light.U,uGridAt:at,uShoreT:{value:maps.shore},uD0:{value:C[0].disp.texture},uD1:{value:C[1].disp.texture},uD2:{value:C[2].disp.texture},uS0:{value:C[0].slope.texture},uS1:{value:C[1].slope.texture},uS2:{value:C[2].slope.texture},
     uScene:{value:null},uDepth:{value:null},uFoam:{value:foam.texture},uInvVP:{value:new THREE.Matrix4()},uVP:{value:new THREE.Matrix4()},uRes:{value:new THREE.Vector2()}};
   const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+'uniform vec2 uGridAt;\n'+VS,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+FS,uniforms:U,defines:{...BODY_DEFS,...(ssr?{SSR:ssr}:{}),...(lake?{LAKE:1}:{})}});
-  if(lake){const V=a=>({value:new THREE.Vector3(...a)});Object.assign(U,{uMap:{value:new THREE.Vector4(...lake.map,0)},uTide:{value:0},uSurf:{value:lake.surf??0.6},uAbs:V(lake.absorb),uShallow:V(lake.shallow),uDeep:V(lake.deep)})}
+  if(lake){const V=a=>({value:new THREE.Vector3(...a)});Object.assign(U,{uMap:{value:new THREE.Vector4(...lake.map,0)},uBlock:{value:new THREE.Vector4(...(lake.block||[1e6,1e6,1,1]))},uBlockUV:{value:new THREE.Vector4(...(lake.blockUV||[0,1,1,1]))},uTide:{value:0},uSurf:{value:lake.surf??0.6},uAbs:V(lake.absorb),uShallow:V(lake.shallow),uDeep:V(lake.deep)})}
   const mesh=new THREE.Mesh(clipGrid(HALFN,levels,cell),mat);mesh.frustumCulled=false;
   // four huge quads carry the sea from the edge of the grid to the horizon
   const O={mesh,U,at:at.value,foam:foam.texture};

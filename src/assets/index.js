@@ -64,6 +64,8 @@ import {courtyard} from './aritor-courts.js';
 import * as AM from './aritor-monuments.js';
 import {WAYSIDE,waysidePiece} from './aritor-wayside.js';
 import * as AP from './aritor-plants.js';
+import * as StP from './setil-plants.js';
+import * as StB from './setil-buildings.js';
 import {Kit,catalogMesh as aritorMesh} from './aritor-kit.js';
 import {tideRocks} from './aritor-tiderocks.js';
 import {EVENT_MODELS} from './aritor-events.js';
@@ -529,6 +531,12 @@ for(const [id,fn,note] of [['aritor-froughter',()=>AP.plantModel('froughter'),'s
 // (the stream bank's trestocur has an id of its own: 'aritor-trestocur' is the farm islands', from aritor-boats.js)
 for(const k of AP.TALL_KINDS)if(k!=='froughter')ASSETS[k==='trestocur'?'aritor-bank-trestocur':'aritor-'+k]={group:'prop',build:({seed,lod}={})=>AP.plantModel(k,{seed,lod}),note:'Aritor tall tree: '+(k==='trestocur'?'trestocur on the stream bank':k)};
 ASSETS['aritor-shrub']={group:'prop',build:({kind='rose',variant,plate}={})=>AP.shaderModel(AP.shrubGeometry(variant===undefined?kind:AP.SHRUBS[variant%AP.SHRUBS.length],{plate})),note:'Aritor shrubs and bushes (kind: '+AP.SHRUBS.join(', ')+')'};
+// what grows on Setil Island's farms and stands along their fields (setil-plants.js)
+ASSETS['setil-orchard-tree']={group:'prop',build:({kind='gobum',variant,lod=0}={})=>StP.orchardModel({kind:variant===undefined?kind:StP.FRUIT[variant%2],lod}),note:'an orchard tree in fruit on Setil Island (kind: gobum, apple)'};
+ASSETS['setil-field-piece']={group:'prop',build:({kind='vine',variant,lod=0}={})=>StP.farmPiece({kind:variant===undefined?kind:Object.keys(StP.FARM)[variant%4],lod}),note:'a length of what stands in rows on Setil Island (kind: vine, hedge, wall, fence)'};
+// the barns, stables and yard things of Setil Island (setil-buildings.js)
+for(const k of Object.keys(StB.WORKS))ASSETS['setil-'+k]={group:'prop',build:o=>aritorMesh(StB.WORKS[k](o||{})),note:'Setil Island farm building: '+k+' (w, d, h, seed)'};
+ASSETS['setil-yard']={group:'prop',build:({kind='stack',variant,seed=1,lod=0}={})=>aritorMesh(StB.YARD[variant===undefined?kind:Object.keys(StB.YARD)[variant%8]]({seed,lod})),note:'Setil Island yard things (kind: '+Object.keys(StB.YARD).join(', ')+')'};
 // what stands at the places of the side quests (aritor-college.js, aritor-quest.js)
 ASSETS['aritor-great-gadoscope']={group:'prop',build:({lod=0}={})=>aritorMesh(greatScope({lod})),note:'the college roof\'s gadoscope: stone pier, graduated ring, fork and a long drawn tube'};
 for(const [id,build,note] of [

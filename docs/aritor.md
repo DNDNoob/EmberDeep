@@ -8,7 +8,7 @@ The full-size city of Aritor on Koran Lake: a strange-door room with a renderer 
 Meters. x east, y up, **z south** (north is -z), as on the island: azimuth 0 = -z, 90 = +x. y 0 is the lake at mean level.
 The traced map is 4 m a pixel, 1850 x 1725: `x=(px-1070)*4`, `z=(py-760)*4`. So x runs -4280..3120 and z -3040..3860.
 The plan's grid covers a square: `WORLD={x0:-4352,z0:-3584,size:7680}` (60 x 60 chunks of 128 m, 1920 x 1920 cells of 4 m).
-Outside the square everything is lake or backdrop.
+Round and beyond the square lies the rest of Setil Island (see "The country"): `LAND` in `config.js`, cells of 16 m, x -19456..-2048 and z -5248..13952. All else is lake or backdrop.
 
 ## Files
 - `src/aritor/jobs/`: the job engine and board (see "Jobs").
@@ -50,6 +50,7 @@ Outside the square everything is lake or backdrop.
 | `merge.js` | Many small meshes into one, in slices |
 | `walk.js` | Where one may walk (`createWalk(P)`) and the ring-road tally (`createRing(P)`). Pure |
 | `events/` | Street events and curiosities (see "Street events") |
+| `country/` | The rest of the island beyond the West Wall (see "The country") |
 | `people/book.js`, `people/lines.js` | Who the townspeople are (names, ties, factions, habits) and what they say. Pure |
 | `people/society.js` | Gossip and reputation at work: talk, remarks, alms, stall theft, event news, the law's notices. No THREE |
 | `people/talk.js`, `people/chat.js`, `people/everyday.js` | Open talk: personas, who hears the player, memories, everyday lines. Pure |
@@ -322,6 +323,28 @@ everywhere). Slopes over 27% get no streets or lots; `SCARPS` are bluffs of 10-2
 `ground.js` paints a bank by where it is: turf with treads and scars, rock ledges on open hills, a dry-stone wall in the town.
 Statues are one-piece stone or metal: `mt.y` below zero on marble, stone, gadinium or wiver faces is `carved()` in `material.js` (streaks, lichen, patina).
 
+## The country (`src/aritor/country/`)
+
+The rest of Setil Island, about 190 square km, walked into through the West Wall's gate and flown over by the dragon: 16 estates, about 100 farms, a
+village on the southwest cove, woods, vineyards, orchards and a knot of hills in the middle. The coast and the woods are traced from the
+author's map; roads, hills and sites are ours, and **nothing out there has a name yet** (the map writes "village", "hills").
+
+- **`map.js`**: coast, woods, `SUMMITS`, `ROADS`, where the estates and the village stand. To move or add something, change it here.
+- **`plan.js`** `addCountry(P)` runs last of all in `buildPlan` and only appends, so nobody and nothing in the city moves and saves keep their
+  meaning. It makes grids of `LAND` (height, shore, cover, fields), roads cut into the land, and the sites. `countryQueries(P)` makes
+  `P.heightAt`, `shoreAt`, `coverAt`, `roadAt` answer over the whole island. City cells are 4 m, country cells 16 m; they meet without a step.
+- **`sites.js`**: an estate, a farm and the village, each laid out in its own frame. Houses are ordinary lots (`P.lots` from `P.country.firstLot`), so
+  they are drawn, lit, entered and lived in as the city's are. Chunks for them are numbered from `CITY_CHUNKS` (`chunkAt(x,z)`).
+- **`growth.js`** (`P.growth`): near a million trees and all vines, hedges, walls and fences, worked out a 64 m square at a time, always the same.
+  Drawing, walking (`near`) and flying (`crowns`, `low`) all ask here. Never keep the lot.
+- **`ground.js`**: a second clip grid with a lighter shader, left out where all is city or all is lake. `glsl.js` and `maps.js` hold the pictures.
+- **`trees.js`**: whole trees close by, lighter ones, then leaf cards in 256 m tiles, then the ground's own raised canopy. **`crops.js`**: what stands in rows.
+- **Fields** are found by arithmetic (`fieldAt`, `fieldSpot`): a turned grid of parcels per neighborhood, each with a crop (`CROP`).
+- Models: `src/assets/setil-plants.js`, `src/assets/setil-buildings.js`. The journal's sheet: `src/journal/maps/setil.js`.
+
+`node tools/aritor_country_test.mjs` checks land, fields, buildings, every road on foot both ways, growth, the draw and the dragon; with a file name it
+also paints the whole island from above (PPM, a pixel a cell).
+
 ## Greenery (trees.js, greenery.js)
 
 `createTrees` also plants a small tree in every planter and market ring (the props draw only the stone) and owns
@@ -453,7 +476,7 @@ the sunset, and leaves by walking back through it. The line in `FOREWORD` shows 
 (`announce(..., {drift,hold,fade})`), and again whenever the dial turns the day over.
 
 - **Walking** (`walk.js`): ground is the higher of the land and any deck. A step is allowed only if the ground changes by at most 0.55 m, the spot
-  is a deck or gentle land no deeper than 0.9 m, nothing solid holds you, and it is east of the West Wall. The rule reads the same both ways, so
+  is a deck or gentle land no deeper than 0.9 m, nothing solid holds you, and it is on the island. The West Wall is solid for all its length; its gate stands open. The rule reads the same both ways, so
   the way you came is always open. The jambs, dial, statue and boulders get colliders here.
 - **The dial:** each use goes on to the next named hour. Its count of uses is kept with the party's time (`hostEvent`, `room.shared`).
 - **Achievement** `aritorRing`: every 50 m stretch of Gado's Thoroughfare visited on foot, within the road, in one visit.
@@ -538,8 +561,8 @@ trail). Walk up to it to climb on; it stays wherever it is set down, and a new v
   the saddle through `S.cycleView`), sounds, drawing, and the party.
 - **`src/assets/metal-dragon.js`** is the model (`dragonParts`, `dragonPose`).
 - **Rules:** forward goes where the rider looks, back brakes, nothing held comes to a hover. Use lands at the nearest good spot, and any push of the
-  stick takes over again. No landing on water, on boats or beyond the West Wall. Low things are hopped over and walls slid along, so there is no
-  crash. The lake wind turns it back `EDGE` meters past the city's square. A dragon left on a roof with nobody near goes back to the woods.
+  stick takes over again. No landing on water or on boats. Low things are hopped over and walls slid along, so there is no
+  crash. The lake wind turns it back `EDGE` meters past the island. Over the hills it may climb higher than the thousand feet (`air.ceiling(x,z)`). A dragon left on a roof with nobody near goes back to the woods.
 - **Party:** one dragon, one rider. Room event kind `'dragon'` (`on`, `at`, `off`; the host answers a second rider `no`), kept in
   `room.shared.dragon`; everyone else works out where it is from the rider's own pose.
 - The picture's temporal smoothing follows it (`post.follow` in `src/island/post.js`), or it would smear at speed.

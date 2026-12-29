@@ -20,6 +20,7 @@ import {stairs} from './sercie.js';
 import * as A from '../assets/aritor-props.js';
 import * as B from '../assets/aritor-boats.js';
 import * as G from '../assets/aritor-gardens.js';
+import {WORKS,YARD} from '../assets/setil-buildings.js';
 import {courtSteps} from '../assets/aritor-courts.js';
 import {monumentSteps} from '../assets/aritor-monuments.js';
 import {priceBoard,SHIP_BOARD} from '../assets/aritor-trade.js';
@@ -157,6 +158,8 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   family((P.civic||[]).filter(b=>!b.def.at&&!b.def.yard),1,outside,{d0:150,d1:800,wide:true});
   // (a yard full of small things: its middle level casts for it)
   family((P.civic||[]).filter(b=>!b.def.at&&b.def.yard),1,outside,{d0:150,d1:800,shadow:false,cast:true});
+  // ---- the barns, stables and gate piers out in the country (country/sites.js) ----
+  family(places('setil'),120,function*(p,lod){return world(WORKS[p.form]({seed:p.seed%7,lod,w:p.w,d:p.d,h:p.h}),p)},{d0:70,d1:520,shadow:false,cast:true});
   // the walls, gates, arcades and pergolas of the courtyard houses (courts.js)
   family(P.courts||[],1,function*(c,lod){return yield*place(yield*courtSteps(c,lod),c)},{d0:75,d1:420,far:false,shadow:false,cast:true});
   // ---- the plaza and the square ----
@@ -354,7 +357,8 @@ void main(){float t=fract(uTime*dat.x+dat.y);vec3 p=position;p.y+=t*t*14.0+t*16.
 void main(){vec4 v=viewMatrix*vec4(position,1.0);float d=length(v.xyz);gl_Position=projectionMatrix*v;
   // inside the glass cube up close; a spark of at least a pixel and a half from afar
   float s=max(projectionMatrix[1][1]*uPx*0.3/max(-v.z,1.0),1.0);gl_PointSize=d<90.0?0.0:clamp(s,1.6,9.0);
-  if(d<90.0)gl_Position=vec4(2.0,2.0,2.0,1.0);
+  // (miles away they stand closer together than the pixels: they are left out one by one, by day all of them, by night most, or the city would be one red smear)
+  if(d<90.0||fract(position.x*7.13+position.z*3.71)<smoothstep(2600.0,7600.0,d)*mix(1.0,0.72,clamp(uGlow,0.0,1.0)))gl_Position=vec4(2.0,2.0,2.0,1.0);
   float f=0.85+0.15*sin(uTime*(2.0+fract(position.x*0.37))*2.0+position.z);vK=(0.22+uGlow*2.4)*f*(1.0-0.65*uShut)*exp(-d/5200.0)*smoothstep(90.0,260.0,d)+0.1;}`,
 `in float vK;void main(){if(length(gl_PointCoord-0.5)>0.55)discard;o=vec4(vec3(1.0,0.14,0.045)*vK,1.0);}`);
   }
@@ -395,6 +399,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     case 'banner':return ['banner'+s%2,()=>A.banner({seed:s%2})];
     case 'planter':return ['planter'+s%3,()=>A.planter({seed:s%3+1,lod:1,tree:false})];case 'flagpole':return ['flagpole'+s%3,()=>A.flagpole({seed:s%3})];
     case 'flock':return ['flock'+s%3,lod=>A.flock({seed:s%3,lod})];case 'figure':return ['figure'+s%3,lod=>G.statue({seed:s%3,lod})];case 'boat':return ['slip'+s%2,()=>B.fishingBoat({seed:s%2+1})];
+    case 'farm':{const w=p.w?Math.round(p.w*5)/5+(p.form==='high'||p.form==='wall'?.1:0):undefined;return ['farm.'+p.form+(w||'')+'.'+s%3,lod=>YARD[p.form]({seed:s%3,lod,...(w?{w}:{})})]}
     default:return null}};
   const NEAR_PROPS={low:18,medium:28,high:38}[quality]??28;
   const has=chunk=>!!P.props[chunk]?.some(p=>!skip.has(p.kind));
@@ -443,7 +448,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     // made fast at the piers, and here and there along the wall: these lie still enough to share a mesh per stretch of harbor
     const moored=[],moor=o=>moored.push({...o,w:18,d:18});
     for(const p of places('quay')){
-      if(p.pier){for(let z=-p.d/2+14;z<p.d/2-6;z+=17)for(const s of [-1,1])if(r()<0.62){const kind=r()<0.55?3:r()<0.5?0:2,off=p.w/2+(kind===3?1.6:kind===2?3.4:3),[x,wz]=toWorld(p,s*off,z);
+      if(p.pier){for(let z=-p.d/2+14;z<p.d/2-6;z+=p.small?11:17)for(const s of [-1,1])if(r()<0.62){const kind=p.small||r()<0.55?3:r()<0.5?0:2,off=p.w/2+(kind===3?1.6:kind===2?3.4:3),[x,wz]=toWorld(p,s*off,z);
             if(P.shoreAt(x,wz)<-3)moor({x,z:wz,yaw:p.yaw+(r()<0.5?0:Math.PI),kind})}}
       else if(r()<0.35){const [x,z]=toWorld(p,(r()-0.5)*p.w*0.5,p.d/2+2);if(P.shoreAt(x,z)<-2)moor({x,z,yaw:p.yaw+Math.PI/2*(r()<0.5?1:-1),kind:3})}
     }
