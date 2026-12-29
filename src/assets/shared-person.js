@@ -14,6 +14,7 @@ import {mulberry32} from '../lib/rng.js';
 import {marketPersonModel,ROBES,WRAPS,SKINS} from './market.js';
 import {createActor} from './person-acts.js';
 import {DERIVED,deriveBody} from './aritor-bodies.js';
+import {HAIR_CUTS,figureHair,figureHairMaterial,figureHairReady,loadFigureHair,releaseFigureHair} from './figure-hair.js';
 
 // The bodies a person can be built on. Both stand on the same skeleton, so one set of motions drives them; each file loads once, the
 // first time a scene asks for someone on it. Each has its own whole head from Google's GNM model and its own draped clothes.
@@ -67,7 +68,7 @@ function whenBody(body,fn){
 export const loadBody=body=>new Promise(ok=>{if(!canLoad()&&!loaded[body])ok(false);else whenBody(body,()=>ok(true))});
 
 // Gives a body's place on the graphics card back once a scene full of its people is gone. The file stays loaded, so it can return at once.
-export function releaseBody(body){for(const s of Object.values(loaded[body]||{}))if(s)giveBack(s)}
+export function releaseBody(body){releaseFigureHair(body);for(const s of Object.values(loaded[body]||{}))if(s)giveBack(s)}
 export function giveBack(scene){scene.traverse(m=>{if(!m.isMesh)return;m.geometry.dispose();for(const k of ['map','normalMap','roughnessMap','metalnessMap'])m.material[k]?.dispose()})}
 
 // Hands over already loaded copies of a body's scenes (for checks that run outside a browser, which load them themselves).
@@ -83,7 +84,7 @@ function recipe(o){
   const sash=o.sash??WRAPS[Math.floor(r()*WRAPS.length)];
   const shape={smile:OWN[o.body]?.smile??0.15+0.2*mulberry32((o.seed|0)*9301+49297)(),browsUp:0,...(o.shape||{})};
   const beard=o.beard??mulberry32((o.seed|0)+11)()<0.4,beardColor=o.beardColor??0x2a1c14;
-  return {body:NPC_BODIES[o.body]?o.body:'man',robe,wrap,skin,sash,apron:o.apron,shape,beard,beardColor,stole:o.stole??0xe6d8ba,tint:o.tint,hide:o.hide,face:o.face,finish:o.finish,ears:o.ears,wander:(o.seed|0)*1.7};
+  return {body:NPC_BODIES[o.body]?o.body:'man',robe,wrap,skin,sash,apron:o.apron,shape,beard,beardColor,stole:o.stole??0xe6d8ba,tint:o.tint,hide:o.hide,face:o.face,finish:o.finish,ears:o.ears,...(HAIR_CUTS.includes(o.hairStyle)?{hairStyle:o.hairStyle}:{}),wander:(o.seed|0)*1.7};
 }
 
 // ---- light ----
@@ -149,9 +150,9 @@ function dress(model,R){
     const c=colors[n];if(Array.isArray(c))q.color.fromArray(c);else if(c!=null)q.color.setHex(c).multiplyScalar(lift);
     if(skin){q.roughness=q.roughnessMap?1:0.62;q.metalness=0}   // the map holds the skin's own roughness
     q.envMap=streetLight();q.envMapIntensity=n==='eye'?0.55:1;mats.push(q);
-    if(skin||hair){const own=n==='beard'||n==='bcap';q.onBeforeCompile=skin?bleeds:own?whiskers:strands;q.customProgramCacheKey=()=>skin?'npc-skin':own?'npc-whiskers':'npc-strands'}
+    if(skin||hair){const own=n==='beard'||n==='bcap'||!!q.userData.soft;q.onBeforeCompile=skin?bleeds:own?whiskers:strands;q.customProgramCacheKey=()=>skin?'npc-skin':own?'npc-whiskers':'npc-strands'}
     R.finish?.(q,m,{skin,hair});   // a scene with a light of its own, or a crowd that melts people in, has its say last
-    m.castShadow=!/^(lash|eye|beard|bcap)$/.test(n);   // whiskers would cast a speckled shadow on the face under them
+    m.castShadow=!/^(lash|eye|beard|bcap)$/.test(n)&&!q.userData.soft;   // whiskers and loose locks would cast a speckled shadow on the face under them
     m.receiveShadow=true;m.boundingSphere=AROUND;
     if(m.morphTargetDictionary)meshes.push(m);
   });
@@ -315,8 +316,12 @@ function build3D(R,file){
       f.bind(bones,f.bindMatrix);near[0].parent.add(f);far.push(f);
     }
   }
-  const morph=dress(model,R);
   if(R.ears==='pointed')pointEars(model);
+  if(R.hairStyle&&figureHairReady(R.hairStyle)){
+    const m=near[0],hair=new THREE.SkinnedMesh(figureHair(model,R.body,R.hairStyle,R.ears==='pointed'),figureHairMaterial());
+    hair.name='HairStyle';hair.position.copy(m.position);hair.quaternion.copy(m.quaternion);hair.scale.copy(m.scale);m.parent.add(hair);hair.updateMatrixWorld(true);hair.bind(one,m.bindMatrix);near.push(hair);
+  }
+  const morph=dress(model,R);
   const rig=rigOf(model);relax(model,rig,OWN[R.body]?.legs);
   // the renderer asks every LOD, for each camera, what to show
   const hips=new THREE.LOD(),at=new THREE.Vector3(),eye=new THREE.Vector3(),groups=[near,far].map(l=>l.filter(m=>m.visible));let isFar=null;
@@ -341,9 +346,14 @@ export function sharedPersonModel(o={}){
     if(live)live.pose(t,speed,talk,attack,armUp,act,weight,gaze);
     else stand.userData.pose(t,{speed,talk,attack,armUp});
   };
-  whenBody(R.body,file=>{
+  const make=file=>{
     try{live=build3D(R,file);root.remove(stand);root.add(live.g)}
     catch(e){live=null;console.warn('The shared NPC body could not be dressed, so this person keeps the simple look:',e?.message||e)}
+  };
+  // (a picked hairstyle is waited for; should it not load, the body keeps the hair it came with)
+  whenBody(R.body,file=>{
+    if(!R.hairStyle||figureHairReady(R.hairStyle))return make(file);
+    loadFigureHair(R.hairStyle).then(()=>make(file),e=>{console.warn('A hairstyle did not load:',e?.message||e);R.hairStyle=undefined;R.hide=R.hide?.filter(n=>n!=='Hair'&&n!=='Twists'&&n!=='HairPin');make(file)});
   });
   root.userData.shared=()=>!!live;   // true once the 3D body has replaced the stand-in
   return adaptPose(root,['speed','talk','attack','armUp','act','weight','gaze']);

@@ -1,7 +1,7 @@
 // Who walks the streets of Aritor: the peoples of Ari, what they look like, and a person of any of them from a seed. Pure data, no three.js.
 //
 //   aritorLook(seed,{people,body,role}) -> a look: everything that tells one person from the next, the same at every distance
-//     {seed,people,body,eyes,skin,hair,cloth,second,over,trouser,sash,face,smile,beard,extra,scale}  colors are [r,g,b], linear; eyes a hex color; ears and shaved only where they apply
+//     {seed,people,body,eyes,skin,hair,cloth,second,over,trouser,sash,face,smile,beard,extra,scale}  colors are [r,g,b], linear; eyes a hex color; ears, shaved and hairStyle (a player's picked style, figure-hair.js) only where they apply
 //   personRecipe(look) -> the recipe sharedPersonModel (shared-person.js) dresses the full model from
 //
 // The looks follow Andrew's book and notes. To change how a people looks, change its row here: nothing else holds a skin or a hair color.
@@ -112,10 +112,11 @@ function outfit(L,r,role){
   return L;
 }
 export function personRecipe(L){
-  const cloth=over(L.cloth,PAINT.cloth),second=over(L.second,PAINT.cloth),hair=over(L.hair,PAINT.hair),beard=over(L.beardColor||L.hair,PAINT.beard).map(v=>v*1.25),skin=over(L.skin,PAINT.lift),coat=['merchant','robe','sage','bard'].includes(L.body);
+  const cloth=over(L.cloth,PAINT.cloth),second=over(L.second,PAINT.cloth),hair=over(L.hair,PAINT.hair),stubble=L.hairStyle==='buzz'?over(L.hair.map((v,i)=>v+(L.skin[i]-v)*0.45),PAINT.hair):null,   // (a buzz cut lets the scalp show through)
+    beard=over(L.beardColor||L.hair,PAINT.beard).map(v=>v*1.25),skin=over(L.skin,PAINT.lift),coat=['merchant','robe','sage','bard'].includes(L.body);
   return {body:'aritor-'+L.body,seed:L.seed,skin:0xc08a68,
-    tint:{skin,handskin:skin,tunic:cloth,tail:cloth,linen2:cloth,gown:cloth,skirt:cloth,wool:cloth,apron:second,shawl:second,hair,cap:hair,twist:hair,beard,bcap:beard,
+    tint:{skin,handskin:skin,tunic:cloth,tail:cloth,linen2:cloth,gown:cloth,skirt:cloth,wool:cloth,apron:second,shawl:second,hair:stubble?stubble.map((v,i)=>(v+hair[i])/2):hair,cap:stubble||hair,twist:hair,beard,bcap:beard,
       trousers2:L.trouser,...(coat?{coat:over(L.over,PAINT.cloth),flaps:over(L.over,PAINT.cloth),sash:over(L.sash,PAINT.cloth)}:{jerkin:L.over,flaps:L.over})},
     hide:[...(L.beard?[]:['Beard','BeardCap','Mustache']),...(L.extra?[]:EXTRAS[L.body]),...PIECES.filter(p=>!(L.body==='royal'&&(p==='Cloak'||p==='Sword')||L.body==='guard'&&p==='Sword'||L.wear?.includes(p))),
-      ...(L.shaved||L.wear?.includes('Hood')?['Hair','HairCap','Twists']:[]),...(L.mustache?['Beard','BeardCap']:[])],...(L.ears?{ears:L.ears}:{}),...(L.iris?{iris:L.iris}:{}),face:L.face,shape:{smile:L.smile},scale:L.scale};
+      ...(L.shaved||L.wear?.includes('Hood')?['Hair','HairCap','Twists']:L.hairStyle?['Hair','Twists','HairPin']:[]),...(L.mustache?['Beard','BeardCap']:[])],...(L.ears?{ears:L.ears}:{}),...(L.iris?{iris:L.iris}:{}),...(L.hairStyle&&!L.shaved&&!L.wear?.includes('Hood')?{hairStyle:L.hairStyle}:{}),face:L.face,shape:{smile:L.smile},scale:L.scale};
 }

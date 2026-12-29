@@ -15,14 +15,15 @@ const PICTURE=[912,800];
 
 // getFace/saveFace: the player's face (src/player-face.js). clothes(): the color of what they wear. jacket: the jacket color setting.
 // Another screen (Aritor's threshold) may give its own title, note line, "Surprise me" face (random) and "Start over" face (fresh), and the size
-// of the picture and how it is framed (view, see face-studio.js) for a glass of another shape.
-export function createFaceTab(group,{x,y,z,width,height},{renderer,getFace,saveFace,clothes,jacket,title:heading='LIFELIKE',note='Friends still see your Classic look',random=randomFace,fresh=defaultFace,picture=PICTURE,view=null},sfx){
+// of the picture and how it is framed (view, see face-studio.js) for a glass of another shape, and limit what a field offers: offers(key)
+// gives the allowed choice indexes, false to leave the row out, or nothing for everything.
+export function createFaceTab(group,{x,y,z,width,height},{renderer,getFace,saveFace,clothes,jacket,title:heading='LIFELIKE',note='Friends still see your Classic look',random=randomFace,fresh=defaultFace,picture=PICTURE,view=null,offers=()=>null},sfx){
   const mirror=new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({color:0xffffff}));
   mirror.name='Lifelike reflection';mirror.position.set(x,y,z);mirror.rotation.y=Math.PI;mirror.visible=false;group.add(mirror);
   let gone=false,page=0,state='idle',studio=null,shown='',cloth=-1,time=0,turn=0,wantTurn=0,side=0,near=false,wait=0,changed=()=>{};
   const face=()=>getFace();
   // the jacket keeps its own setting, shared with the Classic page: jacket is {field,get,set,worn}
-  const rows=()=>{const {fields}=FACE_PAGES[page];return page===FACE_PAGES.length-1&&jacket.worn()?[...fields,jacket.field]:fields};
+  const rows=()=>{const fields=FACE_PAGES[page].fields.filter(f=>offers(f.key)!==false);return page===FACE_PAGES.length-1&&jacket.worn()?[...fields,jacket.field]:fields};
 
   function load(){
     if(state!=='idle'&&state!=='failed')return;
@@ -94,7 +95,9 @@ export function createFaceTab(group,{x,y,z,width,height},{renderer,getFace,saveF
     else if(h.id==='step'){
       const {field,direction}=h,v=f[field.key];
       if(field===jacket.field){jacket.set((jacket.get()+direction+field.choices.length)%field.choices.length);sfx('pick');changed();return}
-      set({...f,[field.key]:field.slider?Math.round(clamp(v+direction*STEP,0,1)*STOPS)/STOPS:(v+direction+field.choices.length)%field.choices.length});
+      if(field.slider){set({...f,[field.key]:Math.round(clamp(v+direction*STEP,0,1)*STOPS)/STOPS});return}
+      const list=offers(field.key)||field.choices.map((c,i)=>i),at=list.indexOf(v);
+      set({...f,[field.key]:list[at<0?(direction>0?0:list.length-1):(at+direction+list.length)%list.length]});
     }
   }
   return {

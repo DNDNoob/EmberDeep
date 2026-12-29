@@ -40,7 +40,9 @@ Lifelike before.
 
 `head.bin` stores only the left half of each shape; the right is its mirror image. A face is worked out on the CPU when it changes (a few
 milliseconds), so a finished head is one plain mesh per part: nothing extra runs per frame, and a room of different faces would share
-nothing but textures. Hair, lashes and jacket each follow the three nearest points of the head.
+nothing but textures. Hair, lashes and jacket each follow the three nearest points of the head. Hair and beards cast nothing into the
+shadow map (thin locks came out as stripes on the face); the shade under them is worked out per point of skin and jacket when the face
+changes (`hairShade`). The same locks dress the full-length person in Aritor (`src/assets/figure-hair.js`).
 
 ## The sliders
 

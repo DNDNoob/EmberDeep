@@ -20,6 +20,8 @@ let parts=null,loading=null;
 /** True where the files can be fetched: a page served over http(s), not one opened from disk or a Node check. */
 export const canLoadLifelike=()=>typeof document!=='undefined'&&typeof location!=='undefined'&&/^https?:$/.test(location.protocol)&&typeof DecompressionStream!=='undefined';
 export const lifelikeReady=()=>!!parts;
+/** The unpacked files once loaded, else null: figure-hair.js dresses the full-length person from the same hair. */
+export const lifelikeParts=()=>parts;
 
 // ---- the packed file (tools/lifelike/pack.py) ----
 function unpack(buffer){
@@ -123,6 +125,38 @@ function follow(W,p,out){
   }
 }
 
+// The shade hair and beards put on the face, neck and jacket. They cast nothing into the shadow map: locks are thin cut-outs, and their
+// shadows came out as dark stripes down the cheek and neck. Instead the hair is counted into a coarse box of space, and each point of skin or
+// cloth looks a few steps through it toward the key light (and a little way straight out, for contact shade). Smooth by construction; a few
+// milliseconds when the face changes, nothing per frame and no extra draw.
+const CELL=.009,BOX=[50,64,50],LOW=[-.225,-.05,-.225],KEY=[-.47,.50,.72];   // KEY: toward the studio's key light (face-studio.js)
+const STEPS=[[.007,1],[.016,.9],[.028,.7],[.043,.5]];
+let density=null;
+function hairBox(locks){
+  density??=new Float32Array(BOX[0]*BOX[1]*BOX[2]);density.fill(0);
+  for(const p of locks)for(let i=0;i<p.length;i+=3){
+    const x=(p[i]-LOW[0])/CELL-.5,y=(p[i+1]-LOW[1])/CELL-.5,z=(p[i+2]-LOW[2])/CELL-.5,a=Math.floor(x),b=Math.floor(y),c=Math.floor(z);
+    if(a<0||b<0||c<0||a>BOX[0]-2||b>BOX[1]-2||c>BOX[2]-2)continue;
+    for(let k=0;k<8;k++){const dx=k&1,dy=k>>1&1,dz=k>>2;density[a+dx+BOX[0]*(b+dy+BOX[1]*(c+dz))]+=(dx?x-a:1-x+a)*(dy?y-b:1-y+b)*(dz?z-c:1-z+c)}
+  }
+}
+// how full of hair a place is, 0..1
+function hairAt(px,py,pz){
+  const x=(px-LOW[0])/CELL-.5,y=(py-LOW[1])/CELL-.5,z=(pz-LOW[2])/CELL-.5,a=Math.floor(x),b=Math.floor(y),c=Math.floor(z);
+  if(a<0||b<0||c<0||a>BOX[0]-2||b>BOX[1]-2||c>BOX[2]-2)return 0;
+  let v=0;for(let k=0;k<8;k++){const dx=k&1,dy=k>>1&1,dz=k>>2;v+=density[a+dx+BOX[0]*(b+dy+BOX[1]*(c+dz))]*(dx?x-a:1-x+a)*(dy?y-b:1-y+b)*(dz?z-c:1-z+c)}
+  return Math.min(1,v/1.3);
+}
+function hairShade(pos,nor,worn,out){
+  if(!worn)return void out.fill(0);
+  for(let i=0,j=0;i<pos.length;i+=3,j++){
+    const x=pos[i],y=pos[i+1],z=pos[i+2],nx=nor[i],ny=nor[i+1],nz=nor[i+2];let open=1;
+    for(const [t,w] of STEPS)open*=1-.7*w*hairAt(x+KEY[0]*t+nx*.003,y+KEY[1]*t+ny*.003,z+KEY[2]*t+nz*.003);
+    open*=1-.5*hairAt(x+nx*.012,y+ny*.012,z+nz*.012);
+    out[j]=1-open;
+  }
+}
+
 // Which way each point's hair runs: a lock is a strip of point pairs, root to tip.
 function along({pos,n,uv}){
   const out=new Float32Array(n*3),u=uv.array;
@@ -146,7 +180,9 @@ function skinMaterial(){
     scalp:{value:new THREE.Vector2(0,.3)},lipColor:{value:new THREE.Color()},redness:{value:1}};
   m.onBeforeCompile=sh=>{
     for(const k in u)sh.uniforms['f_'+k]=u[k];
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float shade;varying float vShade;').replace('#include <begin_vertex>','#include <begin_vertex>\n  vShade=shade;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+varying float vShade;
 uniform sampler2D f_relief,f_short,f_masks;uniform float f_freckles,f_age,f_brow,f_stubble,f_redness;uniform vec3 f_browColor,f_hairColor,f_lipColor;uniform vec2 f_scalp;
 float mask(vec2 at,vec2 uv){return texture2D(f_masks,vec2((at.x+clamp(uv.x,.002,.998))/3.,(1.-at.y+clamp(uv.y,.002,.998))/2.)).r;}
 float height(vec2 uv){return (texture2D(f_relief,uv).r-.5)*(1.+.5*f_age)-mask(vec2(1.,1.),uv)*f_age*f_age*3.2;}
@@ -164,7 +200,7 @@ float hairs=0.,lips=0.;`)
   c=mix(c,f_hairColor*.55,hairs);
   float b=mask(vec2(1.,0.),vMapUv),brow=smoothstep(.62-.60*f_brow,1.16-.52*f_brow,b)*min(1.,.62+.6*f_brow);
   c=mix(c,f_browColor*.85,brow*.86);hairs=max(hairs,brow);
-  diffuseColor.rgb=c;`)
+  diffuseColor.rgb=c*(1.-vShade*vec3(.48,.56,.60));`)   // under hair: soft, and a little warm
     .replace('#include <roughnessmap_fragment>',`float roughnessFactor=roughness+.10*(texture2D(f_relief,vMapUv).r-.5)-.13*lips+.22*hairs+.05*f_age;`)
     .replace('#include <normal_fragment_maps>',`{
   vec3 smoothN=normal;float facing=dot(smoothN,normalize(vViewPosition));vec2 tx=vec2(1./2048.,0.);float h=height(vMapUv),hx=height(vMapUv+tx.xy),hy=height(vMapUv+tx.yx);
@@ -230,7 +266,7 @@ function lashTexture(){
     }
   });
 }
-function strandTexture(){
+export function strandTexture(){
   return strands??=canvasTexture(1024,512,(g,w,h)=>{
     const r=mulberry32(9),lane=h/4;g.lineCap='round';
     for(let k=0;k<4;k++){
@@ -280,11 +316,11 @@ function clothMaterial(){
   weave.wrapT=THREE.RepeatWrapping;
   const m=new THREE.MeshStandardMaterial({color:0x537077,roughness:.86,map:weave,side:THREE.DoubleSide,envMapIntensity:.9});
   m.onBeforeCompile=sh=>{
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 lock;varying vec2 vLock;').replace('#include <begin_vertex>','#include <begin_vertex>\n  vLock=lock;');
-    sh.fragmentShader=calm(sh.fragmentShader).replace('#include <common>','#include <common>\nvarying vec2 vLock;')
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 lock;attribute float shade;varying vec2 vLock;varying float vShade;').replace('#include <begin_vertex>','#include <begin_vertex>\n  vLock=lock;vShade=shade;');
+    sh.fragmentShader=calm(sh.fragmentShader).replace('#include <common>','#include <common>\nvarying vec2 vLock;varying float vShade;')
     .replace('#include <map_fragment>',`
   float thread=texture2D(map,vMapUv*5.).r,shirt=1.-smoothstep(.1,.4,vLock.y),trim=smoothstep(.6,.9,vLock.y);
-  diffuseColor.rgb=mix(mix(diffuseColor.rgb,diffuseColor.rgb*.62+vec3(.004),trim),vec3(.40,.37,.32),shirt)*(.72+.56*thread)*vLock.x;`);
+  diffuseColor.rgb=mix(mix(diffuseColor.rgb,diffuseColor.rgb*.62+vec3(.004),trim),vec3(.40,.37,.32),shirt)*(.72+.56*thread)*vLock.x*(1.-.5*vShade);`);
   };
   m.customProgramCacheKey=()=>'lifelike-cloth';
   return m;
@@ -310,6 +346,7 @@ function build(root,face){
   const lash=new THREE.Mesh(geometry(P.worn.lash.n,P.worn.lash.index,P.worn.lash.uv),new THREE.MeshStandardMaterial({color:0x0c0807,map:lashTexture(),transparent:true,depthWrite:false,side:THREE.DoubleSide,roughness:.8}));
   for(const m of [skin,eyes,lash]){m.frustumCulled=false;m.receiveShadow=m===skin;m.castShadow=m===skin;root.add(m)}
   const cloth=new THREE.Mesh(geometry(P.worn.jacket.n,P.worn.jacket.index,P.worn.jacket.uv),clothMaterial());cloth.name='jacket';
+  for(const m of [skin,cloth])m.geometry.setAttribute('shade',new THREE.BufferAttribute(new Float32Array(m.geometry.attributes.position.count),1));
   cloth.geometry.setAttribute('normal',P.worn.jacket.nor);cloth.geometry.setAttribute('lock',P.worn.jacket.col);cloth.frustumCulled=false;cloth.castShadow=cloth.receiveShadow=true;root.add(cloth);
   // the lids close on a morph; everything else is already in the mesh
   const blinkOf=(mesh,at)=>{const full=new Float32Array(P.points*3);spread(P.A['shape:blink'],full,1,P.half,P.left,P.middle);const d=new Float32Array(at.length*3);pick(full,at,d);
@@ -324,7 +361,7 @@ function build(root,face){
     if(!W){loadLifelikeHair(name).then(()=>{if(current)setFace(current)},e=>console.warn('A hairstyle did not load:',e?.message||e));return}
     if(!mesh){
       mesh=made[name]=new THREE.Mesh(geometry(W.n,W.index,W.uv),material);mesh.name=name;mesh.userData.slot=slot;
-      mesh.geometry.setAttribute('normal',W.nor);mesh.geometry.setAttribute('lock',W.col);mesh.geometry.setAttribute('along',W.along??=along(W));mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);
+      mesh.geometry.setAttribute('normal',W.nor);mesh.geometry.setAttribute('lock',W.col);mesh.geometry.setAttribute('along',W.along??=along(W));mesh.frustumCulled=false;mesh.receiveShadow=true;root.add(mesh);   // (casts nothing: hairShade)
     }
     follow(W,p,mesh.geometry.attributes.position.array);mesh.geometry.attributes.position.needsUpdate=true;
   }
@@ -343,6 +380,8 @@ function build(root,face){
     eyes.material.userData.u.iris.value.setHex(EYE_COLORS[f.eyeColor].color);eyes.material.userData.u.age.value=years(f);
     hairMat.color.setHex(hair.color).multiplyScalar(1.6);beardMat.color.copy(hairMat.color).multiplyScalar(.82);
     wear('hair',HAIR_STYLES[f.hair].mesh,p,hairMat);wear('beard',BEARDS[f.beard].mesh,p,beardMat);
+    const worn=Object.values(made).filter(m=>m.visible);hairBox(worn.map(m=>m.geometry.attributes.position.array));
+    for(const m of [skin,cloth]){const a=m.geometry.attributes;hairShade(a.position.array,a.normal.array,worn.length,a.shade.array);a.shade.needsUpdate=true}
   }
   setFace(face);
   function pose(t,look){

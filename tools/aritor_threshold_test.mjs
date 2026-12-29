@@ -9,12 +9,15 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {resolve,dirname,join} from 'node:path';
 import {mkdirSync} from 'node:fs';
+import {register} from 'node:module';
+import * as THREE from 'three';
 import {createSlab,wrap} from '../src/aritor/self/slab.js';
-import {newSelf,cleanSelf,QUESTIONS} from '../src/aritor/self/self.js';
-import {CULTURES} from '../src/aritor/self/cultures.js';
-import {defaultLook,cleanLook,lookOf,BODIES,DYES} from '../src/aritor/self/look.js';
-import {personRecipe} from '../src/assets/aritor-people.js';
-import {readFace,EYE_COLORS,SKIN_TONES} from '../src/player-face.js';
+import {newSelf,cleanSelf,setSex,QUESTIONS} from '../src/aritor/self/self.js';
+import {CULTURES,firstNames,cultureOf} from '../src/aritor/self/cultures.js';
+import {defaultLook,cleanLook,lookOf,offers,bodiesFor,sexOf,BODIES,DYES} from '../src/aritor/self/look.js';
+import {personRecipe,aritorLook} from '../src/assets/aritor-people.js';
+import {HAIR_CUTS} from '../src/assets/figure-hair.js';
+import {readFace,faceCode,EYE_COLORS,SKIN_TONES,HAIR_STYLES,BEARDS} from '../src/player-face.js';
 import {mulberry32} from '../src/lib/rng.js';
 
 /* ---------- the looks ---------- */
@@ -86,6 +89,90 @@ assert.ok(!through);press('through');assert.equal(through,self);assert.ok(self.m
   s.history='A short past.';s.ties=[{name:'Old Pim',who:'a tanner',note:'Buys hides.'}];s.secret='A thing.';
   assert.ok(['name','tell','through'].every(id=>check('after the telling').includes(id)))}
 console.log('  slab: every control by press; refusals; with and without the AI; late tellings dropped');
+
+/* ---------- man or woman: every arrow press ---------- */
+// the mirror's own face page, its head and studio stood in for (node has neither), so that its rows and arrows are the real ones
+const standIns={
+  'assets/lifelike-head.js':'export const canLoadLifelike=()=>true,loadLifelikeHead=async()=>{},loadLifelikeHair=async()=>{};',
+  'face-studio.js':'export const createStudio=()=>({view(){},setFace(){},setCloth(){},render(){},async prepare(){},texture:null,scene:{traverse(){}},dispose(){}});',
+};
+register('data:text/javascript,'+encodeURIComponent('const S='+JSON.stringify(standIns)+';export async function resolve(s,c,next){for(const k in S)if(c.parentURL?.endsWith("/face-tab.js")&&s==="./"+k)return{url:"data:text/javascript,"+encodeURIComponent(S[k]),shortCircuit:true};return next(s,c)}'));
+const {createFaceTab}=await import('../src/face-tab.js');
+const mirror=async(get,set,opts={})=>{
+  const tab=createFaceTab(new THREE.Group(),{x:0,y:0,z:0,width:1,height:1},{renderer:{},getFace:get,saveFace:set,clothes:()=>0,jacket:{field:{key:'jacket',label:'',choices:[]},get:()=>0,set(){},worn:()=>false},...opts},()=>{});
+  tab.load();for(let i=0;i<100&&!tab.ready;i++)await settle();assert.ok(tab.ready,'the face page is up');return tab;
+};
+// every control of the face page that is showing, found by where it is
+const controls=tab=>{const at=new Map();for(let y=60;y<520;y+=4)for(let x=4;x<500;x+=8){const h=tab.hit(x,y);if(h)at.set([h.id,h.field?.key,h.direction,h.page].join(':'),h)}return [...at.values()]};
+// presses a field's arrow round and round, turning pages to find it: what came up, or null when there is no such row
+const walk=(tab,key,read)=>{
+  for(let p=0;p<4;p++){
+    const list=controls(tab),arrows=list.filter(h=>h.id==='step'&&h.field.key===key);
+    if(arrows.length){const seen=new Set();for(const h of arrows)for(let i=0;i<20;i++){tab.use(h);seen.add(read())}return [...seen].sort((a,b)=>a-b)}
+    tab.use(list.find(h=>h.id==='page'&&h.page===1));
+  }
+  return null;
+};
+const all=list=>list.map((_,i)=>i);
+{ // the lobby's mirror passes no limits
+  let f=readFace(defaultLook('koshan',1).face);const tab=await mirror(()=>f,n=>f=n);
+  assert.deepEqual(walk(tab,'hair',()=>f.hair),all(HAIR_STYLES));assert.deepEqual(walk(tab,'beard',()=>f.beard),all(BEARDS));
+}
+{
+  const s=newSelf(mulberry32(31)),face=()=>readFace(s.look.face);
+  const tab=await mirror(face,f=>{s.look={...s.look,face:faceCode(f)}},{offers:k=>offers(s.sex,k)});
+  const b=createSlab({self:s,rng:mulberry32(32),faceTab:tab,ask:()=>new Promise(()=>{})});
+  const hit=id=>{b.draw(ctx);const r=b.regions.find(q=>q.id===id);assert.ok(r,'no control '+id+' among '+b.regions.map(q=>q.id));b.use({id,act:r.act,px:r.x+r.w/2,py:r.y+r.h/2})};
+  const without=name=>all(HAIR_STYLES).filter(i=>HAIR_STYLES[i].name!==name);
+  for(const [sex,figures,hair,beard] of [['m',['carter','merchant','robe'],without('Top bun'),all(BEARDS)],['f',['weaver','matron','gown'],without('Shaved'),null]]){
+    b.go(0);hit('sex:'+sex);assert.equal(s.sex,sex);
+    for(const c of CULTURES){
+      b.go(0);hit('p:'+c.id);assert.equal(s.sex,sex);assert.ok(figures.includes(s.look.body),c.id+' '+s.look.body);
+      for(const id of ['body>','body<']){b.go(3);const seen=new Set();for(let i=0;i<8;i++){hit(id);seen.add(s.look.body)}assert.deepEqual([...seen].sort(),[...figures].sort())}
+      b.go(2);assert.deepEqual(walk(tab,'hair',()=>face().hair),hair,c.id+' '+sex+' hair');
+      assert.deepEqual(walk(tab,'beard',()=>face().beard),beard,c.id+' '+sex+' beard');
+      if(!beard)assert.equal(face().beard,0);
+    }
+  }
+}
+{ // the figure wears the hairstyle that was picked: each sex's own, on each of their figures
+  for(const [sex,figures] of [['m',['carter','merchant','robe']],['f',['weaver','matron','gown']]])for(const body of figures)for(let hair=0;hair<HAIR_STYLES.length;hair++){
+    const L=defaultLook('koshan',3,sex),f=readFace(L.face);f.hair=hair;
+    const R=personRecipe(lookOf({people:'koshan',look:{...L,body,face:faceCode(f)}})),what=sex+' '+body+' '+HAIR_STYLES[hair].name;
+    assert.equal(R.hairStyle,hair?HAIR_STYLES[hair].mesh||'buzz':undefined,what);
+    assert.ok(!R.hairStyle||HAIR_CUTS.includes(R.hairStyle),what+': a style the figure can make');
+    assert.equal(R.hide.includes('Hair'),true,what+': the hair the body came with is put away');
+    assert.equal(R.hide.includes('HairCap'),!hair,what+': the close cap stays under a style');
+  }
+  const town=personRecipe(aritorLook(7,{body:'weaver'}));assert.ok(!('hairStyle' in town)&&!town.hide.includes('Hair'),'townspeople keep their own');
+  console.log('  the figure\'s hair: every style, on every figure either sex can pick');
+}
+{ // the face is kept for each sex, and coloring goes across
+  const s=newSelf(mulberry32(41)),b=createSlab({self:s,rng:mulberry32(42),ask:()=>new Promise(()=>{})});
+  const hit=id=>{b.draw(ctx);const r=b.regions.find(q=>q.id===id);assert.ok(r,'no control '+id);b.use({id,act:r.act,px:r.x+r.w/2,py:r.y+r.h/2})};
+  const shape=patch=>{const f=readFace(s.look.face);Object.assign(f,patch);s.look={...s.look,face:faceCode(f)}},face=()=>readFace(s.look.face);
+  hit('sex:m');hit('p:braskite');shape({jaw:1,skin:6,hairColor:9});s.look={...s.look,body:'robe',cloth:2,height:.9};
+  hit('sex:f');assert.ok(bodiesFor('f').some(q=>q.id===s.look.body));assert.deepEqual([face().skin,face().hairColor,s.look.cloth,s.look.height],[6,9,2,.9]);
+  shape({jaw:0,skin:3});s.look={...s.look,body:'gown'};
+  hit('sex:m');assert.equal(s.look.body,'robe');assert.equal(face().jaw,1);assert.equal(face().skin,3);
+  hit('sex:f');assert.equal(s.look.body,'gown');assert.equal(face().jaw,0);
+  hit('p:geim');assert.equal(s.sex,'f');hit('p:braskite');assert.equal(s.look.body,'gown');assert.equal(face().jaw,0);
+  // answers and a typed name are kept, an untyped name and the telling are not; a telling under way is stopped
+  b.written('home','in a house with a blue door');b.go(4);hit('tell');assert.ok(b.busy);b.go(0);hit('sex:m');assert.ok(!b.busy);assert.ok(!s.name&&!s.history);
+  assert.equal(s.answers.home,'in a house with a blue door');b.written('name','Perrin Sallow');hit('sex:f');assert.equal(s.name,'Perrin Sallow');
+  b.draw(ctx);assert.ok(['sex:m','sex:f'].every(id=>b.regions.some(r=>r.id===id)));
+}
+{ // "Choose for me": the sex that was pressed, else either
+  const got={m:0,f:0};
+  for(let i=0;i<60;i++){
+    const s=newSelf(mulberry32(i+50)),b=createSlab({self:s,rng:mulberry32(i+500)});
+    const hit=id=>{b.draw(ctx);const r=b.regions.find(q=>q.id===id);b.use({id,act:r.act})};
+    if(i<20){const want=i%2?'f':'m';hit('sex:'+want);for(let n=0;n<4;n++){b.go(0);hit('choose');assert.equal(s.sex,want);assert.equal(sexOf(s.look.body),want)}}
+    else{hit('choose');got[s.sex]++;assert.equal(sexOf(s.look.body),s.sex);await settle();assert.ok(firstNames(cultureOf(s.people),s.sex).includes(s.name.split(' ')[0]),s.name)}
+  }
+  assert.ok(got.m>5&&got.f>5,JSON.stringify(got));
+}
+console.log('  man or woman: only their figures, hair and beard by any arrow; face kept for each; "Choose for me" keeps a pressed one');
 if(process.argv.includes('--node'))process.exit(0);
 
 /* ---------- part 2: the room in the built game ---------- */
@@ -152,6 +239,51 @@ await act(pg,'p:braskite');
 await pg.waitForFunction(()=>window.__game.ROOMS.state().threshold.test.place.person?.userData.shared?.(),null,{polling:300,timeout:300000});
 await stand(pg,0,0,0);await T(pg,(S,G)=>G.test.paint());await picture(pg,'02-threshold-people');
 console.log('  all twelve peoples');
+// man or woman: the mirror's figure changes at once
+const loaded=()=>pg.waitForFunction(()=>window.__game.ROOMS.state().threshold.test.place.person?.userData.shared?.(),null,{polling:300,timeout:300000});
+const front=()=>T(pg,(S,G)=>{const P=G.test.place;P.turn(0.1,false);P.turn(0.001,true)});
+for(const [sex,shot] of [['f','08-female'],['m','09-male']]){
+  await act(pg,'sex:'+sex);await loaded();
+  assert.equal(await value(pg,(S,G)=>G.self.sex),sex);
+  const body=await value(pg,(S,G)=>G.test.place.body);
+  assert.ok(bodiesFor(sex).some(b=>b.id===body),sex+': the mirror shows '+body);
+  await stand(pg,0,0,0);await T(pg,(S,G)=>G.test.paint());await front();await picture(pg,shot);
+}
+// a woman's face page: no facial hair, by "Surprise me" and "Start over" too
+await act(pg,'sex:f');await act(pg,'c2');
+const facePage=async x=>{await T(pg,(S,G,x)=>G.test.pressAt(x,66+449+29),x);await pg.evaluate(()=>window.tick(2))};
+await facePage(47);
+for(const x of [318,435,318]){
+  await T(pg,(S,G,x)=>G.test.pressAt(x,36+66),x);await pg.evaluate(()=>window.tick(3));
+  const f=readFace(await value(pg,(S,G)=>G.self.look.face));
+  assert.ok(f.beard===0&&HAIR_STYLES[f.hair].name!=='Shaved'&&f.masculine<=.23,'a woman\'s face');
+}
+// the picture: a freshly dealt woman with hair women are dealt
+const dealt=async()=>readFace(await value(pg,(S,G)=>G.self.look.face));
+const surpriseMe=async()=>{await T(pg,(S,G)=>G.test.pressAt(318,36+66));await pg.evaluate(()=>window.tick(3))};
+for(let i=0;i<60;i++){await surpriseMe();if(HAIR_STYLES[(await dealt()).hair].name==='Long')break}
+assert.ok(HAIR_STYLES[(await dealt()).hair].name==='Long');
+await stand(pg,-0.05,-0.15,0.0);await T(pg,(S,G)=>G.test.paint());await pg.evaluate(()=>window.tick(4,true,60));await picture(pg,'10-face-female');
+// eight "Surprise me" faces, cut from the mirror's glass
+if(shots){
+  const tiles=[];
+  for(const [i,id] of ['koshan','reshavi','nandooran','geim','majan','grooda','maradell','nefarian'].entries()){
+    const sex=i<4?'f':'m';
+    await act(pg,'c0');await act(pg,'sex:'+sex);await act(pg,'p:'+id);await act(pg,'c2');await surpriseMe();
+    // (a hairstyle not worn yet arrives a little later)
+    await pg.evaluate(()=>window.tick(4,true,60));await pg.waitForTimeout(2500);
+    await pg.evaluate(()=>{window.hold=true;window.tick(24,true,60)});
+    tiles.push({label:cultureOf(id).name+', '+(sex==='f'?'woman':'man'),png:(await pg.screenshot({type:'png',timeout:0,clip:{x:449,y:97,width:218,height:330}})).toString('base64')});
+    await pg.evaluate(()=>{window.hold=false});
+  }
+  const sheet=await context.newPage();await sheet.setViewportSize({width:4*436,height:2*710});
+  await sheet.setContent('<body style="margin:0;background:#120e1a;display:grid;grid-template-columns:repeat(4,436px);color:#f2e8d5;font:700 26px monospace;text-align:center">'+
+    tiles.map(t=>'<figure style="margin:0"><img src="data:image/png;base64,'+t.png+'" style="display:block;width:436px"><figcaption style="padding:8px 0 14px">'+t.label+'</figcaption></figure>').join('')+'</body>');
+  await sheet.screenshot({path:join(shots,'11-faces.jpg'),type:'jpeg',quality:92,fullPage:true,scale:'css'});await sheet.close();await pg.bringToFront();
+  await act(pg,'c0');await act(pg,'sex:f');await act(pg,'p:braskite');await act(pg,'c2');
+}
+await facePage(453);await act(pg,'c0');await act(pg,'sex:m');
+console.log('  man or woman, in the mirror');
 // a written answer, typed
 await act(pg,'c1');await stand(pg,-0.62,-0.5,0.02);await act(pg,'a:home');
 await pg.waitForSelector('#bzSay');await pg.fill('#bzSay','behind a smithy that never let the house cool, by the river');await pg.press('#bzSay','Enter');await pg.evaluate(()=>window.tick(2));
@@ -249,15 +381,15 @@ console.log('  gl objects after a visit straight to the beach:',JSON.stringify(d
 for(const k of ['Texture','Framebuffer'])assert.ok(b[k]<=after[k]+4,`${k} do not pile up (${after[k]} after the first visit, ${b[k]} after the third)`);
 await pg.close();
 
-/* ---------- the twelve default peoples, full length ---------- */
+/* ---------- the twelve peoples, full length, a man and a woman by turns ---------- */
 if(shots){
   const c2=await br.newContext({viewport:{width:600,height:900},deviceScaleFactor:1});pg=await open(c2);
   await pg.evaluate(()=>localStorage.removeItem('emberdeep.ariCrawler'));
   await enter(pg);const tiles=[];
   // the person alone: no dark of the arrival still lifting, and no words from the floor behind
   await pg.addStyleTag({content:'#fade,#toast,#achToast,#earLine,#roomHud{display:none!important}'});
-  for(const c of CULTURES){
-    await act(pg,'p:'+c.id);
+  for(const [i,c] of CULTURES.entries()){
+    await act(pg,'sex:'+(i%2?'f':'m'));await act(pg,'p:'+c.id);
     await pg.waitForFunction(()=>window.__game.ROOMS.state().threshold.test.place.person?.userData.shared?.(),null,{polling:300,timeout:300000});
     await stand(pg,0.42,-0.55,0.15,-0.2);
     await pg.evaluate(()=>{window.hold=true;const P=window.__game.ROOMS.state().threshold.test.place;P.turn(0.1,false);P.turn(0.001,true);window.tick(1,true,1)});
@@ -265,7 +397,7 @@ if(shots){
   }
   const sheet=await c2.newPage({viewport:{width:1500,height:1400},deviceScaleFactor:1});
   await sheet.setContent('<body style="margin:0;background:#120e1a;display:grid;grid-template-columns:repeat(6,250px);gap:0;color:#f2e8d5;font:700 22px monospace;text-align:center">'+
-    CULTURES.map((c,i)=>'<figure style="margin:0"><div style="width:250px;height:560px;overflow:hidden;position:relative"><img src="data:image/png;base64,'+tiles[i]+'" style="position:absolute;width:600px;left:-175px;top:-135px"></div><figcaption style="padding:6px 0 14px">'+c.name+'</figcaption></figure>').join('')+'</body>');
+    CULTURES.map((c,i)=>'<figure style="margin:0"><div style="width:250px;height:560px;overflow:hidden;position:relative"><img src="data:image/png;base64,'+tiles[i]+'" style="position:absolute;width:600px;left:-175px;top:-135px"></div><figcaption style="padding:6px 0 14px">'+c.name+', '+(i%2?'woman':'man')+'</figcaption></figure>').join('')+'</body>');
   await sheet.screenshot({path:join(shots,'01-twelve-peoples.jpg'),type:'jpeg',quality:92,fullPage:true});
 }
 assert.deepEqual(errs.filter(e=>!/GL Driver|favicon|net::|Failed to load|URL scheme "file"/.test(e)),[]);

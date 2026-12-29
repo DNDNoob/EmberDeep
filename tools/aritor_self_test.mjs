@@ -10,6 +10,8 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const load=f=>import(pathToFileURL(resolve(root,f)).href);
 const S=await load('src/aritor/self/self.js');
 const C=await load('src/aritor/self/cultures.js');
+const L=await load('src/aritor/self/look.js');
+const {readFace,faceCode,HAIR_STYLES}=await load('src/player-face.js');
 const A=await load('src/assets/aritor-people.js');
 const {SKILLS}=await load('src/market-skills.js');
 const {forgeAsk}=await load('src/ai/brain-prompts.js');
@@ -32,6 +34,9 @@ for(const c of C.CULTURES){
   ok(c.defaults.want.every(s=>s.startsWith('to ')),c.id+': wants start with "to"');
   ok(c.ties.every(t=>t.who.length<=60&&t.note.length<=120)&&c.secrets.every(s=>s.length<=200),c.id+': ties and secrets fit');
   for(const s of [c.blurb,...Object.values(c.defaults).flat(),...c.ties.flatMap(t=>[t.who,t.note]),...c.secrets])ok(!WEATHER.test(s),c.id+': '+s);
+  const M=C.firstNames(c,'m'),F=C.firstNames(c,'f');
+  ok(M.length>=6&&F.length>=6&&new Set(M).size===M.length&&new Set(F).size===F.length,c.id+': six first names or more for each sex');
+  ok(c.names.first.length===new Set(c.names.first).size&&c.names.first.length>=16&&c.names.first.every(n=>M.includes(n)||F.includes(n)),c.id+': every first name is somebody\'s');
   for(const n of [...c.names.first,...c.names.last])ok(!C.NAME_BANS.includes(n.toLowerCase()),c.id+': a borrowed name, '+n);
 }
 for(const s of [...C.BACKGROUNDS.flatMap(b=>[b.label,b.contact.who,b.contact.note]),...C.NEWS,...Object.values(C.NEWCOMER).flat()])ok(!WEATHER.test(s),'weather or sky: '+s);
@@ -59,6 +64,82 @@ for(const c of C.CULTURES){
     whole(s,c.id+' '+i);ok(s.by==='lines','made from ready lines');
     for(const t of [s.history,s.secret,...s.ties.flatMap(t=>[t.name,t.note])])ok(!S.refusal(t)&&!WEATHER.test(t),c.id+': ready lines pass their own limits: '+t);
   }
+}
+
+/* ---------- man or woman ---------- */
+const BODY={m:['carter','merchant','robe'],f:['weaver','matron','gown']};
+const hairName=s=>HAIR_STYLES[readFace(s.look.face).hair].name;
+const fits=(s,m)=>{
+  const f=readFace(s.look.face);
+  ok((s.sex==='m'||s.sex==='f')&&BODY[s.sex]?.includes(s.look.body),m+': a figure of their sex: '+s.sex+' '+s.look.body);
+  ok(hairName(s)!==(s.sex==='m'?'Top bun':'Shaved')&&(s.sex==='m'||f.beard===0),m+': hair and beard offered to them: '+s.sex+' '+hairName(s)+' '+f.beard);
+};
+for(const sex of ['m','f']){
+  ok(json(L.bodiesFor(sex).map(b=>b.id))===json(BODY[sex]),'the figures of '+sex);
+  for(const c of C.CULTURES){
+    for(let seed=0;seed<300;seed++){
+      const plain=L.defaultLook(c.id,seed),l=L.defaultLook(c.id,seed,sex);
+      fits({sex,look:l},c.id+' dealt '+seed);
+      ok((readFace(l.face).masculine>.5)===(sex==='m'),c.id+': features of their sex '+seed);
+      const f=readFace(l.face),p=readFace(plain.face);
+      if(sex==='f')ok(f.masculine<=.23&&['jaw','chin','browRidge','brows'].every(k=>f[k]<=.51)&&l.body==='weaver',c.id+': a woman\'s features and figure '+seed+' '+json(f)+' '+l.body);
+      else ok(f.masculine>=.69,c.id+': a man\'s features '+seed+' '+f.masculine);
+      ok(['jaw','faceLength','noseLength'].every(k=>f[k]>=.41),c.id+': a grown-up '+seed);
+      // only the features of their sex differ (and, where the sex had to be turned, what goes with it)
+      if(L.sexOf(plain.body)===sex)ok(['start','age','skin','hairColor','eyeColor',...(sex==='m'?['hair']:[]),'beard'].every(k=>f[k]===p[k])&&l.cloth===plain.cloth&&l.height===plain.height,c.id+': the same person where the sex already fits '+seed);
+      ok(json(L.cleanLook(l,c.id,sex))===json(l),c.id+': a dealt look is kept '+seed);
+    }
+    const first=C.firstNames(c,sex);
+    for(let i=0;i<40;i++){
+      const s=S.newSelf(mulberry32(i*13+1));S.setPeople(s,c.id);S.setSex(s,sex);
+      let asked;await S.fillIn(s,{rng:mulberry32(i+3),ask:q=>{asked=q;return null}});
+      ok(first.includes(s.name.split(' ')[0]),c.id+' '+sex+': a first name of theirs: '+s.name);
+      ok(asked.sex===(sex==='m'?'a man':'a woman')&&asked.names.split(';')[0].split(', ').every(n=>first.includes(n)),'the AI is told: '+asked.sex+' '+asked.names);
+      const a=forgeAsk(asked);ok(a.prompt.includes('They are '+asked.sex)&&!a.prompt.includes('<<'),'in the prompt: '+a.prompt);
+      whole(s,c.id+' '+sex);fits(s,c.id);
+    }
+  }
+}
+{
+  const s=S.newSelf(mulberry32(2));S.setSex(s,'m');S.setPeople(s,'reshavi');S.writeAnswer(s,'home','by the old pump');
+  const f=readFace(s.look.face);Object.assign(f,{skin:7,eyeColor:8,hairColor:11,freckles:1,age:1,beard:3,hair:0});
+  s.look={...s.look,face:faceCode(f),cloth:3,second:4,over:5,height:.85};
+  await S.fillIn(s,{rng:mulberry32(4)});const was=copy(s);
+  S.setSex(s,'x');S.setSex(s,'m');S.setSex(s,null);ok(json(s)===json(was),'the same sex, or none, changes nothing');
+  S.setSex(s,'f');fits(s,'switched');
+  const g=readFace(s.look.face);
+  ok(['skin','eyeColor','hairColor','freckles','age'].every(k=>g[k]===f[k])&&s.look.cloth===3&&s.look.second===4&&s.look.over===5&&s.look.height===.85,'coloring, age, dyes and height come along');
+  ok(s.answers.home==='by the old pump'&&!s.name&&!s.history&&!s.ties.length&&!s.secret,'answers stay; the untyped name and what was told go');
+  S.setSex(s,'m',was.look);ok(json(s.look)===json(was.look),'a look shaped before comes back');
+  S.writeName(s,'Wren Holloway');await S.fillIn(s,{rng:mulberry32(5)});S.setSex(s,'f');ok(s.name==='Wren Holloway'&&!s.history,'a typed name stays');
+  S.setPeople(s,'geim');fits(s,'another people');ok(s.sex==='f','and the sex with it');
+  const late=S.newSelf(mulberry32(3));S.setSex(late,'m');let done;const p=S.fillIn(late,{ask:()=>new Promise(r=>done=r)});S.setSex(late,'f');
+  done({name:'Darro Vrakwell'});await p;ok(late.name!=='Darro Vrakwell'&&C.firstNames(C.cultureOf(late.people),'f').includes(late.name.split(' ')[0]),'a late answer for the other sex is not used');
+  const half=[0,0];for(let i=0;i<200;i++){const r=S.surprise(mulberry32(i+40));half[r.sex==='m'?0:1]++;fits(r,'surprise');
+    for(const sex of ['m','f']){const q=S.surprise(mulberry32(i+40),sex);ok(q.sex===sex&&q.people===r.people&&json(q.answers)===json(r.answers),'surprise keeps the sex asked for');fits(q,'surprise '+sex)}}
+  ok(half[0]>60&&half[1]>60,'left to chance, either: '+half);
+}
+// the builder's own dealt looks read as their sex, and a newly dealt woman's figure follows her age
+{
+  const reads=(s,m)=>{const f=readFace(s.look.face);
+    ok(s.sex==='f'?f.masculine<=.23&&['jaw','chin','browRidge','brows'].every(k=>f[k]<=.51)&&s.look.body===L.femaleBody(f.age):f.masculine>=.69,m+': reads as '+s.sex+' '+s.look.body+' '+json(f))};
+  for(let i=0;i<300;i++){reads(S.newSelf(mulberry32(i+7)),'a new draft');for(const sex of [undefined,'m','f'])reads(S.surprise(mulberry32(i+7),sex),'surprise')}
+  for(const [age,body] of [[0,'weaver'],[.4,'weaver'],[.6,'matron'],[1,'matron']])for(const c of C.CULTURES){
+    const s=S.newSelf(mulberry32(5));S.setPeople(s,c.id);S.setSex(s,'m');
+    const f=readFace(s.look.face);f.age=age;s.look={...s.look,face:faceCode(f)};S.setSex(s,'f');
+    ok(s.look.body===body,c.id+': the figure for the age carried over, '+age+' '+s.look.body);
+  }
+}
+/* ---------- a save from before the choice ---------- */
+{
+  const s=await S.fillIn(S.surprise(mulberry32(31),'m'),{rng:mulberry32(31)}),f=readFace(s.look.face);f.hair=6;f.beard=3;
+  const made={...copy(s),made:true,at:9,look:{...s.look,body:'carter',face:faceCode(f)}};delete made.sex;
+  const back=S.cleanSelf(made),{sex,...rest}=back;
+  ok(sex==='m'&&json(rest)===json(made),'a made crawler stays as they were, with a sex: '+json(back));
+  ok(S.cleanSelf({...made,sex:'q'})?.sex==='m'&&S.cleanSelf({...made,look:{...made.look,body:'gown'},sex:7}).sex==='f','a bad sex is the figure\'s');
+  const fitted=S.cleanSelf({...made,sex:'m'});ok(hairName(fitted)!=='Top bun'&&readFace(fitted.look.face).beard===3&&fitted.look.body==='carter','hair not offered is put right');
+  const other=S.cleanSelf({...made,sex:'f'});fits(other,'a figure of the other sex');ok(other.look.body===L.defaultLook(made.people,1,'f').body,'the default figure for theirs');
+  const draft=S.cleanSelf({...made,made:false},{made:false});fits(draft,'an old draft');
 }
 
 /* ---------- names ---------- */
@@ -187,6 +268,26 @@ for(const [what,ask] of [['nothing',()=>null],['text',()=>'hello'],['a number',(
   ok(!heard().length&&!said.some(t=>/just arrived|Welcome to Aritor/.test(t)),'once only');
   soc.dispose();saved=null;
   soc=visit(null);soc.update(0.1,me);ok(!heard().length&&!saved.newcomer,'nobody new without an identity');soc.dispose();
+}
+
+/* ---------- with no sex asked, looks and old saves are as before ---------- */
+{
+  const files={'look.js':'src/aritor/self/look.js','self.js':'src/aritor/self/self.js','cultures.js':'src/aritor/self/cultures.js'},old={};
+  for(const ref of ['origin/main','HEAD'])try{for(const [k,f] of Object.entries(files))old[k]=execFileSync('git',['show',ref+':'+f],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']});break}catch{}
+  if(old['self.js']&&!old['self.js'].includes('setSex')){
+    const dir=mkdtempSync(join(tmpdir(),'ari-'));
+    for(const [k,text] of Object.entries(old))writeFileSync(join(dir,k.replace('.js','.mjs')),text.replace(/from '([^']+)'/g,(m,p)=>"from '"+(p.startsWith('./')&&files[p.slice(2)]?p.replace('.js','.mjs'):pathToFileURL(resolve(root,'src/aritor/self',p)).href)+"'"));
+    const OL=await import(pathToFileURL(join(dir,'look.mjs')).href),O=await import(pathToFileURL(join(dir,'self.mjs')).href);rmSync(dir,{recursive:true});
+    let n=0;
+    for(const c of C.CULTURES)for(let seed=0;seed<1000;seed++){n++;if(json(OL.defaultLook(c.id,seed))!==json(L.defaultLook(c.id,seed))){fails.push('a dealt look changed: '+c.id+' '+seed);break}}
+    let m=0;
+    for(let i=0;i<400;i++){
+      const a=O.surprise(mulberry32(i+1));await O.fillIn(a,{rng:mulberry32(i+2)});
+      const made={...copy(a),made:true,at:i},was=O.cleanSelf(made),now=S.cleanSelf(made);m++;
+      const {sex,...rest}=now;if(json(rest)!==json(was)||sex!==L.sexOf(was.look.body)){fails.push('an old save changed: '+json(made));break}
+    }
+    console.log('  '+n+' dealt looks and '+m+' old saves as before');
+  }
 }
 
 /* ---------- the street crowd looks as it did ---------- */
