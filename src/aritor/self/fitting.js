@@ -8,7 +8,8 @@
 //           changed() (the slate is to be drawn again)}
 //     session = {size:[w,h] (the slate's canvas), draw(ctx2d,hot), hit(px,py) -> a control|null, use(hit), prepare(), ready,
 //                update(dt,{on,near,side,hot}), leave() (walked away: drop whatever was only tried on), dispose()}
-// A shop takes part when its trade has a mode and its floor plan has a unit (stores.js storePlan(s).fit).
+// A shop takes part when its trade has a mode and its floor plan has a unit (stores.js storePlan(s).fit). A unit in a room of its own
+// (fit.room) works only for somebody in that room.
 //   createFitting({P,modes,renderer,materials,scene,compile,document,idle}) ->
 //     {update(dt,me), press() -> took it, tap(origin,dir) -> took it, aimed, label, site, session, ready, dispose()}
 //     me: {x,z (the body),eye:[x,y,z],dir:[x,y,z],watching,busy (the press is wanted by something else),aloft}
@@ -16,7 +17,7 @@ import * as THREE from 'three';
 import {Kit} from '../../assets/aritor-kit.js';
 import {FIT} from '../../assets/aritor-barber.js';
 import {SIGN} from '../signs.js';
-import {storePlan,storeToWorld,roomId} from '../stores.js';
+import {storePlan,storeToWorld,storeLocal,roomId} from '../stores.js';
 import {hitFace} from './panel.js';
 
 export const NEAR=16,FAR=26,AWAY=3.6,REACH=3.2,SHOWN=11;
@@ -27,7 +28,7 @@ export function fitSite(store){
   const [x,z]=storeToWorld(store,it.x,it.z),yaw=store.yaw+it.yaw,y=store.floorY,unit={x,z,yaw};
   const at=(lx,ly)=>{const [wx,wz]=storeToWorld(unit,lx,FIT.front);return {x:wx,y:y+ly,z:wz,yaw}};
   const G=FIT.glass[it.glass||'face'],P=FIT.panel;
-  return {store,x,y,z,yaw,dx:it.panel,glass:{...at(0,G.y),w:G.w,h:G.h},panel:{...at(it.panel,P.y),w:P.w,h:P.h}};
+  return {store,x,y,z,yaw,dx:it.panel,room:p.rooms.find(r=>r.id===it.room)||null,glass:{...at(0,G.y),w:G.w,h:G.h},panel:{...at(it.panel,P.y),w:P.w,h:P.h}};
 }
 
 export function createFitting({P,modes,renderer,materials,scene,compile=()=>Promise.resolve(),document:doc=globalThis.document,
@@ -81,7 +82,9 @@ export function createFitting({P,modes,renderer,materials,scene,compile=()=>Prom
     const near=inside||dist(site.glass,me)<SHOWN,ready=job.stage==='ready';
     job.slate.mesh.visible=true;job.glass.visible=ready&&near;
     // walked away from the glass: what was only tried on is put back
-    const gone=!inside||dist(site.glass,me)>AWAY;if(gone&&!away)session.leave();away=gone;
+    // (a dressing room is behind a wall: from the shop floor its slate is out of reach)
+    let out=false;if(site.room&&inside){const [lx,lz]=storeLocal(site.store,me.x,me.z),r=site.room;out=lx<r.x0||lx>r.x1||lz<r.z0||lz>r.z1}
+    const gone=!inside||out||dist(site.glass,me)>AWAY;if(gone&&!away)session.leave();away=gone;
     let point=null;
     if(!gone&&!me.watching&&!me.busy&&!me.aloft)point=hitFace(site.panel,me.eye,me.dir,session.size,REACH);
     aimed=!!point;hotPoint=point;

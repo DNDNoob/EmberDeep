@@ -16,6 +16,7 @@ import {createActor,PERSON_ACTS} from './person-acts.js';
 import {createGait} from './person-gait.js';
 import {createLimbs} from './person-limbs.js';
 import {DERIVED,deriveBody} from './aritor-bodies.js';
+import {wearMeshes,headCover,releaseWear} from './aritor-wear.js';
 import {HAIR_CUTS,figureHair,figureHairMaterial,figureHairReady,loadFigureHair,releaseFigureHair} from './figure-hair.js';
 
 // The bodies a person can be built on. Both stand on the same skeleton, so one set of motions drives them; each file loads once, the
@@ -71,7 +72,7 @@ function whenBody(body,fn){
 export const loadBody=body=>new Promise(ok=>{if(!canLoad()&&!loaded[body])ok(false);else whenBody(body,()=>ok(true))});
 
 // Gives a body's place on the graphics card back once a scene full of its people is gone. The file stays loaded, so it can return at once.
-export function releaseBody(body){releaseFigureHair(body);for(const s of Object.values(loaded[body]||{}))if(s)giveBack(s)}
+export function releaseBody(body){releaseFigureHair(body);releaseWear(body.replace('aritor-',''));for(const s of Object.values(loaded[body]||{}))if(s)giveBack(s)}
 export function giveBack(scene){scene.traverse(m=>{if(!m.isMesh)return;m.geometry.dispose();for(const k of ['map','normalMap','roughnessMap','metalnessMap'])m.material[k]?.dispose()})}
 
 // Hands over already loaded copies of a body's scenes (for checks that run outside a browser, which load them themselves).
@@ -87,7 +88,7 @@ function recipe(o){
   const sash=o.sash??WRAPS[Math.floor(r()*WRAPS.length)];
   const shape={smile:OWN[o.body]?.smile??0.15+0.2*mulberry32((o.seed|0)*9301+49297)(),browsUp:0,...(o.shape||{})};
   const beard=o.beard??mulberry32((o.seed|0)+11)()<0.4,beardColor=o.beardColor??0x2a1c14;
-  return {body:NPC_BODIES[o.body]?o.body:'man',robe,wrap,skin,sash,apron:o.apron,shape,beard,beardColor,stole:o.stole??0xe6d8ba,tint:o.tint,hide:o.hide,face:o.face,finish:o.finish,ears:o.ears,...(HAIR_CUTS.includes(o.hairStyle)?{hairStyle:o.hairStyle}:{}),wander:(o.seed|0)*1.7};
+  return {body:NPC_BODIES[o.body]?o.body:'man',robe,wrap,skin,sash,apron:o.apron,shape,beard,beardColor,stole:o.stole??0xe6d8ba,tint:o.tint,hide:o.hide,face:o.face,finish:o.finish,ears:o.ears,...(o.items?.length&&String(o.body).startsWith('aritor-')?{items:o.items}:{}),...(HAIR_CUTS.includes(o.hairStyle)?{hairStyle:o.hairStyle}:{}),wander:(o.seed|0)*1.7};
 }
 
 // ---- light ----
@@ -335,8 +336,11 @@ function build3D(R,file){
     }
   }
   if(R.ears==='pointed')pointEars(model);
+  // what a player has put on over their outfit (aritor-wear.js), on the same bones
+  if(R.items){const m=near[0];for(const w of wearMeshes(model,R.body.slice(7),R.items)){
+    const q=new THREE.SkinnedMesh(w.geometry,w.material);q.name=w.name;q.position.copy(m.position);q.quaternion.copy(m.quaternion);q.scale.copy(m.scale);m.parent.add(q);q.updateMatrixWorld(true);q.bind(one,m.bindMatrix);near.push(q)}}
   if(R.hairStyle&&figureHairReady(R.hairStyle)){
-    const m=near[0],hair=new THREE.SkinnedMesh(figureHair(model,R.body,R.hairStyle,R.ears==='pointed'),figureHairMaterial());
+    const m=near[0],hair=new THREE.SkinnedMesh(figureHair(model,R.body,R.hairStyle,R.ears==='pointed',headCover(R.items)),figureHairMaterial());
     hair.name='HairStyle';hair.position.copy(m.position);hair.quaternion.copy(m.quaternion);hair.scale.copy(m.scale);m.parent.add(hair);hair.updateMatrixWorld(true);hair.bind(one,m.bindMatrix);near.push(hair);
   }
   const morph=dress(model,R);

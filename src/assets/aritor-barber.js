@@ -76,7 +76,7 @@ function hungTowel(B,x,y,z,w=0.16,len=0.42){
   for(let i=0;i<6;i++)B.cloth(LINEN).box(x-w/2+0.012+i*(w-0.03)/5,y-len-0.03,z-0.004,x-w/2+0.018+i*(w-0.03)/5,y-len,z+0.004);
 }
 
-export function mirrorUnit(B,R,{glass='face',panel=null}={}){
+export function mirrorUnit(B,R,{glass='face',panel=null,drape=null}={}){
   const G=FIT.glass[glass],Z=FIT.back,w=G.w/2,y0=G.y-G.h/2,y1=G.y+G.h/2;
   // the still glass: dark silver, with a pale streak of the window in it
   B.m(MAT.WIVER,[0.09,0.12,0.15]).box(-w,y0,Z-0.035,w,y1,Z-0.015);
@@ -110,9 +110,27 @@ export function mirrorUnit(B,R,{glass='face',panel=null}={}){
     B.wood(DARK).box(x-a-0.02,y-b-0.02,Z-0.045,x+a+0.02,y+b+0.02,Z);B.paint([0.025,0.02,0.035]).box(x-a,y-b,Z-0.055,x+a,y+b,Z-0.045);
     B.wood(WOOD);for(const s of [-1,1]){B.box(x+s*(a+0.025)-0.025,y-b-0.05,Z-0.09,x+s*(a+0.025)+0.025,y+b+0.05,Z);B.box(x-a,y+s*(b+0.025)-0.025,Z-0.09,x+a,y+s*(b+0.025)+0.025,Z)}
     B.gold();for(const s of [-1,1])for(const q of [-1,1])B.ball(x+s*(a+0.025),y+q*(b+0.025),Z-0.092,0.022,0.022,0.012,10,7);
-    // a ledge under it, with the comb one leaves there
-    B.wood(WOOD).box(x-a-0.04,y-b-0.085,Z-0.14,x+a+0.04,y-b-0.05,Z);tools(B,x,y-b-0.05,Z-0.09);
+    // a ledge under it, with what one leaves there: a comb, or a clothier's pincushion and tape
+    B.wood(WOOD).box(x-a-0.04,y-b-0.085,Z-0.14,x+a+0.04,y-b-0.05,Z);
+    if(drape)pinsAndTape(B,x,y-b-0.05,Z-0.09);else tools(B,x,y-b-0.05,Z-0.09);
   }
+  if(drape)swag(B,drape,w,y1,Z);
+}
+
+// a clothier's glass wears cloth: a swag over its crest and a length of it falling down the side away from the slate, caught with a cord
+function swag(B,c,w,y1,Z){
+  const top=y1+0.23,X=w+0.14,N=28;B.cloth(c);
+  const row=(u,j)=>{const x=-X+2*X*u,dip=(1-(2*u-1)**2),y=top-0.03-dip*(0.02+j*0.05)-(j===0?0:0.015*j),z=Z-0.1-0.022*(j&1)-0.012*Math.sin(u*19+j);return [x,y,z]};
+  for(let j=0;j<3;j++){B.cloth(j===1?c.map(v=>v*0.7):c);for(let i=0;i<N;i++){const p=row(i/N,j),q=row((i+1)/N,j),r=row((i+1)/N,j+1),s=row(i/N,j+1);B.k.quad(p,q,r,s);B.k.quad(q,p,s,r)}}
+  for(const [side,len] of [[-1,1.0],[1,0.34]]){const x0=side*(w+0.06),x1=side*(w+0.22),n=18;
+    const at=(i,f)=>{const u=i/n,y=top-0.02-f*len,squeeze=1-0.45*Math.exp(-(((f-0.55)/0.16)**2));return [x0+(x1-x0)*(0.5+(u-0.5)*squeeze),y-(f>0.99?0.05*u:0),Z-0.13-0.028*Math.sin(u*TAU*3)*squeeze]};
+    for(let i=0;i<n;i++)for(let j=0;j<8;j++){B.cloth(c);const p=at(i,j/8),q=at(i+1,j/8),r=at(i+1,(j+1)/8),s=at(i,(j+1)/8);B.k.quad(p,q,r,s);B.k.quad(q,p,s,r)}
+    B.gold().ball((x0+x1)/2,top-0.02,Z-0.13,0.04,0.04,0.028,10,7)}
+  B.gold().ring((-1)*(w+0.14),top-0.57,Z-0.13,0.052,0.012,10,true);
+}
+function pinsAndTape(B,x,y,z){
+  B.cloth(STRIPE).ball(x-0.2,y+0.028,z,0.05,0.032,0.04,10,6);B.gold();for(let i=0;i<6;i++){const a=i*1.1;B.rod([[x-0.2,y+0.04,z],[x-0.2+Math.cos(a)*0.05,y+0.085,z+Math.sin(a)*0.035]],0.0025,3)}
+  B.cloth([0.75,0.62,0.25]);for(let i=0;i<3;i++)B.ring(x+0.04,y+0.006+i*0.008,z,0.045-i*0.006,0.006,12,true);B.rod([[x+0.085,y+0.008,z],[x+0.19,y+0.008,z-0.03],[x+0.27,y+0.008,z+0.01]],0.006,4);
 }
 
 export function washStand(B,R){

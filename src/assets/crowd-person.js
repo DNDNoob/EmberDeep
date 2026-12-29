@@ -31,6 +31,7 @@ import {PERSON_ACTS} from './person-acts.js';
 import {GAITS} from './person-gait.js';
 import {heldThing,HELD_NAMES} from './held-things.js';
 import {longHairShape} from './figure-hair.js';
+import {wearGeometry,WEAR_IDS} from './aritor-wear.js';
 import {sharedPersonModel,personMotion,loadBody,releaseBody,giveBack,canLoad,NPC_FACES} from './shared-person.js';
 import {ARITOR_BODIES,personRecipe,aritorLook} from './aritor-people.js';
 import {DERIVED,deriveBody,STRIPE_GLSL,WORN,stripes} from './aritor-bodies.js';
@@ -162,6 +163,8 @@ void person(out vec3 P,out mat3 R){
   mat3 Y=mat3(c,0.0,-s,0.0,1.0,0.0,s,0.0,c);P=Y*P+iA.xyz;R=Y*transpose(mat3(a0.xyz,a1.xyz,a2.xyz));
 #ifdef THINGS
   if(worn!=wears)P=vec3(0.0,-1.0e5,0.0);   // of all the things, only the one in their hands
+#elif defined(WEARS)
+  if((wears&(1<<(worn-1)))==0)P=vec3(0.0,-1.0e5,0.0);   // a player's own things, by their bits
 #else
 #ifdef CASTS
   if((wears&4)==0)P=vec3(0.0,-1.0e5,0.0);
@@ -170,10 +173,10 @@ void person(out vec3 P,out mat3 R){
 #endif
 }
 `;
-function drawnAs(material,{moves,looks,faces,far,normals,shadow,things,neck}){
+function drawnAs(material,{moves,looks,faces,far,normals,shadow,things,wear,neck}){
   material.onBeforeCompile=sh=>{
     Object.assign(sh.uniforms,{uMoves:{value:moves},uLooks:{value:looks},...(faces?{uFaces:{value:faces}}:{}),...(normals?{uShape:{value:normals}}:{}),...(neck?{uNeck:{value:new THREE.Vector3(...neck)}}:{})});
-    const V=(faces?'#define FACES\n':'')+(things?'#define THINGS\n':'')+(shadow?'#define CASTS\n':'')+(neck?'#define CHILD\n':'')+PERSON+(normals?'varying mat3 vTurn;\n':'');
+    const V=(faces?'#define FACES\n':'')+(things?'#define THINGS\n':'')+(wear?'#define WEARS\n':'')+(shadow?'#define CASTS\n':'')+(neck?'#define CHILD\n':'')+PERSON+(normals?'varying mat3 vTurn;\n':'');
     sh.vertexShader=sh.vertexShader.replace('void main() {',V+'void main() {\nvec3 pP;mat3 pR;person(pP,pR);')
       .replace('#include <beginnormal_vertex>','vec3 objectNormal=normalize(pR*normal);').replace('#include <begin_vertex>','vec3 transformed=pP;'+(shadow?'':'if(vShow.y<=vShow.x)transformed=vec3(0.0,-1.0e5,0.0);')+(normals?'vTurn=normalMatrix*pR;':''));
     if(shadow)return;
@@ -183,7 +186,7 @@ function drawnAs(material,{moves,looks,faces,far,normals,shadow,things,neck}){
       .replace('#include <color_fragment>','#include <color_fragment>\n\tdiffuseColor.rgb=aritorStripes(diffuseColor.rgb*vDye,vRest.xyz,vRest.w);');
     if(normals)sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>','if(vMapUv.x>-0.5)normal=normalize(vTurn*(texture2D(uShape,vMapUv).xyz*2.0-1.0))*faceDirection;');
   };
-  material.customProgramCacheKey=()=>'crowd'+(things?'-things':far?'-far':'-mid')+(shadow?'-shadow':'')+(neck?'-child':'');
+  material.customProgramCacheKey=()=>'crowd'+(wear?'-wear':things?'-things':far?'-far':'-mid')+(shadow?'-shadow':'')+(neck?'-child':'');
   return material;
 }
 
@@ -205,7 +208,7 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
 
   /* ---------- the light copies ---------- */
   function addKind(body,scene){
-    const {tex:moves,things,strides,shoes}=bakeMotion(scene,body),K={};own.push(moves);sources.push(scene);thingsOf[body]=things;stridesOf[body]=strides;movesOf[body]=moves;shoesOf[body]=shoes;
+    const {tex:moves,things,strides,shoes}=bakeMotion(scene,body),K={};scenes[body]=scene;own.push(moves);sources.push(scene);thingsOf[body]=things;stridesOf[body]=strides;movesOf[body]=moves;shoesOf[body]=shoes;
     for(const k in things)own.push(things[k].local,things[k].bound);
     scene.traverse(m=>{
       if(!m.isSkinnedMesh)return;const far=/^Far/i.test(m.name),src=m.geometry,g=new THREE.InstancedBufferGeometry();
@@ -236,6 +239,27 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
       group.add(L.mesh);L.mesh.frustumCulled=false;L.mesh.matrixAutoUpdate=false;L.mesh.visible=false;L.mesh.receiveShadow=!island;g.instanceCount=0;own.push(g);K.locks=L}
     kinds.set(body,K);
   }
+  // a player's own things over their outfit (aritor-wear.js): one more draw a body, only while somebody wears one. Measured and built in an
+  // idle moment the first time it is asked for, and compiled before it is shown; townspeople never need it
+  const wears=new Map(),scenes={};
+  function wearOf(body){
+    let W=wears.get(body);if(W)return W.ready?W.B:null;
+    wears.set(body,W={B:null,ready:false});
+    (globalThis.requestIdleCallback?fn=>globalThis.requestIdleCallback(fn,{timeout:300}):fn=>setTimeout(fn,30))(()=>{
+      if(gone)return;
+      try{
+        const g=wearGeometry(scenes[body],body,OWN_SLOT),at=(n,k=4)=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(max*k),k);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(n,a);return a};
+        const mat=drawnAs(new THREE.MeshStandardMaterial({side:THREE.DoubleSide,roughness:0.84,metalness:0,vertexColors:true}),{moves:movesOf[body],looks,faces:null,far:true,wear:true});
+        if(island)islandLit(mat,island.U,{taps:island.taps,inside:island.inside});
+        const B={g,gs:g,n:0,cast:0,show:0,A:at('iA'),B:at('iB'),C:at('iC'),D:at('iD',2),mesh:new THREE.Mesh(g,mat)};B.meshes=[B.mesh];
+        B.mesh.frustumCulled=false;B.mesh.matrixAutoUpdate=false;B.mesh.visible=false;B.mesh.receiveShadow=!island;g.instanceCount=0;own.push(g,mat);
+        const show=()=>{if(gone)return;group.add(B.mesh);kinds.get(body).wear=B;W.B=B;W.ready=true};
+        group.add(B.mesh);Promise.resolve(compile?.(B.mesh)).catch(e=>console.warn('What a player wears was not compiled ahead:',e?.message||e)).then(show);
+      }catch(e){console.warn('What a player wears could not be made:',e)}
+    });
+    return null;
+  }
+  const bitsOf=items=>items.reduce((w,id)=>WEAR_IDS.includes(id)?w|1<<WEAR_IDS.indexOf(id):w,0);
   // the full person holds a mesh of their own on the bone, in the same light
   const thingsOf={},stridesOf={},movesOf={},shoesOf={};
   const held=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.8,metalness:0,side:THREE.DoubleSide});own.push(held);
@@ -384,7 +408,8 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
       const out=heading&&at.d>3&&((p.x-eye.x)*heading.x+(y+0.9-eye.y)*hy+(p.z-eye.z)*heading.z)/hl<(edge>OUT?Math.max(OUT*at.d,edge*at.d-1.1):OUT*at.d);
       (out?behind:at.d<fineShadow?fine:rest).push(p);
       // what is in their hands: a tool while at work, else what they carry
-      if(p.look.hairStyle==='long'&&!p.look.shaved&&at.full<0.5&&!out){const L=kinds.get(p.look.body).locks;put(L,p,S,y,0,2,false);if(L.n)L.C.array[L.n*4-1]=1;L.show=L.n}
+      if(p.look.items?.length&&at.full<0.5&&!out){const W=wearOf(p.look.body);if(W){put(W,p,S,y,0,2,false);if(W.n)W.C.array[W.n*4-1]=bitsOf(p.look.items);W.show=W.n}}
+      if(p.look.hairStyle==='long'&&!p.look.shaved&&!p.look.items?.includes('hood')&&at.full<0.5&&!out){const L=kinds.get(p.look.body).locks;put(L,p,S,y,0,2,false);if(L.n)L.C.array[L.n*4-1]=1;L.show=L.n}
       const thing=(S.walk<0.5&&act&&PERSON_ACTS[p.act].hold)||(!act||S.walk>=0.5?p.carry:null)||null,H=at.slot>=0?heroes[at.slot]:null;
       if(thing&&at.full<0.5&&!out){const K=kinds.get(p.look.body);put(K.held,p,S,y,0,2,false);if(K.held.n)K.held.C.array[K.held.n*4-1]=HELD_NAMES.indexOf(thing)+1;K.held.show=K.held.n}
       if(H){H.model.visible=at.full>0&&!out;if(!H.joined&&H.model.userData.shared())join(H,p.look.body);
@@ -400,7 +425,7 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
     // the fine copies that cast come first in their batch, the simple ones that only cast come last in theirs
     for(const p of fine)putBoth(p,1);for(const p of rest)putBoth(p,2);for(const p of rest)putBoth(p,3);for(const p of behind)putBoth(p,4);
     let draws=0;
-    for(const K of kinds.values())for(const n in K){const B=K[n],far=n==='far',seenN=far?B.show:B.n,castN=far?B.n:n==='held'||n==='locks'?0:B.cast;
+    for(const K of kinds.values())for(const n in K){const B=K[n],far=n==='far',seenN=far?B.show:B.n,castN=far?B.n:n==='held'||n==='locks'||n==='wear'?0:B.cast;
       B.g.instanceCount=island?seenN:B.n;if(B.gs!==B.g)B.gs.instanceCount=castN;B.meshes[0].visible=(island?seenN:B.n)>0;if(B.meshes[1])B.meshes[1].visible=castN>0;for(const m of B.meshes)if(m.visible)draws++;
       if(B.n)for(const a of [B.A,B.B,B.C,B.D]){a.clearUpdateRanges();a.addUpdateRange(0,B.n*a.itemSize);a.needsUpdate=true}}
     if(fresh)looks.needsUpdate=true;

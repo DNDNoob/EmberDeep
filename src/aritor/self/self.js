@@ -15,10 +15,12 @@
 //   selfWhat(self,max)                                their people and work, "a Koshan dock hand", for the talk AI; '' for nobody
 //   cleanSelf(v,{made=true}) -> a safe copy of anything a save holds, or null (made:false takes a half-built draft too)
 // `sex` ('m'|'f') decides which figures, hair and first names are offered (./look.js, ./cultures.js).
-// Besides the shared fields a self keeps `seed` (its own starting look) and `own` (the name was typed, so nothing replaces it).
+// Besides the shared fields a self keeps `seed` (its own starting look), `own` (the name was typed, so nothing replaces it) and, once they have
+// bought clothes, `wardrobe` (./wardrobe.js).
 // Changing the people or an answer empties history, ties and secret until it is filled in again.
 import {CULTURES,BACKGROUNDS,CAST_NAMES,GOD_NAMES,NAME_BANS,cultureOf,firstNames} from './cultures.js';
 import {cleanLook,defaultLook,femaleBody,sexOf} from './look.js';
+import {cleanWardrobe} from './wardrobe.js';
 import {readFace,faceCode} from '../../player-face.js';
 import {hashStr,mulberry32} from '../../lib/rng.js';
 
@@ -239,6 +241,7 @@ export function cleanSelf(v,{made=true}={}){
   const given=own(v,'sex'),told_=given==='m'||given==='f';
   self.sex=told_?given:sexOf(cleanLook(own(v,'look'),people).body);
   self.look=cleanLook(own(v,'look'),people,told_||!self.made?self.sex:undefined);
+  const wardrobe=cleanWardrobe(own(v,'wardrobe'));if(wardrobe)self.wardrobe=wardrobe;
   for(const {key} of QUESTIONS)self.answers[key]=sound(own(own(v,'answers'),key),120)||presetsFor(self,key)[0];
   const name=str(own(v,'name'),200);
   self.name=name.length<=NAME_MAX&&!nameRefusal(name)?name:'';

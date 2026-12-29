@@ -7,7 +7,8 @@
 //   HAIR_CUTS                         the styles a recipe may name ('buzz' and the lifelike meshes)
 //   figureHairReady(style)            true when a person with it can be built at once
 //   loadFigureHair(style)             fetches what it needs
-//   figureHair(model,body,style,pointed) -> geometry (kept for the next person of that body), in the rest pose of `model`'s own skinned meshes
+//   figureHair(model,body,style,pointed,cover) -> geometry (kept for the next person of that body), in the rest pose of `model`'s own skinned meshes
+//                                     (cover: aritor-wear.js headCover, a hat that presses the hair under its edge)
 //   releaseFigureHair(body)           gives that body's hair back to the graphics card (it is kept here, and returns at once)
 import * as THREE from 'three';
 import {loadLifelikeHead,loadLifelikeHair,lifelikeParts,strandTexture} from './lifelike-head.js';
@@ -27,7 +28,7 @@ export function figureHairMaterial(){
 }
 
 // ---- what the hair has to stay outside of ----
-const SOLID=/^(Head|HairCap|NeckBand|Tunic|Gown|Jerkin|JerkinTrim|Coat|CoatTrim|Shawl|ShawlTrim|Pin|UnderRobe)$/,ROW=0.008,ROUND=72;
+const SOLID=/^(Head|HairCap|NeckBand|Tunic|Gown|Jerkin|JerkinTrim|Coat|CoatTrim|Shawl|ShawlTrim|Pin|UnderRobe|WearCloak|WearScarf)$/,ROW=0.008,ROUND=72;
 // how far out the person reaches from an upright line through the skull, by height and by the way round
 function reach(model,low,high,az){
   const rows=Math.ceil((high-low)/ROW)+1,R=new Float32Array(rows*ROUND),p=new THREE.Vector3(),D=new THREE.Matrix4();
@@ -64,8 +65,10 @@ function locksOf(W,style,az){
 
 const made=new Map(),fields=new Map();   // hair by body and style; reach by body
 export function releaseFigureHair(body){for(const [k,g] of made)if(k.startsWith(body+':'))g.dispose()}
-export function figureHair(model,body,style,pointed){
-  const key=body+':'+style+(pointed?':p':'');if(made.has(key))return made.get(key);
+export function figureHair(model,body,style,pointed,cover=null){
+  // (what of a player's own things lies under the hair changes where it falls)
+  let over='';model.traverse(m=>{if(m.isSkinnedMesh&&/^Wear(Cloak|Scarf)/.test(m.name))over+=m.name});
+  const key=body+':'+style+(pointed?':p':'')+(cover?':'+cover.id:'')+over;if(made.has(key))return made.get(key);
   const P=lifelikeParts(),W=P.worn[meshOf(style)];
   model.updateMatrixWorld(true);
   let skin=null;model.traverse(m=>{if(m.isSkinnedMesh)skin??=m});
@@ -73,7 +76,7 @@ export function figureHair(model,body,style,pointed){
   const eye=at('eye_l').add(at('eye_r')).multiplyScalar(0.5),shoulder=at('upperarm_l').y;
   // the lifelike head's eyes, and how much smaller the figures' heads are each way
   const from=[0,(P.eyes[0][1]+P.eyes[1][1])/2,(P.eyes[0][2]+P.eyes[1][2])/2],S=[0.95,0.985,0.96];
-  const az=eye.z-0.085,seen=body+(pointed?':p':''),out=fields.get(seen)||fields.set(seen,reach(model,eye.y-0.36,eye.y+0.14,az)).get(seen),crown=new THREE.Vector3(0,eye.y+0.02,az),
+  const az=eye.z-0.085,seen=body+(pointed?':p':'')+over,out=fields.get(seen)||fields.set(seen,reach(model,eye.y-0.36,eye.y+0.14,az)).get(seen),crown=new THREE.Vector3(0,eye.y+0.02,az),
     head=names.indexOf('head'),neck=names.indexOf('neck_01'),back=names.indexOf('spine_03');
   const locks=locksOf(W,style,-0.01),n=locks.reduce((a,l)=>a+l[1],0),index=[],uvs=new Float32Array(n*2),
     pos=new Float32Array(n*3),nor=new Float32Array(n*3),col=new Float32Array(n*3),J=new Uint16Array(n*4),Wt=new Float32Array(n*4),
@@ -100,6 +103,11 @@ export function figureHair(model,body,style,pointed){
     else{   // over the crown the way out is away from the middle of the skull
       q.copy(p).sub(crown);const d=q.length(),side=Math.hypot(q.x,q.z),ring=out(p.x,eye.y+0.075,p.z),dome=1/Math.hypot(side/d/(ring+layer),q.y/d/(0.088+layer));
       if(d<dome)p.copy(crown).addScaledVector(q,dome/d);
+    }
+    // under a hat the hair keeps close to the skull above the hat's edge
+    if(cover&&p.y>eye.y+cover.edge(p.x,p.z-az)-0.008){
+      if(p.y<eye.y+0.075){const R=out(p.x,p.y,p.z)+0.006,r=Math.hypot(p.x,p.z-az);if(r>R){p.x*=R/r;p.z=az+(p.z-az)*R/r}}
+      else{q.copy(p).sub(crown);const d=q.length(),side=Math.hypot(q.x,q.z),ring=out(p.x,eye.y+0.075,p.z),dome=1/Math.hypot(side/d/(ring+0.006),q.y/d/0.092);if(d>dome)p.copy(crown).addScaledVector(q,dome/d)}
     }
     // (the locks beside the face go where the head goes, or a turned head would pass through them)
     const hang=(1-ss(eye.y-0.17,eye.y-0.05,p.y))*(1-0.8*ss(az+0.005,az+0.055,p.z)),low=ss(shoulder+0.14,shoulder+0.04,p.y);

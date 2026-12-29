@@ -10,6 +10,8 @@ import {cityPeople} from './city-people.js';
 import {FACES_KEY} from './faces-data.js';
 import {cleanSelf,QUESTIONS,SELF_KEY} from '../aritor/self/self.js';
 import {cultureOf} from '../aritor/self/cultures.js';
+import {BODIES} from '../aritor/self/look.js';
+import {extraOf} from '../aritor/self/extras.js';
 import {cityTrade} from './city-trade.js';
 import {cleanNews,SAVE_KEY as NEWS_KEY} from '../aritor/news-book.js';
 import {headStart} from '../aritor/skills.js';
@@ -155,7 +157,8 @@ function readAri(read){
   const s=cleanSelf(read(SELF_KEY));
   if(!s)return null;
   return {name:s.name,people:cultureOf(s.people).name,home:s.answers.home,history:s.history,
-    answers:QUESTIONS.filter(q=>q.key!=='home').map(q=>({label:q.label,text:s.answers[q.key]})),ties:s.ties,secret:s.secret};
+    answers:QUESTIONS.filter(q=>q.key!=='home').map(q=>({label:q.label,text:s.answers[q.key]})),ties:s.ties,secret:s.secret,
+    ...(s.wardrobe?{wardrobe:[...Object.keys(s.wardrobe.outfits).map(id=>BODIES.find(b=>b.id===id).label),...s.wardrobe.items.map(id=>extraOf(id).name)]}:{})};
 }
 
 // keys of a remembered archive, named; unknown ids are left out

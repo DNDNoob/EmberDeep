@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-29',title:'Something new to wear',body:'Clothiers in the great city on the lake have dressing rooms now, with a tall glass to see yourself in. Try on a cloak, a hat or a whole new outfit: what you buy is yours to wear whenever you like.'},
   {date:'2026-12-29',title:'A little off the top',body:'The great city on the lake has barbers now, and a fresh look is yours for a few coins. Try what you like in the glass first: you pay only for what you keep.'},
   {date:'2026-12-29',title:'Beyond the West Wall',body:'The west gate of the great city on the lake stands open. Past it lies the rest of the island: farms and vineyards, great estates, deep woods, hills in the middle and a small village on the far southwest shore. It is a long walk, so bring good boots, or find a quicker way to see it.'},
   {date:'2026-12-29',title:'Old doors, new company',body:'The doors in the Door Archive now open in a shared game too. Step through one and your friends can follow you in by the same door, whoever is hosting.'},

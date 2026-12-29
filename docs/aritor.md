@@ -184,12 +184,41 @@ city's `compile` before it is shown, taken down past `FAR`. It never takes over 
 it; walking out of the shop or past `AWAY` m from the glass drops whatever was only tried on. What it offers is a mode per trade:
 `{id,glass,title,open(ctx)}`, where `ctx` is `{renderer,glass,size,changed}` and `open` returns `{size,draw(ctx2d,hot),hit(px,py),use(hit),
 prepare(),ready,update(dt,{on,near,side,hot}),leave(),dispose()}`. `self/panel.js` has the slate's drawing and pointing, `self/picture.js` the
-full-length picture of the crawler (shared with the threshold's mirror); a long glass for a dressing room would use it.
+full-length picture of the crawler (shared with the threshold's mirror), which the dressing rooms' long glass uses.
 
 `self/barber.js` is the barber's mode: the threshold's face page, hair first. A change shows only in the glass until it is paid for: 3 setil
 for hair, hair color, beard and brows, 8 where the face itself changed. Paying saves the crawler as the threshold does (`cleanSelf`), and
 their figure is redrawn for them and their friends. People, sex, name and story are not changed there.
 `node tools/aritor_barber_test.mjs` (`--node` in `room_check`; without it, also in the built game, `--shots DIR` for pictures).
+
+## Dressing rooms
+
+Every `cloth` shop has a dressing room: its side room (`use:'dressing'`), behind a drawn-back curtain, with a long glass and slate on the
+outer wall, a bench, a stool, garments on hooks, folded cloth, a rug and curtains over the windows. A shop with no side room would get a
+curtained corner of the front room instead (none of the city's needs it today). The front room has a rail of made clothes and two dressed
+forms. Other trades' floor plans are untouched. A unit in a room of its own (`fit.room`) works only for somebody in that room.
+
+`self/dressing.js` is the mode: the crawler full length in the glass, turning (or turned with the slate's arrows), and three pages:
+**Outfit** (the three figures of their sex), **Colors** (the threshold's dyes, a part each) and **Extras** (`self/extras.js`: hood, felt
+cap, straw hat, head scarf (hers only), cloak, neck scarf, jewels, satchel, under-robe (the tunic and jerkin only); one to a place). Only the glass shows a try-on.
+
+| | setil |
+|---|---|
+| Outfit: tunic and jerkin / blouse and laced vest / long gown / coat and sash / long robe / festival gown | 24 / 28 / 32 / 40 / 44 / 48 |
+| Dyeing a part of an outfit one owns, each | 6 |
+| Neck scarf, head scarf, felt cap, straw hat, hood, satchel, under-robe, cloak, jewels | 6, 7, 8, 10, 12, 16, 18, 30, 60 |
+
+A new outfit is sold in the colors picked. What is bought is saved in the crawler's `wardrobe` (`{outfits:{body:{cloth,second,over}},items}`)
+and worn and taken off for nothing in any dressing room; what is worn is `look.wear`. Both are optional and cleaned by `cleanSelf`
+(`self/wardrobe.js`, `cleanWear`: unknown items and items not for the figure are dropped), so older saves and clients stay valid. The
+threshold offers none of it and keeps it. `lookOf` passes what is worn on as `items`.
+
+The extras are player-only. `assets/aritor-wear.js` measures each body at load time and builds each item to fit it (`wearMeshes` on the full
+figure, `wearGeometry` as one instanced batch a body for the light copies friends see at middle distance), so townspeople cost what they did.
+`figure-hair.js` presses a picked hairstyle down under a hat and keeps it clear of a cloak; a hood hides it.
+
+Paying is shared with the barber (`self/till.js`: the slate's foot, coin, save, tell the party, a word from the keeper).
+`node tools/aritor_dressing_test.mjs` (`--node` in `room_check`; without it, also in the built game, `--shots DIR` for pictures).
 
 ## Homes: the ordinary houses one walks into
 

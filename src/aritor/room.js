@@ -43,6 +43,7 @@ import {SELF_KEY,cleanSelf} from './self/self.js';
 import {createBodies} from './self/bodies.js';
 import {createFitting} from './self/fitting.js';
 import {barberMode} from './self/barber.js';
+import {dressingMode} from './self/dressing.js';
 import {skyState,skyAtTime,nextHour,HOUR_NAMES,MORNING,RATE} from './hours.js';
 import {FOREWORD,SEED,WORLD} from './config.js';
 import {HARBOR,GATE} from './map.js';
@@ -172,10 +173,10 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   // the townsfolk, the market and the nature finder, once there is somebody for them to know (never while the threshold is up)
   function settle(P,snd){bodies=createBodies({life:C.life,self:()=>S.self,send:q=>o.roomEvent?.('self',q)});for(const [id,q] of selves)bodies.learn(id,q);bodies.tell();
     society=townsfolk(P,snd);trade=market(P,snd);
-    // the barber's glass: what is paid for is saved as the threshold saves it, and seen at once, here and by friends
-    fitting=createFitting({P,renderer,materials:C.materials,scene:C.W.scene,compile:m=>C.W.compile(m),modes:{barber:barberMode({self:()=>S.self,snd,
-      say:(text,s)=>o.say?.(text,s),purse:()=>trade.account.setil,pay:n=>trade.pay(n),
-      commit:self=>{S.self=self;o.save?.(SELF_KEY,self);bodies?.tell()}})}});
+    // the barber's glass and the dressing rooms': what is paid for is saved as the threshold saves it, and seen at once, here and by friends
+    const till={self:()=>S.self,snd,say:(text,s)=>o.say?.(text,s),purse:()=>trade.account.setil,pay:n=>trade.pay(n),
+      commit:self=>{S.self=self;o.save?.(SELF_KEY,self);bodies?.tell()}};
+    fitting=createFitting({P,renderer,materials:C.materials,scene:C.W.scene,compile:m=>C.W.compile(m),modes:{barber:barberMode(till),cloth:dressingMode(till)}});
     jobStage=createStage({scene:C.W.scene,shadowScene:C.W.shadowScene,materials:C.materials});
     jobs=createVisit({P,C,o,A,self:S.self,book,stage:jobStage,society:()=>society,trade:()=>trade,skills:()=>trade?.skills,
       clock:()=>{const day=Math.floor(city_.t),d=dateOf(city_.t);return {hour:sky.hour,day,quarter:d.quarter,year:d.year}}});

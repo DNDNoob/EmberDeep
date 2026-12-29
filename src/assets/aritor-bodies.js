@@ -42,7 +42,7 @@ const STEEL=lin(0x9aa0a8),MAIL=lin(0x7c828a),GOLD=lin(0xd9a83e),WHITE=lin(0xe4e0
 const FEMALE={weaver:1,matron:1};
 
 // ---- reading a loaded scene ----
-function read(scene){
+export function read(scene){
   scene.updateMatrixWorld(true);
   const meshes=[];scene.traverse(m=>{if(m.isSkinnedMesh)meshes.push(m)});
   const bones=meshes[0].skeleton.bones,names=bones.map(b=>b.name),B={},at={};
@@ -50,7 +50,7 @@ function read(scene){
   return {meshes,bones,names,B,at};
 }
 // a mesh in the rest pose, in meters: positions, normals, joints by bone index, weights
-function rest(m){
+export function rest(m){
   const g=m.geometry,n=g.attributes.position.count,P=new Float32Array(n*3),N=new Float32Array(n*3),J=new Uint16Array(n*4),W=new Float32Array(n*4);
   const D=new THREE.Matrix4().copy(m.skeleton.bones[0].matrixWorld).multiply(m.skeleton.boneInverses[0]).multiply(m.bindMatrix),N3=new THREE.Matrix3().getNormalMatrix(D);
   const si=g.attributes.skinIndex,sw=g.attributes.skinWeight;
@@ -107,7 +107,7 @@ function bellyShape(rig){
 
 // ---- pieces ----
 // a piece being built: points with a color and the bones that carry them
-function piece(rig){
+export function piece(rig){
   const q={P:[],C:[],J:[],W:[],I:[],n:0,uv:null};   // uv: one point of the picture for all of it
   const bone=n=>Math.max(0,rig.names.indexOf(n));
   q.point=(p,c,w)=>{q.P.push(p.x??p[0],p.y??p[1],p.z??p[2]);q.C.push(c[0],c[1],c[2]);const L=(typeof w==='string'?[[w,1]]:w).filter(a=>a[1]>0).slice(0,4),sum=L.reduce((a,b)=>a+b[1],0);
@@ -127,7 +127,7 @@ function piece(rig){
   return q;
 }
 // the outline of the head at a height, from the head and the hair on it
-function headRing(Rs,y,band=0.012){
+export function headRing(Rs,y,band=0.012){
   let x=0,z0=9,z1=-9;for(const R of Rs)for(let i=0;i<R.n;i++){if(Math.abs(R.P[i*3+1]-y)>band)continue;const px=Math.abs(R.P[i*3]),pz=R.P[i*3+2];if(px>0.13)continue;x=Math.max(x,px);z0=Math.min(z0,pz);z1=Math.max(z1,pz)}
   return z1<z0?{rx:0.03,rz:0.03,cz:-0.01}:{rx:x,rz:(z1-z0)/2,cz:(z0+z1)/2};
 }

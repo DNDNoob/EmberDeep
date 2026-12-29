@@ -268,6 +268,29 @@ function meal(B,R,x,y,z){const q=R();if(q<0.3)tankard(B,x,y,z);else if(q<0.5){bo
 function rug(B,x,z,w,d,c){B.cloth(c).at(x,0.004,z,w,0.01,d);B.cloth(CREAM).at(x,0.006,z,w-0.18,0.01,d-0.18);B.cloth(c).at(x,0.008,z,w-0.3,0.01,d-0.3);B.cloth(CREAM);for(let q=-w/2+0.05;q<w/2;q+=0.1)for(const e of [-1,1])B.at(x+q,0.003,z+e*(d/2+0.04),0.025,0.006,0.09)}
 // a worktable: top at height h
 function bench(B,L,D,h,c=WOODS[1],x=0,z=0){B.wood(c).at(x,h-0.07,z,L,0.07,D);B.wood(WOODS[2]);for(const a of [-1,1])for(const b of [-1,1])B.at(x+a*(L/2-0.08),0,z+b*(D/2-0.08),0.08,h-0.07,0.08);B.at(x,0.18,z,L-0.16,0.05,0.07)}
+// a made garment hanging from its shoulders at y: rings down it, the hem rippled into folds. w: half across the shoulders, t: half through;
+// sideways: its shoulders run along z (seen edge on); form: a dress form's chest and waist under it
+function garment(B,c,x,y,z,{len=0.8,w=0.2,t=0.05,sideways=false,form=false,flare=1.18}={}){
+  const rows=form?[[0,0.3,0.45,0],[0.05,0.98,0.72,0],[0.2,0.86,1,0],[0.42,0.6,0.7,0.02],[0.6,0.8,0.86,0.06],[1,flare,flare*0.92,0.16]]
+    :[[0,0.16,0.3,0],[0.07,0.98,0.7,0],[0.22,0.82,0.85,0.02],[0.55,0.76,0.95,0.06],[1,flare*0.92,1.2,0.2]];
+  if(form&&len<1)rows.splice(4,2,[0.62,0.82,0.9,0.04],[1,0.95,1,0.1]);
+  const N=18,ring=([f,a,b,r])=>Array.from({length:N},(_,i)=>{const q=i/N*TAU,fold=1+r*Math.sin(q*6+x*9+z*7),u=Math.cos(q)*w*a*fold,v=Math.sin(q)*t*b*(1+(fold-1)*2);
+    return sideways?[x+v,y-f*len,z+u]:[x+u,y-f*len,z+v]});
+  B.cloth(c);const R_=rows.map(ring);
+  for(let j=0;j<R_.length-1;j++){B.cloth(j&&j===R_.length-2?c.map(v=>v*0.86):c);for(let i=0;i<N;i++){const p=R_[j],q=R_[j+1],m=(i+1)%N;
+    if(sideways)B.k.quad(p[i],q[i],q[m],p[m]);else B.k.quad(p[i],p[m],q[m],q[i])}}
+  // an opening down the front and its collar
+  if(!sideways&&!form)B.cloth(c.map(v=>v*0.55)).rod([[x,y-len*0.1,z-t*0.82],[x,y-len*0.95,z-t*1.14]],0.008,4);
+}
+// the hanger a garment hangs on, over a rail at y
+function hanger(B,x,y,z,sideways){B.iron().ring(x,y+0.015,z,0.022,0.005,8,!sideways);const at=u=>sideways?[x,y-0.075,z+u]:[x+u,y-0.075,z];B.wood(WOODS[3]).rod([at(-0.17),sideways?[x,y-0.035,z]:[x,y-0.035,z],at(0.17)],0.011,5)}
+// cloth hanging in folds between the floor points a and b, from y1 down to y0; gather: how far it is drawn together at height tie, toward a
+function drapery(B,c,a,b,y1,y0,{folds=5,deep=0.05,gather=0,tie=1}={}){
+  const dx=b[0]-a[0],dz=b[2]-a[2],L=Math.hypot(dx,dz)||1,nx=-dz/L,nz=dx/L,N=folds*6,M=gather?8:1;
+  const at=(i,j)=>{const y=y1+(y0-y1)*j/M,u=i/N,pull=gather?gather*Math.exp(-(((y-tie)/0.42)**2))+gather*0.25*(y<tie?1-y/tie:0):0,v=u*(1-pull),d=Math.sin(u*folds*TAU)*deep*(1-pull*0.5);
+    return [a[0]+dx*v+nx*d,y,a[2]+dz*v+nz*d]};
+  B.cloth(c);for(let i=0;i<N;i++)for(let j=0;j<M;j++){const p=at(i,j),q=at(i+1,j),r=at(i+1,j+1),s=at(i,j+1);B.k.quad(p,q,r,s);B.k.quad(q,p,s,r)}
+}
 function cloak(B,x,y,c){B.iron().rod([[x,y,0.05],[x,y,-0.05]],0.012);B.cloth(c).turned(x,y-0.82,-0.04,[[0.17,0],[0.12,0.4],[0.08,0.68],[0.025,0.8]],7)}
 
 /* ---------- a tavern's own things, by the picture on its sign ---------- */
@@ -320,7 +343,7 @@ const THEMES={horn:['horns','shields'],spear:['arms','horns'],shield:['shields',
 export const tavernTheme=sign=>THEMES[TAVERNS[+String(sign||'t0').slice(1)]?.[1]]||THEMES.horn;
 
 // ---- what stands inside ----
-const FINE=new Set(['pier','barberchair','washstand','towelrail','counter','window','cupboard','dough','table','round','booth','sacks','coldrack','block','cooling','island']);
+const FINE=new Set(['pier','barberchair','washstand','towelrail','counter','window','cupboard','dough','table','round','booth','sacks','coldrack','block','cooling','island','rack','hooks','folded','mannequin','dresscurtain','cornercurtain','winshade','dressrug']);
 export function*storeFurniture(k,store){
   const P=storePlan(store),{ix,iz,H,tav,items,lamps,doorX,rooms}=P,s=store,trade=tav?'tavern':s.trade,f=s.floorY,arr=P.arr;
   const R=mulberry32(((s.seed*4294967296)>>>0)^0xf0b),pick=A=>A[R()*A.length|0],ra=(a,b)=>a+(b-a)*R();
@@ -380,6 +403,8 @@ export function*storeFurniture(k,store){
     *pantry(it,L){yield*shelves(L,2.0,'potter')},
     // a rack of pegs and rails with goods hung from it
     *rack(it,L){B.wood(WOODS[2]);for(const q of [-L/2,L/2])B.at(q,0,0,0.07,1.75,0.07).at(q,0,0,0.08,0.06,0.5);for(const y of [1.0,1.72])B.rod([[-L/2,y,0],[L/2,y,0]],0.028,5);
+      if(trade==='cloth'){   // made clothes on hangers, seen edge on as they hang on a rail
+        for(let x=-L/2+0.15,i=arr+1;x<L/2-0.1;x+=0.16,i++){hanger(B,x,1.7,0,true);garment(B,pick(CLOTHS),x,1.62,0,{len:i%3?ra(0.66,0.82):1.1,w:0.2,t:0.05,sideways:true});yield}return}
       const what={cloth:'cloth',butcher:'ham',fish:'fish',apothecary:'herb',rope:'coil',lanterns:'lantern',baker:'basket',flowers:'herb',potter:'pot',smith:'pot'}[trade]||'basket';
       for(let x=-L/2+0.18;x<L/2-0.1;x+=0.28)for(const y of [1.6,0.88]){if(what==='cloth'){B.cloth(pick(CLOTHS)).at(x,y-0.45,0,0.22,0.52,0.06)}else{if(what==='ham')B.paint(HAM).ball(x,y-0.22,0,0.09,0.18,0.07);else if(what==='fish')B.m(MAT.WIVER,[0.4,0.5,0.58]).ball(x,y-0.2,0,0.05,0.17,0.03);else if(what==='coil'){B.cloth([0.45,0.32,0.13]).ring(x,y-0.16,0,0.12,0.024,9)}else ware(B,stock,R,x,y-0.3,0,0.8);B.iron().rod([[x,y,0],[x,y-0.08,0]],0.005)}}},
     *island(it,L,D){bench(B,L,D,0.82,top);B.cloth(c2).at(0,0.82,0,L*0.45,0.008,D+0.02);
@@ -519,7 +544,34 @@ export function*storeFurniture(k,store){
     *wallshelf(it,L){k.push({z:0.06});T('shelf',0,1.55,0,Math.min(1,L/1.15));k.pop();T('herbs',-0.3,1.5,-0.08,0.7);T('onions',0.34,1.5,-0.06,0.6)},
     *hangings(it){k.push({z:0.04});T(it.what,0,it.what==='painting'||it.what==='mirror'?1.65:1.6,0);k.pop()},
   };
-  DRAW.pier=function*(it){B.shade=0.9;mirrorUnit(B,R,{glass:it.glass||'face',panel:it.panel});yield};
+  DRAW.pier=function*(it){B.shade=0.9;mirrorUnit(B,R,{glass:it.glass||'face',panel:it.panel,drape:it.drape?c2:null});yield};
+  // ---- a clothier's: the dressing room and the made clothes (made-up colors: the trade's own and the city's cloth) ----
+  const GARBS=[RED,BLUE,GREEN,PURPLE,[0.55,0.36,0.08],[0.62,0.55,0.4],[0.07,0.2,0.22],[0.3,0.12,0.05]];
+  const garb=i=>GARBS[((i%GARBS.length)+GARBS.length)%GARBS.length];
+  DRAW.hooks=function*(it,L){B.wood(WOODS[2]).box(-L/2,1.72,0.02,L/2,1.86,0.09);B.gold();for(let x=-L/2+0.2,i=arr+2;x<L/2-0.1;x+=0.44,i++){B.gold().rod([[x,1.8,0.02],[x,1.78,-0.06],[x,1.73,-0.08]],0.012,5);
+      if(i%3===0){B.cloth(HIDE).turned(x,1.66,-0.07,[[0.19,0],[0.1,0.025],[0.085,0.11],[0.001,0.13]],11);B.cloth(garb(i)).ring(x,1.7,-0.07,0.093,0.012,11,true)}
+      else garment(B,garb(i*5),x,1.73,-0.05,{len:i&1?1.2:0.8,w:0.2,t:0.05})}yield};
+  DRAW.folded=function*(it,L,D){bench(B,L,D,0.62,WOODS[3]);for(const [x,n,j] of [[-L*0.26,5,0],[L*0.22,3,3]])for(let i=0;i<n;i++){const c=garb(i+j+arr),w=0.34-(i&1)*0.02,y=0.62+i*0.052;B.cloth(c).at(x+ra(-0.01,0.01),y,0,w,0.046,D-0.14);B.cloth(c.map(v=>v*0.6)).at(x,y+0.02,-(D-0.14)/2-0.003,w-0.03,0.006,0.004)}
+    for(let i=0;i<2;i++){B.cloth(garb(i+4));k.tube([[-L/2+0.08,0.25+i*0.001,-D/2+0.14+i*0.16],[L/2-0.08,0.25,-D/2+0.14+i*0.16]],0.07,{seg:9,caps:true})}yield};
+  DRAW.mannequin=function*(it){const i=(it.variant||0)+arr,c=garb(i*3+2);
+    B.wood(WOODS[0]);for(let j=0;j<3;j++){const a=j*TAU/3+0.5;B.rod([[Math.cos(a)*0.22,0.01,Math.sin(a)*0.22],[0,0.17,0]],0.022,6)}B.turned(0,0.12,0,[[0.03,0],[0.022,0.5],[0.028,0.7],[0.02,0.82]],8);
+    const gown=i%3!==1;   // a long gown, or a coat over a short skirt
+    garment(B,c,0,1.47,0,{len:gown?1.24:0.78,w:0.2,t:0.13,form:true,flare:gown?1.5:1.1});
+    B.cloth(garb(i*3+5)).ring(0,1.02,0,0.142,0.022,14,true);
+    B.cloth(LINEN).turned(0,1.44,0,[[0.075,0],[0.05,0.035],[0.044,0.07]],12);B.wood(WOODS[1]).turned(0,1.51,0,[[0.046,0],[0.03,0.02],[0.05,0.06],[0.036,0.1],[0.001,0.11]],10);
+    if(i%2===0){B.cloth(garb(i+1)).ring(0,1.43,0,0.09,0.026,12,true);B.cloth(garb(i+1)).rod([[0.04,1.42,-0.11],[0.075,1.2,-0.16],[0.07,1.0,-0.17]],0.022,6)}yield};
+  DRAW.dressrug=function*(it,L,D){rug(B,0,0,L,D,c2)};
+  // the curtain of a dressing room's doorway, drawn back to both sides of it
+  DRAW.dresscurtain=function*(it,L){const d=it.d,open=0.86;B.gold().rod([[0,2.27,-d/2-0.08],[0,2.27,d/2+0.08]],0.016,6);for(const q of [-1,1])B.ball(0,2.27,q*(d/2+0.11),0.038);
+    for(const q of [-1,1]){const w=(d-open)/2,a=q*(d/2),b=q*(open/2);drapery(B,c2,[0,0,a],[0,0,b],2.23,0.05,{folds:4,gather:0.55,deep:0.055,tie:1.0});
+      B.gold().ring(0,1.0,a-q*w*0.26,0.085,0.016,10,true)}
+    drapery(B,c2,[0,0,-d/2],[0,0,d/2],2.25,1.99,{folds:9,deep:0.035});yield};
+  // and the one that shuts off a corner of the shop
+  DRAW.cornercurtain=function*(it,L){B.gold().rod([[-L/2,2.27,0],[L/2,2.27,0]],0.016,6);B.iron().rod([[-L/2,2.27,0],[-L/2,H,0]],0.008);B.rod([[L/2-0.05,2.27,0],[L/2-0.05,H,0]],0.008);
+    drapery(B,c2,[-L/2,0,0],[-L/2+0.6,0,0],2.23,0.05,{folds:5,deep:0.07,tie:1.05,gather:0.5});yield};
+  // curtains across a window of a dressing room, drawn
+  DRAW.winshade=function*(it,L){const y=Math.min(P.head+0.14,2.6);B.gold().rod([[-L/2-0.05,y,-0.04],[L/2+0.05,y,-0.04]],0.014,6);
+    for(const q of [-1,1])drapery(B,c2,[q*L/2,0,-0.02],[q*0.012,0,-0.02],y-0.02,P.sill-0.34,{folds:Math.max(3,Math.round(L*3.2)),deep:0.038});yield};
   DRAW.barberchair=function*(){barberChair(B);yield};
   DRAW.washstand=function*(){washStand(B,R);yield};
   DRAW.towelrail=function*(){towelRail(B)};
