@@ -1211,7 +1211,10 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   {const sites=P.places.filter(p=>p.id==='civic'),on=(x,z,m=0)=>sites.some(p=>{const dx=x-p.x,dz=z-p.z,far=(p.w+p.d)/2+4;if(dx>far||dx<-far||dz>far||dz<-far)return false;const c=Math.cos(p.yaw),s=Math.sin(p.yaw);return Math.abs(dx*c-dz*s)<p.w/2+m&&Math.abs(dx*s+dz*c)<p.d/2+m});
     // (nor any tree in the way onto a bridge)
     const ends=P.decks.filter(d=>d.kind==='bridge').flatMap(d=>[-1,1].map(e=>({x:d.x+Math.sin(d.yaw)*e*(d.d/2+3),z:d.z+Math.cos(d.yaw)*e*(d.d/2+3),yaw:d.yaw,w:d.w/2+.6}))),way=(x,z)=>ends.some(q=>{const dx=x-q.x,dz=z-q.z;if(dx>20||dx<-20||dz>20||dz<-20)return false;const c=Math.cos(q.yaw),s=Math.sin(q.yaw);return Math.abs(dx*c-dz*s)<q.w&&Math.abs(dx*s+dz*c)<4.5});
-    const keep=[],T=P.trees;for(let i=0;i<T.length;i+=TREE)if(!on(T[i],T[i+2],2)&&!way(T[i],T[i+2]))for(let k=0;k<TREE;k++)keep.push(T[i+k]);for(const p of sites)for(const [x,z,s] of CIVIC.find(c=>c.id===p.site)?.trees||[]){const [u,v]=toWorld(p,x,z);keep.push(u,p.y,v,s,TREE_KINDS.indexOf('cypress'),hash2(u*8|0,v*8|0,seed))}P.trees=Float32Array.from(keep);
+    // (nor through a bridge, nor standing in the stream)
+    const spans=P.decks.filter(d=>d.kind==='bridge'),through=(x,z)=>spans.some(d=>{const dx=x-d.x,dz=z-d.z;if(dx*dx+dz*dz>(d.d/2+3)**2)return false;const c=Math.cos(d.yaw),s=Math.sin(d.yaw);return Math.abs(dx*c-dz*s)<d.w/2+1.1&&Math.abs(dx*s+dz*c)<d.d/2+1});
+    const wet=(x,z)=>{if(bilinear1(sd,x,z)>7)return false;const S=P.stream;let b=1e9,y=0;for(let i=0;i<S.length;i+=4){const q=(S[i]-x)**2+(S[i+2]-z)**2;if(q<b){b=q;y=S[i+1]}}return b<100&&heightAt(x,z)<y+.05};
+    const keep=[],T=P.trees;for(let i=0;i<T.length;i+=TREE)if(!on(T[i],T[i+2],2)&&!way(T[i],T[i+2])&&!through(T[i],T[i+2])&&!wet(T[i],T[i+2]))for(let k=0;k<TREE;k++)keep.push(T[i+k]);for(const p of sites)for(const [x,z,s] of CIVIC.find(c=>c.id===p.site)?.trees||[]){const [u,v]=toWorld(p,x,z);keep.push(u,p.y,v,s,TREE_KINDS.indexOf('cypress'),hash2(u*8|0,v*8|0,seed))}P.trees=Float32Array.from(keep);
     for(let c=0;c<props.length;c++)if(props[c].length)props[c]=props[c].filter(p=>!on(p.x,p.z));
     P.solids=P.solids.filter(q=>!on(q.x,q.z));
     const L_=P.lanterns,l=[];for(let i=0;i<L_.length;i+=4)if(!on(L_[i],L_[i+2],-1))l.push(L_[i],L_[i+1],L_[i+2],L_[i+3]);P.lanterns=Float32Array.from(l)}
