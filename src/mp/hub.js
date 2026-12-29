@@ -19,7 +19,7 @@ defineMessages('hub',{
       ride=m.ride;
       if(!sharedLift.trip.members.includes(from))sharedLift.trip.members.push(from);
     }
-    p.hub={x,y,z,yaw,station,ride,ready:!!m.ready,fieldworkReady:m.fieldworkReady===true,at:performance.now()};p.run=false;p.ship=null;
+    p.hub={x,y,z,yaw,station,ride,ready:!!m.ready,fieldworkReady:m.fieldworkReady===true,at:performance.now()};p.run=false;p.ship=null;p.visit=null;
     if(m.look!==p.look)p.look=normalizeAppearance(m.look);p.wear=cleanWear(m.wear);
     if(validLiftDepth(m.deepest))p.deepest=m.deepest;
     if(MP.host)terminalSession.expire();
