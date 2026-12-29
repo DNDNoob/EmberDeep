@@ -231,8 +231,8 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
     const B={g,n:0,cast:0,show:0,A:at('iA'),B:at('iB'),C:at('iC'),D:at('iD',2),mesh:new THREE.Mesh(g,mat)};B.meshes=[B.mesh];B.gs=g;
     group.add(B.mesh);B.mesh.frustumCulled=false;B.mesh.matrixAutoUpdate=false;B.mesh.visible=false;B.mesh.receiveShadow=!island;g.instanceCount=0;own.push(g,mat);K.held=B;
     // long hair on the light copies, for a player who picked it: one more draw a body only while one is seen
-    {let skin=null;scene.traverse(m=>{if(m.isSkinnedMesh)skin??=m});const g=locksGeometry(skin),at=n=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(max*4),4);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(n,a);return a};
-      const L={g,gs:g,n:0,cast:0,show:0,A:at('iA'),B:at('iB'),C:at('iC'),mesh:new THREE.Mesh(g,mat)};L.meshes=[L.mesh];
+    {let skin=null;scene.traverse(m=>{if(m.isSkinnedMesh)skin??=m});const g=locksGeometry(skin),at=(n,k=4)=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(max*k),k);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(n,a);return a};
+      const L={g,gs:g,n:0,cast:0,show:0,A:at('iA'),B:at('iB'),C:at('iC'),D:at('iD',2),mesh:new THREE.Mesh(g,mat)};L.meshes=[L.mesh];
       group.add(L.mesh);L.mesh.frustumCulled=false;L.mesh.matrixAutoUpdate=false;L.mesh.visible=false;L.mesh.receiveShadow=!island;g.instanceCount=0;own.push(g);K.locks=L}
     kinds.set(body,K);
   }

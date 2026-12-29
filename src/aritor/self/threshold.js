@@ -12,6 +12,7 @@ import {readFace,faceCode} from '../../player-face.js';
 import {createPlace,DOOR_AT,MIRROR_AT,SLAB_AT} from './place.js';
 import {MIRROR} from '../../assets/aritor-props.js';
 import {createSlab,SLAB_SIZE} from './slab.js';
+import {sameHit as same} from './panel.js';
 import {DYES,defaultLook,cleanLook,offers} from './look.js';
 import {SELF_KEY,newSelf,cleanSelf} from './self.js';
 
@@ -61,7 +62,6 @@ export function createThreshold({S,renderer,cam,o,A,onStep,onBack}){
     return slab.hit(q.uv.x*SLAB_SIZE[0],(1-q.uv.y)*SLAB_SIZE[1]);
   }
   const doorAhead=()=>{const b=walker.b;door.set(-b.x,0,DOOR_AT-b.z);const d=door.length();return d<1.7&&(door.x*Math.sin(S.yaw)-door.z*Math.cos(S.yaw))/(d||1)>0.6};
-  const same=(a,b)=>a?.id===b?.id&&a?.field===b?.field&&a?.direction===b?.direction&&a?.page===b?.page;
   function press(h){
     if(!h)return false;
     if(!h.face)o.snd('pick');

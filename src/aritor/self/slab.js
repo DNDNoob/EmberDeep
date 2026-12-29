@@ -8,26 +8,17 @@ import {CULTURES,cultureOf} from './cultures.js';
 import {QUESTIONS,presetsFor,setPeople,setSex,cycleAnswer,writeAnswer,writeName,ready,fillIn,surprise} from './self.js';
 import {DYES,BODIES,bodiesFor} from './look.js';
 import {clamp} from '../../lib/math.js';
+import {createPen,wrap,INK,SOFT,GOLD,DARK,ROW} from './panel.js';
 
 export const SLAB_SIZE=[500,660];
 export const CHAPTERS=['People','Story','Face','Clothes','Name'];
-const TOP=66,NAV=596,INK='#f2e8d5',SOFT='#b9aecb',GOLD='#e2bc79',DARK='#17121f',ROW='#241d31',KEY='#43365c';
+const TOP=66,NAV=596;
 const HEADS=['Who are you?','Your story','Your face','Your clothes','Your name and the rest'];
 const copy=v=>JSON.parse(JSON.stringify(v));
-/** The lines a text takes at this width, with the context's current font. */
-export function wrap(ctx,text,width){
-  const out=[];let line='';
-  for(const word of String(text??'').split(/\s+/).filter(Boolean)){
-    const next=line?line+' '+word:word;
-    if(ctx.measureText(next).width<=width){line=next;continue}
-    if(line)out.push(line);line=word;
-    while(ctx.measureText(line).width>width&&line.length>1){let n=line.length-1;while(n>1&&ctx.measureText(line.slice(0,n)).width>width)n--;out.push(line.slice(0,n));line=line.slice(n)}
-  }
-  if(line)out.push(line);return out;
-}
+export {wrap};
 
 export function createSlab({self,ask=()=>Promise.resolve(null),rng=Math.random,faceTab=null,changed=()=>{},write=()=>{},step=()=>{},now=()=>Date.now()}){
-  let page=0,regions=[],busy=false,token=0,note='',waking=null,dead=false,dots=0;
+  let page=0,busy=false,token=0,note='',waking=null,dead=false,dots=0;
   const looks={};let sexed=false;   // looks: the one shaped for each people and sex; sexed: Male or Female was pressed this visit
   const touched=()=>{changed()};
   // a telling still under way is about what was: drop it, so it cannot lie over the newer draft
@@ -70,25 +61,8 @@ export function createSlab({self,ask=()=>Promise.resolve(null),rng=Math.random,f
   const go=n=>{page=clamp(n,0,CHAPTERS.length-1);note='';if(page===2)faceTab?.load();changed()};
 
   /* ---------- drawing ---------- */
+  const pen=createPen(),{rect,text,region,button,arrows,para}=pen;
   let ctx=null,hot=null;
-  const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h)};
-  const text=(s,x,y,{size=20,color=INK,bold=false,align='center',max}={})=>{
-    ctx.fillStyle=color;ctx.font=(bold?'700 ':'')+size+'px monospace';ctx.textAlign=align;ctx.textBaseline='middle';
-    max?ctx.fillText(s,x,y,max):ctx.fillText(s,x,y);
-  };
-  const region=(id,label,x,y,w,h,act)=>{regions.push({id,label,x,y,w,h,act});return hot?.id===id};
-  const button=(id,label,x,y,w,h,act,{size=20,say=label,on=false,face}={})=>{
-    const lit=region(id,say,x,y,w,h,act);
-    rect(x,y,w,h,lit?GOLD:on?'#6a558c':face||KEY);text(label,x+w/2,y+h/2+1,{size,bold:true,color:lit?DARK:INK,max:w-10});
-  };
-  const arrows=(id,y,h,fn,what)=>{button(id+'<','‹',14,y,44,h,()=>fn(-1),{size:28,say:'Previous '+what});button(id+'>','›',442,y,44,h,()=>fn(1),{size:28,say:'Next '+what})};
-  // a paragraph, shrunk until it fits the room it has; returns where it ended
-  function para(s,x,y,width,height,{size=18,color=INK,align='left'}={}){
-    let lines,lh;
-    for(;;size--){ctx.font=size+'px monospace';lines=wrap(ctx,s,width);lh=Math.round(size*1.25);if(lines.length*lh<=height||size<=11)break}
-    lines.forEach((l,i)=>text(l,align==='center'?x+width/2:x,y+lh/2+i*lh,{size,color,align}));
-    return y+lines.length*lh;
-  }
 
   function peoplePage(){
     const c=cultureOf(self.people),i=CULTURES.indexOf(c);
@@ -153,7 +127,7 @@ export function createSlab({self,ask=()=>Promise.resolve(null),rng=Math.random,f
   }
 
   function draw(context,highlight=null){
-    ctx=context;hot=highlight;regions=[];dots++;
+    ctx=context;hot=highlight;pen.begin(context,highlight);dots++;
     rect(0,0,...SLAB_SIZE,DARK);
     CHAPTERS.forEach((c,n)=>{
       const x=4+n*99,on=n===page,lit=region('c'+n,'Chapter: '+c,x,4,97,52,()=>go(n));
@@ -176,8 +150,7 @@ export function createSlab({self,ask=()=>Promise.resolve(null),rng=Math.random,f
   }
   function hit(px,py){
     if(waking===null&&page===2&&faceTab&&py>=TOP&&py<NAV-6){const h=faceTab.hit(px,py-TOP);return h}
-    for(let i=regions.length-1;i>=0;i--){const r=regions[i];if(px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h)return {id:r.id,label:r.label,act:r.act,px,py}}
-    return null;
+    return pen.hit(px,py);
   }
   function use(h){
     if(!h||waking!==null)return false;
@@ -191,7 +164,7 @@ export function createSlab({self,ask=()=>Promise.resolve(null),rng=Math.random,f
     touched();return no||'';
   }
   return {draw,hit,use,written,go,
-    get page(){return page},get busy(){return busy},get note(){return note},get regions(){return regions},
+    get page(){return page},get busy(){return busy},get note(){return note},get regions(){return pen.regions},
     set waking(v){waking=v},get waking(){return waking},
     cancel,dispose(){dead=true;cancel()}};
 }

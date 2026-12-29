@@ -167,6 +167,29 @@ exist only where a room is behind them (`p.blind` is shuttered). Items are place
 `{k,x,z,L,D,yaw,side,solid}`, drawn in their own frame by `DRAW[k]` in `aritor-interiors.js`. `p.arr` (0-2) is the arrangement; a tavern's wall
 pieces come from its sign's picture (`tavernTheme`). A spot may carry `carry` (the barmaid's tray).
 
+The `barber` trade is not dealt with the others: after the stores are named, `barbers.js` turns one existing shop in each of six quarters
+into a barber's (a trade its quarter has another of, near a market, far from the next barber, with room for the fittings), so no lot, seed or
+other sign moves. A barber sells nothing (`goodsFor('barber')` is empty), so no price slate hangs there; a striped pole marks the door.
+
+## Barbers and the fitting mirror
+
+A barber's front room (`stores.js`, `assets/aritor-barber.js`) has two chairs facing tall glasses over a marble shelf, a waiting bench,
+washstand, towels and clippings; the keeper works behind the first chair on a seated customer, and the other chair is free to sit in (`sit.js`).
+`storePlan(s).fit` is the wall unit with a live glass and a slate: `{x,z,yaw,side,panel,glass}` (store frame; `panel` is the slate's offset
+along the unit's own x; `glass` is `'face'` or `'long'`, sized by `FIT.glass`).
+
+`self/fitting.js` hangs the live glass and slate on the nearest such unit: found within `NEAR` m, built in an idle moment, compiled with the
+city's `compile` before it is shown, taken down past `FAR`. It never takes over the screen or the camera: look at the slate and press, or tap
+it; walking out of the shop or past `AWAY` m from the glass drops whatever was only tried on. What it offers is a mode per trade:
+`{id,glass,title,open(ctx)}`, where `ctx` is `{renderer,glass,size,changed}` and `open` returns `{size,draw(ctx2d,hot),hit(px,py),use(hit),
+prepare(),ready,update(dt,{on,near,side,hot}),leave(),dispose()}`. `self/panel.js` has the slate's drawing and pointing, `self/picture.js` the
+full-length picture of the crawler (shared with the threshold's mirror); a long glass for a dressing room would use it.
+
+`self/barber.js` is the barber's mode: the threshold's face page, hair first. A change shows only in the glass until it is paid for: 3 setil
+for hair, hair color, beard and brows, 8 where the face itself changed. Paying saves the crawler as the threshold does (`cleanSelf`), and
+their figure is redrawn for them and their friends. People, sex, name and story are not changed there.
+`node tools/aritor_barber_test.mjs` (`--node` in `room_check`; without it, also in the built game, `--shots DIR` for pictures).
+
 ## Homes: the ordinary houses one walks into
 
 Every other lot whose ground allows it (about 96%) can be entered; its door stays in the street picture, shut. `homes.js` (pure) holds

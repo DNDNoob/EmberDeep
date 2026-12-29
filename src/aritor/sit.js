@@ -10,8 +10,8 @@ export const EYE_SEATED=1.15,REACH=1.9;
 const CELL=8,STALE=10,BEAT=3,TIME=0.55;   // hash cell (m); a party member's claim lapses; how often ours is sent; seconds down or up
 const TABLES=new Set(['table','round','bar','counter','desk','island','bigtable','smalltable','kitchentable']);
 // seat heights over the floor, as the models have them
-const STORE_SEATS={stool:0.49,bench:0.49,settle:0.5,booth:0.54,nook:0.5,outseat:0},HOME_SEATS={stool:0.48,chair:0.52,armchair:0.47,bench:0.47};
-const turned=s=>s==='settle'||s==='chair'||s==='armchair'||s==='nook';   // these have a back: they face the way they were put
+const STORE_SEATS={stool:0.49,bench:0.49,settle:0.5,booth:0.54,nook:0.5,outseat:0,barberchair:0.52,waitbench:0.52},HOME_SEATS={stool:0.48,chair:0.52,armchair:0.47,bench:0.47};
+const turned=s=>s==='settle'||s==='chair'||s==='armchair'||s==='nook'||s==='barberchair';   // these have a back: they face the way they were put
 
 // the seats among a floor plan's items, in that plan's frame: {a,b (where), dx,dz (which way the sitter looks), h, kind}
 export function itemSeats(items,heights){

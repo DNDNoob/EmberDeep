@@ -7,7 +7,7 @@
 import {mulberry32} from '../lib/rng.js';
 import {clamp} from '../lib/math.js';
 
-export const TRADES=['baker','butcher','fish','cloth','potter','books','smith','lanterns','apothecary','wine','jewels','armor','rope','secondhand','flowers'];
+export const TRADES=['baker','butcher','fish','cloth','potter','books','smith','lanterns','apothecary','wine','jewels','armor','rope','secondhand','flowers','barber'];   // (barbers are made of other shops after the plan: barbers.js)
 export const WALL_T=0.24,STOREY=3.3;
 export const storeTop=s=>s.y+STOREY*(s.floorY-s.y>0.65?2:1);
 export const storeToWorld=(s,lx,lz)=>{const c=Math.cos(s.yaw),n=Math.sin(s.yaw);return [s.x+lx*c+lz*n,s.z-lx*n+lz*c]};
@@ -91,7 +91,9 @@ export function storePlan(s){
   const floor=(k,x,z,L,D,o={})=>{for(const [dx,dz] of [[0,0],[0.3,0],[-0.3,0],[0,0.3],[0,-0.3],[0.6,0],[-0.6,0],[0,0.6],[0,-0.6],[0.9,0.3],[-0.9,-0.3]]){const it=put(k,x+dx,z+dz,L,D,o);if(it)return it}return null};
   const lamp=(x,y,z,k=1)=>lamps.push([x,y,z,k]);
   // ---- the ways, kept clear ----
-  const zc=zA-1.35,cl=clamp(Wf-2.3,2.2,tav?4.6:3.4),cx=sx>0?x1-cl/2:x0+cl/2;
+  // (a barber sells nothing over a counter: theirs is a short dresser)
+  const barber=trade==='barber',zc=zA-1.35,cl=barber?1.5:clamp(Wf-2.3,2.2,tav?4.6:3.4),cx=sx>0?x1-cl/2:x0+cl/2;
+  let fit=null;
   clearway(doorX-0.6,-iz,doorX+0.6,zc-0.35);   // in from the door
   clearway(Math.min(doorX,bdx,cx)-0.4,zc-1.15,Math.max(doorX,bdx,cx)+0.4,zc-0.36);   // along the counter
   if(back)clearway(bdx-0.55,zc-1.15,bdx+0.55,zA+T+1.0);
@@ -131,6 +133,33 @@ export function storePlan(s){
     if(hz)lamp(hz.x-sx*0.55,0.8,hz.z,2.0);
     lamp(mid,H-0.75,-iz+Df*0.3,1.2);lamp(mid,H-0.75,-iz+Df*0.66,1.0);lamp(cx,H-0.8,zA-0.9,0.7);
     for(const b of [-1,1]){const x=b*(doorW/2+1.05);if(Math.abs(x)+0.8<hw)put('outseat',x,-hd-0.48,1.5,0.62,{out:true,solid:true,anyway:true})}
+  }else if(barber){
+    // the chairs stand along the side wall that has no door, each facing its own glass; the customer of the house is nearer the windows,
+    // and the other chair, with the slate beside its glass, is for whoever walks in (self/fitting.js hangs the live glass there)
+    for(const [a,b] of windows)if(b<=x1+0.01&&a>=x0-0.01)put('window',(a+b)/2,-iz+0.2,b-a,0.3,{solid:false});
+    const west=sideR?cs>0:other==='w',ws=west?'w':'e',wx=west?x0:x1,into=west?1:-1,face=west?Math.PI/2:-Math.PI/2,yaw=west?-Math.PI/2:Math.PI/2;
+    const zc_=-iz+0.82,zp=-iz+2.22,end=zc-1.2;
+    clearway(sx>0?x1:x0,zc-1.15,cx,zc-0.36);   // to the end of the short dresser
+    // (the way in from the door must pass the chairs)
+    if(Wf>=6&&Math.abs(doorX-wx)>=1.95&&zp+0.45<=end){
+      const unit=(z,o)=>put('pier',wx+into*0.15,z,o.panel?2.1:1.3,0.3,{yaw,side:ws,solid:false,...o});
+      // the panel is toward the back of the room: along the unit's own x, which runs to the back on the west wall
+      unit(zc_,{panel:null});fit=unit(zp,{panel:west?1.05:-1.05,glass:'face'});
+      const chair=z=>put('barberchair',wx+into*0.92,z,0.66,0.66,{yaw:face===Math.PI/2?Math.PI/2:-Math.PI/2,anyway:true});
+      chair(zc_);chair(zp);
+      spot('sit',wx+into*0.92,zc_,face,0.04);
+      spot('keep',wx+into*1.5,zc_+0.34,Math.atan2(into*0.58,0.34),0,'keeper');
+      lamp(wx+into*1.0,H-0.72,(zc_+zp)/2,1.25);
+      put('clippings',wx+into*1.15,zc_+0.1,1.2,1.2,{solid:false});put('clippings',wx+into*1.1,zp+0.15,0.9,0.9,{solid:false,small:true});
+    }
+    // across the room: where one waits, the wash stand and the towels
+    const os=west?'e':'w',bench=wall('waitbench',front,os,0.42,1.6,1.0,{at:0.35});
+    if(bench)spot('browse',bench.x+(os==='w'?0.75:-0.75),bench.z,bench.yaw+Math.PI);
+    wall('washstand',front,os,0.46,0.66,0.66,{at:0.95})||wall('washstand',front,'n',0.46,0.66,0.66,{at:os==='w'?0:1});
+    wall('towelrail',front,os,0.36,0.95,0.95,{at:0.75})||wall('towelrail',front,'s',0.36,0.95,0.95,{at:0.5});
+    for(const [s_,at] of [[os,0.2],[os,0.8],['s',0.5]])wall('highshelf',front,s_,0.26,1.3,0.7,{at});
+    put('broom',bdx+(sx>0?-0.68:0.68),zA-0.12,0.3,0.2,{solid:false});
+    lamp(cx,H-0.8,zc-0.2,0.9);lamp(mid,H-0.8,-iz+Df*0.3,0.8);
   }else{
     // shelves down the walls, a display in the window, something low and something tall out on the floor
     for(const [ws,side] of [[other,-sx],[same,sx]]){
@@ -213,7 +242,7 @@ export function storePlan(s){
     lamp(m,H-0.75,mz,0.7);
   }
   if(trade==='books'&&!sideR){const n=wall('nook',front,other,0.8,1.2,0.9,{at:1});if(n)spot('read',n.x+(other==='w'?0.6:-0.6),n.z,other==='w'?Math.PI/2:-Math.PI/2)}
-  p={s,tav,arr,hw,hd,ix,iz,H,sx,doorW,doorX,windows,blind,sill:tav?0.82:0.92,head:Math.min(2.45,H-0.55),rooms,doors,items,spots,lamps,wares,keep,zc,cx,cl,zA,bdx};
+  p={s,tav,arr,hw,hd,ix,iz,H,sx,doorW,doorX,windows,blind,sill:tav?0.82:0.92,head:Math.min(2.45,H-0.55),rooms,doors,items,spots,lamps,wares,keep,zc,cx,cl,zA,bdx,fit};
   cache.set(s,p);return p;
 }
 // what each trade's workroom holds: [kind, length, depth, against 'back'|'far'|'near' wall or out on the 'floor', options]
@@ -232,6 +261,7 @@ const WORK={
   armor:[['polisher',0.9,0.7,'far',{act:'mend',who:'smith'}],['stands',2.2,0.6,'back'],['anvil',0.8,0.5,'floor'],['weapons',1.6,0.4,'near']],
   rope:[['spinwheel',0.9,0.8,'far',{act:'mend',who:'townswoman'}],['ropewalk',2.8,0.45,'back'],['coils',1.0,0.8,'floor'],['coils',1.2,0.7,'near']],
   secondhand:[['heap',1.8,1.0,'back'],['heap',1.0,0.9,'floor',{act:'mend',who:'keeper'}],['heap',1.6,0.8,'far'],['shelf',1.6,0.42,'near']],
+  barber:[['washtub',1.1,0.8,'far',{act:'mend',who:'townswoman'}],['towelrail',1.0,0.36,'back'],['shelf',1.6,0.42,'near'],['washstand',0.66,0.46,'near']],
   flowers:[['potting',1.8,0.75,'back',{act:'mend',who:'townswoman'}],['buckets',1.6,0.7,'far'],['potting',1.0,0.65,'floor'],['herbrack',1.4,0.4,'near']],
 };
 
