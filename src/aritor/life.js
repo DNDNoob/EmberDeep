@@ -17,7 +17,7 @@ import {DISTRICT_SEEDS} from './map.js';
 import {FLOOR,roofHeight,ROOM_GLSL} from './material.js';
 import {LOT,toWorld} from './plan.js';
 import {storePlan,storeToWorld} from './stores.js';
-import {TAU,clamp,lerp} from '../lib/math.js';
+import {TAU,clamp,lerp,smoothstep} from '../lib/math.js';
 import {mulberry32} from '../lib/rng.js';
 
 /* ---------- the clips each kind is baked into: [name, frames, time of frame k, speed, state] ---------- */
@@ -403,7 +403,7 @@ export function createLife({P,materials,light,quality='high',full}){
   }
   const squadMen=Array.from({length:12},()=>({on:false,x:0,y:0,z:0,yaw:0,who:0,clip:'walk',f:0,turn:0,ox:0,oz:0,scale:1,tint:0,moving:false,speed:0.95,kind:-1,folk:null}));
   let beatT=0;
-  function march(dt,eye){
+  function march(dt,eye,leapt){
     let n=0;beatT+=dt;const gap=night()||hour===1?70:120;
     for(const b of beats){
       if(eye.x<b.x0-R||eye.x>b.x1+R||eye.z<b.z0-R||eye.z>b.z1+R||b.len<8)continue;
@@ -418,7 +418,11 @@ export function createLife({P,materials,light,quality='high',full}){
         const ex=eye.x-at[0],ez=eye.z-at[1],ahead_=-ex*Math.sin(q.yaw)-ez*Math.cos(q.yaw),lat=ex*rx+ez*rz,dodge=ahead_>-1&&ahead_<3&&Math.abs(lat)<1.3?(lat>0?-1:1)*(1.3-Math.abs(lat)):0;
         q.dodge=lerp(q.dodge||0,dodge,Math.min(1,dt*4));
         for(const side of [-1,1]){const g=squadMen[n++];let off=side*0.55+q.dodge,x=at[0]+rx*off,z=at[1]+rz*off;if(!free(x,z,0.22)){x=at[0]+rx*side*0.2;z=at[1]+rz*side*0.2}
-          g.id=`beat${b.n}.${i}.${side>0?1:0}`;g.on=!borrowed.has(g.id);g.x=x;g.z=z;g.y=ground(x,z);g.who=b.kind==='royal'?KIND.royal:side>0&&(night()||hour===1)?KIND.lampguard:KIND.guard;if(g.kind!==g.who||g.of!==g.id){g.kind=g.who;g.of=g.id;g.folk=folkOf(g.who,((b.n*7+i*2+(side>0?1:0))*0.137)%1)}g.moving=q.stop<=0;g.scale=b.kind==='royal'?1.06:1.02;g.tint=0.5;g.yaw=q.yaw;
+          g.id=`beat${b.n}.${i}.${side>0?1:0}`;g.on=!borrowed.has(g.id);g.x=x;g.z=z;g.y=ground(x,z);
+            // a lantern is fetched, and put away, out of sight
+            if(side>0&&(q.lamp===undefined||leapt||!inView(x,z)))q.lamp=night()||hour===1;
+            g.who=b.kind==='royal'?KIND.royal:side>0&&q.lamp?KIND.lampguard:KIND.guard;
+          if(g.kind!==g.who||g.of!==g.id){g.kind=g.who;g.of=g.id;g.folk=folkOf(g.who,((b.n*7+i*2+(side>0?1:0))*0.137)%1)}g.moving=q.stop<=0;g.scale=b.kind==='royal'?1.06:1.02;g.tint=0.5;g.yaw=q.yaw;
           const px=eye.x-x,pz=eye.z-z,d=Math.hypot(px,pz),to=Math.atan2(-px,-pz),rel=Math.atan2(Math.sin(to-q.yaw),Math.cos(to-q.yaw)),watch=d<6&&Math.abs(rel)<2.1;
           if(g.moving){g.clip=watch&&Math.abs(rel)>0.35?(rel>0?'lookL':'lookR'):'walk';g.f=q.d*20/1.35}
           else{g.turn=lerp(g.turn,watch?clamp(rel,-1.2,1.2):0,Math.min(1,dt*4));g.clip=Math.abs(g.turn)>0.08?'turn':'guard'}}
@@ -552,7 +556,7 @@ export function createLife({P,materials,light,quality='high',full}){
     eyeX=eye.x;eyeZ=eye.z;lookX=look?.x||0;lookZ=look?.z||0;
     // a leap of the clock changes the street at once, as the sky changes; its running changes it unseen
     const leapt=(W?.state?.jumps??0)!==jumps,halt=!!W?.state?.total;jumps=W?.state?.jumps??0;
-    shadowGroup.visible=hour!==2;   // at night nothing of theirs shows on the ground, and it is a third of their draws
+    shadowGroup.visible=W?.night===undefined?hour!==2:W.night<0.95;   // at night nothing of theirs shows on the ground, and it is a third of their draws
     if(prev.distanceTo(eye)>30)first=true;prev.copy(eye);
     if(first){for(const L of [walkers,beasts,padys,tides,squadMen])for(const o of L)o.on=false;gather(eye);findPerches(eye)}
     else if(Math.hypot(eye.x-fixedAt[0],eye.z-fixedAt[1])>12||hour!==gathered||leapt||P.stale){P.stale=false;gather(eye,hour!==gathered&&!leapt)}
@@ -561,10 +565,10 @@ export function createLife({P,materials,light,quality='high',full}){
     folk.length=0;const lifelike=crowd.ready;
     const share=W?.state?.crowd??CROWD_BY_HOUR[hour]??1,level=W?.tide??0;
     // people: the lifelike ones go to the crowd; of the rest, the near ones in full and the others from the far batches
-    let near0=0,people=0,tries=first?CROWD*8:3,pools=0;hits.length=0;
+    let near0=0,people=0,lit=smoothstep(0.5,0.85,W?.state?.lamp??(hour>0&&hour<4?1:0)),tries=first?CROWD*8:3,pools=0;hits.length=0;
     const gate=W?.indoor;
     const person=(o,x,y,z,yaw,clip,f,scale=o.scale)=>{if(people>=MAXP||gate&&!gate.person(x,y,z))return;
-      if(o.who===KIND.lampguard&&pools<10&&(hour===1||hour===2||hour===3)){pool.setMatrixAt(pools++,PM.makeTranslation(x-Math.sin(yaw)*0.3,y+0.03,z-Math.cos(yaw)*0.3))}
+      if(o.who===KIND.lampguard&&pools<10&&lit>0.01){pool.setMatrixAt(pools++,PM.makeTranslation(x-Math.sin(yaw)*0.3,y+0.03,z-Math.cos(yaw)*0.3))}
       if(lifelike&&o.folk){const q=o.folk,walking=clip==='walk'||clip==='lookL'||clip==='lookR';
         q.x=x;q.y=y;q.z=z;q.yaw=yaw;q.walk=walking?o.speed:0;q.talk=clip==='talk'?1:0;q.act=walking||clip==='talk'||clip==='stand'?null:o.bench?'bench':clip;q.at=t+(o.seed??o.tint)*40;
         // an actor's kick or throw starts when the event asks for it
@@ -581,7 +585,7 @@ export function createLife({P,materials,light,quality='high',full}){
       person(a,a.x,a.y,a.z,a.yaw,c,c==='walk'?a.far*20/1.35:c==='run'?a.far*12/1.1:workFrame(FRAMES[c]?c:'stand',a.seed,a.at??t))}
     // in the total dark everybody stops and looks up at it
     const az=(W?.state?.sun?.az??0)*Math.PI/180,sunYaw=Math.atan2(-Math.sin(az),Math.cos(az)),up=o=>(o.seed??o.tint??0)%1<0.35?'point':'stand';
-    march(halt?0:dt,eye);for(const g of squadMen)if(g.on)person(g,g.x,g.y,g.z,halt?sunYaw:g.yaw,halt?'stand':g.clip,g.clip==='turn'?(g.turn/2.4+0.5)*12:g.clip==='guard'?workFrame('guard',0.1,t):g.f);
+    march(halt?0:dt,eye,leapt||first);for(const g of squadMen)if(g.on)person(g,g.x,g.y,g.z,halt?sunYaw:g.yaw,halt?'stand':g.clip,g.clip==='turn'?(g.turn/2.4+0.5)*12:g.clip==='guard'?workFrame('guard',0.1,t):g.f);
     for(let i=fixed.length-1;i>=0;i--){const s=fixed[i];if((s.waiting||s.leaving)&&!inView(s.x,s.z)){if(s.leaving)fixed.splice(i,1);else s.waiting=false}}
     for(const s of fixed){s.shown=!s.waiting&&!borrowed.has(s.id)&&!(api.seatTaken&&api.seatTaken(s.x,s.z))&&people<MAXP-Math.round(CROWD*share*0.6);if(!s.shown)continue;
       let clip=s.clip,f,yaw=s.yaw;
@@ -608,7 +612,7 @@ export function createLife({P,materials,light,quality='high',full}){
       person(w,w.x+w.ox,w.y,w.z+w.oz,w.yaw,w.clip,w.clip==='walk'?w.f:workFrame(w.clip,w.tint,t))}
     spread();
     if(lifelike){crowd.update(dt,folk,eye,look);near0+=crowd.stats.full+crowd.stats.mid}
-    pool.count=pools;pool.visible=pools>0;pool.instanceMatrix.needsUpdate=true;
+    pool.material.color.setScalar(lit);pool.count=pools;pool.visible=pools>0;pool.instanceMatrix.needsUpdate=true;
     // bruskav
     for(let i=0;i<beasts.length;i++){const b=beasts[i];
       if(i>=Math.ceil(beasts.length*share)&&(!b.on||leapt||!inView(b.x,b.z))){b.on=false;continue}

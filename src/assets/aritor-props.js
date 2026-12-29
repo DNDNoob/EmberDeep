@@ -381,6 +381,19 @@ export function stallCover({seed=1,lod=0}={}){
   k.mat(TIMBER,{color:[0.3,0.22,0.1]});for(const x of [-0.8,0.8])k.tube([[x,0.3,-0.89],[x,1.02,-0.83],[x,1.58,-0.5],[x,1.6,0.05],[x,1.0,0.37]],0.014,{seg:3});
   return k.build();
 }
+// The cover pulled over its stall from the back, k 0 (folded behind the counter) to 1 (tied down in front). out, rest: positions, already where the
+// stall p {x,y,z,yaw} stands, of n vertices from `from`; rest as stallCover made them.
+const PULL=[[0.55,0.40],[1.0,0.34],[1.56,0.05],[1.5,-0.55],[0.98,-0.80],[0.25,-0.86]],PULLED=PULL.reduce((s,q,i)=>i?[...s,s[i-1]+Math.hypot(q[0]-PULL[i-1][0],q[1]-PULL[i-1][1])]:[0],[]);
+export function drawCover(out,rest,from,n,p,k){
+  const c=Math.cos(p.yaw),s=Math.sin(p.yaw),end=k*PULLED[5];let ei=0;while(ei<4&&PULLED[ei+1]<end)ei++;
+  const f=(end-PULLED[ei])/(PULLED[ei+1]-PULLED[ei]),ey=PULL[ei][0]+(PULL[ei+1][0]-PULL[ei][0])*f,ez=PULL[ei][1]+(PULL[ei+1][1]-PULL[ei][1])*f;
+  for(let i=from*3;i<(from+n)*3;i+=3){
+    const y=rest[i+1]-p.y,z=(rest[i]-p.x)*s+(rest[i+2]-p.z)*c;let best=1e9,at=0,by=0,bz=0;
+    for(let j=0;j<5;j++){const a=PULL[j],b=PULL[j+1],dy=b[0]-a[0],dz=b[1]-a[1],t=clamp(((y-a[0])*dy+(z-a[1])*dz)/(dy*dy+dz*dz),0,1),qy=a[0]+dy*t,qz=a[1]+dz*t,d=(y-qy)**2+(z-qz)**2;
+      if(d<best){best=d;at=PULLED[j]+t*(PULLED[j+1]-PULLED[j]);by=qy;bz=qz}}
+    // what is not yet pulled over lies in the fold at the leading edge
+    const far=at>end,my=far?ey-by:0,mz=far?ez-bz:0;out[i]=rest[i]+mz*s;out[i+1]=rest[i+1]+my;out[i+2]=rest[i+2]+mz*c}
+}
 export function stall({seed=1,lod=0,trade=null}={}){
   const k=kit(),r=rng(seed),kind=(seed%5+5)%5,A=AWNINGS[trade],faded=c=>{const m=(c[0]+c[1]+c[2])/3;return c.map(v=>(v+(m-v)*0.24)*0.86+0.018)},
     stripe=faded(A?A[seed&1]:[KOSH[0],KOSH[1],KOSH[2],[0.05,0.2,0.14],[0.32,0.05,0.2]][(seed*3+1)%5]),pale=faded(A?A[1-(seed&1)]:[0.66,0.56,0.38]),tent=!(seed&1);

@@ -175,6 +175,7 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,s
       if(!known&&needed(market,day).every(ready)){known=true;fresh=boards=true;refresh()}
     }
     if((pickIn-=dt)<=0){pickIn=0.25;slates.pick(me,ctx.hour)}
+    slates.tick(dt);
     // the look from the eye; a crouch is for other business, and a shop's slate is read from inside it
     let look=null;
     if(!ctx.busy&&!ctx.aloft&&!me.crouch){

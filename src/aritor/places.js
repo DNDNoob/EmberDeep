@@ -27,7 +27,7 @@ import {Kit,MAT} from '../assets/aritor-kit.js';
 import {quayWall} from './stonework.js';
 import {lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
 import {mulberry32,hash2} from '../lib/rng.js';
-import {clamp,lerp,TAU} from '../lib/math.js';
+import {clamp,lerp,smoothstep,TAU} from '../lib/math.js';
 
 const KEYS=['position','normal','uv','color','mt','fc'],STEP=14000;   // vertices touched between two yields
 // one geometry out of many already in world space, or placed by [geometry,x,y,z,yaw,scale]; a generator, one part a step
@@ -450,18 +450,23 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
       else{const k=propKey(p);if(!k)continue;if(!shared.has(k[0])){tpl(k[0],()=>k[1](0));yield}const low=k[0]+'~';if(k[1].length&&!shared.has(low)){tpl(low,()=>k[1](1));yield}
         const g=shared.get(k[0]),slip=p.kind==='boat',at=[p.x,p.y+(slip?0.45:0),p.z,p.yaw];parts.push([g,...at]);if(k[1].length)plain[parts.length-1]=[shared.get(low),...at];
         // market goods stand beside every third stall
-        if(p.kind==='stall'){const c=(p.seed*999|0)%3;covers.push([tpl('cover'+c,()=>A.stallCover({seed:c})),x0_(p),p.y,p.z,p.yaw])}
+        if(p.kind==='stall'){const c=(p.seed*999|0)%3;covers.push([tpl('cover'+c,()=>A.stallCover({seed:c})),p.x,p.y,p.z,p.yaw,1,p.seed])}
         if(p.kind==='stall'&&!p.trade&&p.seed<0.34){const [x,z]=toWorld(p,2.3,0.1);if(Math.abs(P.heightAt(x,z)-p.y)<0.25)parts.push([tpl('goods',()=>A.goods({seed:2})),x,p.y,z,p.yaw])}
       }
     }
     const g=yield*merge(parts);if(g&&plain.length)g.userData.plain=own(yield*merge(parts.map((q,i)=>plain[i]||q)));for(const q of temp)q.dispose();
-    if(g&&covers.length)g.userData.night=own(yield*merge(covers));
+    if(g&&covers.length){const n=own(yield*merge(covers));let from=0;n.userData={k:-1,rest:n.attributes.position.array.slice(),list:covers.map(([q,x,y,z,yaw,,seed])=>{const o={from,n:q.attributes.position.count,x,y,z,yaw,seed,k:1};from+=o.n;return o})};g.userData.night=n}
     return g;
   }
-  const chunks=new Map();let dark=false;const x0_=p=>p.x;
+  const chunks=new Map();let dark=-1;
+  // stalls are covered one after another as the night comes on, and cleared again before the morning
+  const cover=o=>{
+    const g=o.night.geometry,{rest,list}=g.userData,a=g.attributes.position;let any=false,moved=false;
+    for(const q of list){const k=smoothstep(0,1,(dark-0.64-((q.seed*7.31)%1)*0.2)/0.1);if(k>0)any=true;if(k===q.k)continue;q.k=k;moved=true;A.drawCover(a.array,rest,q.from,q.n,q,k)}
+    if(moved)a.needsUpdate=true;o.night.visible=any};
   const hooks={has,build:propsFor,
     show:(c,g)=>{if(!g||chunks.has(c))return;own(g);const o={geo:null,main:new THREE.Mesh(g,materials.solid),shadow:new THREE.Mesh(g.userData.plain||g,materials.shadow),full:g};o.shadow.layers.set(quality==='low'?2:3);o.main.matrixAutoUpdate=o.shadow.matrixAutoUpdate=false;group.add(o.main);shadowGroup.add(o.shadow);chunks.set(c,o);
-      if(g.userData.night){o.night=new THREE.Mesh(g.userData.night,materials.solid);o.night.matrixAutoUpdate=false;o.night.visible=dark;group.add(o.night)}stats.chunks=chunks.size},
+      if(g.userData.night){o.night=new THREE.Mesh(g.userData.night,materials.solid);o.night.matrixAutoUpdate=false;cover(o);group.add(o.night)}stats.chunks=chunks.size},
     hide:c=>{const o=chunks.get(c);if(!o)return;group.remove(o.main);if(o.night)group.remove(o.night);shadowGroup.remove(o.shadow);chunks.delete(c);stats.chunks=chunks.size},
     dispose:g=>{if(g){free(g.userData.night);free(g.userData.plain);free(g)}},setLevel:()=>{}};
   const stream=ownStream?createStream({...hooks,near:Math.min(Q.near,170),cache:40,budgetMs:Math.min(1.5,Q.build),clock}):null;
@@ -593,7 +598,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     uni.uTime.value=time;uni.uGlow.value=materials.U.uGlowK.value;uni.uTide.value=tide;
     uni.uAir.value.setRGB(0.75,0.8,0.86).multiplyScalar(1-0.92*night).add(tmpColor.setRGB(0.02,0.018,0.035).multiplyScalar(night));
     for(const j of jets){const s=0.25+0.95*(uni.uGush.value-0.2)/0.8;if(Math.abs(j.scale.y-s)>0.005){j.scale.set(0.75+0.25*s,s,0.75+0.25*s);j.updateMatrix();j.matrixWorldNeedsUpdate=true}}
-    if(dark!==night>0.8){dark=night>0.8;for(const o of chunks.values())if(o.night)o.night.visible=dark}
+    if(Math.abs(dark-night)>0.0004||night!==dark&&(night===0||night===1)){dark=night;for(const o of chunks.values())if(o.night)cover(o)}
     for(const o of chunks.values()){const u=o.full.userData;if(u.plain&&o.full.boundingBox)o.main.geometry=o.full.boundingBox.distanceToPoint(eye)<NEAR_PROPS+(o.main.geometry===o.full?8:0)?o.full:u.plain}
     if(!step(frame))return;
     fill(eye);groves.update(eye);

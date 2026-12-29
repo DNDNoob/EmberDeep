@@ -32,7 +32,7 @@ const mound=(B,L=1.9,h=0.2,fresh=false,w=0.42)=>{const k=B.k,R=B.R,o=R()*9,o2=R(
   for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=base+j*(nx+1)+i,b=a+1,c=a+nx+1,d=c+1;k.face(a,c,b);k.face(b,c,d)}
   const tuft=(x,y,z,n,g)=>blades(k,R,x,y,z,n,g,GREENS[R()*3|0]);
   if(fresh){for(let i=0;i<7;i++){const p=at(1+R()*(nx-2)|0,1+R()*(nz-2)|0),r=0.035+R()*0.05;k.mat(12,{color:[0.06,0.085,0.025],y:-2,seed:R()});k.sphere(p[0],p[1]+r*0.3,p[2],r*1.3,r,r,{seg:5,rings:3})}}
-  else for(let i=0;i<15;i++){const p=at(R()*(nx+1)|0,R()*(nz+1)|0);tuft(p[0],p[1]-0.01,p[2],4,0.10+R()*0.10)}
+  else for(let i=0;i<11;i++){const p=at(R()*(nx+1)|0,R()*(nz+1)|0);tuft(p[0],p[1]-0.01,p[2],4,0.10+R()*0.10)}
   for(let i=0;i<7;i++){const s=R()<0.5?-1:1;tuft(s*(w*1.08+R()*0.08),-0.01,-0.1-R()*L,5,0.16+R()*0.14)}};
 const dress=(B,q)=>{if(q<0.22)bunch(B,0.18,0.04,-0.32,1.2);else if(q<0.4){bunch(B,-0.2,0.04,-0.34,1.1);gravelamp(B,0.2,0.02,-0.3)}else if(q<0.55)gravelamp(B,0,0.02,-0.32);else if(q<0.63)wreath(B,0,0.34,-0.13)};
 export const GRAVES={
