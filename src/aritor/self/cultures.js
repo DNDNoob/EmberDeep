@@ -52,7 +52,7 @@ export const CULTURES=[
     'Gadrian|Tegason|Jadrel|Frayan|Tomel|Gadric|Kalvin|Vandor',
     'Kalina|Gadelle|Vandra|Teganne|Jadine|Tomara',
     'Vandri|Frayel',
-    'Farmerson|Millerson|Potterson|Weaverson|Carterson|Netterson|Brickson|Lampson|Cooperson|Barrowson|Ferrison|Tylerson',
+    'Farmerson|Netterson|Marovar|Halivar|Lampwright|Orchard|Tidewater|Corovane|Brightwater|Quayhand|Stonecutter|Ondrel|Oldbridge|Longoar|Sarrick|Millrace',
     [['on a lane behind the Old Town wells','on a farm island on Koran Lake','over a chandler\'s shop by the harbor','in a mill town down the lake road','in two rented rooms near the college'],
      ['a mother who mends nets and talks while she does it','a father who drives a bruskav cart','two older sisters with opinions','an uncle who took them in, and his noisy household','nobody close, only a landlady who fusses'],
      ['to find steadier pay than home could give','to study, or at least to stand near people who do','because a letter offered work that has since gone elsewhere','to get out from under a family trade','to look after a relative who then got better and moved away'],

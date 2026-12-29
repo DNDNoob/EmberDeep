@@ -5,7 +5,8 @@
 //
 // They are neighbors, not characters: no ties, no news of their own, and nothing about them is kept in the save or the journal (`forget`).
 // Their entries are put in book.people so everything can look them up, but hidden from anything that lists it. Pure: no THREE, no page.
-//   createPassers({P,book}) -> {id(o), known(o), forget(value), size}      o: a row of life.near(): {id,body,kind,faction,x,z}
+//   createPassers({P,book}) -> {id(o), known(o), forget(value), size}      o: a row of life.near(): {id,body,kind,faction,x,z,as}
+//   as: what is already known of them (life.js actor): {name,short,role,work,details,about}, laid over what is made up here
 import {mulberry32,hashStr} from '../../lib/rng.js';
 import {HOLY_NAMES,FIRST_A,FIRST_B,SURNAMES,BANNED_NAMES,WHERE,BY_DISTRICT,ANYONE,GUARD_WORDS,ROYAL_WORDS,CHILD_WORDS,GUARD_ROLE,CHILD_ROLE,SEAT_KINDS} from './book.js';
 
@@ -53,7 +54,8 @@ export function createPassers({P,book}){
     else if(child){kind='child';faction='kids';role=pick(R,CHILD_ROLE)+' '+where;work='';pool=CHILD_WORDS}
     else if(office){kind=o.kind;faction=office.faction;role=office.role;work='';pool=office.pool}
     else if(R()<0.4)pool=ANYONE;
-    return {name,short,role,details:[pick(R,pool).replaceAll('{n}',short)],traits:{talk:Math.max(2,trait(R)),tight:trait(R),memory:trait(R),wits:trait(R),charm:trait(R)},
+    const as=o.as||{};if(as.role)role=as.role;if(as.work)work=as.work;
+    return {name:as.name||name,short:as.short||short,role,...(as.about&&{about:as.about}),details:[...(as.details||[]),pick(R,pool).replaceAll('{n}',as.short||short)],traits:{talk:Math.max(2,trait(R)),tight:trait(R),memory:trait(R),wits:trait(R),charm:trait(R)},
       faction,base:Math.round(-6+R()*24),x:Math.round(o.x*10)/10,z:Math.round(o.z*10)/10,district,kind,...(work&&{work})};
   }
   // who this is, if the player has turned to them before

@@ -23,22 +23,26 @@ for(const d of [...Object.values(CIVIC_DEFS),...Object.values(HALL_DEFS),...Obje
   for(const it of d.items){assert.ok(d.furniture?.[it.k]||ITEMS[it.k]&&DRAW[it.k],`${d.id}: item ${it.k}`)}
   for(const B of d.blocks)for(const x of [B.x0,B.x1])assert.ok(Math.abs(x)<=d.size[0]/2,d.id+': a block past its size');
 }
-// every temple has a window for each of the seven and Eloyan's round one, a painted sky, an altar, and priests
-const KINGS=['gado','tega','kalon','ari','vando','tomah','fraya','eloyan'],houses=Object.values(CIVIC_DEFS).filter(d=>d.id.startsWith('temple-'));assert.equal(houses.length,4);
+// seven temples, one for each god: all seven gods in their windows, the house's own by far the largest and over the altar, side lights of no other color than its own, a statue; and Eloyan's round window, a painted sky, an altar, and priests
+const KINGS=['gado','tega','kalon','ari','vando','tomah','fraya','eloyan'],houses=Object.values(CIVIC_DEFS).filter(d=>d.id.startsWith('temple-'));assert.equal(houses.length,7);assert.deepEqual(houses.map(d=>d.god).sort(),KINGS.slice(0,7).sort(),'one temple for each god');
 for(const d of houses){
-  const has=[...d.windows,...d.skylights||[]].map(w=>w.pane);for(const g of KINGS)assert.ok(has.includes(g),`${d.id}: no window of ${g}`);
-  assert.ok(d.rooms.some(r=>r.vault||r.paint)&&d.items.some(i=>i.k==='highaltar')&&d.spots.filter(q=>q.who==='priest').length>=3&&d.rooms.length>=4,d.id+': not a temple yet');
+  const has=[...d.windows,...d.skylights||[]].map(w=>w.pane);for(const g of KINGS)assert.ok(has.includes(g),`${d.id}: the window of ${g}`);
+  {const tall=g=>Math.max(...d.windows.filter(w=>w.pane===g).map(w=>w.head-w.sill)),own=d.windows.find(w=>w.pane===d.god);assert.equal(d.windows.filter(w=>w.pane===d.god).length,1,d.id+': one great window');assert.deepEqual(own.out,[0,1],d.id+': it stands over the altar');for(const g of KINGS.slice(0,7))if(g!==d.god)assert.ok(tall(g)<tall(d.god)*0.75,`${d.id}: ${g}'s window is as large as ${d.god}'s`);
+    const big=d.items.filter(i=>i.k==='god').sort((a,b)=>b.s-a.s)[0];assert.equal(big.g,d.god,d.id+': its own god stands tallest')}
+  assert.ok(!has.some(p=>p.startsWith('light-')&&p!=='light-'+d.god),d.id+': its side lights');
+  assert.ok(d.items.some(i=>i.k==='god'&&i.g===d.god)&&d.name.toLowerCase()==='temple of '+d.god,d.id+': its statue and its name');
+  assert.ok(d.rooms.some(r=>r.vault||r.paint)&&d.items.some(i=>/altar$|^starbasin$/.test(i.k))&&d.spots.filter(q=>q.who==='priest').length>=3&&d.rooms.length>=4,d.id+': not a temple yet');
   for(const w of d.windows)if(w.pane){assert.ok(w.pane in PANES,d.id+': pane '+w.pane);if(KINGS.slice(0,7).includes(w.pane))assert.ok(Math.abs((w.head-w.sill)/w.w-3)<0.05,`${d.id}: ${w.pane} is stretched`)}
 }
-assert.equal(new Set(houses.map(d=>d.size.join())).size,4,'the temples differ');
+assert.equal(new Set(houses.map(d=>d.size.join())).size,7,'the temples differ');
 // the council: nine seats in a half circle, three of each house, round one speaker
 {const d=HALL_DEFS.council,sit=d.spots.filter(q=>q.act==='sit'&&q.y===0.3);assert.equal(sit.length,9);for(const w of ['priest','scholar','sercie'])assert.equal(sit.filter(q=>q.who===w).length,3,w)}
 const P=planQueries(await buildPlan(SEED)),walk=createWalk(P);
 // the sites marked built are the ones with a building, and only those show on the map
 assert.deepEqual(CIVIC.filter(s=>s.built).map(s=>s.id).sort(),Object.keys(CIVIC_DEFS).sort(),'civic-sites.js: built');
 for(const p of P.places.filter(p=>p.id==='civic')){const s=CIVIC.find(s=>s.id===p.site);assert.ok(s.name&&p.name===s.name,p.site+': no name');assert.equal(!p.hidden,!!s.built,p.site+': hidden')}
-// the upstairs, tried on a site no descriptor has taken yet (or, when all are taken, on the last one's)
-const LOFT={id:CIVIC.filter(s=>!CIVIC_DEFS[s.id]).at(-1)?.id||CIVIC.at(-1).id,size:[14,12],stone:[0.4,0.35,0.28],
+// the upstairs, tried on a site no descriptor has taken yet (or, when all are taken, on the inn's)
+const LOFT={id:CIVIC.filter(s=>!CIVIC_DEFS[s.id]).at(-1)?.id||'inn',size:[14,12],stone:[0.4,0.35,0.28],
   blocks:[{x0:-7,x1:7,z0:-5,z1:5,h:7.4,roof:'flat'}],
   rooms:[{id:'down',x0:-6.4,x1:6.4,z0:-4.4,z1:4.4,h:3.2,floor:'flag',wall:[0.5,0.4,0.3]},{id:'up',x0:-6.4,x1:6.4,z0:-4.4,z1:4.4,y:3.5,h:3.2,floor:'plank',wall:[0.5,0.4,0.3]}],
   doors:[{x:0,z:-4.7,axis:'x',w:2,h:2.7,t:0.6,out:[0,-1]}],windows:[{x:-4,z:-4.7,axis:'x',w:1.2,sill:1,head:2.4,y:3.5,t:0.6,out:[0,-1]}],

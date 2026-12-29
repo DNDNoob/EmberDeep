@@ -16,8 +16,10 @@ export function tideSite(P,{heightAt}){
   // nothing else lies on the rocks or across the way along the sand
   const seg=(px,pz,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((px-a[0])*dx+(pz-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(px-a[0]-dx*t,pz-a[1]-dz*t)};
   const tail=route.slice(path.length-2),inWay=(px,pz,r)=>Math.hypot(px-x,pz-z)<6.5+r||tail.some((a,i)=>i&&seg(px,pz,tail[i-1],a)<1.6+r);
+  // (nor between the two who watch from the sand and the moon coming up in the east)
+  const view=(px,pz,r)=>[-.3,0,.3].some(k=>seg(px,pz,[stand[0],stand[1]+5],[stand[0]+9,stand[1]+5+9*k])<1+r);
   const gone=[];
-  for(const list of P.props)for(let i=list.length;i--;){const p=list[i];if(p.kind==='rock'&&inWay(p.x,p.z,p.r)){gone.push(p);list.splice(i,1)}}
+  for(const list of P.props)for(let i=list.length;i--;){const p=list[i];if(p.kind==='rock'&&(inWay(p.x,p.z,p.r)||view(p.x,p.z,p.r))){gone.push(p);list.splice(i,1)}}
   P.solids=P.solids.filter(s=>!(s.r!==undefined&&gone.some(p=>p.x===s.x&&p.z===s.z)));
   // drawn with the chunk's other things (places.js); its own y 0 is the lake, not the ground
   P.props[chunkAt(x,z)].push({kind:'tiderocks',x,y:0,z,yaw:0,seed:0.5});

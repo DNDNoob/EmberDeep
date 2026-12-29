@@ -3,10 +3,10 @@
 //   createPersonas(book) -> personaOf(id) -> {id,name,short,role,place,story,manner,opinions,knows,talk,aliases,everyday,about} or null
 import {voiceOf} from './lines.js';
 import {hashStr} from '../../lib/rng.js';
-import {EVERYDAY_PLAIN,EVERYDAY_CHILD,EVERYDAY_GUARD,TRADE_WORK,SEAT_WORK} from './everyday.js';
+import {EVERYDAY_PLAIN,EVERYDAY_CHILD,EVERYDAY_GUARD,EVERYDAY_ISLE,EVERYDAY_ISLE_CHILD,TRADE_WORK,SEAT_WORK} from './everyday.js';
 
 const L=s=>s.split('|');
-const DISTRICT={old:'in the Old Town',market:'in the Market Quarter',college:'in the College Quarter',smith:'in the Smiths\' Quarter',harbor:'by the harbor',
+const DISTRICT={isle:'on the farm islands',old:'in the Old Town',market:'in the Market Quarter',college:'in the College Quarter',smith:'in the Smiths\' Quarter',harbor:'by the harbor',
   shipyard:'at the shipyards',arena:'in the Arena Quarter',noble:'in the Noble Quarter',villa:'among the villas',south:'on the Southside',slum:'in the Lower Quarter',
   gate:'by the West Gate',palace:'at the palace',common:'in the back streets'};
 // how they speak: plain words only (a small model takes a figure of speech much too far)
@@ -23,6 +23,7 @@ const MANNER={
   plain:'You speak plainly and in a friendly way.',
 };
 const OPINIONS=L('You think the lake fish costs too much lately.|You think the lamplighter comes round too late.|You think a good soup fixes most things.|You think the carts should keep off the narrow streets.|You think gobum is best a day past ripe.|You think the King\'s Guard polish more than they walk.|You think the bell towers ring too early.|You think the College talks more than it does.|You think the padayipms are bolder than they used to be.|You think the best market is the one nearest your door.|You think people should stay in for the whole eclipse.|You think a fair price needs no shouting.');
+const ISLE_OPINIONS=L('You think the city is loud and stands too still.|You think fish is best the day it is caught.|You think everybody should learn to swim before they learn to run.|You think the ferry never waits long enough.|You think a house is no good if it does not rock a little.|You think the shore pays too little for ordus.|You think hens are cleverer than they let on.');
 const CHILD_OPINIONS=L('You think grown-ups go to bed too early.|You think padayipms understand every word.|You think the best ball is the one that bounces over awnings.|You think greens are a trick.|You think the guards are nice if you are quick.|You think tidewalkers can dance.');
 
 // the hand-written ties, told by each side: [what the first says of the second, what the second says of the first]
@@ -115,7 +116,7 @@ export function createPersonas(book){
     if(traits.talk>=4)extra.push('You like to chat.');else if(traits.talk<=2)extra.push('You are a person of few words.');
     if(traits.charm>=4)extra.push('You are cheerful.');else if(traits.tight>=4)extra.push('You are private.');else if(traits.wits>=4)extra.push('You notice things.');
 
-    const pool=voice==='child'?EVERYDAY_CHILD:voice==='guard'||voice==='royal'?EVERYDAY_GUARD:EVERYDAY_PLAIN;
+    const isle=p.district==='isle',pool=isle?voice==='child'?EVERYDAY_ISLE_CHILD:EVERYDAY_ISLE:voice==='child'?EVERYDAY_CHILD:voice==='guard'||voice==='royal'?EVERYDAY_GUARD:EVERYDAY_PLAIN;
     const everyday={};
     for(const [c,lines] of Object.entries(pool))everyday[c]=take(lines,id+'|'+c,2);
     const trade=p.kind==='keeper'&&voice==='tavern'?'tavern':p.kind==='keeper'||p.kind==='stall'?p.trade:null;
@@ -132,13 +133,14 @@ export function createPersonas(book){
       return [names,line];
     });
 
+    if(p.about)about.unshift(...p.about);   // (rows [names, line], as above)
     return {
       id,name:p.name,short:p.short,role:p.role,
-      place:'the island city of Aritor, '+where,
+      place:isle?p.isle+', a floating farm island in the bay of the city of Aritor':'the island city of Aritor, '+where,
       // what a made person lets slip is found out by meeting them, not part of what they tell of themselves
       story:fit((p.details||[]).filter(d=>!d.startsWith('They let slip: ')),500),
       manner:fit([MANNER[voice]||MANNER.plain,...extra],160),
-      opinions:fit(take(voice==='child'?CHILD_OPINIONS:OPINIONS,id+'|op',2),160),
+      opinions:fit(take(voice==='child'?CHILD_OPINIONS:isle?ISLE_OPINIONS:OPINIONS,id+'|op',2),160),
       knows:fit(['You know your way around '+(p.district==='palace'?'the palace front':where.replace(/^(in|by|at|among|on) /,''))+'.',...mine.filter(t=>t.note).map(t=>t.note)],350),
       talk:traits.talk||3,aliases:aliasesOf(p),everyday,about,
     };

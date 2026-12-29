@@ -1,10 +1,10 @@
 // The jobs at work in a visit: the people and things a taken job needs, the press that talks to them or picks them up, the steps that happen by
 // walking there, the hour or a piece of gossip, and the pay. The rules are rules.js. No THREE and no page: node plays every job headless.
 //   createJobs({P,life,book,stage,saved,save,say,snd,trade,skills,clock,tongues,deed,rng}) ->
-//     {update(dt,me,ctx),hear(key),take(id),giveUp(id),offers(),job(id),targets(),addMade(job),state,aimed,used,carrying}
+//     {update(dt,me,ctx),hear(key),lead(name),take(id),giveUp(id),offers(),job(id),targets(),addMade(job),state,aimed,used,carrying}
 //   clock() -> {hour,day,quarter,year}    trade() and skills() -> the market's (they may not be there yet)    stage: events/stage.js, or null
 //   me: {x,y,z,fx,fz,press}   ctx: {busy (the press is wanted by something else),aloft}
-import {cleanState,open,barred,check,complete,expire,take,giveUp,rewardOf,PRESSED,TIERS} from './rules.js';
+import {cleanState,open,stepOf,barred,check,complete,expire,take,giveUp,rewardOf,parts,PRESSED,TIERS} from './rules.js';
 import {jobDef,JOBS} from './index.js';
 import {cleanJob} from './made.js';
 import {createPlaces} from './places.js';
@@ -161,6 +161,16 @@ export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()
     for(const id of Object.keys(S.active)){const j=job(id);if(!j)continue;
       for(const part of open(S,j))if(part.kind==='hear'&&part.what===key){tell(part.say);finish(j,part)}}
   }
+  // somebody of the street (events/) told the player what a step may do without its parts: {ways:{name:{say}}} on the step. The step is done, and
+  // what they have to say comes back ('' when nobody needs it)
+  function lead(name){
+    for(const id of Object.keys(S.active)){
+      const j=job(id),step=j&&stepOf(S,j),way=step?.ways?.[name];if(!way)continue;
+      const at=S.active[id].i;for(let k=0;k<12&&S.active[id]?.i===at;k++){const [part]=open(S,j);if(!part)break;const last=parts(step).filter(q=>!S.active[id].k[q.key]).length<2;if(last)finish(j,part);else complete(S,j,part,clock())}
+      return way.say;
+    }
+    return '';
+  }
   function accept(id){
     const j=job(id);if(!take(S,j))return false;
     tell('Taken: '+j.title+'. '+j.steps[0].text+'.',6);snd('key');persist();look=0;return true;
@@ -184,7 +194,7 @@ export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()
     return [...all.filter(j=>S.active[j.id]),...all.filter(j=>!S.active[j.id])];
   }
   return {
-    update,hear,take:accept,giveUp:drop,addMade,offers,job,targets,state:S,persist,places,
+    update,hear,lead,take:accept,giveUp:drop,addMade,offers,job,targets,state:S,persist,places,
     active:id=>!!S.active[id],
     get carrying(){for(const id in S.active){const j=job(id);if(j&&S.active[id].held!==undefined)return true}return false},
     get aimed(){return !!aimed},get used(){return used},

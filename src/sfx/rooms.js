@@ -36,6 +36,8 @@ export const ROOMS={
   aritorCart:(p,o={})=>{const v=o.vol??1;p.noise(0.4,0.05*v,140+Math.random()*60,0.8);p.noise(0.06,0.04*v,700+Math.random()*500,2,Math.random()*0.3);if(Math.random()<0.3)p.tone(330+Math.random()*90,0.14,'sawtooth',0.008*v,0.1,60)},
   // a bruskav's broad feet on the paving
   aritorHooves:(p,o={})=>{const v=o.vol??1;for(const [w,k] of [[0,1],[0.09,0.7]]){p.noise(0.07,0.11*v*k,240+Math.random()*80,1.4,w);p.noise(0.02,0.035*v*k,1500+Math.random()*400,2,w)}},
+  // a shod horse: a sharper knock than the bruskav's, two beats close together at the trot
+  aritorTrot:(p,o={})=>{const v=o.vol??1;for(const w of o.fast?[0,0.31]:[0,0.24]){p.noise(0.03,0.06*v,1150+Math.random()*350,3,w);p.tone(420+Math.random()*60,0.045,'triangle',0.016*v,w,-120)}},
   aritorChirp:(p,o={})=>{const v=o.vol??1,f=1900+Math.random()*700;for(let i=0;i<2+(Math.random()*3|0);i++)p.tone(f*(1+0.08*i),0.07,'triangle',0.028*v,i*0.1,500)},
   monolithVoice:({tone},{pitch,formant,upper,pan})=>{tone(pitch,.23,'triangle',.074,0,-16,pan);tone(formant,.15,'sine',.025,.018,-formant*.28,pan);tone(upper,.17,'sine',.013,.028,-upper*.13,pan)},
   neonCutout:({noise,tone},{astro})=>{noise(0.08,0.25,1800,1.5);tone(astro?140:520,0.12,astro?'sawtooth':'triangle',0.07,0,astro?-60:200)},
@@ -163,6 +165,10 @@ export const ROOMS={
   aritorPowder:(p,o={})=>{const v=o.vol??1,k=o.kind||0;p.noise(0.12,0.2*v,900,0.7);p.noise(1.5,0.16*v,k===2||k===3?260:520,0.5,0.04);p.tone(k===3?70:96,1.1,'sine',0.13*v,0.02,-40);for(let i=0;i<12;i++)p.noise(0.03,0.06*v,2200+Math.random()*2600,3,0.1+Math.random()*1.1);if(k<2)[660,990,1320].forEach((f,i)=>p.tone(f,1.8,'sine',0.014*v,0.12+i*0.09))},
   aritorFlash:(p,o={})=>{const v=o.vol??1;p.noise(0.5,0.16*v,1600,0.6);p.tone(196,1.6,'sine',0.06*v,0,196);[784,1176,1568].forEach((f,i)=>p.tone(f,1.9,'sine',0.018*v,0.05+i*0.05))},
   aritorFire:(p,o={})=>{const v=o.vol??1;p.noise(1.3,0.045*v,300,0.6);for(let i=0;i<5;i++)p.noise(0.02,0.05*v,1500+Math.random()*2200,3,Math.random()*1.2)},
+  // a duel's swords and staves (hard: both lean on it), and knuckles on a street door
+  aritorBlades:(p,o={})=>{const v=o.vol??1,f=1500+Math.random()*500;p.noise(0.05,0.12*v,5200,2.5);p.tone(f,0.34,'triangle',0.05*v);p.tone(f*1.52,0.26,'sine',0.03*v,0.005);if(o.hard){p.noise(0.5,0.05*v,3600,3,0.06);p.tone(f*0.8,0.5,'triangle',0.02*v,0.08,-120)}},
+  aritorStaves:(p,o={})=>{const v=o.vol??1,f=300+Math.random()*90;p.tone(f,0.09,'triangle',0.15*v,0,-90);p.tone(f*2.3,0.05,'square',0.025*v,0,-160);p.noise(0.05,0.16*v,1300,1.8);if(o.hard)p.noise(0.4,0.05*v,520,1.2,0.05)},
+  aritorDoorKnock:(p,o={})=>{const v=o.vol??1;for(let i=0;i<3;i++){p.tone(135,0.08,'triangle',0.12*v,i*0.3,-40);p.noise(0.035,0.10*v,620,1.4,i*0.3)}},
   aritorGasp:(p,o={})=>{const v=o.vol??1;for(let k=0;k<5;k++){const f=230+k*55+Math.random()*50;p.tone(f,0.5,'triangle',0.016*v,k*0.05+Math.random()*0.1,f*0.25);p.noise(0.3,0.012*v,1300+k*200,1.5,k*0.05)}},
   aritorClap:(p,o={})=>{const v=o.vol??1;p.noise(0.05,0.22*v,1500,1);p.noise(1.8,0.09*v,420,0.5,0.05);for(let i=0;i<34;i++)p.noise(0.028,(0.03+Math.random()*0.03)*v,1200+Math.random()*900,1.6,0.9+Math.random()*2.6)},
   aritorLeaves:(p,o={})=>{const v=o.vol??1;p.noise(2.6,0.06*v,2600,0.5);for(let i=0;i<16;i++)p.noise(0.05,0.025*v,3000+Math.random()*2500,2,0.2+Math.random()*2.6);p.tone(440,2.4,'sine',0.02*v,0.1,-150)},

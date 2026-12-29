@@ -88,12 +88,18 @@ const OUTFITS={
   sercie:{cloth:0x14245a,over:0x14245a,stripe:3,wear:()=>['UnderRobe','Sword']},
   noble:{rich:[0x6e1430,0x17286a,0x35174e,0x0f4a3a,0x8c1c14],trim:[0xd8cdb4,0x1c1c28,0xb99a58],stripe:4,wear:r=>['Jewels',...(r<0.7?['Cloak']:[]),...(r<0.35?['Cap']:[]),'Sword']},
 };
+// a lord of law, bareheaded, and whoever writes for the city: sober cloth, no stripes
+OUTFITS.law={cloth:0x1f1d22,over:0x1f1d22,sash:0x4a1c1a,wear:()=>['UnderRobe']};
+OUTFITS.clerk={cloth:0x5a5348,over:0x5a5348,sash:0x2c3440,wear:()=>['UnderRobe','Cap']};
 // in the baths: a plain long shift or wrap of undyed linen, a colored sash
 OUTFITS.bather={rich:[0xe6dcc8,0xd9c9ab,0xcfd6d2,0xdcc0a4],trim:[0xe6dcc8],plain:true,wear:()=>[]};
 const CHILD=[0x8e3a2c,0x3f6a8c,0x6f7a3a,0xa8813a,0x7a4a6a,0x3a7a6a,0xb0a080,0x9a5430];
+// those with next to nothing: undyed, walnut and ash, worn thin and washed out; the children's are other people's old clothes
+const RAGS={beggar:{cloth:[0x6e6048,0x5c5444,0x7a6a50,0x544c42],over:[0x4a3f33,0x5a4c3a,0x3f3a34],trouser:[0x4a4238,0x3c362e]},
+  urchin:{cloth:[0x6e523a,0x5a5c46,0x66604e,0x756644,0x5c5852,0x6c4a38],over:[0x5a4c3a],trouser:[0x4e4436,0x5c503e,0x44444a]}};
 // the last touches of a look that its body or office asks for
 function outfit(L,r,role){
-  const O=OUTFITS[role];
+  const O=OUTFITS[role],rag=RAGS[role];
   if(L.body==='boy'||L.body==='girl'){
     // about five, eight and eleven: smaller all over, and the youngest largest of head
     const age=Math.floor(r()*3);L.age=[5,8,11][age];L.scale=[0.86,0.99,1.1][age]*(0.97+0.06*r());L.head=[1.09,1,0.93][age];L.beard=false;
@@ -102,11 +108,12 @@ function outfit(L,r,role){
   }
   if(O){
     const main=lin(O.cloth??O.rich[r()*O.rich.length|0]);L.cloth=main;L.over=O.over||O.plain||L.body==='gown'||L.body==='linguist'?main:lin(O.rich[r()*O.rich.length|0]);
-    L.second=O.trim?lin(O.trim[r()*O.trim.length|0]):main;L.sash=O.plain?L.sash:lin(role==='noble'?0xc89a30:role==='priest'?0x1a1408:role==='scholar'?0xc8a020:0xd8dce2);
+    L.second=O.trim?lin(O.trim[r()*O.trim.length|0]):main;L.sash=O.plain?L.sash:lin(O.sash??(role==='noble'?0xc89a30:role==='priest'?0x1a1408:role==='scholar'?0xc8a020:0xd8dce2));
     L.trouser=lin(role==='noble'?0x2a2430:O.plain?0xcdbfa4:0x1c1c22);L.stripe=O.stripe;L.wear=O.wear(r());L.extra=false;
     if(L.body==='gown'||L.body==='linguist'){L.wear=role==='noble'?['Jewels',...(r()<0.7?['Cloak']:[])]:[]}
     if(role==='noble')L.over=L.body==='gown'||L.body==='linguist'?main:L.over;
   }
+  if(rag){const of=c=>lin(c[r()*c.length|0]).map(v=>v*(0.75+0.4*r()));L.cloth=of(rag.cloth);L.second=of(rag.cloth);L.over=of(rag.over);L.trouser=of(rag.trouser);L.extra=role==='beggar'&&L.body==='matron';L.stripe=5+Math.floor(r()*5)*0.09;L.smile=role==='beggar'?0:0.1+0.3*r()}
   if(L.body==='guard'){L.cloth=lin(0x63503c);L.trouser=lin(0x3a302a);L.extra=false}
   if(L.body==='royal'){L.cloth=lin(0xd8d2c2);L.trouser=lin(0x20284a);L.extra=false}
   return L;

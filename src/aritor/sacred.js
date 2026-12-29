@@ -14,7 +14,10 @@ export const STAINED=17,MURAL=18;
 export const GODS7=['gado','tega','kalon','ari','vando','tomah','fraya'];
 export const LANCET=1/3;   // width over height of a god's window
 const S=2048,LW=341,LH=1023;
-const PANE=[...GODS7.map((id,i)=>[id,(i%6)*LW,i<6?0:1024,LW,LH]),['eloyan',1024,1024,1024,1024],['tinted',342,1024,681,681],['plain',342,1706,228,342],['plain2',570,1706,228,342]];
+// the tall side lights of a god's own house: one pale window (painted once), each time in that god's color. A name 'light-<god>'
+export const LIGHTS={gado:[1.12,0.74,0.26],tega:[0.24,0.48,1.1],kalon:[1.15,0.17,0.06],ari:[0.42,1.0,0.40],vando:[0.62,0.90,1.12],tomah:[0.70,0.42,1.12],fraya:[1.12,0.90,0.42]};
+export const paneTint=name=>LIGHTS[name.slice(6)]||[1,1,1];
+const PANE=[...GODS7.map((id,i)=>[id,(i%6)*LW,i<6?0:1024,LW,LH]),['eloyan',1024,1024,1024,1024],['tinted',342,1024,681,681],['plain',342,1706,228,342],['plain2',570,1706,228,342],...GODS7.map(id=>['light-'+id,798,1706,226,342])];
 export const PANES=Object.fromEntries(PANE.map(([id],i)=>[id,i]));
 const MURALS={vault:[0,0,2048,1024],dome:[0,1024,1024,1024],origin:[1024,1024,1024,400],notes:[1024,1424,512,400],hymn:[1024,1828,1024,72],hymn2:[1024,1902,1024,72],glory:[1024,1976,640,70],wing:[1536,1424,512,400]};
 const rect=([x,y,w,h])=>[(x+1)/S,1-(y+h-1)/S,(x+w-1)/S,1-(y+1)/S];
@@ -22,14 +25,14 @@ export const paneRect=i=>rect(PANE[i].slice(1));
 export const muralRect=name=>rect(MURALS[name]);
 export const muralUV=(name,s,t)=>{const r=muralRect(name);return [r[0]+(r[2]-r[0])*clamp(s,0,1),r[1]+(r[3]-r[1])*clamp(t,0,1)]};
 // the mean color of each pane (linear), for whoever is lit by it and cannot read the glass
-export const PANE_MEAN=[[0.62,0.36,0.10],[0.10,0.22,0.50],[0.50,0.07,0.04],[0.14,0.40,0.16],[0.28,0.46,0.60],[0.30,0.12,0.46],[0.55,0.44,0.16],[0.55,0.38,0.22],[0.60,0.38,0.16],[0.45,0.36,0.20],[0.24,0.34,0.36]];
+export const PANE_MEAN=[[0.62,0.36,0.10],[0.10,0.22,0.50],[0.50,0.07,0.04],[0.14,0.40,0.16],[0.28,0.46,0.60],[0.30,0.12,0.46],[0.55,0.44,0.16],[0.55,0.38,0.22],[0.60,0.38,0.16],[0.45,0.36,0.20],[0.24,0.34,0.36],...GODS7.map(g=>LIGHTS[g].map(v=>v*0.52))];
 
 // a pointed arch over a w x h opening centered at x 0, from y 0: [[x,y]..] going round; the drawing in the glass has the same outline
 export function lancet(w,h,n=9){const r=w*0.92,cx=w/2-r,p=[[-w/2,0],[w/2,0]],top=Math.acos(-cx/r),sp=h-Math.sin(top)*r;for(let i=0;i<=n;i++){const a=top*i/n;p.push([cx+Math.cos(a)*r,sp+Math.sin(a)*r])}for(let i=n-1;i>=0;i--){const a=top*i/n;p.push([-cx-Math.cos(a)*r,sp+Math.sin(a)*r])}return p}
 // lay a pane in a mesh: the arch (or, for the round ones, a disc) at (x,y,z), looking -z; flip: seen from the street. par: how bright
 export function paneFace(k,name,x,y,z,w,h,{par=1,ao=k.ao,flip=false,shape='lancet'}={}){
   const [u0,v0,u1,v1]=paneRect(PANES[name]),pts=shape==='round'?Array.from({length:32},(_,i)=>[Math.cos(i/32*TAU)*w/2,h/2+Math.sin(i/32*TAU)*h/2]):shape==='box'?[[-w/2,0],[w/2,0],[w/2,h],[-w/2,h]]:lancet(w,h);
-  k.win(null).mat(STAINED,{color:[1,1,1],y:par,ao});
+  k.win(null).mat(STAINED,{color:paneTint(name),y:par,ao});
   // (looking at the face from -z, +x is on the left: the drawing is turned so that it reads right from there)
   const P=pts.map(([a,b])=>[x+a,y+b,z]),s=flip?-1:1,uv=pts.map(([a,b])=>[u0+(u1-u0)*(0.5-s*a/w),v0+(v1-v0)*b/h]);
   k.poly(P,[0,0,-1],{uv});
@@ -314,10 +317,17 @@ function quarry(g,x0,y0,w,h,R,cool){
   for(let j=-1;j<h/b+1;j++)for(let i=-5;i<6;i++)for(const q of [0,1]){const x=i*a+q*a/2,y=j*b+q*b/2,c=R();Z.cx=x;Z.cy=y;Z.piece([[x,y-b/2],[x+a/2,y],[x,y+b/2],[x-a/2,y]],c<0.08?C.ruby:c<0.16?C.cobalt:c<0.22?C.leaf:cool?(c<0.6?C.white:C.ice):(c<0.6?C.milk:C.straw),{lead:2.2,q:1.3})}
   g.restore();finish(g,-w/2,0,w,h,R);g.strokeStyle='#060606';g.lineWidth=6;Z.path(out);g.stroke();g.restore();
 }
+// the pale one: long lozenges, clear down the middle, a chain of round pieces up it, darker toward the lead. No arch is drawn: it is laid in any
+function pale(g,x0,y0,w,h,R){
+  const Z=glazier(g,R);g.save();g.beginPath();g.rect(x0,y0,w,h);g.clip();g.fillStyle='#000';g.fillRect(x0,y0,w,h);g.translate(x0+w/2,y0);const a=w/5,b=a*0.86;
+  for(let j=-1;j<h/b+1;j++)for(let i=-3;i<4;i++)for(const q of [0,1]){const x=i*a+q*a/2,y=j*b+q*b/2,d=Math.abs(x)/(w/2);Z.cx=x;Z.cy=y;Z.piece([[x,y-b/2],[x+a/2,y],[x,y+b/2],[x-a/2,y]],[48,8+R()*10,(d>0.75?44:d>0.4?66:82)+(R()<0.18?-20:0)],{lead:2.6,q:1})}
+  for(let j=0;j<5;j++){const y=h*(j+0.5)/5;Z.cx=0;Z.cy=y;Z.piece(Z.circle(0,y,a*0.62,a*0.36),[48,10,90],{lead:3.4});Z.piece(Z.circle(0,y,a*0.26,a*0.15),[44,30,60],{lead:2.4})}
+  g.restore();
+}
 export function*paintGlass(c,size=S){
   c.width=c.height=size;const g=c.getContext('2d');g.scale(size/S,size/S);g.fillStyle='#000';g.fillRect(0,0,S,S);let i=0;
-  for(const [id,x,y,w,h] of PANE){const R=mulberry32(71+i++*13);
-    if(FIGS[id]&&w<h)yield*godWindow(g,id,x,y,w,h,R);else if(id==='eloyan')yield*rose(g,x,y,w,R);else if(id==='tinted')yield*tinted(g,x,y,w,R);else quarry(g,x,y,w,h,R,id==='plain2');yield}
+  for(const [id,x,y,w,h] of PANE){const R=mulberry32(71+i++*13);if(id.startsWith('light-')&&id!=='light-gado')continue;
+    if(FIGS[id]&&w<h)yield*godWindow(g,id,x,y,w,h,R);else if(id==='eloyan')yield*rose(g,x,y,w,R);else if(id==='tinted')yield*tinted(g,x,y,w,R);else if(id==='light-gado')pale(g,x,y,w,h,R);else quarry(g,x,y,w,h,R,id==='plain2');yield}
   return c;
 }
 

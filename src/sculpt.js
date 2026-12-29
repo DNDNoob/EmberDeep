@@ -173,6 +173,7 @@ export function* simplifyGen(mesh, target, opts = {}) {
   };
   const n3 = [0, 0, 0], edgeCount = new Map(), ek = (a, b) => a < b ? a * nv + b : b * nv + a;
   for (let t = 0; t < ntri; t++) {
+    if ((t & 2047) === 2047) yield;
     const a = T[t * 3], b = T[t * 3 + 1], c = T[t * 3 + 2];
     VT[a].push(t); VT[b].push(t); VT[c].push(t);
     fn(a, b, c, n3); const l = Math.hypot(n3[0], n3[1], n3[2]);
@@ -238,7 +239,7 @@ export function* simplifyGen(mesh, target, opts = {}) {
     for (;;) { const l = 2 * i + 1, rr = l + 1; let s = i; if (l < m && hc[l] < hc[s]) s = l; if (rr < m && hc[rr] < hc[s]) s = rr; if (s === i) break; swap(i, s); i = s; }
     return r;
   };
-  for (const k of edgeCount.keys()) push(Math.floor(k / nv), k % nv);
+  { let n = 0; for (const k of edgeCount.keys()) { push(Math.floor(k / nv), k % nv); if ((++n & 2047) === 0) yield; } }
   const mark = new Uint32Array(nv), seen = new Uint32Array(nv); let stamp = 0;
   const nbr = (v, m, out) => { if (out) out.length = 0; for (const t of VT[v]) if (alive[t]) for (let q = 0; q < 3; q++) { const w = T[t * 3 + q]; if (w !== v && m[w] !== stamp) { m[w] = stamp; if (out) out.push(w); } } };
   const nlist = [];

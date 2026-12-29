@@ -32,7 +32,7 @@ export function createCarriageView({P,materials}){
     const leg=c.next,dark=night>0.6;let q=crews.get(c.k);
     if(q&&(q.leg!==leg||q.dark!==dark)&&!c.rider){ashore(c.k);q=null}
     if(!q){q={leg,dark,list:[]};crews.set(c.k,q);
-      const d=life.actor({id:'coachman'+c.k,kind:'carter',seed:(0.21+c.k*0.137)%1});Object.assign(d,{coach:true,arms:null,clip:'sit',at_:BOX,face:0,h:1.34-0.49});q.list.push(d);
+      const d=life.actor({id:'coachman'+c.k,kind:'carter',seed:(0.21+c.k*0.137)%1});Object.assign(d,{coach:true,arms:null,clip:'drive',at_:BOX,face:0,h:1.34-0.47});q.list.push(d);
       // (one companion at most: full people are many draws each)
       for(const i of [2,3,1]){const u=hash2(c.k*31+leg,i*7+1,53);if(u>(dark?0.1:0.34)||q.list.length>1)continue;
         const a=life.actor({id:`coachfare${c.k}.${leg}.${i}`,kind:u<0.06?'noble':u<0.2?'townswoman':'townsman',seed:(u*29.3+i*0.19)%1});const [x,z,f]=CABIN_SEATS[i];Object.assign(a,{coach:true,arms:null,clip:'sit',at_:[x,z],face:f,h:COACH.floor,seat:i});q.list.push(a)}}

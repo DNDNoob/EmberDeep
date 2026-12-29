@@ -4,19 +4,20 @@
 //
 //   heldThing(name) -> {at(handHeight) -> a new geometry (position, normal, color), bone, holds, lift, act, t, worn, dispose()}
 //     bone: what it rides on; act,t: the pose (person-acts.js) it is fitted in; holds: the bones whose mean place its grip goes to (lift: that
-//     far above it); worn: it lies where it was modelled, over the whole body, instead
+//     far above it); worn: it lies where it was modelled, over the whole body, instead; with: another of them that always goes with it, on a bone of its own
 import * as THREE from 'three';
 import {citizenParts} from './aritor-life.js';
 import {adaptPose} from '../lib/anim.js';
 import {lerp,clamp} from '../lib/math.js';
+import {poseOf,BLADE,STAFF,HANDS} from './fight-moves.js';
 
 const mid=b=>b.getCenter(new THREE.Vector3()).toArray();
 // role, part: whose it is; grip(box,handHeight): the point of the model that the hand holds
 // ---- simple things built of boxes and turned shapes ----
 function built(list){
   const P=[],N=[],C=[],I=[];let base=0;
-  for(const [g,c,x=0,y=0,z=0] of list){g.translate(x,y,z);const n=g.attributes.position.count,k=new THREE.Color(c);P.push(...g.attributes.position.array);N.push(...g.attributes.normal.array);
-    for(let i=0;i<n;i++)C.push(k.r,k.g,k.b);for(const i of g.index.array)I.push(base+i);base+=n;g.dispose()}
+  for(const [g,c,x=0,y=0,z=0] of list){g.translate(x,y,z);const n=g.attributes.position.count,k=new THREE.Color(c??0);P.push(...g.attributes.position.array);N.push(...g.attributes.normal.array);
+    if(c===null)C.push(...g.attributes.color.array);else for(let i=0;i<n;i++)C.push(k.r,k.g,k.b);for(const i of g.index.array)I.push(base+i);base+=n;g.dispose()}
   const out=new THREE.BufferGeometry();for(const [k,a] of [['position',P],['normal',N],['color',C]])out.setAttribute(k,new THREE.Float32BufferAttribute(a,3));out.setIndex(I);return out;
 }
 const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d),ball=(r,n=8)=>new THREE.SphereGeometry(r,n,6),rod=(a,b,h,n=7)=>new THREE.CylinderGeometry(a,b,h,n);
@@ -45,7 +46,16 @@ function polearm(axe){
 }
 
 // a walking staff as tall as its owner's shoulder, worn smooth, with a knob for the hand
-function staff(){return built([[rod(0.016,0.022,1.5),0x6b4a2a,0,-0.2,0],[ball(0.035),0x5a3c20,0,0.57,0],[rod(0.024,0.018,0.06),0x8a6a2a,0,-0.93,0]])}
+function staff(y=0.95){return built([[rod(0.016,0.022,y+0.55),0x6b4a2a,0,(0.55-y)/2,0],[ball(0.035),0x5a3c20,0,0.57,0],[rod(0.024,0.018,0.06),0x8a6a2a,0,0.03-y,0]])}
+// an old person's cane, cut to the hand that leans on it (y: from the grip to the ground): a bent handle under the palm, a worn iron foot
+function cane(y=0.8){
+  const L=[[rod(0.0125,0.010,y-0.03,8),0x5e3f22,0,-0.03-(y-0.03)/2,-0.012],[rod(0.0125,0.014,0.035,8),0x3a3632,0,0.018-y,-0.012]];
+  const bow=new THREE.CatmullRomCurve3([[0,-0.05,-0.012],[0,-0.026,-0.012],[0,-0.013,0.005],[0,-0.012,0.045],[0,-0.022,0.078]].map(p=>new THREE.Vector3(...p)));
+  L.push([new THREE.TubeGeometry(bow,10,0.0145,7),0x4e331b],[ball(0.0155),0x4e331b,0,-0.022,0.078],[rod(0.0145,0.0145,0.014,8),0x8a6a2a,0,-0.062,-0.012]);return built(L);
+}
+// a goad: a peeled rod as long as its owner, thin at the end, a thong hanging from it
+function goad(){const g=new THREE.CylinderGeometry(0.006,0.013,1.75,6),t=new THREE.CylinderGeometry(0.003,0.002,0.3,4);g.rotateX(0.9);t.translate(0,-0.15,0);const y=Math.cos(0.9),z=Math.sin(0.9);
+  return built([[g,0x9a7a4a,0,y*0.55,z*0.55],[t,0x4a2e1c,0,y*1.4,z*1.4],[rod(0.016,0.016,0.16).rotateX(0.9),0x4a2e1c,0,0,0]])}
 
 // a tall basket of picked fruit on two straps, worn on the back
 function pannier(){
@@ -68,15 +78,62 @@ function threestring(){
   return built(L);
 }
 
+// for those who ask: a turned bowl with a coin or two in it; a bandage round a foot and shin; a forked crutch, its pad under the arm
+export function bowl(){
+  const g=new THREE.LatheGeometry([[0.001,0],[0.04,0.002],[0.078,0.03],[0.09,0.058],[0.084,0.058],[0.07,0.03],[0.03,0.012],[0.001,0.012]].map(p=>new THREE.Vector2(...p)),16),L=[[g,0x5a3a20,0,-0.03,0]];
+  for(const [x,z] of [[0.02,0.01],[-0.025,0.02]]){const c=new THREE.CylinderGeometry(0.013,0.013,0.003,10);L.push([c,0xb08a3c,x,-0.014,z])}return built(L);
+}
+function wrap(){const L=[];for(let i=0;i<7;i++){const t=new THREE.CylinderGeometry(0.066-i*0.001,0.068-i*0.001,0.036,12);t.rotateZ((i&1?1:-1)*0.14);L.push([t,i&1?0xb9ab90:0xa3947a,0,0.03+i*0.031,-0.004])}const f=new THREE.SphereGeometry(1,12,8);f.scale(0.055,0.050,0.115);L.push([f,0xb0a188,0,-0.035,0.055]);const k=box(0.07,0.02,0.03);k.rotateZ(0.5);L.push([k,0xc4b79c,0.03,0.14,0.055]);return built(L)}
+function crutch(y){
+  const L=[],up=0.50,q=rod(0.013,0.015,y+0.12);L.push([q,0x6b4a28,0,-y/2+0.06,0]);for(const s of [-1,1]){const a=rod(0.010,0.010,up-0.10);a.rotateX(s*0.10);L.push([a,0x6b4a28,0,0.10+(up-0.1)/2,s*0.022])}
+  const p=rod(0.022,0.022,0.17,8);p.rotateX(Math.PI/2);L.push([p,0x7a6a54,0,up,0]);
+  return built(L).rotateZ(-0.24);   // (it leans in to the armpit, its foot a little out)
+}
+
 function lantern(){
   return built([[rod(0.006,0.006,0.12),0x2a2420,0,-0.04,0],[rod(0.02,0.07,0.05,6),0x2a2420,0,-0.12,0],[box(0.09,0.12,0.09),0xff4a28,0,-0.205,0],[rod(0.06,0.04,0.03,6),0x2a2420,0,-0.28,0]]);
 }
+
+// ---- for a fight (fight-moves.js): modeled along z from the grip, the edge down, then turned to how the hand has it when it is fitted ----
+const toFist=(g,style)=>{const {hold:H}=poseOf(style,0),z=new THREE.Vector3(...H.dir).normalize(),y=new THREE.Vector3(...H.edge).negate();y.addScaledVector(z,-y.dot(z)).normalize();const x=new THREE.Vector3().crossVectors(y,z);
+  return g.translate(0.018,0,0).applyMatrix4(new THREE.Matrix4().makeBasis(x,y,z))};
+const along=g=>g.rotateX(Math.PI/2);
+// a plain straight sword: a blade with a ridge down each side, a cross guard, a bound grip, a round pommel. s: a longer scabbard over the blade
+function blade(sheath){
+  const rows=sheath?[[0.045,0.026,0.012],[0.75,0.018,0.010],[BLADE+0.01,0.006,0.006]]:[[0.045,0.023,0.0045],[0.55,0.0185,0.0038],[BLADE-0.07,0.0145,0.003],[BLADE,0.001,0.001]],P=[],I=[];
+  for(const [z,h,w] of rows)P.push(w,0,z,0,h,z,-w,0,z,0,-h,z);
+  for(let r=0;r<rows.length-1;r++)for(let i=0;i<4;i++){const a=r*4+i,b=r*4+(i+1)%4;I.push(a,b,b+4,a,b+4,a+4)}
+  let g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setIndex(I);g=g.toNonIndexed();g.computeVertexNormals();g.setIndex([...Array(g.attributes.position.count).keys()]);
+  const L=[[g,sheath?0x3a2417:0xc4cad2],[box(0.022,0.19,0.018),sheath?0x8a6a2a:0x7a7f86,0,0,0.045],[along(rod(0.0135,0.0125,0.11,8)),0x3c2618,0,0,-0.018],[ball(0.021),sheath?0x8a6a2a:0x7a7f86,0,0,-0.085]];
+  for(const s of [-1,1])L.push([ball(0.013),0x7a7f86,0,s*0.095,0.045]);for(let i=0;i<4;i++)L.push([along(rod(0.0152,0.0152,0.006,8)),0x5a3c20,0,0,-0.055+i*0.025]);
+  if(sheath)L.push([along(rod(0.010,0.012,0.04,6)),0x8a6a2a,0,0,BLADE-0.02],[box(0.028,0.05,0.03),0x5a3c20,0,0,0.12]);
+  return built(L);
+}
+const shaft=()=>{const c=(STAFF.front-STAFF.back)/2-HANDS.r,l=STAFF.front+STAFF.back,L=[[along(rod(0.0165,0.0165,l,8)),0x7a5630,0,0,c]];
+  for(const z of [c-l/2+0.05,c+l/2-0.05])L.push([along(rod(0.0195,0.0195,0.09,8)),0x55585c,0,0,z]);for(const h of [0,HANDS.l-HANDS.r])L.push([along(rod(0.0185,0.0185,0.15,8)),0x4a3220,0,0,h]);return built(L)};
+// two swords in their sheaths across the arms, tied round; two staves upright in one hand
+function blades(){const a=blade(true),b=blade(true);a.rotateX(0).rotateZ(Math.PI/2).rotateY(Math.PI/2).translate(-0.36,0.02,0.03);b.rotateZ(Math.PI/2).rotateY(-Math.PI/2).translate(0.36,0.045,0.10);
+  return built([...[a,b].map(g=>[g,null]),[box(0.03,0.08,0.13),0x8c806c,-0.13,0.03,0.065],[box(0.03,0.08,0.13),0x8c806c,0.13,0.03,0.065]])}
+const staves=()=>built([0,1].map(i=>{const g=shaft();g.rotateX(-Math.PI/2);g.computeBoundingBox();return [g,null,i?0.022:-0.018,-(g.boundingBox.min.y+1.02),i?0.02:-0.01]}));
+// a strip of linen wound round a forearm, a little of it stained
+function armband(){const L=[];for(let i=0;i<6;i++){const t=rod(0.076-i*0.003,0.077-i*0.003,0.025,14);t.rotateZ((i&1?1:-1)*0.12);L.push([t,i===3?0xa08478:i&1?0xcabfa6:0xb9ab90,0,0.055-i*0.021,0])}
+  const s=ball(0.014,8);s.scale(0.35,1.3,1);L.push([s,0x5e2a22,-0.071,-0.004,0.006],[box(0.02,0.05,0.012),0xcabfa6,-0.066,-0.055,-0.012]);return built(L)}
+// the ledger of the count, open along the forearm, and the pen that goes with it
+function ledger(){const L=[[box(0.40,0.012,0.28),0x4a2418,0,-0.012,0.03]];
+  for(const s of [-1,1]){const q=box(0.185,0.018,0.26);q.rotateZ(s*0.05);L.push([q,0xd8ccb0,s*0.095,0.004,0.03]);for(let i=0;i<9;i++){const r=box(0.14-(i*37%5)*0.012,0.002,0.006);r.rotateZ(s*0.05);if(s<0||i<5)L.push([r,0x3c342c,s*0.095,0.0145,0.135-i*0.025])}}
+  const g=built(L);g.rotateX(0.42);return g;
+}
+// the ledgers that are full already, one on another
+function ledgers(){const L=[];let y=-0.05;for(const [w,d,h,c,x,r] of [[0.36,0.27,0.055,0x4a2418,0,0.04],[0.34,0.26,0.045,0x2c3a34,0.012,-0.07],[0.35,0.25,0.06,0x5a4424,-0.01,0.05],[0.31,0.24,0.04,0x3a2430,0.015,-0.03]]){
+  for(const [q,k,X,Z] of [[box(w,h,d),c,0,0],[box(w-0.012,h-0.018,d+0.003),0xd8ccb0,0,0.004]]){q.rotateY(r);L.push([q,k,x+X,y+h/2,0.05+Z])}y+=h}return built(L)}
+function pen(){const L=[[rod(0.0022,0.003,0.12,5),0xe8e0d0,0,0.0,0],[rod(0.003,0.0006,0.02,5),0x2a2018,0,-0.07,0]],v=new THREE.SphereGeometry(1,8,6);v.scale(0.013,0.075,0.003);L.push([v,0xf0eadc,0.004,0.12,0]);const g=built(L);g.rotateX(-0.45).rotateZ(-0.35);return g.translate(-0.005,0.02,0.055)}
 
 export const HELD={
   basket:{role:'townswoman',bone:'hand_l',act:'basket',grip:b=>{const c=mid(b);return [c[0],b.max.y-0.015,c[2]]}},
   sack:{role:'porter',bone:'spine_03',at:['upperarm_r'],lift:0.04,scale:0.72,act:'sack',grip:b=>[(b.min.x+b.max.x)/2,b.min.y+0.08,0]},   // on the shoulder
   bread:{role:'servant',bone:'spine_03',at:['hand_r','hand_l'],act:'bread',grip:b=>{const c=mid(b);return [c[0],b.min.y+0.02,c[2]]}},
-  stick:{role:'elder',bone:'hand_r',act:'stick',grip:(b,y)=>[(b.min.x+b.max.x)/2,Math.min(y,b.max.y),b.max.z-0.02]},
+  stick:{make:cane,bone:'hand_r',act:'stick'},
+  goad:{make:goad,bone:'hand_r',act:'goad'},
   mug:{role:'townsman',part:'mug',bone:'hand_r',act:'drink',grip:mid},
   broom:{role:'townswoman',part:'broom',bone:'hand_r',act:'sweep',grip:(b,y)=>{const k=clamp((b.max.y-y)/b.max.y,0,1);return [lerp(b.max.x-0.05,(b.min.x+b.max.x)/2,k),y,lerp(b.max.z-0.03,b.min.z+0.14,k)]}},
   hammer:{role:'smith',part:'hammer',bone:'hand_r',act:'hammer',t:1.15,grip:b=>{const c=mid(b);return [c[0],c[1],b.max.z-0.1]}},
@@ -86,6 +143,7 @@ export const HELD={
   net:{role:'sailor',part:'net',bone:'Root',act:'mend',worn:true},
   // modeled here: the grip at the origin, z ahead
   crate:{make:crate,bone:'spine_03',at:['hand_r','hand_l'],lift:-0.02,act:'crate'},
+  ledgers:{make:ledgers,bone:'spine_03',at:['hand_r','hand_l'],lift:0.03,act:'crate'},
   tray:{make:tray,bone:'spine_03',at:['hand_r','hand_l'],lift:0.02,act:'tray'},
   jar:{make:jar,bone:'spine_03',at:['upperarm_r'],lift:0.05,act:'jar'},
   spear:{make:()=>polearm(false),bone:'hand_r',act:'spear'},
@@ -94,11 +152,21 @@ export const HELD={
   threestring:{make:threestring,bone:'spine_03',at:['hand_r','hand_l'],lift:0,act:'strum'},
   pannier:{make:pannier,bone:'spine_03',at:['upperarm_l','upperarm_r'],lift:-0.12,act:'pick'},
   staff:{make:staff,bone:'hand_r',act:'staff'},
+  bowl:{make:bowl,bone:'spine_03',at:['hand_r','hand_l'],lift:0.03,act:'beg'},
+  wrap:{make:wrap,bone:'calf_l',at:['foot_l'],lift:0,act:'stand'},
+  crutch:{make:crutch,bone:'hand_r',act:'crutch'},
+  sword:{make:()=>toFist(blade(),'sword'),bone:'hand_r',act:'sword'},
+  quarterstaff:{make:()=>toFist(shaft(),'staff'),bone:'hand_r',act:'quarterstaff'},
+  blades:{make:blades,bone:'spine_03',at:['hand_r','hand_l'],lift:0.02,act:'bread'},
+  staves:{make:staves,bone:'hand_r',act:'spear'},
+  armband:{make:armband,bone:'lowerarm_r',along:['lowerarm_r','hand_r'],act:'stand'},
+  ledger:{make:ledger,bone:'hand_l',act:'write',with:'pen'},
+  pen:{make:pen,bone:'hand_r',act:'write'},
 };
 export const HELD_NAMES=Object.keys(HELD);
 
 export function heldThing(name){
-  const H=HELD[name];if(H?.make)return {at:()=>H.make(),bone:H.bone,holds:H.at||[H.bone],lift:H.lift||0,act:H.act,t:0,worn:false,dispose(){}};
+  const H=HELD[name];if(H?.make)return {at:y=>H.make(y),bone:H.bone,holds:H.at||[H.bone],lift:H.lift||0,act:H.act,t:0,with:H.with,along:H.along,worn:false,dispose(){}};
   const q=citizenParts({role:H.role,seed:3,lod:0}).find(p=>p.name===(H.part||'prop'));if(!q)return null;
   const g=new THREE.BufferGeometry();for(const n of ['position','normal','color'])g.setAttribute(n,q.geometry.attributes[n].clone());g.setIndex(q.geometry.index.clone());
   g.translate(...q.pivot);g.computeBoundingBox();const box=g.boundingBox.clone();

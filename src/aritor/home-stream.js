@@ -13,6 +13,7 @@ const MAKE=40,KEEP=70,MAX=56;
 export const homeRoom=h=>1+(Math.abs(Math.round(h.x*0.19)+Math.round(h.z*0.23)*2))%4;
 export function createHomes({P,materials}){
   const group=new THREE.Group(),made=new Map(),doors=new Map(),U=materials.U;group.name='homes';
+  P.answering??=new Set();   // lots whose people are at the door just now, for somebody else than the player (events/census.js)
   const stats={built:0,disposed:0,alive:0};
   let job=null,wait=0,want=[],inside=null;
   const dayKit=new Kit(),nightKit=new Kit();   // kept from house to house: new arrays every time made most of the garbage, and its pauses
@@ -82,7 +83,7 @@ export function createHomes({P,materials}){
         if(here)inside=e;
         // 0.9 m from the doorway, from either side; it stays open a little farther off
         const reach=Math.hypot(Math.max(0,Math.abs(lx-h.doorX)-h.open/2),fz-(here?e.p.zf:0)),level=Math.abs(eye.y-h.floorY-1.6)<2;
-        let q=doors.get(i);const near=level&&reach<(q?.open?1.6:1.15);
+        let q=doors.get(i);const near=level&&reach<(q?.open?1.6:1.15)||P.answering.has(i);
         // the merged house's door is one-sided: from inside, a shut door is drawn by these too
         if((near||here)&&!q)q=hang(e);
         if(q){

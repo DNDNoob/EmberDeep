@@ -454,16 +454,20 @@ function wheel(k,x,y,z,R,lod){
   k.mat(TIMBER,{color:WOOD});for(let i=0;i<(lod?4:10);i++){const a=TAU*i/(lod?4:10);k.tube([at(a,0.08),at(a,R-0.07)],0.028,{seg:4,caps:false})}
   k.mat(TIMBER,{color:DARKWOOD});k.tube([[x-0.11,y,z],[x+0.11,y,z]],0.11,{seg:8});
 }
-export function cart({seed=1,lod=0,load=null}={}){
+// wheels:false leaves them off, for whoever turns them (cartWheels; its axle is CART_AXLE: height, along); box: a plank to drive from, legs down
+export const CART_AXLE=[0.72,0.15];
+export function cartWheels({lod=0}={}){const k=kit();for(const s of [-1,1])wheel(k,s*0.82,CART_AXLE[0],CART_AXLE[1],CART_AXLE[0],lod);return k.build()}
+export function cart({seed=1,lod=0,load=null,wheels=true,box=false}={}){
   const k=kit(),r=rng(seed),R=0.72,kind=load??(seed%4+4)%4;
-  for(const s of [-1,1])wheel(k,s*0.82,R,0.15,R,lod);
+  if(wheels)for(const s of [-1,1])wheel(k,s*0.82,R,0.15,R,lod);
+  if(box){k.mat(TIMBER,{color:WOOD,seed:0.4});k.box(-0.66,1.31,-1.02,0.66,1.37,-0.66);k.box(-0.5,0.80,-1.42,0.5,0.85,-1.16);for(const s of [-1,1])k.box(s*0.46-0.03,0.80,-1.42,s*0.46+0.03,0.90,-0.95)}
   k.mat(TIMBER,{color:WOOD,seed:r()});k.box(-0.68,0.8,-0.95,0.68,0.9,1.15);
   for(const s of [-1,1]){k.box(s*0.68-0.03,0.9,-0.95,s*0.68+0.03,1.02,1.15);k.box(s*0.68-0.03,1.14,-0.95,s*0.68+0.03,1.3,1.15);for(const z of [-0.9,0.1,1.1])k.box(s*0.68-0.045,0.9,z-0.045,s*0.68+0.045,1.34,z+0.045)}
   k.box(-0.68,0.9,-0.98,0.68,1.3,-0.92);k.box(-0.68,0.9,1.12,0.68,1.15,1.18);
   k.mat(TIMBER,{color:DARKWOOD});k.tube([[-0.82,R,0.15],[0.82,R,0.15]],0.055,{seg:6});
   // shafts reaching forward and wide enough for a bruskav, resting on a prop
   for(const s of [-1,1])k.tube([[s*0.55,0.84,0.3],[s*0.62,0.9,-1.0],[s*0.7,1.12,-2.3],[s*0.66,1.16,-3.2]],t=>0.065-t*0.02,{seg:lod?4:6});
-  k.tube([[-0.7,1.14,-2.55],[0.7,1.14,-2.55]],0.035,{seg:5});k.tube([[0,0.84,-0.8],[0,0.02,-1.3]],0.04,{seg:5});
+  k.tube([[-0.7,1.14,-2.55],[0.7,1.14,-2.55]],0.035,{seg:5});if(!box)k.tube([[0,0.84,-0.8],[0,0.02,-1.3]],0.04,{seg:5});
   if(kind===0){for(let i=0;i<4;i++)sack(k,-0.28+(i&1)*0.56,0.9,-0.4+(i>>1)*0.7,0.3,r,lod)}
   else if(kind===1){for(let i=0;i<3;i++){k.push({x:(i&1?0.2:-0.22),y:0.9,z:-0.5+i*0.62});k.add(barrel({seed:seed+i,lod}));k.pop()}}
   else if(kind===2){for(let i=0;i<9;i++)basket(k,-0.4+(i%3)*0.4,0.9,-0.6+(i/3|0)*0.66,FRUIT[(i/3|0)%4],r,lod)}
@@ -471,6 +475,8 @@ export function cart({seed=1,lod=0,load=null}={}){
 }
 // where its wheels are: [out from the middle, radius (and the axle's height), along]; aritorCarriageWheel is one of them at the origin
 export const CARRIAGE_WHEELS={back:[0.95,0.82,0.75],front:[0.92,0.56,-0.85]};
+// both wheels of one axle ('front' or 'back') where they belong
+export function carriageAxle({end='back',lod=0}={}){const k=kit(),[x,R,z]=CARRIAGE_WHEELS[end];for(const s of [-1,1])wheel(k,s*x,R,z,R,lod);return k.build()}
 export function carriageWheel({R=0.82,lod=0}={}){const k=kit();wheel(k,0,0,0,R,lod);return k.build()}
 // wheels:false leaves them off, for whoever turns them. riding:true is one people get into (the carriage service): a taller cabin with the
 // curtains tied back at the corners and, up close (lod 0), a lining and two facing benches
@@ -505,6 +511,19 @@ export function carriage({seed=1,lod=0,wheels=true,riding=false}={}){
   k.mat(TIMBER,{color:DARKWOOD});k.box(-0.6,1.25,-1.18,0.6,1.34,-0.72);k.box(-0.55,0.9,-1.3,0.55,0.96,-1.0);for(const s of [-1,1])k.box(s*0.5-0.04,0.6,-1.0,s*0.5+0.04,1.25,-0.86);
   for(const s of [-1,1])k.tube([[s*0.55,0.7,-0.9],[s*0.66,0.9,-2.1],[s*0.72,1.14,-3.1],[s*0.66,1.18,-4.0]],t=>0.065-t*0.02,{seg:lod?4:6});
   return k.build();
+}
+// a hitching rail along x: posts, a worn bar with iron rings, and a stone trough at one end
+export function hitchrail({seed=1,lod=0,w=4.4}={}){
+  const k=kit(),r=rng(seed),n=Math.round(w/2.2);
+  k.mat(TIMBER,{color:DARKWOOD,seed:r()});for(let i=0;i<=n;i++){const x=(i/n-0.5)*w;k.box(x-0.07,-0.3,-0.07,x+0.07,1.12,0.07,{bevel:lod?0:0.015});if(!lod)k.sphere(x,1.13,0,0.075,0.05,0.075,{seg:8,rings:4})}
+  k.mat(TIMBER,{color:WOOD,seed:r()});k.tube([[-w/2-0.18,1.0,0],[-w/4,0.985,0],[0,0.98,0],[w/4,0.985,0],[w/2+0.18,1.0,0]],0.05,{seg:lod?5:9});
+  k.mat(PAINT,{color:IRON});if(!lod)for(let i=0;i<n*2;i++){const x=((i+0.5)/(n*2)-0.5)*w;k.tube(ring(0.045,0,10).map(p=>[x+p[0],0.90+p[2],0.055]),0.008,{seg:4,caps:false});k.tube([[x,1.035,0],[x,0.98,0.055],[x,0.94,0.055]],0.009,{seg:4})}
+  return k.build();
+}
+// what somebody who asks sets before them: a turned bowl, two or three coins in it
+export function almsBowl({lod=0}={}){
+  const k=kit();k.mat(TIMBER,{color:DARKWOOD,seed:0.3});k.lathe([[0.001,0],[0.045,0.002],[0.082,0.03],[0.095,0.062],[0.088,0.062],[0.072,0.03],[0.03,0.014],[0.001,0.014]],lod?8:16,{x:0,y:0,z:0});
+  k.mat(PAINT,{color:[0.55,0.36,0.1]});for(const [x,z] of [[0.02,0.012],[-0.028,0.02],[0.002,-0.03]])k.cyl(x,0.016,z,0.014,0.014,0.004,8);return k.build();
 }
 // washing on a line from (0,y0,0) to (x1,y1,z1)
 export function laundry({seed=1,lod=0,x1=5,y0=4.5,y1=4.6,z1=0}={}){

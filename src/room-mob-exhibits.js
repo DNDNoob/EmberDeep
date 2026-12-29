@@ -173,16 +173,19 @@ function aritorCase(id){
     animal.scale.setScalar(2.7);move=t=>{animal.position.set(0.04*Math.sin(t*0.6),0.46,0);animal.userData.pose(t,{speed:Math.abs(Math.cos(t*0.6))*0.6})};
   }else if(kind==='padayipm'){
     slab(0x8a6b4a,0,0.05,0,0.48,0.1,0.48);slab(0x5a4230,0,0.30,0,0.07,0.45,0.07);slab(0x6e5238,0,0.54,0,0.40,0.06,0.40);
-    animal.scale.setScalar(1.18);move=t=>{animal.position.set(0,0.57,-0.08);animal.rotation.y=2.5+Math.sin(t*0.3)*0.25;animal.userData.pose(t,{state:'sit'})};
+    animal.scale.setScalar(1.18);move=t=>{animal.position.set(0,0.49,-0.08);animal.rotation.y=2.5+Math.sin(t*0.3)*0.25;animal.userData.pose(t,{state:t%24<16?'sit':'groom'})};
   }else if(kind==='basodor'){
     slab(0x24505c,0,0.03,0,0.62,0.06,0.62);slab(0x7a6a52,0,0.36,0,0.02,0.66,0.02);
     animal.scale.setScalar(0.092);move=t=>{animal.position.set(0,0.82,0);animal.rotation.set(-0.3,2.75+Math.sin(t*0.2)*0.2,0.06);animal.userData.pose(t,{speed:0.5})};
   }else if(kind==='jecooth'){
     slab(0x24505c,0,0.03,0,0.62,0.06,0.62);slab(0x4a3526,0.16,0.10,0.12,0.20,0.08,0.16,ball);slab(0x3c2b1f,-0.2,0.09,-0.1,0.16,0.06,0.2,ball);slab(0x7a6a52,0,0.32,0,0.012,0.52,0.012);
     animal.scale.setScalar(1.25);move=t=>{animal.position.set(0,0.62,0);animal.rotation.set(0,2.1+Math.sin(t*0.25)*0.35,0);animal.userData.pose(t,{speed:0.35})};
+  }else if(kind==='horse'){
+    slab(0x8f8468,0,0.025,0,0.66,0.05,0.66);slab(0x5c7a34,0,0.055,0,0.60,0.02,0.60);slab(0x6b8a3c,-0.3,0.075,-0.32,0.12,0.03,0.09,ball);slab(0x6b8a3c,0.34,0.075,-0.2,0.09,0.03,0.12,ball);
+    animal.scale.setScalar(0.42);move=t=>{animal.position.set(0,0.05,0.05);animal.rotation.y=2.2;const q=t%16;animal.userData.pose(q>13?q-13:t,{state:q>13&&q<14.34?'toss':q>5&&q<11?'graze':'idle'})};
   }else{
-    slab(0x9b8a70,0,0.025,0,0.66,0.05,0.66);
-    animal.scale.setScalar(0.33);move=t=>{animal.position.set(0,0.05,0.02);animal.rotation.y=2.25;animal.userData.pose(t,{state:Math.sin(t*0.25)>0.5?'graze':'idle'})};
+    slab(0x9b8a70,0,0.025,0,0.66,0.05,0.66);slab(0xb99a4a,-0.34,0.07,-0.3,0.13,0.05,0.10,ball);slab(0xa98a3e,-0.24,0.06,-0.38,0.10,0.04,0.08,ball);
+    animal.scale.setScalar(0.36);move=t=>{animal.position.set(0,0.05,0.02);animal.rotation.y=2.25;animal.userData.pose(t,{state:Math.sin(t*0.25)>0.5?'graze':'idle'})};
   }
   root.add(animal);root.userData.pose=move;return root;
 }

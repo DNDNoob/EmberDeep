@@ -37,7 +37,7 @@ export function tellerSpot(P){
   const [x,z]=storeToWorld(s,best[0],best[1]),[dx,dz]=storeToWorld(s,F.doorX,-s.d/2);
   return {x,z,y:s.floorY,yaw:Math.atan2(x-dx,z-dz),store:s};
 }
-const PERSONA={id:'teller',name:'Ysolde Quayson',short:'Ysolde',role:'a storyteller at a harbor tavern',place:'the island city of Aritor, in a tavern by the quays',
+const PERSONA={id:'teller',name:'Ysolde Tidewater',short:'Ysolde',role:'a storyteller at a harbor tavern',place:'the island city of Aritor, in a tavern by the quays',
   story:'Has sat by this fire for years, trading tales for suppers. Makes a new one out of anything anybody says.',manner:'Warm, unhurried, a little theatrical.',
   opinions:'A story should have somebody to help in it.',knows:'The harbor, the ferries, the floating farm islands and who drinks where.',talk:4,aliases:['storyteller'],everyday:{}};
 
@@ -293,7 +293,7 @@ export function createVisit({P,C,o,A,self=null,book,society=()=>null,trade=()=>n
     if(target&&me.press&&!used){used=true;stop(target,me);target=null}
   }
   return {
-    update,after,onDay,recv,recvPlaces,onHeard,speech,engine:jobs,tongues,folk,tale,stop,takes,passer,heard,tellParty,
+    update,after,onDay,recv,recvPlaces,onHeard,speech,lead:k=>jobs.lead(k),engine:jobs,tongues,folk,tale,stop,takes,passer,heard,tellParty,
     get board(){return b},get seat(){return seat},get stands(){return stands},get open(){return open},get rows(){return rows},get canvases(){return {board:board?.canvas,sheet:sheet?.canvas}},
     get aimed(){return !!aimed||!!target},get used(){return used},
     label:()=>aimed==='job'?jobs.label():aimed==='paper'?open?'choose':'read':aimed==='book'?'buy':aimed==='teller'?'talk':target?'stop':'',

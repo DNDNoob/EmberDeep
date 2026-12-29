@@ -47,6 +47,9 @@ export function flight(k,q,heightAt,deckAt=()=>null){
     k.mat(MAT.STONE,{color:tone(TREAD,v),seed:R()});const zn=z-(flat?0:0.035),zf=z+run,d=flat?0:0.026,P=[[-hw,top],[-m+off,top-d],[m+off,top-d],[hw,top]];
     for(let i=0;i<3;i++){const [a,ya]=P[i],[b,yb]=P[i+1];if(i===1)k.color=tone(TREAD,v*1.13);else k.color=tone(TREAD,v*0.92);k.quad([b,yb,zn],[a,ya,zn],[a,ya,zf],[b,yb,zf]);if(!flat)k.quad([b,e-0.03,zn],[a,e-0.03,zn],[a,ya,zn],[b,yb,zn])}
     if(!flat&&R()<0.3)blades(k,R,(R()<0.5?-1:1)*(hw-0.08-R()*0.2),top,zf-0.03,5,0.17,GREENS[1])}
+  // a landing or a foot step is closed at the back too, where it stands over the lane
+  if(flat){const g=Math.min(land(0,hd),land(hw,hd),land(-hw,hd),0)-0.4;k.mat(MAT.STONE,{color:tone(RUBBLE,0.7),seed});k.quad([-hw,g,hd],[hw,g,hd],[hw,0,hd],[-hw,0,hd])}
+  if(q.foot){for(const e of [-1,1])k.box(e>0?hw:-hw-0.26,Math.min(land(e*hw,0),0)-0.4,-hd,e>0?hw+0.26:-hw,0.02,hd,{faces:'wenst'});k.pop();return}
   // side walls: a curb along the steps, taller where the hill stands over them, down to the ground where it falls away
   const N=Math.max(2,Math.ceil(q.d/1.2)),W=0.26;
   for(const e of [-1,1]){const row=[];let drop=0;

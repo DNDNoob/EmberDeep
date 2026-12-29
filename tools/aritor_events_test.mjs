@@ -20,7 +20,8 @@ const DT=1/30;
 
 /* ---- every event, start to end ---- */
 const eyes=[...P.markets,...(P.stores||[]).filter(s=>s.kind==='tavern').map(s=>({x:s.x+22,z:s.z+10})),P.place('barbitseum')&&{x:P.place('barbitseum').x+200,z:P.place('barbitseum').z}].filter(Boolean);
-const HOUR={procession:1,lamplighter:1};
+const HOUR={procession:1,lamplighter:1,census:4};
+for(const k of ['common','old','slum']){let n=0;for(let i=0;i<P.lots.length&&n<4;i+=12*97)if(P.districtAt(P.lots[i],P.lots[i+1])===k){eyes.push({x:P.lots[i],z:P.lots[i+1]});n++}}   // (the back streets, for the census)
 for(const def of EVENTS){
   const sounds=[],E=make(5,{sfx:n=>sounds.push(n)});let eye=null,started=false;
   for(const m of eyes){eye=at(m.x+3,m.z+3);E.update(0,eye,HOUR[def.id]??0);if((started=E.direct(HOUR[def.id]??0,def.id)))break}

@@ -54,6 +54,7 @@ export const ROOM_MOBS={
   'aritor-basodor':{name:'Basodor',room:'aritor'},
   'aritor-bruskav':{name:'Bruskav',room:'aritor'},
   'aritor-jecooth':{name:'Jecooth',room:'aritor'},
+  'aritor-horse':{name:'Koshan Horse',room:'aritor'},
 };
 
 // Same cone the maze uses: in front of the look direction and within maxDist.
