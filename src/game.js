@@ -8618,7 +8618,7 @@ const journal=createJournal(document.body,{tabs:JOURNAL_TABS,read:k=>store.get(k
   sketch:renderer?createSketcher(()=>renderer,journalModel):null,
   here:roomPlace,
   live:()=>state!=='title'&&!lobbyVisit?{depth:R.depth,floor:floorTag(),gems:R.gems,shards:P.shards,time:R.time}:null,
-  canUse:()=>['title','play','pause','room'].includes(state)&&!loading&&!archiveRun&&!activeStation&&!chatOpen&&!phone.open&&!shipNameDone&&
+  canUse:()=>['title','play','pause','room'].includes(state)&&!loading&&(!archiveRun||state==='room')&&!activeStation&&!chatOpen&&!phone.open&&!shipNameDone&&
     !(state==='title'?hub.intro?.active:P.down||P.ko),
   onOpen(){
     if(lobbyPaused)lobbyPauseHide(false);   // the lobby's small pause box gives way to the book

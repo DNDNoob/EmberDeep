@@ -390,7 +390,18 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
       for(const m of list){const k=[m.layers.mask,m.frustumCulled,m.visible];m.layers.set(L);m.frustumCulled=false;m.visible=true;cam.layers.set(L);renderer.setRenderTarget(tiny);renderer.render(s,cam);m.layers.mask=k[0];m.frustumCulled=k[1];m.visible=k[2];cam.layers.mask=eyeL;await ease(0.99,'sky')}}
     tiny.dispose();end();
   };
-  W.dispose=()=>{lake.dispose();land.dispose();coarse.dispose();depNear.dispose();for(const d of [light,sky,tex,caus,ocean,ground,post])d.dispose();bg.dispose();bm.dispose();end()};
+  // the same for one thing that turns up later (the first person met up close): resolves when its shaders are compiled and its pictures are on
+  // the card, without holding up a frame. It need not be in the scene, but it is lit as if it were
+  const lens=new THREE.PerspectiveCamera();let gone=false;
+  W.compile=async what=>{
+    if(!renderer.compileAsync||!post.T?.A)return;
+    const on=was.on,into=renderer.getRenderTarget();let job;begin();renderer.setRenderTarget(post.T.A);
+    try{job=renderer.compileAsync(what,lens,scene)}finally{if(on)renderer.setRenderTarget(into);else end()}
+    await job;
+    const maps=new Set();what.traverse(m=>{for(const k of ['map','normalMap','roughnessMap','metalnessMap'])if(m.material?.[k])maps.add(m.material[k])});
+    for(const t of maps){await new Promise(r=>setTimeout(r,16));if(gone)return;renderer.initTexture?.(t)}
+  };
+  W.dispose=()=>{gone=true;lake.dispose();land.dispose();coarse.dispose();depNear.dispose();for(const d of [light,sky,tex,caus,ocean,ground,post])d.dispose();bg.dispose();bm.dispose();end()};
   end();W.begin=begin;W.end=end;
   return W;
 }

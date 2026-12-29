@@ -44,8 +44,6 @@ const iris=hex=>(q)=>{
 /** What sharedPersonModel is given for this crawler. */
 export function recipeOf(self){
   const L=lookOf(self),R=personRecipe(L);
-  if(L.shaved)R.hide=[...R.hide,'Hair','HairCap','Twists'];
-  if(L.mustache)R.hide=[...R.hide,'Beard','BeardCap'];
   return {...R,ears:L.ears,finish:iris(L.eyes)};
 }
 // Throws one person away: their own materials and geometry. The body's file, shared with everybody built on it, stays.

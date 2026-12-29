@@ -1876,7 +1876,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     try{
       drawPartyAvatars();
       cur.beforeRender?.();
-      if(externalView)localAvatar.visible=true;
+      if(externalView)localAvatar.visible=!cur.ownBody;   // ownBody: the room is drawing the player itself
       // a room with a renderer of its own (S.renderFrame) draws the whole frame itself, at the drawing buffer's size
       if(cur.renderFrame){const px=renderer.getDrawingBufferSize(new THREE.Vector2());cur.renderFrame(px.x,px.y)}
       else if(composer){

@@ -117,5 +117,5 @@ export function personRecipe(L){
     tint:{skin,handskin:skin,tunic:cloth,tail:cloth,linen2:cloth,gown:cloth,skirt:cloth,wool:cloth,apron:second,shawl:second,hair,cap:hair,twist:hair,beard,bcap:beard,
       trousers2:L.trouser,...(coat?{coat:over(L.over,PAINT.cloth),flaps:over(L.over,PAINT.cloth),sash:over(L.sash,PAINT.cloth)}:{jerkin:L.over,flaps:L.over})},
     hide:[...(L.beard?[]:['Beard','BeardCap','Mustache']),...(L.extra?[]:EXTRAS[L.body]),...PIECES.filter(p=>!(L.body==='royal'&&(p==='Cloak'||p==='Sword')||L.body==='guard'&&p==='Sword'||L.wear?.includes(p))),
-      ...(L.shaved||L.wear?.includes('Hood')?['Hair','HairCap','Twists']:[])],...(L.ears?{ears:L.ears}:{}),...(L.iris?{iris:L.iris}:{}),face:L.face,shape:{smile:L.smile},scale:L.scale};
+      ...(L.shaved||L.wear?.includes('Hood')?['Hair','HairCap','Twists']:[]),...(L.mustache?['Beard','BeardCap']:[])],...(L.ears?{ears:L.ears}:{}),...(L.iris?{iris:L.iris}:{}),face:L.face,shape:{smile:L.smile},scale:L.scale};
 }

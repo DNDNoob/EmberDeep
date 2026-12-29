@@ -57,7 +57,7 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
       S=C.stream=createStream({...H.hooks,near:Q.near,cache:Q.keep,budgetMs:Q.build});
       PL=C.places=createPlaces({P,materials:M,light:W.light,quality,ownStream:true});
       IS=C.isles=createIsles({P,materials:M,quality});PL.isleUp=IS.up;IS.addTo(W.scene,W.shadowScene);FE=C.ferries=createFerries({P,materials:M,quality});PL.ferries=FE;FE?.addTo(W);for(const _ of IS.warm()){void _;await breathe()}
-      L=C.life=createLife({P,materials:M,light:W.light,quality,full:Q.full});
+      L=C.life=createLife({P,materials:M,light:W.light,quality,full:Q.full,compile:m=>W?.compile(m)});
       CA=C.carriages=createCarriageView({P,materials:M});CA?.addTo(W);
       QV=C.questView=createQuestView({P,materials:M,quest:C.quest=questPlaces(P)});QV.addTo(W);for(const _ of QV.warm()){void _;await breathe()}
       IN=C.interiors=createInteriors({P,materials:M,quality});IN.addTo(W.scene);
@@ -87,7 +87,8 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
     copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);IN.update(dt,W.time,e,W,frame);HM.update(dt,e,frame);CV.update(dt,e,frame);IS.update(dt,e,frame);RL.update(dt,e);W.indoor=ID.update(e);cam.getWorldDirection(view);view.edge=edgeOf(cam);PL.update(dt,W.time,e,W,frame,view);FE?.update(dt,e,W,frame,L);CA?.update(dt,e,W,L);QV.update(dt,e,W);L.update(dt,W.time,e,W,look??view,view.edge);
   };
   C.render=(cam,dt,w,h)=>W&&W.render(cam,dt,w,h,null);
-  C.warm=cam=>W.warm(cam);
+  // (the full people of the crowd are only there to be warmed)
+  C.warm=async cam=>{await W.warm(cam);L?.crowd.primed()};
   // at once (behind a loading screen or for tests); during play the sky takes a few seconds to change
   C.setHour=v=>W?.setSky(at(v));
   C.goHour=v=>W?.goSky(at(v));

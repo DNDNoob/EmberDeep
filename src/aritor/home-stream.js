@@ -98,11 +98,11 @@ export function createHomes({P,materials}){
         P.homeLight={lamps:p.lamps.map(([x,y,z,k])=>{const [wx,wz]=lotToWorld(h,x,z);return [wx,h.floorY+y,wz,room*16+k*1.7]}),
           at:new THREE.Vector4(cx,h.floorY,cz,room),box:new THREE.Vector4(Math.cos(h.yaw),Math.sin(h.yaw),p.width/2,p.depth/2)}}
       else P.homeLight=null;
-      P.homeIn=inside?.h||null;stats.alive=made.size;
+      P.homeIn=inside?.h||null;P.homeAt=self.at;stats.alive=made.size;
     },
     // all that is near at once (behind a loading screen, or for pictures)
     flush(eye){job=null;look(eye);for(const [,h] of want.slice(0,MAX-made.size)){const it=make(h);let r;do r=it.next();while(!r.done);done(h,r.value)}want=[];stats.alive=made.size},
-    dispose(){job=null;for(const i of [...made.keys()])drop(i);P.homeLight=P.homeIn=null},
+    dispose(){job=null;for(const i of [...made.keys()])drop(i);P.homeLight=P.homeIn=P.homeAt=null},
   };
   return self;
 }

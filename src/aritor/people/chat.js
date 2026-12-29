@@ -3,6 +3,8 @@
 //   createChat({book,P,life,web,exchange,onVoice,saved,rng,now,say,quote,name,what,shut,refusal,band,knownOf,meet,deed,chasing,persist,seconds,news}) ->
 //     news(personId) -> {line,note} a story of the day they have that the player has not heard, or null: a question after news gets it
 //     {personaOf,memory(id),metBefore(id),noted(id,line),hello(id),ask(o,words,me),update(dt,me,off),cancel(),memories(),busy,dispose()}
+//   near(x,z,r), who(o), together(o,me): who is about (life.near()), the person id of one of them (somebody without an entry in the book is
+//     given one, ./passers.js), and whether they are in the same room as the player; the plain ones are the book's people alone
 //   exchange(opts) and onVoice(voice) are the room's (o.exchange, o.onVoice); without them talk is silent and uses each person's own lines.
 import {createExchange,newMemory,cleanMemory,noteTurn,greeting,suggest,planReplies,cleanName} from '../../conversation.js';
 import {createPersonas} from './talk.js';
@@ -17,7 +19,7 @@ const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const TOLD={amabel:'f',dorit:'f',ebba:'f',hedda:'f',linny:'f',nan:'f',post3:'f',quill:'f',vessa:'f',wenna:'f',
   anso:'m',borrick:'m',corin:'m',dask:'m',jory:'m',post2:'m',post4:'m',rusk:'m'};
 
-export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.random,now=()=>Date.now(),say,quote,name=()=>'',what=()=>'',shut=()=>false,refusal,
+export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who=o=>o.person||'',together=(o,me)=>P.storeAt?.(o.x,o.z)===P.storeAt?.(me.x,me.z),web,exchange,onVoice,saved,rng=Math.random,now=()=>Date.now(),say,quote,name=()=>'',what=()=>'',shut=()=>false,refusal,
   band=()=>'plain',knownOf=()=>[],meet=()=>{},deed=()=>{},chasing=()=>[],persist=()=>{},seconds=()=>5,news=()=>null}){
   const people=book.people,personaOf=createPersonas(book);
   const mem=new Map();
@@ -97,9 +99,10 @@ export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.rand
   // the named people within earshot, distances in feet between the two bodies
   function near(){
     if(gone||away||!here)return [];
-    const me=here,inside=P.storeAt?.(me.x,me.z),after=new Set(chasing()),out=new Map();
-    for(const o of life.near(me.x,me.z,EAR_REACH)){
-      const id=o.person;if(!id||!has(people,id)||after.has(o.id)||P.storeAt?.(o.x,o.z)!==inside)continue;
+    const me=here,after=new Set(chasing()),out=new Map();
+    for(const o of about(me.x,me.z,EAR_REACH)){
+      if(o.asleep||after.has(o.id)||!together(o,me))continue;
+      const id=who(o);if(!id||!has(people,id))continue;
       const d=Math.hypot(o.x-me.x,o.z-me.z),f=d<0.7?1:((o.x-me.x)*me.fx+(o.z-me.z)*me.fz)/d;
       let feet=Math.max(0,d-BODIES)/FOOT;
       // across a stall's counter, where one stands to talk with them, is near enough
@@ -133,7 +136,7 @@ export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.rand
     ask(o,me){
       const id=o.person,pick=suggest(personaOf(id),memory(id),rng),q=pick[Math.min(pick.length-1,Math.floor(rng()*pick.length))];
       if(!q)return;
-      here={x:me.x,z:me.z,fx:me.fx,fz:me.fz};
+      here={x:me.x,y:me.y,z:me.z,fx:me.fx,fz:me.fz};
       if(answerNews(q.label,[row(o,id,0,1)]))return;
       say('You: "'+q.label+'"',seconds(q.label));
       send(q.label,[row(o,id,0,1)]);
@@ -141,7 +144,7 @@ export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.rand
     // every frame of the player's own visit. off: up in the air, leaving, or otherwise out of anybody's hearing
     update(dt,me,isOff){
       if(gone)return;
-      here={x:me.x,z:me.z,fx:me.fx,fz:me.fz};away=!!isOff||!!P.homeIn;
+      here={x:me.x,y:me.y,z:me.z,fx:me.fx,fz:me.fz};away=!!isOff;
       if(!off&&onVoice)off=onVoice({near,hear,saying:()=>line?[line]:[]})||null;
       if(!ex?.busy)return;
       if(away){ex.cancel();engaged.clear();line='';return}
