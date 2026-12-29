@@ -9,6 +9,7 @@ import {Kit,MAT,catalogMesh} from './aritor-kit.js';
 import {brush,barrel,tankard} from './aritor-interiors.js';
 import {KIT} from './aritor-civic-kit.js';
 import {stained,vaultOver,domeOver,roundWall,archFill,roundArch,TEMPLE} from './aritor-temple-kit.js';
+import {latrineDraw} from './aritor-latrine-kit.js';
 import {monumentSteps} from './aritor-monuments.js';
 import {caveSkin} from './aritor-deep-kit.js';
 import {thing} from './aritor-housewares.js';
@@ -303,5 +304,11 @@ export function civicFurnitureModel(){
   const k=new Kit(),B=brush(k,{seed:0.3,x:0,z:0},false);B.R=mulberry32(5);const all={...DRAW},K={...KIT,...TEMPLE};for(const n in K)if(n!=='thing')all[n]=(B,it)=>K[n].draw(B,{y:0,L:K[n].size[0],D:K[n].size[1],w:2,g:'gado'},furnitureHelpers);
   const names=Object.keys(all);
   names.forEach((n,i)=>{k.push({x:(i%7)*3.6-11,z:(i/7|0)*4});const q=all[n](B,{L:n==='stall'?3:1.8,D:n==='stall'?2.4:0.7,w:1.8,y:0});if(q?.next)for(const s of q)void s;k.pop()});
+  return catalogMesh(k.build());
+}
+// and the public restrooms' own, in rows (aritor-latrine-kit.js)
+export function latrineFurnitureModel(){
+  const k=new Kit(),B=brush(k,{seed:0.3,x:0,z:0},false);B.R=mulberry32(5);
+  for(const q of latrineDraw(B,furnitureHelpers)){k.push({x:q.x,z:q.z});const g=q.draw();if(g?.next)for(const s of g)void s;k.pop()}
   return catalogMesh(k.build());
 }

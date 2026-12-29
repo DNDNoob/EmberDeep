@@ -7,7 +7,7 @@
 // New reusable models go in creatures.js / props.js / characters.js in this folder and get a row here. tools/asset_gallery.mjs draws the table;
 // tools/dup_check.mjs fails when a file outside src/assets/ imports one of these builders from anywhere else.
 import * as THREE from 'three';
-import {civicFurnitureModel} from './aritor-civic.js';
+import {civicFurnitureModel,latrineFurnitureModel} from './aritor-civic.js';
 import * as C from './creatures.js';
 import * as P from './props.js';
 import * as H from './characters.js';
@@ -309,6 +309,7 @@ export const ASSETS = {
   'aritor-courtyard': {group: 'prop', build: ({seed=1, kind='noble', form='pergola', open=true, lod=0} = {}) => adaptPose(aritorMesh(courtyard({seed, kind, form, open, lod})), () => {}), note: 'what turns three houses into a courtyard house: street wall with arched gate (kind noble) or railing (villa), arcade, clipped trees, a pergola (form)'},
   'aritor-store': {group: 'prop', build: ({trade='baker', kind='shop'} = {}) => adaptPose(storeModel({trade, kind}), () => {}), note: 'Aritor ground-floor shop (trade: baker, books, smith, ...) or tavern (kind) with front, sign, interior and furniture'},
   // Aritor's written signs, notice board and curiosities (aritor-props.js); lettering comes from aritor/signs.js in the city's own material
+  'aritor-restroom-furniture': {group: 'prop', build: () => adaptPose(latrineFurnitureModel(), () => {}), note: 'the public restrooms in rows: marble keyhole bench, water channel, painted wall, basins, sponges, tip bowl, mop, herbs, lamp, niche, grate (aritor-latrine-kit.js)'},
   'aritor-civic-furniture': {group: 'prop', build: () => adaptPose(civicFurnitureModel(), () => {}), note: 'every piece of the civic buildings furniture in rows (aritor-civic.js, aritor-civic-kit.js)'},
   'aritor-sign': {group: 'prop', build: ({key='square', form='stele'} = {}) => adaptPose(aritorMesh(AR.citySign({key, form})), () => {}), note: 'a written sign: form stele (carved marble), post (painted board on two posts) or plate (street plate); key from PLACE_SIGNS'},
   'aritor-noticeboard': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AR.noticeBoard({seed})), () => {}), note: 'blank wooden notice board under a little roof, scraps at its edges'},

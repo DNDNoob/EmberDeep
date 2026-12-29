@@ -123,7 +123,7 @@ function street({id,name,stone,trim,theme,floor,form,marks,seed,lines}){
       ...open.flatMap(o=>[[o.x0,o.z0],[o.x1,o.z0],[o.x0,o.z1],[o.x1,o.z1]].map(([x,z])=>({k:'slim',x,z,hh:H,r:0.11,band:trim}))),
       {k:'niche',form,x:-0.2,z:-1.82,yaw:0,s:0.30},{k:'lettered',t:'WOMEN',x:-2.93,z:-1.81,yaw:0,y:2.55,s:0.15},{k:'lettered',t:'MEN',x:2.45,z:-1.81,yaw:0,y:2.55,s:0.15},
       {k:'tipbowl',x:1.45,z:-4.15},{k:'spongejar',x:1.15,z:-2.1},{k:'herbs',x:-1.35,z:-4.1,s:1.2},{k:'herbs',x:-1.15,z:-2.1,s:1.1},{k:'sponges',x:-1.25,z:-1.1,yaw:PI},{k:'sponges',x:1.2,z:-1.1,yaw:PI},
-      {k:'mop',x:5.2,z:-2.1},{k:'shelf',x:5.35,z:-3.4,yaw:PI/2,w:1.3},{k:'bucket',x:4.6,z:-2.05},{k:'stool',x:4.2,z:-2.2,yaw:PI},
+      {k:'mop',x:5.2,z:-2.1},{k:'shelf',x:5.35,z:-3.4,yaw:PI/2,w:1.3},{k:'bucket',x:4.6,z:-2.05},{k:'stool',x:4.2,z:-2.2,yaw:0},
       ...[-0.6,3.4].flatMap(z=>[{k:'oilamp',x:-5.55,z:z+0.2,yaw:-PI/2,y:2.3},{k:'oilamp',x:5.55,z:z+0.2,yaw:PI/2,y:2.3}]),{k:'oilamp',x:-0.3,z:1.5,yaw:PI/2,y:2.3},{k:'oilamp',x:0.3,z:1.5,yaw:-PI/2,y:2.3},{k:'oilamp',x:-2.0,z:-3.1,y:2.35,drop:0.95},{k:'oilamp',x:1.7,z:-3.1,y:2.35,drop:0.95},
       scrawl('w',-5.6,1.5,1.30,lines[0],{s:0.065}),scrawl('s',Z1,-2.9,1.36,lines[1]),scrawl('e',-0.25,2.0,1.22,lines[2],{s:0.06}),scrawl('w',0.25,1.9,1.36,lines[3],{s:0.065}),scrawl('s',Z1,2.9,1.24,lines[4]),scrawl('e',5.6,1.4,1.4,lines[5],{s:0.06}),
       {k:'bench',x:-3.7,z:-5.35,w:2.0,out:true},{k:'herbs',x:-1.75,z:-5.35,s:1.4,out:true},{k:'herbs',x:1.75,z:-5.35,s:1.4,out:true},{k:'grate',x:5.4,z:-5.45,out:true,d:0.9}]),

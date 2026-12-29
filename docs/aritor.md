@@ -24,6 +24,7 @@ Round and beyond the square lies the rest of Setil Island (see "The country"): `
 | `ground.js` | The land: the island's clip grid over the plan's height map, with paving, grass, sand, cliffs |
 | `material.js` | The one material every building, landmark and prop is drawn with, its instanced version and its shadow version |
 | `roomlight.js` | The room boxes, windows, furniture and people the indoor light reads (see "Indoor light") |
+| `infill.js`, `wash.js` | Small civic buildings put in a house's place without moving anything else; washing hands at a basin ("Public restrooms") |
 | `sacred.js` | The art of the temples, painted at load time in slices: the gods' windows, the sky vault and dome, the Origin relief, the Koshid friezes. Two atlases |
 | `palace-front.js` | The palace's stair, terrace and doors as something to walk on; the rest of the palace stays solid |
 | `indoors.js` | What is left out while the eye is inside a store or home: the city but for what shows through the front openings, people out there, most shadow redraws |
@@ -222,6 +223,20 @@ draws the outside at three distances; `stream.js` builds the inside as one comes
   grille closed and can only be looked into. Hedges, beds, benches and urns are `P.garden` entries.
 - The farm islands draw from their own random numbers, so a change to the streets does not move them (saved jobs know them by place).
 - `node tools/aritor_doors_test.mjs` (all doors, all street walls) and `node tools/aritor_courts_test.mjs` (walks every court).
+
+### Public restrooms (`civic/latrines.js`)
+
+Seven, after the public latrines of Greece and Rome: `grand` (portico, court with a basin, a hall each side: Public Square, Barbitseum), `street` (lobby and two
+halls: market, bathhouse, college) and `small` (two halves under one lean roof: harbor, West Gate). Dignified: robes stay down, nothing crude.
+
+- **Sites**: `I(...)` rows of `civic-sites.js` (`infill:true`). `infill.js` puts each in the place of a house or two once the whole plan stands. It draws no
+  random numbers and moves nothing else, so saved homes, jobs and islands keep their places. Use it for any small building that comes later.
+- **Pieces**: `assets/aritor-latrine-kit.js` (catalog: `aritor-restroom-furniture`): keyhole bench, channel, painted walls, basins, sponges, lamps, niche. A
+  `scrawl` moves to the nearest wall panel and takes its picture's place (`written`). Mosaics are `bath-kit`'s, drawn with paint and `mt.y` 1.
+- **Descriptor fields**: `rooms[].open` (holes in the roof: real sky, sunlight and rim), `see:'open'` (looked out of on every side, `indoors.js`), `runs` (running
+  water), `basins` (`P.basins`: washing hands, `wash.js`), `perches` (every keyhole is a seat, `sit.js`), `words` (what is said there: `placeTalk` in
+  `people/passers.js`; `say:'wait'` for those waiting). A spot's `as.body` keeps each hall to its own.
+- By night only the attendant is there. The map names them like any civic building; the sign is `PLACE_SIGNS.restroom`.
 
 ### Temples (`civic/temples.js`, `temple-*.js`)
 
