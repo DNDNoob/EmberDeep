@@ -2,11 +2,15 @@
 // becomes for the full-length person. The face is a code of src/player-face.js; the lifelike head is drawn from it directly, and lookOf() turns
 // the same face into the tint, hair and the nine NPC_FACES morphs of the body, so both pictures are one person. Pure (node loads it).
 //   DYES, BODIES                 what the clothes page offers; cloth, second and over are indexes into DYES
-//   defaultLook(people,seed)     a believable starting look of that people, the same for the same seed
-//   cleanLook(v,people)          a safe look from anything a save holds
+//   bodiesFor(sex) sexOf(body)   the figures of a man ('m') or a woman ('f'), and whose a figure is
+//   offers(sex,field)            what a face field offers them: the allowed choice indexes, false (no such row), or null (everything)
+//   defaultLook(people,seed,sex) a believable starting look of that people, the same for the same seed; sex optional, and with it the face
+//                                reads as that sex and a woman's figure follows her age
+//   femaleBody(age)              the dress a woman of that face age (0..1) is dealt: the shawl figure is an older woman
+//   cleanLook(v,people,sex)      a safe look from anything a save holds; with sex, one that is offered to them
 //   lookOf(self)                 an aritorLook()-shaped object for personRecipe(), plus eyes (hex), ears ('pointed'|''), mustache (no beard) and shaved
 import {PEOPLES,ARITOR_BODIES} from '../../assets/aritor-people.js';
-import {SKIN_TONES,HAIR_COLORS,EYE_COLORS,FACE_FIELDS,STOPS,randomFace,faceCode,readFace} from '../../player-face.js';
+import {SKIN_TONES,HAIR_COLORS,EYE_COLORS,FACE_FIELDS,STOPS,faceField,randomFace,faceCode,readFace} from '../../player-face.js';
 import {mulberry32,hashStr} from '../../lib/rng.js';
 import {clamp} from '../../lib/math.js';
 
@@ -19,6 +23,15 @@ export const BODIES=[
   {id:'robe',label:'Long robe',colors:[['cloth','Under-robe'],['over','Robe']]},{id:'gown',label:'Long gown',colors:[['cloth','Gown']]}
 ].map(b=>({...b,sex:ARITOR_BODIES[b.id].sex}));
 const bodyOf=id=>BODIES.find(b=>b.id===id);
+export const bodiesFor=sex=>BODIES.filter(b=>b.sex===sex);
+export const sexOf=id=>bodyOf(id)?.sex||'m';
+// what each sex is not offered on the face: choices by name, or (false) the whole row
+export const NOT_OFFERED={m:{hair:['Top bun']},f:{hair:['Shaved'],beard:false}};
+export function offers(sex,key){
+  const rule=NOT_OFFERED[sex]?.[key];
+  if(rule===undefined)return null;
+  return rule&&faceField[key].choices.map((c,i)=>i).filter(i=>!rule.includes(faceField[key].choices[i]));
+}
 
 const rgb=h=>[h>>16&255,h>>8&255,h&255];
 const nearest=(list,hex,skip=()=>false)=>{const [r,g,b]=rgb(hex);let best=0,d=1e12;list.forEach((c,i)=>{if(skip(c))return;const [x,y,z]=rgb(c.color),q=2*(x-r)**2+4*(y-g)**2+3*(z-b)**2;if(q<d){d=q;best=i}});return best};
@@ -30,13 +43,22 @@ const peopleRow=id=>PEOPLES[id]||PEOPLES.koshan;
 // which sliders each axis of a people's face leans
 const LEAN={heavy:['build'],bones:['cheekbones'],nose:['noseWidth','noseBridge'],nostrils:['noseWidth'],jaw:['jaw'],long:['faceLength'],lips:['lips'],brow:['brow']};
 const DARK_EYES=[[0x4a2814,1]];
+export const femaleBody=age=>age<.35?'weaver':'matron';
+// a face dealt for a sex asked for: how strong its features are (the dealt .1-.55 of a woman, .45-.9 of a man, squeezed), and how far
+// a woman's jaw, chin, brow ridge and brows may go
+const softer=v=>step(v*.35),stronger=v=>step(.7+(v-.5)*.75),WOMAN_MAX={jaw:.45,chin:.38,browRidge:.25,brows:.4};
 
-export function defaultLook(people,seed=1){
+export function defaultLook(people,seed=1,sex){
   const P=peopleRow(people),r=mulberry32(hashStr(String(people))^Math.imul((seed|0)+1,2654435761)),pick=n=>Math.floor(r()*n),face=randomFace(r);
+  // the sex asked for, where the dealt face is the other: the partner of its starting face, its features mirrored (no extra draw of r,
+  // so everything else is as dealt)
+  if((sex==='m'||sex==='f')&&(face.masculine>.5)!==(sex==='m')){face.start^=1;face.masculine=step(1-face.masculine)}
   const man=face.masculine>.5;
   for(const [axis,keys] of Object.entries(LEAN))for(const k of keys)face[k]=step(face[k]+(P.face?.[axis]||0)*.2);
   // every face here is a grown-up's (see randomFace)
   face.eyeSize=Math.min(face.eyeSize,step(.6));for(const k of ['faceLength','noseLength','jaw'])face[k]=Math.max(face[k],step(.42));
+  if(sex==='m')face.masculine=stronger(face.masculine);
+  if(sex==='f'){face.masculine=softer(face.masculine);for(const [k,v] of Object.entries(WOMAN_MAX))face[k]=Math.min(face[k],step(v))}
   face.age=step(.05+.45*r()**1.5);
   // a people's rare skin (the Grooda born crimson): a row's `rare` is {chance,skin:hex or [hex,...]}
   const rare=P.rare&&r()<(P.rare.chance??.01)?[P.rare.skin].flat()[0]:null;
@@ -48,15 +70,22 @@ export function defaultLook(people,seed=1){
   face.hair=r()<(P.curls||0)?5:man?[2,3,3,2,2,1][pick(6)]:[3,4,4,6,6,6][pick(6)];
   face.beard=man&&r()<.45?1+pick(3):0;
   face.ears=P.ears==='pointed'?1:0;
-  const body=man?(face.hair===5?'merchant':'carter'):r()<.6?'weaver':'matron';
+  let body=man?(face.hair===5?'merchant':'carter'):r()<.6?'weaver':'matron';
+  if(sex==='f')body=femaleBody(face.age);
   return {v:1,face:faceCode(face),body,cloth:pick(DYES.length),second:pick(DYES.length),over:pick(DYES.length),height:Math.round((.3+.4*r())*20)/20};
 }
 
-export function cleanLook(v,people){
-  const d=defaultLook(people,1);if(!v||typeof v!=='object')return d;
+// hair and beard that are not offered to them become their own default
+function fit(face,sex,d){
+  const hair=offers(sex,'hair');if(hair&&!hair.includes(face.hair))face.hair=readFace(d.face).hair;
+  if(offers(sex,'beard')===false)face.beard=0;
+  return face;
+}
+export function cleanLook(v,people,sex){
+  const d=defaultLook(people,1,sex);if(!v||typeof v!=='object')return d;
   const dye=k=>Number.isInteger(v[k])&&v[k]>=0&&v[k]<DYES.length?v[k]:d[k];
-  const code=typeof v.face==='string'&&v.face.length<=FACE_FIELDS.length+1&&/^1[\w-]+$/.test(v.face)?faceCode(readFace(v.face)):d.face;
-  return {v:1,face:code,body:bodyOf(v.body)?v.body:d.body,cloth:dye('cloth'),second:dye('second'),over:dye('over'),height:Number.isFinite(v.height)?clamp(v.height,0,1):d.height};
+  const code=typeof v.face==='string'&&v.face.length<=FACE_FIELDS.length+1&&/^1[\w-]+$/.test(v.face)?faceCode(fit(readFace(v.face),sex,d)):d.face;
+  return {v:1,face:code,body:bodyOf(v.body)&&(!sex||sexOf(v.body)===sex)?v.body:d.body,cloth:dye('cloth'),second:dye('second'),over:dye('over'),height:Number.isFinite(v.height)?clamp(v.height,0,1):d.height};
 }
 
 export function lookOf(self){

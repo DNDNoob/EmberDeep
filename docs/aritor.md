@@ -438,9 +438,18 @@ Every named person can be talked with, through `src/conversation.js` (`docs/conv
 ## Who the crawler is (`src/aritor/self/`)
 
 Who one was in Ari before Aritor, saved under `ariCrawler` (`SELF_KEY`, in the save slot like other progress). It is not the desert market's
-crawler: no stats and no gear. `{v:1, made, at, name, people, answers:{home,work,family,why,want}, language, skill, history,
+crawler: no stats and no gear. `{v:1, made, at, name, people, sex, answers:{home,work,family,why,want}, language, skill, history,
 ties:[{name,who,note}], secret, by:'ai'|'lines', look}` (plus `seed`, its own starting look, and `own`, the name was typed). A draft is the
 same with `made:false`. `cleanSelf` is the only way in: whatever a save holds comes out safe or not at all.
+
+`sex` (`'m'`|`'f'`, `setSex`) decides what is offered: the figures (`bodiesFor`, from `BODIES[].sex`), the hairstyles and facial hair
+(`NOT_OFFERED` in `self/look.js`: no top bun for a man; no shaved head and no facial hair row for a woman), and the first names (`firstNames`:
+each people has names for men, for women and for either; ties may be anybody). The AI helper is told "a man" or "a woman". A save from before
+the choice takes the sex of its figure, and a crawler already made then is otherwise left exactly as they were.
+
+A look dealt for a sex reads as it (`defaultLook`): a woman's features are soft and her jaw, chin, brow ridge and brows at most about the
+middle, a man's features strong. A woman's figure follows her age (`femaleBody`: the apron dress when young, the shawl, an older figure, from
+.35 up). Every slider and figure can still be changed freely.
 
 - `cultures.js`: twelve peoples (`CULTURES`, the ids of `PEOPLES` in `assets/aritor-people.js`, which holds their looks), each with its
   home language, how townsfolk first take it (`treat`), name parts, five ready answers a question, and the ties and secrets used without
@@ -464,7 +473,9 @@ distance, the marble door behind, a tall mirror and a marble slab ahead (`self/t
 writing on the slab `self/slab.js`). The player walks and looks as anywhere else (AGENTS.md "Shared-world interaction"): aim at the slab and
 use it, or tap it. Walking back through the door leaves; the draft is saved as it goes.
 
-- **Pages:** People (twelve, with arrows or by name, and "Choose for me"), Story (the five questions: arrows go through the ready answers,
+- **Pages:** People (Male or Female at the top, then the twelve peoples with arrows or by name, and "Choose for me", which keeps the sex if
+  one of the two was pressed this visit and otherwise picks either. Changing sex keeps written answers, a typed name, coloring, age, dyes and
+  height; the look shaped for each people and sex comes back), Story (the five questions: arrows go through the ready answers,
   use writes one's own), Face (the mirror's Lifelike sliders, `createFaceTab`), Clothes (figure, dyes, height), Name ("Let the water tell it",
   then "Step through"). Every page works by aim and press alone, and what is not typed keeps its ready answer.
 - **Typing** is one box in the HUD (`bzSay`, as in the market): Enter keeps, Escape drops, and so do its two buttons. A press or tap while it

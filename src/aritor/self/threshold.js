@@ -12,7 +12,7 @@ import {readFace,faceCode} from '../../player-face.js';
 import {createPlace,DOOR_AT,MIRROR_AT,SLAB_AT} from './place.js';
 import {MIRROR} from '../../assets/aritor-props.js';
 import {createSlab,SLAB_SIZE} from './slab.js';
-import {DYES,defaultLook,cleanLook} from './look.js';
+import {DYES,defaultLook,cleanLook,offers} from './look.js';
 import {SELF_KEY,newSelf,cleanSelf} from './self.js';
 
 const EYE=1.6,FOV=62,REACH=3.4;
@@ -20,7 +20,7 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 
 export function createThreshold({S,renderer,cam,o,A,onStep,onBack}){
   const saved=o.load?.(SELF_KEY,null),self=(saved&&cleanSelf(saved,{made:false}))||newSelf(Math.random);
-  self.made=false;self.look=cleanLook(self.look,self.people);
+  self.made=false;self.look=cleanLook(self.look,self.people,self.sex);
   const place=createPlace(renderer),scene=place.scene;
   const save=()=>{if(!A.watching)o.save?.(SELF_KEY,self)};
   let dirty=true,writing=null,stepped=false,left=false,hot=null,lastHud=null,was=true,paint=0,aimedDoor=false;
@@ -29,8 +29,8 @@ export function createThreshold({S,renderer,cam,o,A,onStep,onBack}){
   const faceTab=createFaceTab(place.stand,{x:0,y:MIRROR.y,z:place.glass.position.z-0.004,width:MIRROR.w,height:MIRROR.h},{renderer,picture:[512,1024],view:{fov:17,at:0.237},
     getFace:()=>readFace(self.look.face),saveFace:f=>{self.look={...self.look,face:faceCode(f)};changed()},
     clothes:()=>DYES[self.look.cloth].color,jacket:{field:{key:'jacket',label:'',choices:[]},get:()=>0,set(){},worn:()=>false},
-    title:'YOUR FACE',note:'This is the face you take into the city',
-    random:()=>readFace(defaultLook(self.people,Math.floor(Math.random()*1e6)).face),fresh:()=>readFace(defaultLook(self.people,1).face)},n=>o.snd(n));
+    title:'YOUR FACE',note:'This is the face you take into the city',offers:key=>offers(self.sex,key),
+    random:()=>readFace(defaultLook(self.people,Math.floor(Math.random()*1e6),self.sex).face),fresh:()=>readFace(defaultLook(self.people,1,self.sex).face)},n=>o.snd(n));
   const slab=createSlab({self,faceTab,
     ask:q=>Promise.resolve(o.brain?.('/forge',q,25000)??null).catch(()=>null),
     changed:()=>changed(),write:w=>{writing={...w};o.snd('pick')},

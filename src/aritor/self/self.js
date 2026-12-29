@@ -5,6 +5,8 @@
 //   SELF_KEY, QUESTIONS [{key,label,question,max}]
 //   newSelf(rng) surprise(rng)                        a draft (made:false); surprise is a random one
 //   setPeople(self,id) cycleAnswer(self,key,dir)      change a draft in place and return it
+//   setSex(self,sex,kept)                             'm' or 'f'; kept: a look shaped for that figure before. Coloring, age, dyes and
+//                                                     height come along; an untyped name and what was told go
 //   writeAnswer(self,key,text) writeName(self,text)   '' when taken, else a short in-world refusal
 //   presetsFor(self,key) -> the ready answers         refusal(text) -> the refusal a claim earns, or ''
 //   fillIn(self,{ask,rng,timeout}) -> Promise<self>   never rejects; ask(q) is the /forge call and may be null, slow or nonsense
@@ -12,10 +14,12 @@
 //   selfLine(self,max)                                one line for the AI and for gossip; never the secret
 //   selfWhat(self,max)                                their people and work, "a Koshan dock hand", for the talk AI; '' for nobody
 //   cleanSelf(v,{made=true}) -> a safe copy of anything a save holds, or null (made:false takes a half-built draft too)
+// `sex` ('m'|'f') decides which figures, hair and first names are offered (./look.js, ./cultures.js).
 // Besides the shared fields a self keeps `seed` (its own starting look) and `own` (the name was typed, so nothing replaces it).
 // Changing the people or an answer empties history, ties and secret until it is filled in again.
-import {CULTURES,BACKGROUNDS,CAST_NAMES,GOD_NAMES,NAME_BANS,cultureOf} from './cultures.js';
-import {cleanLook,defaultLook} from './look.js';
+import {CULTURES,BACKGROUNDS,CAST_NAMES,GOD_NAMES,NAME_BANS,cultureOf,firstNames} from './cultures.js';
+import {cleanLook,defaultLook,femaleBody,sexOf} from './look.js';
+import {readFace,faceCode} from '../../player-face.js';
 import {hashStr,mulberry32} from '../../lib/rng.js';
 
 export const SELF_KEY='ariCrawler';
@@ -94,15 +98,16 @@ function background(self){
 function derive(self){self.language=cultureOf(self.people).language;self.skill=background(self).skill;return self}
 function unfill(self){self.history='';self.ties=[];self.secret='';self.by='lines'}
 
-const look=(people,seed)=>defaultLook(people,(seed^hashStr(people))>>>0);
+const look=(people,seed,sex)=>defaultLook(people,(seed^hashStr(people))>>>0,sex);
 export function newSelf(rng=Math.random){
-  const c=CULTURES[0],seed=Math.floor(rng()*1e9),self={v:1,made:false,at:0,seed,name:'',own:false,people:c.id,answers:{},language:'',skill:'',history:'',ties:[],secret:'',by:'lines',look:look(c.id,seed)};
+  const c=CULTURES[0],seed=Math.floor(rng()*1e9),self={v:1,made:false,at:0,seed,name:'',own:false,people:c.id,sex:'',answers:{},language:'',skill:'',history:'',ties:[],secret:'',by:'lines',look:look(c.id,seed)};
+  self.sex=sexOf(self.look.body);self.look=look(c.id,seed,self.sex);   // dealt again, now as theirs
   for(const {key} of QUESTIONS)self.answers[key]=presetsFor(self,key)[0];
   return derive(self);
 }
-export function surprise(rng=Math.random){
+export function surprise(rng=Math.random,sex){
   const self=newSelf(rng),c=pick(rng,CULTURES);
-  self.people=c.id;self.look=look(c.id,self.seed);
+  self.people=c.id;self.sex=sex||sexOf(look(c.id,self.seed).body);self.look=look(c.id,self.seed,self.sex);
   for(const {key} of QUESTIONS){const list=presetsFor(self,key);self.answers[key]=pick(rng,key==='work'?list.slice(0,c.work.length):list)}
   return derive(self);
 }
@@ -112,7 +117,18 @@ export function setPeople(self,id){
   const at=QUESTIONS.map(({key})=>[key,presetsFor(self,key).indexOf(self.answers[key])]);
   self.people=id;
   for(const [key,i] of at)if(i>=0)self.answers[key]=presetsFor(self,key)[i];
-  self.look=look(id,self.seed|0);if(!self.own)self.name='';unfill(self);
+  self.look=look(id,self.seed|0,self.sex);if(!self.own)self.name='';unfill(self);
+  return derive(self);
+}
+export function setSex(self,sex,kept=null){
+  if((sex!=='m'&&sex!=='f')||sex===self.sex)return self;
+  const was=self.look,from=readFace(was.face);self.sex=sex;
+  const next=kept||look(self.people,self.seed|0,sex),face=readFace(next.face);
+  for(const k of ['skin','freckles','eyeColor','hairColor','age'])face[k]=from[k];
+  // a newly dealt woman's figure follows the age that came along
+  const body=sex==='f'&&!kept?femaleBody(face.age):next.body;
+  self.look={...next,body,face:faceCode(face),cloth:was.cloth,second:was.second,over:was.over,height:was.height};
+  if(!self.own)self.name='';unfill(self);
   return derive(self);
 }
 export function cycleAnswer(self,key,dir=1){
@@ -167,11 +183,12 @@ export function selfWhat(self,max=48){
 /* ---------- filling in ---------- */
 // the ready lines: a name in the people's style, three sentences from the answers, two ties and a secret
 function lines(self,rng){
-  const c=cultureOf(self.people),a=self.answers,anyName=not=>{
-    for(let i=0;i<60;i++){const n=madeName(pick(rng,c.names.first)+' '+pick(rng,c.names.last));if(n&&n.split(' ')[0]!==not)return n}
+  // (the crawler's own first name is one for their sex; the people they know may be anybody)
+  const c=cultureOf(self.people),a=self.answers,anyName=(not,first=c.names.first)=>{
+    for(let i=0;i<60;i++){const n=madeName(pick(rng,first)+' '+pick(rng,c.names.last));if(n&&n.split(' ')[0]!==not)return n}
     return c.names.first.find(f=>f!==not)+' '+c.names.last[0];
   };
-  const name=self.name||anyName(''),F=name.split(' ')[0];
+  const name=self.name||anyName('',firstNames(c,self.sex)),F=name.split(' ')[0];
   const history=[isPreset(self,'home')?F+' grew up '+a.home+'.':'Of home, '+F+' says: "'+a.home+'".',
     isPreset(self,'work')?'Before Aritor, '+F+' was '+a.work+'.':'Of the old work, '+F+' says: "'+a.work+'".',
     isPreset(self,'why')?F+' came to the city '+a.why+'.':'Asked why Aritor, '+F+' says: "'+a.why+'".'].join(' ').slice(0,HISTORY_MAX);
@@ -182,7 +199,7 @@ function lines(self,rng){
 // what the AI helper is asked: the task `ariSelf` of src/ai/forge-tasks.json
 export function selfAsk(self){
   const c=cultureOf(self.people),a=self.answers;
-  return {task:'ariSelf',people:c.name,about:c.blurb,names:c.names.first.slice(0,6).join(', ')+'; family names like '+c.names.last.slice(0,4).join(', '),
+  return {task:'ariSelf',people:c.name,about:c.blurb,sex:self.sex==='f'?'a woman':'a man',names:firstNames(c,self.sex).slice(0,6).join(', ')+'; family names like '+c.names.last.slice(0,4).join(', '),
     name:self.own?self.name:'',...Object.fromEntries(QUESTIONS.map(x=>[x.key,a[x.key].replace(/"/g,"'")]))};   // quoted as data in the prompt
 }
 const within=(p,ms)=>new Promise(done=>{const t=setTimeout(()=>done(null),ms);Promise.resolve(p).then(v=>{clearTimeout(t);done(v)},()=>{clearTimeout(t);done(null)})});
@@ -190,7 +207,7 @@ const within=(p,ms)=>new Promise(done=>{const t=setTimeout(()=>done(null),ms);Pr
 const told=(v,max,min=1)=>{const t=str(v,max+1);return !/[<>{}]/.test(v)&&t.length>=min&&t.length<=max&&fair(t)?t:''};
 export async function fillIn(self,{ask=null,rng=Math.random,timeout=ASK_MS}={}){
   try{
-    const asked=()=>JSON.stringify([self.people,self.answers]),before=asked();
+    const asked=()=>JSON.stringify([self.people,self.sex,self.answers]),before=asked();
     let got=null;
     if(ask){try{got=await within(ask(selfAsk(self)),timeout)}catch{got=null}}
     if(!obj(got)||asked()!==before)got={};
@@ -217,7 +234,11 @@ export function cleanSelf(v,{made=true}={}){
   if(!c||(made&&own(v,'made')!==true))return null;
   const sound=(s,n)=>{const t=str(s,n);return t&&!refusal(t)?t:''};
   const seed=Number.isFinite(own(v,'seed'))?Math.floor(Math.abs(v.seed))%1e9:0,at=Number.isFinite(own(v,'at'))?Math.max(0,Math.floor(v.at)):0;
-  const self={v:1,made:own(v,'made')===true,at,seed,name:'',own:false,people,answers:{},language:'',skill:'',history:'',ties:[],secret:'',by:own(v,'by')==='ai'?'ai':'lines',look:null};
+  const self={v:1,made:own(v,'made')===true,at,seed,name:'',own:false,people,sex:'',answers:{},language:'',skill:'',history:'',ties:[],secret:'',by:own(v,'by')==='ai'?'ai':'lines',look:null};
+  // a save from before the choice takes the sex of its figure, and a crawler already made then stays exactly as they were
+  const given=own(v,'sex'),told_=given==='m'||given==='f';
+  self.sex=told_?given:sexOf(cleanLook(own(v,'look'),people).body);
+  self.look=cleanLook(own(v,'look'),people,told_||!self.made?self.sex:undefined);
   for(const {key} of QUESTIONS)self.answers[key]=sound(own(own(v,'answers'),key),120)||presetsFor(self,key)[0];
   const name=str(own(v,'name'),200);
   self.name=name.length<=NAME_MAX&&!nameRefusal(name)?name:'';
@@ -230,6 +251,5 @@ export function cleanSelf(v,{made=true}={}){
     const spare=lines(self,mulberry32(hashStr(self.people+self.name)));
     self.history||=spare.history;self.secret||=spare.secret;
   }
-  self.look=cleanLook(own(v,'look'),people);
   return derive(self);
 }

@@ -102,11 +102,11 @@ export function createPlace(renderer){
   const glass=new THREE.Mesh(keep(new THREE.PlaneGeometry(MIRROR.w,MIRROR.h)),keep(new THREE.MeshBasicMaterial({map:target.texture})));
   glass.position.set(0,MIRROR.y,MIRROR.face);glass.rotation.y=Math.PI;stand.add(glass);
 
-  let person=null,shown='',spin=0,time=0,wait=0,dirty=true,was=false,gone=false;
+  let person=null,body='',shown='',spin=0,time=0,wait=0,dirty=true,was=false,gone=false;
   const used=new Set();
   function show(self){
     const L=lookOf(self),k=JSON.stringify([L.body,L.skin,L.hair,L.cloth,L.second,L.over,L.face,L.beard,L.mustache,L.scale,L.eyes,L.ears,L.shaved,L.wear]);
-    if(k===shown)return;shown=k;used.add('aritor-'+L.body);
+    if(k===shown)return;shown=k;body=L.body;used.add('aritor-'+L.body);
     const next=sharedPersonModel(recipeOf(self));drop(person);person=next;turntable.add(person);dirty=true;
   }
   function draw(){
@@ -123,7 +123,7 @@ export function createPlace(renderer){
     draw();
   }
   return {scene,stand,slab:{group:slabGroup,canvas,texture,face},glass,door,show,turn,
-    get person(){return person},
+    get person(){return person},get body(){return body},
     /** Compiles the threshold's shaders, against the screen and the glass, without holding up the game; the bodies' files follow. */
     async compile(cam){
       const was_=renderer.getRenderTarget(),jobs=[];

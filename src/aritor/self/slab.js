@@ -5,14 +5,14 @@
 //     page, go(page), busy, waking, cancel(), dispose()}
 //   changed(): the self was altered (save it, redraw)   write({key,label,question,max,value}): ask the player to type   step(self): through
 import {CULTURES,cultureOf} from './cultures.js';
-import {QUESTIONS,presetsFor,setPeople,cycleAnswer,writeAnswer,writeName,ready,fillIn,surprise} from './self.js';
-import {DYES,BODIES} from './look.js';
+import {QUESTIONS,presetsFor,setPeople,setSex,cycleAnswer,writeAnswer,writeName,ready,fillIn,surprise} from './self.js';
+import {DYES,BODIES,bodiesFor} from './look.js';
 import {clamp} from '../../lib/math.js';
 
 export const SLAB_SIZE=[500,660];
 export const CHAPTERS=['People','Story','Face','Clothes','Name'];
 const TOP=66,NAV=596,INK='#f2e8d5',SOFT='#b9aecb',GOLD='#e2bc79',DARK='#17121f',ROW='#241d31',KEY='#43365c';
-const HEADS=['Who are your people?','Your story','Your face','Your clothes','Your name and the rest'];
+const HEADS=['Who are you?','Your story','Your face','Your clothes','Your name and the rest'];
 const copy=v=>JSON.parse(JSON.stringify(v));
 /** The lines a text takes at this width, with the context's current font. */
 export function wrap(ctx,text,width){
@@ -28,16 +28,22 @@ export function wrap(ctx,text,width){
 
 export function createSlab({self,ask=()=>Promise.resolve(null),rng=Math.random,faceTab=null,changed=()=>{},write=()=>{},step=()=>{},now=()=>Date.now()}){
   let page=0,regions=[],busy=false,token=0,note='',waking=null,dead=false,dots=0;
-  const looks={};
+  const looks={};let sexed=false;   // looks: the one shaped for each people and sex; sexed: Male or Female was pressed this visit
   const touched=()=>{changed()};
   // a telling still under way is about what was: drop it, so it cannot lie over the newer draft
   const cancel=()=>{token++;busy=false};
 
   // another people: their own face and figure, and the one the player shaped for the last is kept for coming back to
+  const slot=(people=self.people,sex=self.sex)=>people+' '+sex;
   function people(id){
     if(id===self.people)return;
-    looks[self.people]=self.look;cancel();
-    setPeople(self,id);if(looks[id])self.look=looks[id];note='';touched();
+    looks[slot()]=self.look;cancel();
+    setPeople(self,id);if(looks[slot()])self.look=looks[slot()];note='';touched();
+  }
+  function sex(s){
+    sexed=true;if(s===self.sex)return;
+    looks[slot()]=self.look;cancel();
+    setSex(self,s,looks[slot(self.people,s)]);note='';touched();
   }
   const turn=dir=>{const i=CULTURES.findIndex(c=>c.id===self.people);people(CULTURES[(i+dir+CULTURES.length)%CULTURES.length].id)};
   function tell(){
@@ -50,7 +56,7 @@ export function createSlab({self,ask=()=>Promise.resolve(null),rng=Math.random,f
     });
   }
   function choose(){
-    const s=surprise(rng);cancel();
+    const s=surprise(rng,sexed?self.sex:undefined);cancel();
     // what the player wrote themselves stays theirs
     for(const {key} of QUESTIONS){const a=self.answers?.[key];if(a&&!presetsFor(self,key).includes(a))writeAnswer(s,key,a)}
     if(self.own&&self.name)writeName(s,self.name);
@@ -86,10 +92,11 @@ export function createSlab({self,ask=()=>Promise.resolve(null),rng=Math.random,f
 
   function peoplePage(){
     const c=cultureOf(self.people),i=CULTURES.indexOf(c);
-    arrows('people',116,58,turn,'people');
-    text(c.name,250,137,{size:36,bold:true,color:GOLD,max:360});text((i+1)+' of '+CULTURES.length,250,166,{size:15,color:SOFT});
-    para(c.blurb,30,188,440,92,{size:20,align:'center'});
-    CULTURES.forEach((q,n)=>button('p:'+q.id,q.name,14+(n%3)*160,290+Math.floor(n/3)*50,152,42,()=>people(q.id),{size:17,on:q.id===self.people}));
+    [['m','Male'],['f','Female']].forEach(([s,label],n)=>button('sex:'+s,label,95+n*160,106,150,42,()=>sex(s),{size:20,on:self.sex===s}));
+    arrows('people',158,56,turn,'people');
+    text(c.name,250,177,{size:36,bold:true,color:GOLD,max:360});text((i+1)+' of '+CULTURES.length,250,205,{size:15,color:SOFT});
+    para(c.blurb,30,218,440,76,{size:20,align:'center'});
+    CULTURES.forEach((q,n)=>button('p:'+q.id,q.name,14+(n%3)*160,298+Math.floor(n/3)*50,152,42,()=>people(q.id),{size:17,on:q.id===self.people}));
     para('In a hurry? The water can choose all of it, and you can change anything after.',30,498,440,40,{size:14,color:SOFT,align:'center'});
     button('choose','Choose for me',100,540,300,46,choose,{size:22});
   }
@@ -107,13 +114,13 @@ export function createSlab({self,ask=()=>Promise.resolve(null),rng=Math.random,f
     });
   }
   function clothesPage(){
-    const L=self.look,B=BODIES.find(b=>b.id===L.body)||BODIES[0];
+    const L=self.look,figures=bodiesFor(self.sex),B=BODIES.find(b=>b.id===L.body)||figures[0];
     const row=(n,title,value,id,fn,extra)=>{
       const y=TOP+52+n*96;rect(8,y,484,84,n%2?ROW:'#1f192a');text(title,250,y+18,{size:16,color:SOFT});
       arrows(id,y+20,52,fn,title.toLowerCase());if(value!==null)text(value,250,y+52,{size:21,bold:true,max:370});extra?.(y);
     };
     const wear=patch=>{self.look={...self.look,...patch};touched()};
-    row(0,'Figure',B.label,'body',d=>wear({body:BODIES[(BODIES.indexOf(B)+d+BODIES.length)%BODIES.length].id}));
+    row(0,'Figure',B.label,'body',d=>wear({body:figures[(figures.indexOf(B)+d+figures.length)%figures.length].id}));
     B.colors.forEach(([key,title],n)=>row(n+1,title,null,key,d=>wear({[key]:(self.look[key]+d+DYES.length)%DYES.length}),y=>{
       const dye=DYES[L[key]];rect(96,y+32,40,40,'#'+dye.color.toString(16).padStart(6,'0'));text(dye.name,270,y+53,{size:21,bold:true,max:280})}));
     row(B.colors.length+1,'Height',null,'height',d=>wear({height:clamp(Math.round((self.look.height+d*.1)*20)/20,0,1)}),y=>{
