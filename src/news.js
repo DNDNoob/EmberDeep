@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-29',title:'Something to say',body:'Chatting is easier now: pick a reply, type your own, or choose Speak and just talk. In the city on the lake you can keep strolling while you chat, and simply wander off when you are done.'},
   {date:'2026-12-28',title:'Stone, turf and old stones',body:'The masons of the great city have been busy: new walls and stairs along the shipyard quay, a grander arena, a prouder gate, tidier stream banks and a cemetery worth a quiet walk. The shore you arrive on has older things to show, too. As night comes on, watch the market pull its covers over the stalls.'},
   {date:'2026-12-28',title:'The days go by',body:'Time now moves in the great city on the lake: the sun crosses the sky, evening fills the windows, and at night the streets grow quiet. Linger a while, and come back to find a new morning.'},
   {date:'2026-12-26',title:'Applause, please',body:'People at the carnival say they can hear clapping late at night, and nobody can find where it is coming from. If anybody hands you a microphone, choose your letters with care.'},

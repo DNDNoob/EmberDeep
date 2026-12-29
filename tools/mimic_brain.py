@@ -802,6 +802,24 @@ def notes(q: dict) -> dict:
     return res
 
 
+def choices(q: dict) -> dict:
+    """What the player could say back, one per line (choicesAsk in src/ai/brain-prompts.js). Empty if the model does not answer."""
+    name, line = _clip(q.get("name"), 40), _words(q.get("line"), 300)
+    if not name or not line:
+        return {}
+    short, words = _clip(q.get("short"), 40) or name, _words(q.get("words"))
+    who = _name(q["player"].get("name") if isinstance(q.get("player"), dict) else "") or "friend"
+    content = (
+        f'{short} said to {who}: "{line}"\n' + (f'(before that {who} said: "{words}")\n' if words else "") +
+        f"\nWrite three different things {who} could say back to {short}. Line 1 asks about something {short} just said. "
+        "Line 2 answers or agrees or disagrees. Line 3 is friendly or funny. Everyday words, under 10 words each, first person. "
+        f"Do not invent facts about {who}. One per line, only the spoken words, no numbers."
+    )
+    out = chat_text([{"role": "user", "content": content}], temperature=0.8, top_p=0.9, presence=0, predict=70)
+    text = str(out or "")[:600]
+    return {"text": text} if text.strip() else {}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "MimicBrain/1"
 
@@ -906,11 +924,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(413, {"error": "request too large"})
                 q = json.loads(self.rfile.read(n))
                 return self._json(200, npc_line(q if isinstance(q, dict) else {}))
-            if path in ("/emberdeep/talk", "/emberdeep/notes"):
+            if path in ("/emberdeep/talk", "/emberdeep/notes", "/emberdeep/choices"):
                 if not 0 < n <= MAX_JSON:
                     return self._json(413, {"error": "request too large"})
                 q = json.loads(self.rfile.read(n))
-                return self._json(200, (talk if path.endswith("talk") else notes)(q if isinstance(q, dict) else {}))
+                made = {"talk": talk, "notes": notes, "choices": choices}[path.rsplit("/", 1)[1]]
+                return self._json(200, made(q if isinstance(q, dict) else {}))
             if path == "/emberdeep/system":
                 if not 0 < n <= MAX_JSON:
                     return self._json(413, {"error": "request too large"})

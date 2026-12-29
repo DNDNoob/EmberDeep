@@ -167,6 +167,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       face:()=>posterFace({appearance:o.load?.('appearance',0),jacketColor:o.load?.('jacketColor',0),face:S.self?{style:'lifelike',face:S.self.look.face}:o.load?.('face',null)}),
       // open talk, by voice and by the talk button (people/chat.js)
       exchange:o.exchange&&(opts=>o.exchange(opts)),onVoice:o.onVoice&&(voice=>o.onVoice(voice)),
+      // the Speak row of the reply list (people/replies.js): one listen
+      speakRow:o.speakRow&&(()=>o.speakRow()),listen:()=>o.listenOnce?.(),unlisten:()=>o.cancelListen?.(),
       put:(x,z,yaw)=>put(x,z,yaw,0),posters:createPosters({P,materials:C.materials,scene:C.W.scene})});
   }
   // the market: the player's own purse, goods and skills, one market for the whole party (the first one's salt and day)
@@ -257,6 +259,11 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const aloft=()=>below()||!!fly?.high(walker.b)||!!ride?.riding||!!ride?.roof;   // [fly] the door and the dial are out of reach from up there
   const atDoor=()=>{const d=C.P.place('door');return !aloft()&&near(d,1.9)&&facing(d)},atDial=()=>{const d=C.P.place('dial');return !aloft()&&near(d,2.2)&&facing(d)};
   let curious=false;
+  // the reply list beside somebody (people/replies.js): arrows and d-pad pick a row, number keys and T act, Q shuts it, a tap chooses
+  Object.defineProperty(S,'listOpen',{get:()=>!!society?.list.id});
+  S.listKey=e=>!!society?.list.key(e);
+  S.everyonePlays=true;S.choose=i=>!!society?.list.choose(i);
+  const nav={up:false,down:false};
   S.aimed=()=>gate?!leaving&&gate.aimed():!!S.world&&!leaving&&(!!aimedSeat/* sitting */||atDoor()||atDial()||!ride?.riding&&!!ride?.near(S.yaw)||curious||!!events?.aimed||!!trade?.aimed||!!society?.aimed);
   const street=(dt,input,press)=>{
     const b=walker.b,taken=!!seats?.seat/* sitting */||atDoor()||atDial()||ride.riding||ride.near(S.yaw),me={x:b.x,y:b.y,z:b.z,yaw:S.yaw,pitch:S.pitch,fx:Math.sin(S.yaw),fz:-Math.cos(S.yaw),press:press&&!taken&&!A.watching&&!leaving};
@@ -266,7 +273,9 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     // the price slates, then the townsfolk, get the press only when the door, the dial, a curio and the street event have no use for it
     const busy=taken||seen.aimed||events.aimed||events.used,crouch=(b.crouchBlend||0)>0.5;
     trade?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch,press:used&&!busy,crouch},{day:Math.floor(sky.t),hour,watching:A.watching,busy,aloft:aloft()||!!leaving});
-    society?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,fx:me.fx,fz:me.fz,press:used&&!busy&&!trade?.used,crouch},{hour,watching:A.watching,aloft:aloft(),leaving:!!leaving,busy:busy||!!trade?.aimed});
+    const up=!!input.navUp,down=!!input.navDown,step=up&&!nav.up?-1:down&&!nav.down?1:0;nav.up=up;nav.down=down;
+    society?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,fx:me.fx,fz:me.fz,press:used&&!busy&&!trade?.used,crouch,
+      tap:press&&!A.watching,nav:step,back:!!input.back},{hour,watching:A.watching,aloft:aloft(),leaving:!!leaving,busy:busy||!!trade?.aimed});
     // the gadoscope: a narrow view while use is held; looking about stays as it was, only finer
     zoom+=((seen.zoom?0.18:1)-zoom)*(1-Math.exp(-dt*9));const fov=CAMERA.fov*zoom+ride.fov;if(Math.abs(main.fov-fov)>1e-3){main.fov=fov;main.updateProjectionMatrix()}
   };
@@ -287,7 +296,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       let press=!!input.press&&!S.was;S.was=!!input.press;pressed=press;
       // sitting: moving or pressing gets you up; a press that nothing else wants sits you down
       if(seats.seat){if(press||Math.hypot(input.mx||0,input.my||0)>0.35||input.jump){seats.stand(b);last.x=b.x;last.z=b.z;walker.pj=!!input.jump;o.snd('cabinCreak',{v:0.25})}press=pressed=false}
-      const free=!seats.seat&&!leaving&&!aloft()&&!atDoor()&&!atDial()&&!ride.near(S.yaw)&&!curious&&!events?.aimed&&!trade?.aimed&&!society?.aimed;
+      const free=!seats.seat&&!society?.list.id&&!leaving&&!aloft()&&!atDoor()&&!atDial()&&!ride.near(S.yaw)&&!curious&&!events?.aimed&&!trade?.aimed&&!society?.aimed;
       aimedSeat=(free||below()&&!seats.seat&&!leaving)&&b.y<walk.ground(b.x,b.z,b.y)+0.2?seats.near(b.x,b.z,Math.sin(S.yaw),-Math.cos(S.yaw),S.pitch,below()||C.P.civicAt(b.x,b.z)?b.y:undefined):null;
       if(press&&aimedSeat&&seats.sit(aimedSeat,b)){press=pressed=false;aimedSeat=null;o.snd('cabinCreak',{v:0.35})}
       if(!leaving){lookStep(S,dt,(input.lx||0)*zoom,(input.ly||0)*zoom,MOVE.roomPitch);
@@ -317,7 +326,9 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if((look-=dt)<0){look=0.25;S.ambience=soundscape();
       if(!A.watching&&!leaving){const e=(sight3||main).matrixWorld.elements;nature?.check(0.25,e[12],e[13],e[14],-e[8],-e[9],-e[10]);sight();if(!ring.done&&!below()&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
     voices(dt);folk(dt);
-    const label=A.watching?A.label||'':leaving?'':ride.label||(aimedSeat?(o.control?.('press')||'')+' sit':'');   /* sitting */o.hud(A.watching||label?'<small>'+label+'</small>':'');
+    const label=A.watching?A.label||'':leaving?'':ride.label||(aimedSeat?(o.control?.('press')||'')+' sit':'');   /* sitting */
+    const under=A.watching||label?'<small>'+label+'</small>':'';
+    if(A.watching||!society?.list.draw(o,under))o.hud(under);
   };
   // the time is everyone's (docs/multiplayer.md): the leader tells it every couple of seconds, whoever turns the dial tells where it leapt. An
   // older client only knows the dial's count.

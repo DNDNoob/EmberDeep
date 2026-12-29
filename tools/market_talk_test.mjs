@@ -34,7 +34,7 @@ assert.ok(made.short==='Widow Marrow'&&made.everyday.name.length&&made.about.len
 const crawler=R.newCrawler(mulberry32(3),{name:'Andy',race:'human',job:'bard'});crawler.made=true;
 const saved={bazaar:{v:1,crawler,discount:0}},said=[],events=[],asks=[],spoken=[];
 const fresh=()=>'w'+(++n)+'q';   // words no other line has, so nothing reads as a repeat
-let ai=true,notes=null,voice=null,playing=0,most=0,held=null,n=0;
+let ai=true,follow=null,listens=0,notes=null,voice=null,playing=0,most=0,held=null,n=0;
 const tick=()=>new Promise(r=>setTimeout(r,0));
 const fakeAsk=async body=>{asks.push(body);return ai?{line:'Stand-in: '+fresh()+' '+fresh()+' '+fresh()+' '+fresh()+'.'}:null};
 const speak=(id,line)=>{
@@ -47,7 +47,8 @@ let gems=30,hud='';
 const o={load:(k,d)=>saved[k]??d,save:(k,v)=>{saved[k]=JSON.parse(JSON.stringify(v))},say:t=>said.push(t),snd(){},hud:h=>{hud=h},
   spendGems:x=>{if(gems<x)return false;gems-=x;return true},rewardGems:x=>{gems+=x},gemCount:()=>gems,brain:()=>Promise.resolve(null),
   control:()=>'E',phoneApp(){},inputDevice:()=>'keyboard',roomPeers:()=>new Map(),roomEvent:(k,d)=>events.push([k,d]),
-  exchange:opts=>createExchange({...opts,ask:fakeAsk,notes:async()=>notes,speak,hush(){}}),
+  exchange:opts=>createExchange({...opts,ask:fakeAsk,notes:async()=>notes,speak,hush(){},choices:async()=>follow}),
+  speakRow:()=>({label:'Speak (hold C)',off:false}),listenOnce(){listens++},cancelListen(){},
   onVoice:v=>{voice=v;return ()=>{voice=null}}};
 const clears=[];
 const S=bazaarRoom({group:new THREE.Group(),scene:new THREE.Scene(),cam:new THREE.PerspectiveCamera(),renderer:null,o,A:{watching:false},finish(){},onClear:f=>clears.push(f),seed:7});
@@ -82,6 +83,16 @@ assert.ok(C().stats.typedLines===1&&C().stats.npcLines>=1,'the lines are counted
 assert.ok(events.filter(e=>e[0]==='say').length>=2,'both lines carry to others in the street');
 tell('x'.repeat(400));await settle();assert.equal(asks.at(-1).words.length,240,'typed words go up to 240 characters');
 
+// ---- three replies, Speak, then the text box; the AI's follow-ups take the ready ones' places
+{
+  const labels=()=>rows().map(r=>r[2]);
+  assert.equal(labels().findIndex(l=>l.startsWith('Speak'))+1,labels().findIndex(l=>l.startsWith('Say something')||l==='Send'),'Speak sits above the box');
+  choose('Speak');assert.equal(listens,1);
+  follow={text:'Is the cinnamon dear?\nI like it too.\nSave me a pinch!'};tell('And how is trade?');await settle(8);
+  assert.deepEqual(labels().slice(0,3),['Is the cinnamon dear?','I like it too.','Save me a pinch!']);
+  follow=null;tell('Is it far to the well?');await settle(8);
+  assert.ok(!labels().includes('I like it too.')&&labels().length>3,'ready ones again after new words');
+}
 // ---- no AI: her own line
 ai=false;
 tell('Do you have any family?');await settle();

@@ -425,8 +425,12 @@ Every named person can be talked with, through `src/conversation.js` (`docs/conv
   not through a store's wall, not a guard giving chase, nobody while flying. They stop, face the player and answer in turn. Unnamed passers-by
   don't answer. A question after news ("any news?", "heard anything?", "any rumors?") put to someone with an unheard story gets that story,
   and it goes in the journal. When nobody will talk (hated, or an enemy of the state), whoever was spoken to says so. Children are captions only.
-- **The talk button:** its steps as above (someone talked with on an earlier visit greets from what they remember), then the player asks one of
-  `suggest()`'s questions and they answer. Remarks in passing wait while anybody is talking.
+- **The talk button** (`replies.js`): they greet (the first time with their name and role; someone talked with on an earlier visit greets from
+  what they remember) and a reply list opens low on the screen: three replies (`docs/conversations.md`), then the topics that still have
+  something behind them ("Heard any news?": a story first, then the town's talk; "Tell me about yourself"; "Who do you know around here?"),
+  Speak, Say something… and Goodbye. The player keeps looking and walking: number keys, or arrows / d-pad and Use, or a tap; T types. It
+  shuts on Goodbye, Q / B (Esc too when the page gets it: with the mouse captured it pauses instead), walking off, a press toward something else, a chase or taking flight. The panel shows their latest line, so it
+  is not captioned too; others chiming in are. Nobody who refuses to talk gets a list. Remarks in passing wait while anybody is talking.
 - **Memory:** saved as `talk` beside gossip and reputation, the 60 most recent people actually talked with. What `/notes` finds goes the
   market's way: news into the web, facts onto the profile, and kind or rude words as a deed, once a person a visit.
 

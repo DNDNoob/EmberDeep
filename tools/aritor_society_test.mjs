@@ -33,7 +33,11 @@ function visit({saved=null,gems=10,posters=true,word=null}={}){
   V.S=createSociety({P,life,book,saved,rng:()=>V.dice??roll(),save:v=>V.saves.push(JSON.stringify(v)),say:(t,s)=>{assert.ok(t&&s>=2.5,'a line stays up: '+t);V.says.push(t)},snd:n=>V.sounds.push(n),
     purse:()=>V.gems,takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,name:()=>'Zed',put:(x,z,yaw)=>V.put={x,z,yaw},posters:V.posters,word});
   V.step=(me,n=1,ctx={})=>{for(let i=0;i<n;i++){show(me.x,me.z);V.S.update(DT,i?{...me,press:false}:me,{hour,...ctx})}};
-  V.press=(me,ctx)=>{V.says.length=0;V.step({...me,press:true},2,ctx);return V.says.join(' | ')};
+  // what is said, in captions and in the reply list's panel
+  const panel=()=>{const L=V.S.list;return L.id&&L.line?L.name+(L.sub?', '+L.sub:'')+': '+L.line:''};
+  V.press=(me,ctx)=>{V.says.length=0;V.step({...me,press:true},2,ctx);return [...V.says,panel()].filter(Boolean).join(' | ')};
+  // one row of the list chosen: 'news', 'about' or 'who'; '' when it has nothing left to give
+  V.ask=key=>{const L=V.S.list,i=L.rows().findIndex(r=>r.key===key);if(i<0)return '';V.says.length=0;L.choose(i);return [...V.says,panel()].filter(Boolean).join(' | ')};
   V.data=()=>JSON.parse(V.saves.at(-1));
   V.end=()=>V.S.dispose();
   return V;
@@ -51,9 +55,10 @@ function keeper(skip=0){
   const k=keeper(),V=visit();
   assert.equal(life.near(k.me.x,k.me.z,3).find(o=>o.id===k.life).person,k.id,'near() says who it is');
   const q=V.S.talkable(k.me);assert.equal(q.kind,'talk');assert.equal(q.o.person,k.id);
-  const heard=[];for(let i=0;i<6;i++)heard.push(V.press(k.me));
+  const heard=[V.press(k.me)];assert.equal(V.S.list.id,k.id,'the reply list opens');
+  for(const key of ['about','news','news','who','who'])heard.push(V.ask(key));
   assert.ok(heard[0].includes(book.people[k.id].short),'first: who they are');assert.ok(heard[0].includes(book.people[k.id].role),'and what');
-  assert.ok(heard.every(Boolean),'each press says something');assert.ok(new Set(heard).size>=4,'and goes on: '+heard.join(' / '));
+  assert.ok(new Set(heard.filter(Boolean)).size>=3,'and goes on: '+heard.join(' / '));
   assert.equal(V.data().gossip.met[k.id],1,'met once a visit');assert.ok(savedBook(V.data().book).people[k.id],'the save keeps them');
   // walking away starts over
   V.step(at(k.me.x+30,k.me.z),3);assert.ok(V.press(k.me).includes(book.people[k.id].short));assert.equal(V.data().gossip.met[k.id],1);
@@ -71,7 +76,7 @@ function keeper(skip=0){
 {
   const k=keeper(),V=visit();for(let i=0;i<6;i++)V.S.deed({kind:'kill',to:'captain',witnesses:['captain','post0','post1','post2','post3','post4']});
   assert.ok(V.S.rep.score('crawler')<=-60&&V.S.rep.wanted('crawler')===3);
-  const a=V.press(k.me),b=V.press(k.me);assert.ok(a&&b);assert.ok(!a.includes(book.people[k.id].role),'no introductions');assert.ok(!V.data().gossip.met[k.id]);
+  const a=V.press(k.me),b=V.press(k.me);assert.ok(a&&b);assert.equal(V.S.list.id,'','no list for them');assert.ok(!a.includes(book.people[k.id].role),'no introductions');assert.ok(!V.data().gossip.met[k.id]);
   console.log('  refusal ok:',a);V.end();
 }
 /* ---- alms ---- */
@@ -204,9 +209,9 @@ function crier(n=2){
 {
   const k=keeper(),word=crier(),V=visit({word});V.S.web.learn(k.id,{key:'ev-test',text:'A cart lost a wheel by the fountain'});
   V.dice=0.9999;
-  const said=[];for(let i=0;i<6;i++)said.push(V.press(k.me));
-  const news=said.filter(t=>/Have you heard\? Thing/.test(t));assert.equal(news.length,2,'one a press, two in all: '+said.join(' / '));
-  assert.ok(news[0].endsWith(book.people[k.id].name+': "Have you heard? Thing 1 from '+k.id+'." (Added to your journal.)'),news[0]);assert.ok(!news[1].includes('journal'),news[1]);
+  const said=[V.press(k.me)];for(let i=0;i<5;i++)said.push(V.ask('news'));
+  const news=said.filter(t=>/Have you heard\? Thing/.test(t));assert.equal(news.length,2,'one each time asked, two in all: '+said.join(' / '));
+  assert.ok(news[0].startsWith(book.people[k.id].name)&&news[0].endsWith(': "Have you heard? Thing 1 from '+k.id+'." (Added to your journal.)'),news[0]);assert.ok(!news[1].includes('journal'),news[1]);
   const at_=said.findIndex(t=>t.includes('Thing 2')),gossip=said.findIndex(t=>t.includes('A cart lost a wheel'));
   assert.ok(at_>=0&&gossip>at_,'then the town\'s own news: '+said.join(' / '));
   assert.ok(word.talk.some(([text,id])=>id===k.id&&said[gossip].includes(text)),'written down exactly as told, with who told it: '+JSON.stringify(word.talk));
@@ -215,7 +220,7 @@ function crier(n=2){
   const w2=crier(),W=visit({word:w2});for(let i=0;i<2;i++)W.S.deed({kind:'rob',to:'captain',witnesses:['captain','post0','post1','post2','post3','post4']});
   assert.ok(W.S.rep.score('crawler')<=-25&&W.S.rep.wanted('crawler')<3,'cold, and not yet refused: '+W.S.rep.score('crawler'));
   W.S.web.learn(k.id,{key:'ev-test',text:'A cart lost a wheel by the fountain'});
-  for(let i=0;i<6;i++){const t=W.press(k.me);assert.ok(!/Have you heard|cart lost/.test(t),t)}assert.ok(!w2.got.length&&!w2.talk.length);W.end();
+  W.press(k.me);assert.ok(!W.S.list.rows().some(r=>r.key==='news'),'no news row for the cold');for(let i=0;i<3;i++){const t=W.press(k.me);assert.ok(!/Have you heard|cart lost/.test(t),t)}assert.ok(!w2.got.length&&!w2.talk.length);W.end();
   // an older save's keepers no longer hold the market's talk
   const O=visit();O.S.web.learn(k.id,{key:'3:war_maja:2:on',text:'Old war talk'});O.S.web.learn(k.id,{key:'ev-ball-1',text:'A game'});O.end();
   const N=visit({saved:O.data()});assert.deepEqual(Object.values(N.S.web.G.news).map(q=>q.k).filter(q=>/^\d|^ev-ball/.test(q)),['ev-ball-1']);N.end();
@@ -226,7 +231,7 @@ function crier(n=2){
   const k=keeper(),tie=book.ties.find(t=>t.a===k.id||t.b===k.id),via=tie.a===k.id?tie.b:tie.a;let told=null;
   const word={ask:id=>told?null:{story:1,line:'Somebody told me this. Thing.',via},told:(st,id,v)=>{told=[st,id,v];return ''},town:()=>{}};
   const V=visit({word});V.dice=0.9999;const key=k.id<via?k.id+'|'+via:via+'|'+k.id;
-  assert.ok(!V.S.web.G.ties[key]);for(let i=0;i<4&&!told;i++)V.press(k.me);
+  assert.ok(!V.S.web.G.ties[key]);V.press(k.me);V.ask('news');
   assert.deepEqual(told,[1,k.id,via]);assert.equal(V.data().gossip.ties[key],1,'the web grows');V.end();
   console.log('  a tie from a story ok');
 }

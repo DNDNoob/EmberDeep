@@ -46,6 +46,24 @@
   #roomHud .bz-narr>i{display:block;font-style:normal;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#d8b070}
   #roomHud .bazaar-panel .bz-say{display:block;width:100%;box-sizing:border-box;margin:4px 0 2px;padding:7px 10px;border:1px solid #c89a50;border-radius:6px;background:#120c07;color:#fff2d6;font:inherit;pointer-events:auto}
   #roomHud .bazaar-panel [data-say]{margin:4px 6px 0 0;padding:9px 16px;pointer-events:auto;border:1px solid #6b5a48;border-radius:6px;background:#3a2c1f;color:#fff2d6;font:inherit;cursor:pointer}
+  /* the reply list (src/talk-list.js): low and narrow, clear of the crosshair */
+  #roomHud .talk-list{position:fixed;left:50%;bottom:calc(8px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(92vw,460px);max-height:45vh;overflow-y:auto;box-sizing:border-box;padding:8px 11px 6px;text-align:left;border:1px solid #8a6a40;border-radius:9px;background:#1e140ce0;color:#f0e0c4;font-size:14px;line-height:1.35;letter-spacing:.01em;text-shadow:none;pointer-events:auto}
+  #roomHud .talk-list .tl-head b{font-size:16px;color:#ffd27a}
+  #roomHud .talk-list .tl-head i{font-size:12px;color:#b8a080}
+  #roomHud .talk-list p{margin:3px 0}
+  #roomHud .talk-list .tl-you{color:#9fe0a0;font-size:12px}
+  #roomHud .talk-list .tl-line{font-style:italic;color:#ffe9c4}
+  #roomHud .talk-list .tl-think{font-style:italic;color:#d8b878}
+  #roomHud .talk-list .tl-rows{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-top:4px}
+  #roomHud .talk-list [data-room-choice]{width:100%;max-width:none;margin:0;padding:3px 9px;text-align:left;font-size:13px}
+  #roomHud .talk-list .tl-wide{grid-column:1/-1}
+  #roomHud .talk-list .tl-off{opacity:.45}
+  #roomHud .talk-list .tl-say{display:block;width:100%;box-sizing:border-box;margin:4px 0 2px;padding:5px 9px;border:1px solid #c89a50;border-radius:6px;background:#120c07;color:#fff2d6;font:inherit}
+  #roomHud .talk-list small{display:block;margin-top:3px;font-size:11px;text-align:center}
+  @media(max-height:520px){#roomHud .talk-list{font-size:12px;width:min(94vw,700px);max-height:47vh}#roomHud .talk-list p{margin:1px 0}#roomHud .talk-list .tl-rows{grid-template-columns:repeat(3,1fr)}#roomHud .talk-list .tl-wide{grid-column:auto}#roomHud .talk-list [data-room-choice]{padding:1px 7px;font-size:11px}#roomHud .talk-list small{display:none}}
+  /* while it is open, others' captions sit above the view */
+  body:has(#roomHud .talk-list) #toast{bottom:auto;top:15%;font-size:18px}
+  body:has(#roomHud .talk-list) #earLine{display:none}
   #roomHud .bazaar-panel .bz-think{display:block;color:#d8b878;font-style:italic}
   /* the carnival (src/carnival/hud.js) */
   #roomHud .carn-purse{position:fixed;left:calc(14px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));display:flex;gap:8px;font-size:16px;font-weight:700;letter-spacing:.02em}

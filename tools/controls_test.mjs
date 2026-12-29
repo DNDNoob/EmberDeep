@@ -183,6 +183,15 @@ if(!process.env.SCENES){
       c.dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}));tick(1)});
     check(await d.evaluate(()=>__game.roomInput().press),'room: a click while the pointer is captured still presses');
     await d.evaluate(()=>{window.dispatchEvent(new MouseEvent('mouseup',{button:0}));delete document.pointerLockElement;tick(1)});
+    // a reply list open in a room takes Q to shut itself; the room's `alternate` (also Q) must not see that press
+    const q=await d.evaluate(()=>{
+      const g=__game,S=g.ROOMS.state(),send=t=>window.dispatchEvent(new KeyboardEvent(t,{code:'KeyQ',key:'q',bubbles:true,cancelable:true}));
+      let open=true;S.listKey=e=>{if(!open||e.code!=='KeyQ')return false;open=false;return true};
+      send('keydown');const taken=!open&&!g.roomInput().alternate;send('keyup');
+      send('keydown');const after=g.roomInput().alternate;send('keyup');delete S.listKey;
+      return {taken,after}});
+    check(q.taken,'room: Q that shuts a reply list is not also alternate');
+    check(q.after,'room: Q is alternate again once the list is shut');
     const typed=await d.evaluate(()=>{
       const out={};
       for(const [name,make] of Object.entries({textarea:()=>document.createElement('textarea'),select:()=>document.createElement('select'),

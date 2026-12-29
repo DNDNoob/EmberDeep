@@ -15,6 +15,8 @@
      const talk=createExchange({
        ask:(body,{signal})=>askTalk(body,signal),        // the /talk ask (brainPost or askInBrowser): {line} or null
        notes:(body,{signal})=>askNotes(body,signal),     // optional: the /notes ask, run behind the last line
+       choices:(body,{signal})=>askChoices(body,signal), // optional: the /choices ask ({text} or null), run before /notes
+       onChoices:({id,list})=>{...},                     // up to 3 things to say back to the first answer (mergeChoices)
        speak:(id,line,{person,ai})=>speak(line,{...}),   // a handle {done:Promise, duration, stop()} or null when silent
        hush:id=>stopSpeaker(voiceOf(id)),                // stop that voice, also one still loading
        memory:id=>save.memories[id]??=newMemory(),       // the same object each time; the exchange writes to it
@@ -29,7 +31,7 @@
 
    PIECES: EVERYDAY, CATEGORIES, cleanWords, cleanName, categoryOf, everydayFor, factsFor, fallbackLine, talkRequest,
    notesRequest, cleanReply, repeats, stripRepeats, converse, validRemember, selfStatements, wordWarmth, newMemory, cleanMemory,
-   noteTurn, applyNotes, remembered, suggest, greeting, planReplies, createExchange. */
+   noteTurn, applyNotes, remembered, suggest, choicesRequest, cleanChoices, mergeChoices, greeting, planReplies, createExchange. */
 
 import {hashStr} from './lib/rng.js';
 
@@ -443,20 +445,81 @@ export function remembered(memory,words,now=0){
 }
 
 /* ---------- what the player could say, and how they are greeted ---------- */
+// answers to a question they just asked: yes or no for one that can be answered so, else something open
+const YESNO=/^\W*(?:(?:so|and|but|oh|well|hey|now)\W+)*(?:do|does|did|are|is|am|was|were|have|has|had|can|could|will|would|should|shall|may|might|isnt|arent|dont|doesnt|didnt|havent|wont|cant)\b/i;
+const ANSWERS={
+  yes:['Yes, I think so.','Yes, I do.','I would say so.','Yes, a little.'],
+  no:['Not really.','No, not me.','I do not think so.','Not so much, no.'],
+  open:['I am not sure.','It is hard to say.','I have not thought about it.','That is a long story.'],
+  back:['Why do you ask?','What do you think?','What about you?','What makes you ask?'],
+};
+// the question their last line ends in, or ''
+const questionIn=line=>{const q=sentences(line).at(-1)||'';return /\?["”')\s]*$/.test(q)?q.replace(/^["“\s]+/,'').replace(/['’]/g,''):''};
 const SUGGEST=['food','fear','home','family','work','rest','joke','weather','dreams','dislikes','friends','past','howareyou','bored','likes'];
 // three things to say next: [{label (the whole sentence), cat}]
 export function suggest(persona,memory,rng=Math.random){
   const pick=a=>a[Math.min(a.length-1,Math.floor(rng()*a.length))];
   const out=[],used=new Set(),add=(label,c)=>{if(label&&!used.has(c)&&!out.some(o=>o.label===label)){used.add(c);out.push({label,cat:c})}};
   const last=npcLines(memory,1)[0],asked=arr(memory?.log).filter(h=>h?.who==='crawler').map(h=>h.text);
+  const fresh=list=>list.filter(x=>!asked.slice(-6).some(a=>same(a,x))&&!out.some(o=>o.label===x));
+  const answer=kind=>{const pool=fresh(ANSWERS[kind]);if(pool.length)out.push({label:pick(pool),cat:'answer'})};
+  const question=last?questionIn(last):'';
+  if(question){
+    // answers first, then one thing more to talk about
+    if(YESNO.test(question)){answer('yes');answer(rng()<0.6?'no':'back')}else{answer('open');answer('back')}
+  }
   if(last){
     const about=arr(memory?.log).filter(h=>h?.who==='crawler').at(-1)?.text,c=categoryOf(about);
     const more=(EVERYDAY[c]?.more||[]).filter(m=>!asked.some(a=>same(a,m)));
-    add(more.length?pick(more):'Tell me more about that.',c||'more');
+    const follow=more.length?pick(more):fresh(['Tell me more about that.'])[0];
+    if(follow)add(follow,c||'more');
   }else if(arr(memory?.about).length)add('Do you remember what I told you?','memory');
   // the least asked first, in a random order among equals
   const order=SUGGEST.filter(c=>!used.has(c)).map(c=>[int(memory?.asked?.[c],0,999),rng(),c]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
-  for(const [,,c] of order){if(out.length>=3)break;add(pick(EVERYDAY[c].ask),c)}
+  for(const [,,c] of order){if(out.length>=3)break;const pool=fresh(EVERYDAY[c].ask);if(pool.length)add(pick(pool),c)}
+  for(const [,,c] of order){if(out.length>=3)break;add(pick(EVERYDAY[c].ask),c)}   // everything has been said lately
+  return out.slice(0,3);
+}
+
+/* ---- follow-ups the AI writes (src/ai/brain-prompts.js choicesAsk) ---- */
+export const CHOICE_MAX=70;
+// the /choices body: what they just said, and what the player had said to get it
+export const choicesRequest=({persona,player,line,words}={})=>({name:clip(persona?.name,40),short:clip(persona?.short,40),
+  player:{name:playerName(player)},line:cleanWords(line,LINE_MAX),words:cleanWords(words)});
+const MARK=/^\s*(?:(?:[-*•–—+>#]+|\(?\d{1,2}\s*[.):\]]|\(?[a-cA-C][.)]|(?:line|option|reply|choice)\s*\d*\s*[:.)\-–—])\s*)+/i;
+const TAG=/^\s*(?:question|asks?|answers?|agree[sd]?|disagrees?|friendly|funny|joke|follow[- ]?up)(?:\s*\/\s*\w+)*\s*:\s*/i;
+// the model talking about the lines instead of giving them
+const ABOUT_LINES=/:\s*$|^(?:here(?:'s| are| is)\b|(?:sure|okay|certainly)\b.{0,20}\bhere\b|(?:asks|says|replies|responds|answers|agrees|disagrees)\b|you (?:could|can|might) (?:say|ask)\b)/i;
+// up to 3 things the player could say, from what the model wrote (text, one per line) or a list
+export function cleanChoices(textOrList,{persona,player,line,said}={}){
+  const who=playerName(player)||'Player',them=[persona?.short,persona?.name].map(x=>clip(x,40)).filter(x=>x.length>1&&x.toLowerCase()!==who.toLowerCase());
+  const theirs=them.length?new RegExp('^\\s*[*"“]*(?:'+them.map(escRe).join('|')+')(?:\\s+(?:says|answers|replies))?\\s*:','i'):null;
+  const mine=new RegExp('^\\s*[*"“]*(?:'+[who,'me','you','i','player','crawler','user'].map(escRe).join('|')+')\\s*:\\**\\s*','i');
+  const rows=Array.isArray(textOrList)?textOrList:typeof textOrList==='string'?textOrList.slice(0,2000).replace(/<think>[\s\S]*?(?:<\/think>|$)/g,' ').split(/\r?\n+|\s+(?=\d[.)]\s)/):[];
+  const out=[],earlier=arr(said).filter(x=>typeof x==='string'&&x);
+  for(const raw of rows){
+    if(out.length>=3)break;
+    if(typeof raw!=='string')continue;
+    let t=raw.replace(/\*\*/g,'').trim().replace(MARK,'').replace(/^["“\s]+/,'').replace(MARK,'');
+    if(theirs?.test(t))continue;
+    t=t.replace(mine,'').replace(TAG,'').trim();
+    if(!t||ABOUT_LINES.test(t.replace(/["“”]/g,'')))continue;
+    t=cleanReply(t,{name:who,player:them[0]}).replace(MARK,'').trim();
+    if(t.length<3||t.length>CHOICE_MAX||sentences(t).length>2||!/\p{L}/u.test(t)||ABOUT_LINES.test(t))continue;
+    if(out.some(x=>same(x,t))||earlier.some(x=>same(x,t))||repeats(t,earlier)||line&&(same(line,t)||echoes(t,line)||repeats(t,[line])))continue;
+    out.push(t);
+  }
+  return out;
+}
+// the replies on screen once the AI's have come: theirs, topped up to as many as were shown. keep: the row the player has moved to
+// since the list appeared (or -1), whose words must not change under them
+export function mergeChoices(shown,ai,{keep=-1}={}){
+  const now=arr(shown),held=keep>=0&&keep<now.length?now[keep]:null,pool=[...arr(ai),...now].filter(Boolean),out=[];
+  for(let i=0;i<now.length;i++){
+    if(i===keep&&held!=null){out.push(held);continue}
+    const next=pool.find(s=>!(held!=null&&same(s,held))&&!out.some(x=>same(x,s)));
+    out.push(next??now[i]);
+  }
   return out;
 }
 const VERBS={has:'have',is:'are',was:'were',does:'do',goes:'go'};
@@ -541,7 +604,7 @@ export function planReplies({words,people,lastWith,now=0,rng=Math.random}={}){
 // how long a line takes to read when nothing speaks it, in ms
 export const readTime=line=>Math.round(1000*Math.max(2,Math.min(9,1.2+0.32*wordsOf(line).length)));
 export function createExchange({ask,notes,speak,hush,memory,player,scene,extra,now=()=>Date.now(),rng=Math.random,
-  setTimer=(f,ms)=>setTimeout(f,ms),clearTimer=t=>clearTimeout(t),onLine,onState,onNotes,askLimit=30000,speakLimit=20000}={}){
+  setTimer=(f,ms)=>setTimeout(f,ms),clearTimer=t=>clearTimeout(t),onLine,onState,onNotes,choices,onChoices,askLimit=30000,speakLimit=20000}={}){
   const own=new Map(),memoryOf=id=>memory?memory(id):own.get(id)||(own.set(id,newMemory()),own.get(id));
   let run=0,turn=null,voice=null,lastWith=null;
   const turns=new Map();   // lines said per character (the saved log is too short to count with)
@@ -563,7 +626,7 @@ export function createExchange({ask,notes,speak,hush,memory,player,scene,extra,n
   function drop(){
     run++;
     const t=turn;turn=null;
-    if(t){for(const s of t.plan)s.ac.abort();t.notes.abort()}
+    if(t){for(const s of t.plan)s.ac.abort();t.notes.abort();t.follow.abort()}
     silence();
   }
   // the line for one speaker (never spoken here)
@@ -616,6 +679,18 @@ export function createExchange({ask,notes,speak,hush,memory,player,scene,extra,n
     if(kept.remember)for(const o of t.plan)if(o!==s&&o.spoke)keepFact(memoryOf(o.id),kept.remember,who);
     if(got||kept.remember||kept.warmth)tell(onNotes,{id:s.id,...kept});
   }
+  // what the player could say back to the first answer: never awaited, and nothing happens when there is none
+  function followUps(t,first){
+    if(!choices||t.followed||t.run!==run||!first||first.s.ac.signal.aborted)return;
+    t.followed=first.s.id;
+    const {s,line}=first,persona=s.person.persona||s.person,who=player?.(),signal=t.follow.signal;
+    const said=arr(memoryOf(s.id).log).filter(h=>h?.who==='crawler').slice(-6).map(h=>h.text);
+    void within(Promise.resolve().then(()=>choices(choicesRequest({persona,player:who,line,words:t.words}),{signal})),askLimit,signal).then(r=>{
+      if(signal.aborted||t.run!==run)return;
+      const got=r.value,list=cleanChoices(got?.text??got?.choices??got,{persona,player:who,line,said});
+      if(list.length)tell(onChoices,{id:s.id,list});
+    });
+  }
   async function play(t){
     const mine=()=>t.run===run,plan=t.plan;
     let heard=null,first=null,ahead=null,noted=false;
@@ -636,12 +711,15 @@ export function createExchange({ask,notes,speak,hush,memory,player,scene,extra,n
       first??={s,line:got.line};
       heard={name:clip(s.person.short||s.person.name,40),text:got.line};
       const next=plan.slice(i+1).find(x=>!x.ac.signal.aborted);
-      if(next)ahead={s:next,heard,got:fetchLine(t,next,heard)};
-      else note();
+      if(next){
+        ahead={s:next,heard,got:fetchLine(t,next,heard)};
+        // the turn's lines are all fetched once the last one is
+        if(!plan.slice(plan.indexOf(next)+1).some(x=>!x.ac.signal.aborted))void ahead.got.then(()=>followUps(t,first));
+      }else{followUps(t,first);note()}
       await spoken;
       if(mine()&&lastWith?.id===s.id)lastWith={id:s.id,at:now()};
     }
-    if(mine()){note();tell(onState,'idle',null)}
+    if(mine()){followUps(t,first);note();tell(onState,'idle',null)}
     }finally{
       // talked over: what was said to them is still theirs to remember
       if(!mine()){first??={s:plan[0],line:''};note()}
@@ -658,13 +736,14 @@ export function createExchange({ask,notes,speak,hush,memory,player,scene,extra,n
         noteTurn(m,'crawler',said,at);
         return {id,why,person,before,ac:new AbortController(),spoke:false};
       });
-      const t=turn={run,words:said,at,plan,notes:new AbortController()};
+      const t=turn={run,words:said,at,plan,notes:new AbortController(),follow:new AbortController(),followed:null};
       const done=play(t).catch(e=>{console.warn(e);if(t.run===run){silence();tell(onState,'idle',null)}}).finally(()=>{if(turn===t)t.over=true});
       return {plan:plan.map(({id,why,person})=>({id,why,person})),done};
     },
     // someone walks off, or out of the scene: their line is dropped and the next one goes on
     leave(id){
       if(lastWith?.id===id)lastWith=null;
+      if(turn?.followed===id)turn.follow.abort();
       for(const s of turn?.plan||[])if(s.id===id)s.ac.abort();
       if(voice?.id===id)silence();
     },

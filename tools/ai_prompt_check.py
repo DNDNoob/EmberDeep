@@ -43,16 +43,26 @@ qs['talks']=[plain,dict(plain,again=True,secret='I cannot read.',keeps=False,lan
   dict(plain,story='s '*600,knows='k '*600,manner='m '*200,history=[{'who':'npc' if i%2 else 'crawler','text':(str(i)+' word ')*40} for i in range(12)]+[{'who':'npc','text':'end'}])]
 qs['notes']=[{'name':'Gorrum','short':'Gorrum','player':{'name':'Andy'},'words':'I have a sister named Mia who bakes','line':'Bread! I like your sister already.'},{'name':'Ossi','words':'hi'}]
 for q in qs['talks']:b.talk(q)
+qs['choices']=[{'name':'Gorrum Ironhand','short':'Gorrum','player':{'name':'Andy'},'line':'Bread! Do you like "bread"?','words':'What do you eat?'},{'name':'Ossi','line':'Spices  today.'},
+  {'name':'Ossi','short':'Ossi','player':{'name':'Andy "the\nbrave":'},'line':'l '*400,'words':'w '*400}]
+said=len(texts)
+for q in qs['choices']:b.choices(q)
+chosen=texts[said:];del texts[said:]
 js=subprocess.run(['node','-e','''
 import("./src/ai/brain-prompts.js").then(m=>{const q=JSON.parse(process.argv[1]);
 const out=[...q.langs.map(x=>m.npcAsk(x)),...q.gossips.map(x=>m.npcAsk(x)),...q.forges.map(x=>m.forgeAsk(x)),m.forgeAsk(q.forge),m.npcAsk(q.npc),m.systemAsk(q.system),m.systemAsk({question:'?',facts:[]}),m.riddleAsk(q.riddle),m.judgeAsk(q.judge),m.pickAsk(q.pick)].map(a=>[a.prompt,a.schema,a.temperature,a.maxTokens]);
 console.log(JSON.stringify({out,talks:q.talks.map(x=>m.talkAsk(x)).map(a=>[a.messages,a.temperature,a.topP,a.presence,a.maxTokens]),
-  notes:q.notes.map(x=>m.notesAsk(x)).map(a=>[a.prompt,a.schema,a.temperature,a.maxTokens])}))})''',json.dumps(qs)],capture_output=True,text=True,check=True).stdout
+  notes:q.notes.map(x=>m.notesAsk(x)).map(a=>[a.prompt,a.schema,a.temperature,a.maxTokens]),
+  choices:q.choices.map(x=>m.choicesAsk(x)).map(a=>[a.messages,a.temperature,a.topP,0,a.maxTokens])}))})''',json.dumps(qs)],capture_output=True,text=True,check=True).stdout
 js=json.loads(js);bad=False
 for i,(mine,theirs) in enumerate(zip(texts,js['talks'])):
     ok=mine==theirs;print(f'talk {i}','same' if ok else 'DIFFERENT');bad=bad or not ok
     if not ok:print(json.dumps(mine,indent=1),json.dumps(theirs,indent=1))
 bad=bad or len(texts)!=len(qs['talks'])
+for i,(mine,theirs) in enumerate(zip(chosen,js['choices'])):
+    ok=mine==theirs;print(f'choices {i}','same' if ok else 'DIFFERENT');bad=bad or not ok
+    if not ok:print(json.dumps(mine,indent=1),json.dumps(theirs,indent=1))
+bad=bad or len(chosen)!=len(qs['choices'])
 first=len(seen)
 for q in qs['notes']:b.notes(q)
 for i,(mine,theirs) in enumerate(zip(seen[first:],js['notes'])):

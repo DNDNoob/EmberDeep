@@ -170,7 +170,7 @@ class ChatModel{
         line:opts.onLine&&(text=>{if(opts.onLine(text))this.w.postMessage({type:'stop',id})}),start:arm});
     });
     this.w.postMessage({type:'chat',id,model,messages,schema:opts.schema,temperature:opts.temperature,maxTokens:opts.maxTokens,
-      topP:opts.topP,presence:opts.presence,seed:opts.seed,repetition:opts.repetition,firstLine:!!opts.onLine});
+      topP:opts.topP,presence:opts.presence,rank:opts.rank,seed:opts.seed,repetition:opts.repetition,firstLine:!!opts.onLine});
     try{
       const r=await reply;
       if(!r.stopped)this.ladder.timed(r.timing,fresh);
