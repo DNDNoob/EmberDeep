@@ -599,7 +599,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     const k=1-Math.exp(-(dt||0)*1.5),ease=(u,v)=>{u.value+=(v-u.value)*(dt>0.5?1:k)};
     ease(materials.U.uShutter,shade);ease(uni.uGush,0.2+0.8*gush);ease(uni.uMist,mist);ease(uni.uShut,shade);
     uni.uTime.value=time;uni.uGlow.value=materials.U.uGlowK.value;uni.uTide.value=tide;
-    uni.uAir.value.setRGB(0.75,0.8,0.86).multiplyScalar(1-0.92*night).add(tmpColor.setRGB(0.02,0.018,0.035).multiplyScalar(night));
+    uni.uAir.value.setRGB(0.75,0.8,0.86).multiplyScalar(1-0.98*smoothstep(0,0.85,night)).add(tmpColor.setRGB(0.02,0.018,0.035).multiplyScalar(night));
     for(const j of jets){const s=0.25+0.95*(uni.uGush.value-0.2)/0.8;if(Math.abs(j.scale.y-s)>0.005){j.scale.set(0.75+0.25*s,s,0.75+0.25*s);j.updateMatrix();j.matrixWorldNeedsUpdate=true}}
     if(Math.abs(dark-night)>0.0004||night!==dark&&(night===0||night===1)){dark=night;for(const o of chunks.values())if(o.night)cover(o)}
     for(const o of chunks.values()){const u=o.full.userData;if(u.plain&&o.full.boundingBox)o.main.geometry=o.full.boundingBox.distanceToPoint(eye)<NEAR_PROPS+(o.main.geometry===o.full?8:0)?o.full:u.plain}

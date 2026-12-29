@@ -26,6 +26,7 @@ Outside the square everything is lake or backdrop.
 | `sacred.js` | The art of the temples, painted at load time in slices: the gods' windows, the sky vault and dome, the Origin relief, the Koshid friezes. Two atlases |
 | `palace-front.js` | The palace's stair, terrace and doors as something to walk on; the rest of the palace stays solid |
 | `indoors.js` | What is left out while the eye is inside a store or home: the city but for what shows through the front openings, people out there, most shadow redraws |
+| `shade.js` | Before each shadow map is drawn, hides the instanced trees and people that have nobody within it |
 | `houses.js` | Ordinary buildings: detailed ones for near chunks, instanced ones for everything farther. In a near chunk the small things are drawn within 42 m and the middling ones (`k.mid`) within 115 m (High). `sideWorks` dresses the side and back walls by quarter, `TRADES` says what a quarter's shops deal in |
 | `stream.js` | Which chunk is at which level, what to build next, within a time budget. Pure logic plus callbacks |
 | `land.js` | The hills, and how the city is cut into them: graded streets, level lots, stair lanes, terraces. Pure |
@@ -279,6 +280,8 @@ never writes.
 - **Inside the city** a `skyAtTime` state is passed round every frame (`W.state`): `hour` for whatever keeps hours, and continuous `night`,
   `lamp`, `crowd`, `mist`, `gush`, `shade`, `tide`, `eclipse` for what should ease. `total` is the total dark: walkers, guards and carts stop and
   people look up. `jumps` counts leaps, after which the street may change at once; otherwise nobody appears or vanishes in view.
+- **As night falls:** stall covers are drawn over one by one between `night` 0.64 and 0.94 (`drawCover` in `aritor-props.js`, run by `places.js`); a stall's
+  price slate is laid down and taken in (`slates.js`); guards fetch and put away their lanterns out of view, and the light at their feet follows `lamp`.
 - **The dial** (`nextHour`): on to the next named hour, never back; its Eclipse step goes to the next winter month's eclipse, and Midday after it
   to the 16th of the next summer month. Time runs on from there. It never stops at Morning.
 - **The sky** (`world.js`): numbers follow every frame. The painted panorama is repainted a few tiles a frame for about 9 seconds ahead and
