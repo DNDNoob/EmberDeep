@@ -2,7 +2,7 @@
 // no partitions, water running under it and past one's feet, a roof open to the sky, a basin to wash in. Three plans: `grand` (a portico, a
 // court with a fountain, a hall each side), `street` (a lobby with a trough, two halls behind) and `small` (two halves under one lean roof,
 // the trough outside between the doors). Women to the left as one comes in, men to the right. They have no doors to open and nobody
-// undresses: people sit in their robes and talk. A site is one row of SITES at the bottom.
+// undresses: people sit in their robes and talk. A site is one row of the list at the bottom.
 import {latrineKit,seatsOf,SEAT} from '../../assets/aritor-latrine-kit.js';
 import {bathKit} from '../../assets/aritor-bath-kit.js';
 import {kit} from '../../assets/aritor-civic-kit.js';
@@ -35,13 +35,13 @@ function hall({x0,x1,z0,z1},{on,f,people,theme,seed,H,end}){
 const scrawl=(side,at,t,y,text,o)=>({k:'scrawl',...(side==='w'?{x:at+0.035,z:t,yaw:-PI/2}:side==='e'?{x:at-0.035,z:t,yaw:PI/2}:side==='s'?{x:t,z:at-0.035,yaw:0}:{x:t,z:at+0.035,yaw:PI}),y,t:text,...o});
 const door=(x,z,axis,w,h,o)=>({x,z,axis,w,h,t:0.5,arch:true,...o});
 const slot=(x,z,axis,w,sill,head,o)=>({x,z,axis,w,sill,head,t:0.5,...o});
-const base=(o)=>({see:'all',light:1,wmat:0,floor:'marble',...o});
-// what an attendant says of the work, and what is said on the bench (people/passers.js)
+const base=(o)=>({see:'open',light:1,wmat:0,floor:'marble',...o});
+// what is said in there (def.words, people/passers.js placeTalk): overheard by whoever is near, and a line of it known by each when talked to
 const TALK={
-  servant:{role:['the attendant here|the keeper of these benches'],work:'I mop, I fill the lamps, and I hear everything. A good clean floor makes people talk.',
+  servant:{role:'the attendant here',work:'I mop, I fill the lamps, and I hear everything. A good clean floor makes people talk.',
     lines:['Mind the wet patch. That is not a figure of speech.','Everybody sits down the same way. I have seen judges do it.','The water runs day and night. So do I, some weeks.','A coin in the bowl keeps the lamps lit.','I know who is getting married before they do.','Wash your hands. I am not asking.']},
-  bench:['I only came in for a moment. That was this morning.','You will not hear better news in the Public Square. You will hear it sooner, too.','Sit, sit. There is no bad seat, only a cold one.','My father and I had our longest talks right here.','The marble is warmest in the afternoon. I plan my day by it.','I always take the third seat. People know to leave it.','If you want to know what bread will cost, ask here. The bakers all come in at noon.','Two neighbors made peace on this bench last week. Nobody storms out of here in a hurry.','I heard that same story yesterday, two seats down. It had grown by the time it got to me.','Peaceful, the water. You could nearly forget where you are.'],
-  wait:['Take your time in there. No, really. I am only the next one.','It is always the busy hour when I come by.','They are not even sitting. They are talking.'],
+  bench:{lines:['I only came in for a moment. That was this morning.','You will not hear better news in the Public Square. You will hear it sooner, too.','Sit, sit. There is no bad seat, only a cold one.','My father and I had our longest talks right here.','The marble is warmest in the afternoon. I plan my day by it.','I always take the third seat. People know to leave it.','If you want to know what bread will cost, ask here. The bakers all come in at noon.','Two neighbors made peace on this bench last week. Nobody storms out of here in a hurry.','I heard that same story yesterday, two seats down. It had grown by the time it got to me.','Peaceful, the water. You could nearly forget where you are.']},
+  wait:{lines:['Take your time in there. No, really. I am only the next one.','It is always the busy hour when I come by.','They are not even sitting. They are talking.']},
 };
 
 /* ---------- a portico, a court, a hall to each side ---------- */
@@ -151,7 +151,7 @@ function small({id,name,stone,trim,theme,floor,marks,seed,lines}){
       {k:'tipbowl',x:1.3,z:-2.75,out:true},{k:'mop',x:3.75,z:-2.75,out:true},{k:'herbs',x:-1.35,z:-2.75,s:1.15,out:true},{k:'herbs',x:-3.7,z:-2.75,s:1.3,out:true}],
     perches:[...L.perches,...R.perches],
     spots:[...L.spots,...R.spots,S('lean',-3.55,-3.35,0.3,'sailor',SOME,{out:true,say:'wait'}),S('sweep',1.35,-3.55,0.5,'servant',ALWAYS,{out:true})],
-    lamps:[[-0.55,2.15,0.6,0.9],[0.55,2.15,0.6,0.9],[-3.35,2.15,0.5,0.8],[3.35,2.15,0.5,0.8]],yardlamps:[[0,2.6,-2.9,0.8]],
+    lamps:[[-0.55,2.15,0.6,0.9],[0.55,2.15,0.6,0.9],[-3.35,2.15,0.5,0.8],[3.35,2.15,0.5,0.8]],yardlamps:[[-2.45,2.1,-3.1,0.6],[2.45,2.1,-3.1,0.6]],
     *exterior(X,lod){
       const {k,B}=X,F=-2.4;k.win(null);yield*tiledRim(X,open,3.45,lod);yield;
       // the lean roof over the trough and the doors, on two posts of cypress
@@ -159,7 +159,7 @@ function small({id,name,stone,trim,theme,floor,marks,seed,lines}){
       if(lod>1)return;
       X.sign(0,2.32,F-0.28,'restroom');emblem(X,0,3.62,F-0.23,0.28,lod);if(lod)return;
       for(const [a,b] of [[-4.22,-3.28],[-1.62,1.62],[3.28,4.22]]){B.paint(trim,0.9);k.box(a,0.5,F-0.03,b,1.1,F,{faces:'n'})}
-      X.lantern(0,2.12,F-0.72);yield;pipe(X,4.26,0.3,lod)}};
+      for(const x of [-2.45,2.45])X.lantern(x,2.12,F-0.72);yield;pipe(X,4.26,0.3,lod)}};
 }
 
 /* ---------- what the three have outside ---------- */

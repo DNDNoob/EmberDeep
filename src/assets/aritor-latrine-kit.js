@@ -48,21 +48,22 @@ const flame=(B,x,y,z)=>{B.glow([1,0.5,0.1]).ball(x,y+0.03,z,0.016,0.038,0.016,6,
 
 export const LATRINE={
   // the long marble bench: keyholes in the seat and down its face, the dark and the running water under it. end: 'l' 'r' 'lr' a carved end piece
+  // (marble in one piece: mark 1 leaves out the joints of laid blocks, aritor/material.js)
   keybench:P(4,SEAT.d,SEAT.h,function*(B,it){
     const L=it.L,h=SEAT.h,D=SEAT.d,at=seatsOf(L),c=it.m||WHITE,edge=[-L/2,...at.slice(1).map((v,i)=>(v+at[i])/2),L/2],zf=-D/2,r=0.115,zc=-0.015,slot=0.046,T=0.07;
     // the channel under it
     B.m(1,DEEP,0,0.12).box(-L/2,0.03,-D/2+0.05,L/2,0.05,D/2,'t');B.m(9,WATER,0,0.3).box(-L/2,0.05,-D/2+0.16,L/2,0.115,D/2-0.12,'t');B.m(1,DEEP,0,0.1);B.k.quad([L/2,0,D/2-0.01],[-L/2,0,D/2-0.01],[-L/2,h-T,D/2-0.01],[L/2,h-T,D/2-0.01]);
     const cut=z=>{const q=z-zc;return Math.max(q<-r*0.75?slot:0,Math.abs(q)<r?Math.sqrt(r*r-q*q):0)},Z=[zf,-0.2,zc-r*0.93,...[-0.75,-0.5,-0.2,0.1,0.4,0.65,0.85,0.97,1].map(q=>zc+q*r),D/2];
     for(const [i,x] of at.entries()){
-      const a=edge[i],b=edge[i+1],v=0.93+B.R()*0.10,m=c.map(q=>q*v);B.m(2,m,0,0.8);
+      const a=edge[i],b=edge[i+1],v=0.93+B.R()*0.10,m=c.map(q=>q*v);B.m(2,m,1,0.8);
       // the top, round the hole; its lip and the thickness of the slab
       for(let j=0;j<Z.length-1;j++){const z0=Z[j],z1=Z[j+1],w0=j===Z.length-2?0:Math.max(cut(z0),j<2?slot:0),w1=j>=Z.length-3?0:Math.max(cut(z1),j<1?slot:0);
-        B.m(2,m,0,0.8);B.k.quad([a,h,z1],[x-w1,h,z1],[x-w0,h,z0],[a,h,z0]);B.k.quad([x+w1,h,z1],[b,h,z1],[b,h,z0],[x+w0,h,z0]);
-        if(w0||w1){B.m(2,WORN,0,0.55);B.k.quad([x-w0,h-T,z0],[x-w1,h-T,z1],[x-w1,h,z1],[x-w0,h,z0]);B.k.quad([x+w1,h-T,z1],[x+w0,h-T,z0],[x+w0,h,z0],[x+w1,h,z1])}}
-      B.m(2,m,0,0.76);const y0=0.13,f=(p,q,lo,hi)=>B.k.quad([q,lo,zf],[p,lo,zf],[p,hi,zf],[q,hi,zf]);
-      f(a,x-slot,0,h-0.05);f(x+slot,b,0,h-0.05);f(x-slot,x+slot,0,y0);B.m(2,WORN,0,0.4);B.k.quad([x-slot,y0,zf+T],[x-slot,y0,zf],[x-slot,h,zf],[x-slot,h,zf+T]);B.k.quad([x+slot,y0,zf],[x+slot,y0,zf+T],[x+slot,h,zf+T],[x+slot,h,zf]);
+        B.m(2,m,1,0.8);B.k.quad([a,h,z1],[x-w1,h,z1],[x-w0,h,z0],[a,h,z0]);B.k.quad([x+w1,h,z1],[b,h,z1],[b,h,z0],[x+w0,h,z0]);
+        if(w0||w1){B.m(2,WORN,1,0.55);B.k.quad([x-w1,h-T,z1],[x-w0,h-T,z0],[x-w0,h,z0],[x-w1,h,z1]);B.k.quad([x+w0,h-T,z0],[x+w1,h-T,z1],[x+w1,h,z1],[x+w0,h,z0])}}
+      B.m(2,m,1,0.76);const y0=0.13,f=(p,q,lo,hi)=>B.k.quad([q,lo,zf],[p,lo,zf],[p,hi,zf],[q,hi,zf]);
+      f(a,x-slot,0,h-0.05);f(x+slot,b,0,h-0.05);f(x-slot,x+slot,0,y0);B.m(2,WORN,1,0.4);B.k.quad([x-slot,y0,zf+T],[x-slot,y0,zf],[x-slot,h,zf],[x-slot,h,zf+T]);B.k.quad([x+slot,y0,zf],[x+slot,y0,zf+T],[x+slot,h,zf+T],[x+slot,h,zf]);
       // a molding under the front edge, and a joint between two slabs
-      B.m(2,m,0,0.8);B.box(a,h-0.055,zf-0.028,x-slot,h,zf).box(x+slot,h-0.055,zf-0.028,b,h,zf);if(i){B.m(1,[0.16,0.14,0.11],0,0.4).box(a-0.003,0,zf-0.0295,a+0.003,h+0.001,D/2)}
+      B.m(2,m,1,0.8);B.box(a,h-0.055,zf-0.028,x-slot,h,zf).box(x+slot,h-0.055,zf-0.028,b,h,zf);if(i){B.m(1,[0.16,0.14,0.11],0,0.4).box(a-0.003,0,zf-0.0295,a+0.003,h+0.001,D/2)}
       if(i%3===2)yield}
     B.m(2,MARBLE,0,0.6).box(-L/2,h,D/2-0.045,L/2,h+0.13,D/2);
     for(const s of [-1,1]){const x=s*L/2;B.m(2,MARBLE,0,0.66).box(Math.min(x,x-s*0.03),0,zf,Math.max(x,x-s*0.03),h-0.01,D/2);
