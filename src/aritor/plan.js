@@ -1209,7 +1209,9 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   waysidePlan(P,{heightAt,shoreAt,paveAt:(x,z)=>bilinear(cover,x,z,4,0)/255,over,occupied:isBuilt,villa:(x,z)=>kindAt(x,z)==='villa'});   // (wayside.js)
   // nothing stands on the ground kept for the civic buildings
   {const sites=P.places.filter(p=>p.id==='civic'),on=(x,z,m=0)=>sites.some(p=>{const dx=x-p.x,dz=z-p.z,far=(p.w+p.d)/2+4;if(dx>far||dx<-far||dz>far||dz<-far)return false;const c=Math.cos(p.yaw),s=Math.sin(p.yaw);return Math.abs(dx*c-dz*s)<p.w/2+m&&Math.abs(dx*s+dz*c)<p.d/2+m});
-    const keep=[],T=P.trees;for(let i=0;i<T.length;i+=TREE)if(!on(T[i],T[i+2],2))for(let k=0;k<TREE;k++)keep.push(T[i+k]);for(const p of sites)for(const [x,z,s] of CIVIC.find(c=>c.id===p.site)?.trees||[]){const [u,v]=toWorld(p,x,z);keep.push(u,p.y,v,s,TREE_KINDS.indexOf('cypress'),hash2(u*8|0,v*8|0,seed))}P.trees=Float32Array.from(keep);
+    // (nor any tree in the way onto a bridge)
+    const ends=P.decks.filter(d=>d.kind==='bridge').flatMap(d=>[-1,1].map(e=>({x:d.x+Math.sin(d.yaw)*e*(d.d/2+3),z:d.z+Math.cos(d.yaw)*e*(d.d/2+3),yaw:d.yaw,w:d.w/2+.6}))),way=(x,z)=>ends.some(q=>{const dx=x-q.x,dz=z-q.z;if(dx>20||dx<-20||dz>20||dz<-20)return false;const c=Math.cos(q.yaw),s=Math.sin(q.yaw);return Math.abs(dx*c-dz*s)<q.w&&Math.abs(dx*s+dz*c)<4.5});
+    const keep=[],T=P.trees;for(let i=0;i<T.length;i+=TREE)if(!on(T[i],T[i+2],2)&&!way(T[i],T[i+2]))for(let k=0;k<TREE;k++)keep.push(T[i+k]);for(const p of sites)for(const [x,z,s] of CIVIC.find(c=>c.id===p.site)?.trees||[]){const [u,v]=toWorld(p,x,z);keep.push(u,p.y,v,s,TREE_KINDS.indexOf('cypress'),hash2(u*8|0,v*8|0,seed))}P.trees=Float32Array.from(keep);
     for(let c=0;c<props.length;c++)if(props[c].length)props[c]=props[c].filter(p=>!on(p.x,p.z));
     P.solids=P.solids.filter(q=>!on(q.x,q.z));
     const L_=P.lanterns,l=[];for(let i=0;i<L_.length;i+=4)if(!on(L_[i],L_[i+2],-1))l.push(L_[i],L_[i+1],L_[i+2],L_[i+3]);P.lanterns=Float32Array.from(l)}
