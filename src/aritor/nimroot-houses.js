@@ -9,7 +9,8 @@ import {lotAt,frontOf} from './homes.js';
 import {partyOf} from './links.js';
 import {lotLook} from './material.js';
 import {chunkAt} from './config.js';
-const fract=v=>v-Math.floor(v),TAPAT=0.98,PLAIN=new Set(['window','blank']);
+export const fract=v=>v-Math.floor(v);
+const TAPAT=0.98,PLAIN=new Set(['window','blank']);
 export function rootOf(P,i){
   const m=P.rootCache||=new Map();let q=m.get(i);if(q===undefined){if(m.size>4000)m.clear();m.set(i,q=find(P,i))}return q;
 }

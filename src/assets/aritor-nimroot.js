@@ -121,6 +121,14 @@ export const nimKit=(...n)=>Object.fromEntries((n.length?n:Object.keys(NIM)).map
 // a cut end that points down, capped with bronze, a lip turned out into the room
 export function spout(B,p,look,r,runs){ring(B,p,[0,1,0],r,0.03);metal(B);const l=norm(look),a=add(p,[0,-1,0],0.03),b=add(add(a,[0,-1,0],0.05),l,0.03),c=add(add(a,[0,-1,0],0.07),l,0.10);B.k.tube([p,a,b,c],t=>r*(1.0-0.42*t),{seg:9});B.k.tube([add(c,l,-0.004),add(c,l,0.012)],r*0.72,{seg:9});if(runs!==undefined)trickle(B,add(c,l,0.006),runs,r*0.36)}
 
+// a pail that stands under a tap, full nearly to its brim
+function pail(B,x,g,z){B.wood([0.24,0.14,0.07]).turned(x,g,z,[[0.12,0],[0.155,0.28],[0.14,0.28],[0.125,0.2],[0.001,0.2]],10);B.iron().ring(x,g+0.07,z,0.131,0.008,10,true).ring(x,g+0.22,z,0.15,0.008,10,true);B.m(9,[0.05,0.15,0.16],0,0.8).k.disc(x,g+0.23,z,0.142,10)}
+// indoors: from a hole in the wall along under the ceiling and down to a tap (nimroot-rooms.js says where)
+export function roomRoot(B,o,seed){
+  const p=o.pts,n=p.length,q=p[n-1],r=0.042,w=[0,0,0.085],R=mulberry32(hashStr('rr'+seed));B.k.push({x:o.x,z:o.z,yaw:o.yaw});
+  root(B,p,{r,into:p.slice(1).map(()=>w),seed,leaves:1.4});collar(B,p[0],norm(sub(p[1],p[0])),r);knot(B,q,r*0.95,[0,1,0],{R,cord:false});tap(B,add(q,[0,0,-1],r*0.7),[0,0,-1],r*0.8,{reach:0.12,runs:o.use==='bucket'?0.24:undefined});
+  if(o.use==='bucket')pail(B,q[0],0,q[2]-0.15);B.k.pop()}
+
 /* ---------- out in the street: a run down a wall to a tap ---------- */
 // x along the wall, the wall at z=0, seen from -z. o: {g the ground, top, at (the tap over the ground), from:'gutter'|'wall', use:'basin'|'bucket', seed, lod, off, small, mid}
 export function streetRoot(B,o){
@@ -131,13 +139,18 @@ export function streetRoot(B,o){
   small(()=>{
     if(from==='wall')collar(B,[0,top,0],[0,0,-1],r);else{metal(B,DARKBRONZE);k.lathe([[r*1.1,0],[r*1.3,0.05],[r*2.4,0.17],[r*2.5,0.20],[r*2.1,0.19]],8,{x:0,y:top-0.02,z});}
     knot(B,[0,y,z],r*0.95,[0,1,0],{R,lod,cord:false});tap(B,[0,y,z-r*0.8],[0,0,-1],r*0.8,{reach:0.125,runs:use==='basin'?g+0.47:use==='bucket'?g+0.24:undefined});
-    if(use==='bucket'){B.wood([0.24,0.14,0.07]).turned(0,g,z-0.165,[[0.12,0],[0.155,0.28],[0.14,0.28],[0.125,0.2],[0.001,0.2]],10);B.iron().ring(0,g+0.07,z-0.165,0.131,0.008,10,true).ring(0,g+0.22,z-0.165,0.15,0.008,10,true);B.m(9,[0.05,0.15,0.16],0,0.8).k.disc(0,g+0.23,z-0.165,0.142,10)}});
+    if(use==='bucket')pail(B,0,g,z-0.165)});
   if(use==='basin')mid(()=>{ // half a round of stone on a foot
     const c=o.stone||[0.44,0.37,0.27],h=g+0.52,n=lod?5:9,Q=q=>Array.from({length:n+1},(_,i)=>{const a=Math.PI*(1+i/n);return [Math.cos(a)*q,Math.sin(a)*q*1.36-0.02]});B.m(1,c,0,0.8);k.box(-0.13,g-0.4,-0.24,0.13,h-0.2,0);
     const A=Q(0.34),I=Q(0.275),F=Q(0.16);for(let i=0;i<n;i++){k.quad([A[i+1][0],h-0.17,A[i+1][1]],[A[i][0],h-0.17,A[i][1]],[A[i][0],h,A[i][1]],[A[i+1][0],h,A[i+1][1]]);k.quad([F[i+1][0],h-0.27,F[i+1][1]],[F[i][0],h-0.27,F[i][1]],[A[i][0],h-0.17,A[i][1]],[A[i+1][0],h-0.17,A[i+1][1]]);
       k.quad([A[i+1][0],h,A[i+1][1]],[A[i][0],h,A[i][1]],[I[i][0],h,I[i][1]],[I[i+1][0],h,I[i+1][1]]);k.quad([I[i][0],h-0.06,I[i][1]],[I[i+1][0],h-0.06,I[i+1][1]],[I[i+1][0],h,I[i+1][1]],[I[i][0],h,I[i][1]])}
     B.m(9,[0.05,0.15,0.16],0,0.8).k.poly(I.map(([x,q])=>[x,h-0.05,q]),[0,1,0])});
 }
+
+// to a fountain with a wall of its own: out of the paving, up that wall and along it to the spout. On a bare Kit, as the wells are drawn
+export function fountainRoot(k,pts,into,seed,lod=0){
+  const n=pts.length,r=0.05,B={k,seed,m(id,color,y=0,ao=1){k.mat(id,{color,y,seed,ao});return B},ball(x,y,z,a,b,c,seg,rings){k.sphere(x,y,z,a,b,c,{seg,rings});return B}};
+  root(B,pts,{r,into:pts.slice(1).map(()=>into),seed:'f'+seed,lod,leaves:2});if(lod)return;collar(B,[pts[0][0],0.02,pts[0][2]],[0,1,0],r);collar(B,pts[n-1],[0,1,0],r*0.9)}
 
 /* ---------- the catalog ---------- */
 // one of each on a bit of wall: the seed's cupboard, a run with its rings, a graft, a tap, and a street tap beside it
