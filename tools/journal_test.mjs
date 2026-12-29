@@ -253,7 +253,8 @@ const newNames=['Barracks','Temple of the Tide',"Coopers' Guild Hall",'Bathhouse
 for(const n of newNames)ok(shown.includes(n),'map: a new building is named: '+n);
 // (and the plan's own before them: the civic buildings that are built, each with its real ground, then what stands on the hills)
 const hillNames=M2.HILLS.filter(h=>h.mark).map(h=>({rotunda:'Rotunda',citadel:'Citadel',beacon:'Beacon'})[h.mark]);
-ok(Facts.others(grown).map(o=>o.name).join()===[...civicNames,...hillNames,...newNames].join()&&Facts.others(grown).find(o=>o.name==='Cemetery').open,'map: and drawn plainly, a burial ground as open ground');
+const of=late=>CIVIC.filter(c=>c.built&&!!c.infill===late).map(c=>c.name);   // (those put into the finished city, infill.js, come after the hills)
+ok(Facts.others(grown).map(o=>o.name).join()===[...of(false),...hillNames,...of(true),...newNames].join()&&Facts.others(grown).find(o=>o.name==='Cemetery').open,'map: and drawn plainly, a burial ground as open ground');
 ok(Facts.buildings(grown).length===P.places.length-CIVIC.filter(c=>!c.built).length+added.length,'map: nothing hidden is drawn');
 ok(Facts.locate(grown,200,-300).text.includes('the Barracks'),'map: and one is said to be near it: '+Facts.locate(grown,200,-300).text);
 for(const [i,[id]] of banned.entries()){const x=200+(added.length+i)*90,t=Facts.locate(grown,x,-300).text;ok(!/dragon|catacomb|clearing|Aritea|Shrine|Vault|Shaft|Event/i.test(t+' | '+shown.join(' | ')),'map: never named: '+id)}

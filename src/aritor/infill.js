@@ -11,21 +11,22 @@ export function infillSites({P,sites,heightAt,occAt,bits,FLAG,place,pave}){
   const lot=i=>{const o=i*LOT;return {i,x:L[o],z:L[o+1],w:L[o+3],d:L[o+4],yaw:L[o+5],flags:L[o+11]}};
   // the lots with their middle within r of a point
   const about=(x,z,r)=>{const out=[],c=chunkAt(x,z),k=Math.ceil(r/128);for(let a=-k;a<=k;a++)for(let b=-k;b<=k;b++){const [n0,n]=P.lotsOf[c+a*CHUNKS+b]||[0,0];for(let i=n0;i<n0+n;i++){const o=i*LOT;if((L[o]-x)**2+(L[o+1]-z)**2<r*r)out.push(lot(i))}}return out};
+  const flat=P.props.flat().filter(q=>q.kind==='spot'||q.kind==='stall'),every=[...P.solids,...P.decks,...P.stairs,...P.courts,...P.stores,...P.places.filter(p=>p.w)];
   for(const s of sites){
     const all=about(s.x,s.z,s.reach+40),near=(o,r)=>all.filter(l=>(l.x-o.x)**2+(l.z-o.z)**2<(r+Math.hypot(l.w,l.d)/2)**2);
-    const things=[...P.solids,...P.decks,...P.stairs,...P.courts,...P.stores,...P.places.filter(p=>p.w)].filter(q=>Math.abs(q.x-s.x)<s.reach+60&&Math.abs(q.z-s.z)<s.reach+60);
-    const spots=P.props.flat().filter(q=>(q.kind==='spot'||q.kind==='stall')&&Math.abs(q.x-s.x)<s.reach+60&&Math.abs(q.z-s.z)<s.reach+60);
+    const things=every.filter(q=>Math.abs(q.x-s.x)<s.reach+60&&Math.abs(q.z-s.z)<s.reach+60);
+    const spots=flat.filter(q=>Math.abs(q.x-s.x)<s.reach+60&&Math.abs(q.z-s.z)<s.reach+60);
     let best=null;
-    for(const l of all){
-      const far=Math.hypot(l.x-s.x,l.z-s.z);if(far>s.reach||l.flags&(FLAG.store|FLAG.doorM))continue;
+    // (nearest first: once the way alone costs more than the best found, with its one house at least, nothing farther can win)
+    for(const [far,l] of all.map(l=>[Math.hypot(l.x-s.x,l.z-s.z),l]).sort((a,b)=>a[0]-b[0])){
+      if(far>s.reach||best&&far*0.012+0.35>=best.cost)break;if(l.flags&(FLAG.store|FLAG.doorM))continue;
       for(let u=-6;u<=6;u++){
         const [x,z]=toWorld(l,u*1.2,(s.d-l.d)/2),o={x,z,yaw:l.yaw,w:s.w,d:s.d},c=Math.cos(l.yaw),n=Math.sin(l.yaw);
-        if(best&&far*0.012>=best.cost)continue;
         // paved all along its front, and nothing public under it
         let ok=true,lo=1e9,hi=-1e9;
-        for(let a=-4;a<=4&&ok;a++){const [fx,fz]=toWorld(o,a/8*s.w,-s.d/2-1.6);if(!(occAt(fx,fz)&(ROAD|STREET|PLAZA)))ok=false}
-        for(let a=-4;a<=4&&ok;a++)for(let b=-4;b<=4;b++){const [px,pz]=toWorld(o,a/8*(s.w-1.2),b/8*(s.d-1.6)+0.3);if(occAt(px,pz)&SHUT){ok=false;break}const [hx,hz]=toWorld(o,a/8*(s.w-1),b/8*(s.d-1)),h=heightAt(hx,hz);if(h<lo)lo=h;if(h>hi)hi=h}
-        if(!ok||hi-lo>LEVEL*2)continue;
+        for(let a=-4;a<=4&&ok;a++){const u=a/8*s.w,v=-s.d/2-1.6;if(!(occAt(x+u*c+v*n,z-u*n+v*c)&(ROAD|STREET|PLAZA)))ok=false}
+        for(let a=-4;a<=4&&ok;a++)for(let b=-4;b<=4;b++){const u=a/8*(s.w-1.2),v=b/8*(s.d-1.6)+0.3;if(occAt(x+u*c+v*n,z-u*n+v*c)&SHUT){ok=false;break}const p=a/8*(s.w-1),q=b/8*(s.d-1),h=heightAt(x+p*c+q*n,z-p*n+q*c);if(h<lo)lo=h;if(h>hi)hi=h;if(hi-lo>LEVEL*2){ok=false;break}}
+        if(!ok)continue;
         const me=box(o),hit=q=>q.r!==undefined?Math.abs((q.x-x)*c-(q.z-z)*n)<s.w/2+q.r&&Math.abs((q.x-x)*n+(q.z-z)*c)<s.d/2+q.r:boxesOverlap(me,box(q),0.05),R=Math.hypot(s.w,s.d)/2;
         const down=near(o,R).filter(l=>boxesOverlap(me,box(l),0.05));if(!down.length||down.some(l=>l.flags&(FLAG.store|FLAG.doorM)||gone.has(l.i)))continue;
         const way={x:x-n*(s.d/2+WAY/2),z:z-c*(s.d/2+WAY/2),yaw:l.yaw,w:s.w*0.7,d:WAY},wayBox=box(way);
