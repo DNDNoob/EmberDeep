@@ -2,6 +2,7 @@
 // tests all read it. Everything here has dice of its own, so no lot, home, job or seed of the plan knows about it.
 //   nimroot(def,{seed:{x,z,yaw},runs:[..]})   for a public building: puts the seed and its runs into def.items and keeps them in def.nim
 //       run {from:'seed'|'graft', use, pts:[[x,y,z],..], r, runs, look, leaves}   use: the kind of item it feeds ('graft': only further roots)
+// The houses' are in nimroot-houses.js.
 import {nimKit} from '../assets/aritor-nimroot.js';
 const EPS=0.06,OFF=0.42,RISE=0.15;   // OFF: how far from a wall it still lies along it
 const inside=(r,p,g=EPS)=>p[0]>r.x0-g&&p[0]<r.x1+g&&p[2]>r.z0-g&&p[2]<r.z1+g;

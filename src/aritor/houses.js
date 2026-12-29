@@ -12,7 +12,9 @@ import {storeTop} from './stores.js';
 import {frontOf,homeOf,doorstep} from './homes.js';
 import {partyOf} from './links.js';
 import {link} from './links-build.js';
-import {storeGround} from '../assets/aritor-interiors.js';
+import {rootOf} from './nimroot-houses.js';
+import {streetRoot} from '../assets/aritor-nimroot.js';
+import {storeGround,brush} from '../assets/aritor-interiors.js';
 import {mulberry32} from '../lib/rng.js';
 import {clamp,TAU} from '../lib/math.js';
 
@@ -243,6 +245,7 @@ function* emitLot(k,P,i,detail,store,home){
       if(y0<GT-0.2)continue;wood([0.26,0.17,0.09].map(v=>v*ra(0.6,1.3)));for(let q=0;q<pw;q+=0.24)fb(s+q,y0+ra(-0.08,0.08),0,s+q+0.22,y0+ph+ra(-0.1,0.1),0.035,'wentb')}
     if(k.ni>from)k.mid.push(from,k.ni);
   }
+  const nim=store?null:rootOf(P,i),rails=[];   // nimroot down a wall (nimroot-houses.js)
   const balc=style===3||style===4||style===7?0:style===2?0.6:style===5?0.45:0.55;
   if(floors>first&&fract(seed*13.1)<balc){
     const mode=R()*3|0;   // one long balcony, a stack, or a scatter
@@ -268,6 +271,7 @@ function* emitLot(k,P,i,detail,store,home){
   }
   washing();
   if(!store)sideWorks();
+  if(nim)living();
   if(style===4&&!store)hoist();
   if(style===2&&!store)portico();
   if(style===5&&!store&&!stair)loggiaHood();
@@ -286,6 +290,11 @@ function* emitLot(k,P,i,detail,store,home){
   if(store){yield;storeGround(k,store);k.win(null)}
 
   /* ----- parts ----- */
+  function living(){
+    const s=nim.side,g=nim.g-y,over=s?[]:rails.filter(q=>q[0]<nim.at+0.3&&q[1]>nim.at-0.3).map(q=>q[2]*FLOOR-0.5),free=J&&!s?GT-0.4:H-(roof.flat?0.5:style===5?0.45:0.3),top=Math.min(free,...over);if(top-g<2)return;
+    const mid=f=>{const a=k.ni;f();if(k.ni>a)k.mid.push(a,k.ni)},fine=f=>{const a=k.ni;f();if(k.ni>a)k.fine.push(a,k.ni)};
+    k.push(s?{x:s*hw,z:-hd+nim.at,yaw:-s*Math.PI/2}:{x:hw-nim.at,z:-hd});streetRoot(brush(k,{seed,x,z},false),{g,top,from:top===free&&!roof.flat&&!(J&&!s)?'gutter':'wall',use:nim.use,seed,lod:detail<1?1:0,mid,small:fine});k.pop();
+  }
   // what each trade of house has on its other walls, by a dice of its own (so nothing else about the house changes)
   function sideWorks(){
     const Q=mulberry32((fract(seed*77.7)*4294967296)>>>0),qa=(a,b)=>a+(b-a)*Q(),of=A=>A[Q()*A.length|0],nd=Math.max(1,Math.round(d/look.bay)),bd=d/nd,first=Math.round(GT/FLOOR);
@@ -295,7 +304,7 @@ function* emitLot(k,P,i,detail,store,home){
     // a double door for loads, high on a wall, with its beam, rope and block: at(a0,y0,o0,a1,y1,o1) draws a box on that wall, to(a,out) a point before it
     const loft=(t,y0,at,to)=>{paint(IRON);at(t-0.86,y0-0.1,0,t+0.86,y0+2.25,0.03);wood([0.21,0.13,0.07]);for(const e of [-1,1])at(t+(e<0?-0.76:0.02),y0,0.03,t+(e<0?-0.02:0.76),y0+2.15,0.06);paint(IRON);for(const h of [0.4,1.7])at(t-0.72,y0+h,0.06,t+0.72,y0+h+0.06,0.075);wood();at(t-0.95,y0-0.18,0,t+0.95,y0-0.06,0.5);at(t-0.09,y0+2.45,-0.1,t+0.09,y0+2.67,1.3);
       const [X,Z]=to(t,1.15);k.tube([[X,y0+2.5,Z],[X,y0+qa(0.4,1.3),Z]],0.018,{seg:3,caps:false});paint(IRON);k.cyl(X,y0+2.3,Z,0.12,0.12,0.12,6)};
-    const from=k.ni;
+    const from=k.ni,keep=()=>[k.ni,k.fine.length],give=(q,t,r,a)=>{if(nim&&nim.side===q&&Math.abs(nim.at-t)<r){k.ni=a[0];k.fine.length=a[1]}};   // (give: nothing else stands or grows where nimroot runs)
     if(style===4||style===1&&district===5){   // stone buttresses, stepping back as they rise
       const tall=style===1,top=tall?H-0.5:Math.min(H-0.8,H*0.72);trim(tall?0.86:0.72);
       for(const q of SIDES)for(let b=tall?0:1;b<nd+(tall?1:0);b+=tall?2:1+(nd>7)){const t=clamp(b*bd,0.3,d-0.3),g=gs(q,t)-0.6;if(g<-6)continue;sb(q,t-0.24,g,0,t+0.24,top*0.55,0.42,'wenst');sb(q,t-0.19,top*0.55,0,t+0.19,top,0.24,'wenst');
@@ -333,14 +342,14 @@ function* emitLot(k,P,i,detail,store,home){
     if(k.ni>from)k.mid.push(from,k.ni);
     if(detail>0&&style!==6){const at=k.ni,plain=style!==2;
       for(const q of SIDES){if(plain&&Q()<0.55){const t=Q()<0.5?0.35:d-0.35,g=gs(q,t,0.15);paint([0.075,0.07,0.062]);k.cyl(q*(hw+0.12),g+0.1,-hd+t,0.05,0.05,H-g-0.25,5,{caps:false})}
-        if(style!==3&&style!==4&&Q()<(style===5||district===5?0.5:0.24)){const b=1+Q()*(nd-1)|0,t=nd>1?b*bd:0.5,g=gs(q,t),top=Math.min(H-0.4,qa(3,8)),col=of(LEAF),stem=[];for(let y1=g-0.1;y1<top;y1+=0.7)stem.push([q*(hw+0.06),y1,-hd+t+Math.sin(y1*1.1+seed*9)*0.28]);
-          if(stem.length>2){wood([0.10,0.065,0.035]);k.tube(stem,u=>0.05*(1-u*0.7),{seg:4,caps:false});for(const [n,p] of stem.entries())if(n)leaves(p[0]+q*0.05,p[1],p[2],0.1,0.46,(n>stem.length*0.55?0.75:0.34),detail>1?(n>stem.length*0.55?52:26):10,0.085,col)}}
+        if(style!==3&&style!==4&&Q()<(style===5||district===5?0.5:0.24)){const was=keep(),b=1+Q()*(nd-1)|0,t=nd>1?b*bd:0.5,g=gs(q,t),top=Math.min(H-0.4,qa(3,8)),col=of(LEAF),stem=[];for(let y1=g-0.1;y1<top;y1+=0.7)stem.push([q*(hw+0.06),y1,-hd+t+Math.sin(y1*1.1+seed*9)*0.28]);
+          if(stem.length>2){wood([0.10,0.065,0.035]);k.tube(stem,u=>0.05*(1-u*0.7),{seg:4,caps:false});for(const [n,p] of stem.entries())if(n)leaves(p[0]+q*0.05,p[1],p[2],0.1,0.46,(n>stem.length*0.55?0.75:0.34),detail>1?(n>stem.length*0.55?52:26):10,0.085,col)}give(q,t,1.4,was)}
         if(q>0&&backOpen&&style!==3&&style!==4&&nb>1&&Q()<(style===5||district===5?0.7:0.3)){const t=(1+(Q()*(nb-1)|0))*bw,g=gb(t),top=Math.min(H-0.4,qa(4,9)),col=of(LEAF),stem=[];for(let y1=g-0.1;y1<top;y1+=0.7)stem.push([-hw+t+Math.sin(y1*1.1+seed*9)*0.28,y1,hd+0.06]);
           if(stem.length>2){wood([0.10,0.065,0.035]);k.tube(stem,u=>0.05*(1-u*0.7),{seg:4,caps:false});for(const [n,p] of stem.entries())if(n)leaves(p[0],p[1],p[2]+0.05,n>stem.length*0.55?0.75:0.34,0.46,0.1,detail>1?(n>stem.length*0.55?52:26):10,0.085,col)}}
         // what stands by a side wall: old jars, a ladder, planks
-        if(Q()<0.6&&d>5){const t=qa(1,d-1.5),g=gs(q,t,0.4),kind=Q()*3|0;if(g>-1.2){if(kind===0){wood([0.24,0.165,0.095]);for(const e of [0,0.42])k.tube([[q*(hw+0.75),g,-hd+t+e],[q*(hw+0.04),g+3.1,-hd+t+e]],0.032,{seg:4});for(let r=1;r<9;r++)k.tube([[q*(hw+0.75-r*0.079),g+r*0.345,-hd+t],[q*(hw+0.75-r*0.079),g+r*0.345,-hd+t+0.42]],0.02,{seg:3,caps:false})}
+        if(Q()<0.6&&d>5){const was=keep(),t=qa(1,d-1.5),g=gs(q,t,0.4),kind=Q()*3|0;if(g>-1.2){if(kind===0){wood([0.24,0.165,0.095]);for(const e of [0,0.42])k.tube([[q*(hw+0.75),g,-hd+t+e],[q*(hw+0.04),g+3.1,-hd+t+e]],0.032,{seg:4});for(let r=1;r<9;r++)k.tube([[q*(hw+0.75-r*0.079),g+r*0.345,-hd+t],[q*(hw+0.75-r*0.079),g+r*0.345,-hd+t+0.42]],0.02,{seg:3,caps:false})}
           else if(kind===1)for(let j=0;j<5;j++){wood([0.22,0.15,0.09].map(v=>v*qa(0.6,1.4)));k.tube([[q*(hw+0.45),g,-hd+t+j*0.2],[q*(hw+0.05),g+qa(1.3,2.5),-hd+t+j*0.2+qa(-0.1,0.1)]],0.06,{seg:4})}
-          else for(let j=0;j<3;j++){const h=qa(0.5,0.85);paint(of([[0.34,0.13,0.06],[0.24,0.09,0.05],[0.38,0.24,0.12]]));k.lathe([[h*0.16,0],[h*0.34,h*0.3],[h*0.3,h*0.66],[h*0.12,h*0.8],[h*0.18,h],[h*0.11,h]],9,{x:q*(hw+0.32),y:g,z:-hd+t+j*0.5})}}}}
+          else for(let j=0;j<3;j++){const h=qa(0.5,0.85);paint(of([[0.34,0.13,0.06],[0.24,0.09,0.05],[0.38,0.24,0.12]]));k.lathe([[h*0.16,0],[h*0.34,h*0.3],[h*0.3,h*0.66],[h*0.12,h*0.8],[h*0.18,h],[h*0.11,h]],9,{x:q*(hw+0.32),y:g,z:-hd+t+j*0.5})}}give(q,t+0.45,1.2,was)}}
       if(k.ni>at)k.fine.push(at,k.ni)}
   }
   // a stone stair along the front to a door upstairs (the plan gives it its solid)
@@ -528,6 +537,7 @@ function* emitLot(k,P,i,detail,store,home){
     k.fine.push(from,k.ni);
   }
   function balcony(s0,s1,f,b0,b1){
+    rails.push([s0,s1,f]);
     if(store&&f*FLOOR<GT+1)return;   // nothing hangs low over a store's sign
     const yy=f*FLOOR+0.08,out=style===2?0.95:0.8;
     // tall doors onto it, over the window
