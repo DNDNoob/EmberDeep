@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-25',title:'The days go by',body:'Time now moves in the great city on the lake: the sun crosses the sky, evening fills the windows, and at night the streets grow quiet. Linger a while, and come back to find a new morning.'},
   {date:'2026-12-26',title:'Applause, please',body:'People at the carnival say they can hear clapping late at night, and nobody can find where it is coming from. If anybody hands you a microphone, choose your letters with care.'},
   {date:'2026-12-26',title:'Noises under the carnival',body:'The band organ has started playing a tune nobody at the carnival taught it. The staff would like you to know that there is nothing under the midway, and to please stop asking.'},
   {date:'2026-12-26',title:'Get your plates',body:'Every go-kart now carries a license plate, front and back. Five letters or numbers, chosen at the paddock counter, for everyone behind you to read.'},
