@@ -636,6 +636,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
       groves.dispose();
       for(const g of owned)g.dispose();owned.clear();shared.clear();
       for(const e of extras)e.mat?.dispose();
+      for(const root of [group,shadowGroup])root.traverse(o=>{if(o.isInstancedMesh)o.dispose()});   // where each copy stands has a buffer of its own
       group.removeFromParent();shadowGroup.removeFromParent();group.clear();shadowGroup.clear();
     },
   };
