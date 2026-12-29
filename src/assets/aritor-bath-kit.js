@@ -27,6 +27,11 @@ export const PICTURE={
   sea(u,v,i,j,nx,nz){const b=border(i,j,nx,nz,'teal','bone','blue');if(b)return b;for(const [x,z,s,d] of [[-1.1,-0.55,0.95,1],[0.75,-0.75,0.8,-1],[0.15,0.35,1.05,1],[-1.35,0.75,0.7,-1],[1.45,0.55,0.75,1]]){const c=fish(u,v,x,z,s,d);if(c)return c}const w=v+wave(u,1.1)*0.06;return Math.abs(((w*2.4)%1+1)%1-0.5)<0.10&&wave(u+v*3,1.9)>-0.2?'teal':'bone'},
   // interlaced eight-pointed stars, as far as the floor goes
   stars(u,v,i,j,nx,nz){const b=border(i,j,nx,nz,'blue','bone','ochre');if(b)return b;const s=0.96,a=((u%s)+s*1.5)%s-s/2,c=((v%s)+s*1.5)%s-s/2,m=Math.max(Math.abs(a),Math.abs(c)),d=(Math.abs(a)+Math.abs(c))*0.7071,e=Math.min(m,d),g=Math.max(m,d);if(e<0.13)return 'ochre';if(e<0.25)return g<0.42&&e<0.21?'teal':'bone';if(e<0.32&&g<0.44)return 'blue';return 'bone'},
+  // a running key round a plain field, small diamonds in it
+  meander(u,v,i,j,nx,nz){const e=Math.min(i,j,nx-1-i,nz-1-j);if(e===0||e===8)return 'night';if(e<8){const t=(j===e||j===nz-1-e)?i:j,m=t%8,q=e-1;return q===0||q===6||m===0||q===4&&m>=2&&m<=6&&m!==7||m===2&&q>=2&&q<=4||q===2&&m>=2&&m<=5?q===0||q===6?'bone':'night':'bone'}const a=((i-(nx>>1))%8+12)%8-4,b=((j-(nz>>1))%8+12)%8-4,d=Math.abs(a)+Math.abs(b);return d<1?'ochre':d<2?'clay':'bone'},
+  // two dolphins on a pale sea in a border of waves
+  dolphins(u,v,i,j,nx,nz){const b=border(i,j,nx,nz,'blue','bone','clay');if(b)return b;const L=nx>nz,a=L?u:v,c=L?v:-u;for(const [x,z,d] of [[-0.72,0.10,1],[0.72,-0.10,-1]]){const s=0.95,p=(a-x)*d/s,q=(c-z)*d/s,t=(p+0.5),y=q+0.42*(p*p)-0.07,w=0.115*Math.sin(Math.min(1,Math.max(0,t*1.12+0.10))*Math.PI*0.95);if(t>0&&t<1&&Math.abs(y)<w)return y>w*0.35?'sea':t>0.84&&Math.abs(y+0.01)<0.03?'bone':'blue';if(t<=0.06&&t>-0.16&&Math.abs(Math.abs(y-0.02)-(0.06-t)*0.62)<0.05)return 'blue';if(t>0.42&&t<0.62&&y<-w&&y>-w-0.13*(0.62-t)/0.2)return 'blue'}
+    const w=c+Math.sin(a*5)*0.05;return Math.abs(((w*2.2)%1+1)%1-0.5)<0.08&&Math.sin(a*3.1+Math.floor(w*2.2)*2)>-0.1?'teal':'bone'},
   // plain checks for wet feet
   checks(u,v,i,j,nx,nz){const e=Math.min(i,j,nx-1-i,nz-1-j);if(e<2)return 'blue';return (i>>1)+(j>>1)&1?'bone':'sea'},
 };

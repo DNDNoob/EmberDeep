@@ -68,6 +68,9 @@ export const PERSON_ACTS={
     A.lean(0.12+0.1*(one+two)-0.06*(in1+in2),0.16*(one-two));A.arm(-1,0.45+one*(1.35+tug)+in1*1.7,0.9-one*0.5+in1*1.2,0.06+in1*0.15,-0.1);A.arm(1,0.45+two*(1.15+tug)+in2*1.7,0.9-two*0.45+in2*1.2,0.06+in2*0.15,-0.1);A.head(0.16-0.42*(one+two),0.22*(two-one)+0.4*(in2-in1),0)}},
   // seated
   sit:{span:8,n:24,pose(t,A){A.sit(0.47);for(const s of [1,-1])A.arm(s,0.34,0.8,0.02,-0.12)}},
+  // sitting and telling something: one hand draws it in the air, then both open; a look to the neighbor on each side
+  gossip:{span:9,n:36,pose(t,A){const u=t/9,a=ss(0.04,0.12,u)*(1-ss(0.36,0.44,u)),b=ss(0.52,0.6,u)*(1-ss(0.80,0.90,u)),w=Math.sin(t*5.6);A.sit(0.47);A.lean(0.05+0.09*a+0.05*b,0.14*a-0.12*b);
+    A.arm(-1,0.34+a*(0.42+0.12*w)+b*0.34,0.8+a*(0.55-0.2*w)+b*0.45,0.03+a*0.10+b*0.20,-0.12);A.arm(1,0.34+b*(0.36+0.08*w),0.8+b*0.45,0.03+b*0.20,-0.12);A.head(0.05*w*(a+b)-0.05*b,0.62*a-0.62*b,0.05*Math.sin(t*2.8)*(a+b))}},
   bench:{span:8,n:24,pose(t,A){PERSON_ACTS.sit.pose(t,A);A.sit(0.56)}},   // a street bench stands higher than a tavern's
   drink:{span:7,n:32,hold:'mug',pose(t,A){const u=sat(t,0.9,0.55,0.95);A.sit(0.47);A.arm(1,0.5,1.05,0.05,-0.25);
     A.arm(-1,0.42+u*0.5,1.15+u*1.15,0.08,-0.1-u*0.28);A.head(-u*0.2+sway(t,0.05,1.4),sway(t,0.3,0.9),0)}},

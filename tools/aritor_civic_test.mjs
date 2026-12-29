@@ -78,7 +78,7 @@ for(const b of P.civic){if(process.env.ONLY&&!process.env.ONLY.split(',').includ
   for(const c of b.cells)if(c.empty){const [x,z]=b.local(c.x,c.z);if(!got(x,z,0.6))bad.push('the empty cell is not reached')}
   // spots and seats: not inside anything, and (but for the prisoners') within reach
   const held=([x,z])=>b.cells.some(c=>{const [cx,cz]=b.local(c.x,c.z);return !c.empty&&Math.abs(x-cx)<1.9&&Math.abs(z-cz)<2.2});
-  for(const q of d.spots){if(q.act==='lie'||q.act==='sit'||q.act==='drink'){if(!held([q.x,q.z])&&!got(q.x,q.z,1.3))bad.push(`${q.act} at ${q.x},${q.z} not reached`);continue}
+  for(const q of d.spots){if(q.act==='lie'||q.act==='sit'||q.act==='gossip'||q.act==='drink'){if(!held([q.x,q.z])&&!got(q.x,q.z,1.3))bad.push(`${q.act} at ${q.x},${q.z} not reached`);continue}
     const [x,z]=b.world(q.x,q.z),y=b.F+(q.out?-RISE:levelAt(d,q.x,q.z,q.lv))+(q.y||0);
     if(walk.blocked(x,z,y,0.15))bad.push(`${q.act} at ${q.x},${q.z} stands in something`);else if(!held([q.x,q.z])&&!got(q.x,q.z,0.7,y))bad.push(`${q.act} at ${q.x},${q.z} not reached`)}
   assert.ok(b.seats.length>=2,d.id+': no free seats');

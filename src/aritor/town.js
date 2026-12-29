@@ -91,6 +91,7 @@ export function reserveTown({seed,rand,free,roadNear,take,place}){
 export function reserveCivic({free,roadNear,take,place,heightAt}){
   const made=[];
   for(const c of CIVIC){
+    if(c.infill)continue;   // (infill.js)
     let o=null;const near=c.id==='dungeon'&&made.find(m=>m.site==='barracks');
     const fit=at=>{for(const [k,R] of [[1,260],[.93,380],[.85,520],[.85,900]]){const q=findSite(free,roadNear,at[0],at[1],Math.round(c.w*k),Math.round(c.d*k),R);if(q)return q}return null};
     // the dungeon: beside the barracks, on the side where the ground before its gate is nearest its own level

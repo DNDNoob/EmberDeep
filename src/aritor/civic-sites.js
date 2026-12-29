@@ -32,3 +32,14 @@ export const CIVIC=[
   S('temple-tomah',612,872,26,34,'harbor','Temple of Tomah',true),
   S('temple-fraya',1512,1040,26,34,'slum','Temple of Fraya',true),
 ];
+// and the small ones that came when the city stood already: each takes the place of a house or two on a street within `reach` of where it is
+// wanted, at its full size, and nothing else of the plan moves (infill.js). x and z are the world's here
+const I=(id,x,z,reach,w,d,district,name)=>({id,x,z,reach,w,d,district,name,built:true,infill:true});
+CIVIC.push(
+  I('latrine-square',740,-332,190,22,15.4,'market','Square Restrooms'),
+  I('latrine-market',300,-386,150,14,11.4,'market','Market Restrooms'),
+  I('latrine-harbor',-2352,24,160,9.6,7.2,'harbor','Harbor Restrooms'),
+  I('latrine-arena',1160,-1112,240,22,15.4,'arena','Barbitseum Restrooms'),
+  I('latrine-gate',-2960,-570,160,9.6,7.2,'gate','West Gate Restrooms'),
+  I('latrine-baths',500,-848,150,14,11.4,undefined,'Bathhouse Restrooms'),
+  I('latrine-college',-232,-1112,190,14,11.4,'college','College Restrooms'));

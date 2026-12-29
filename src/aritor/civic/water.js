@@ -1,5 +1,5 @@
 // The still water and the steam of a civic building's pools (docs/aritor.md "Civic buildings"): two clear layers over what stream.js builds,
-// one draw each. pools: [{x0,x1,z0,z1,y?,color?,warm,glow?}] in the building's frame; steam: puffs a square meter; glow: light it holds of its own. steams: the same without water.
+// one draw each. pools: [{x0,x1,z0,z1,y?,color?,warm,glow?}] in the building's frame; steam: puffs a square meter; glow: light it holds of its own. steams: the same without water. runs: water that lies at its y and is not waded in.
 //   poolWater(b,U) -> THREE.Group or null      U: the city's material uniforms (uTime, uLit), shared
 import * as THREE from 'three';
 import {WATER} from './layout.js';
@@ -34,7 +34,7 @@ void main(){float r=length(vC);if(r>1.0)discard;float n=vn(vC*1.6+vS+uTime*0.10)
   o=vec4(mix(vec3(0.62,0.64,0.62),vec3(0.42,0.28,0.17),uLit*0.85),vA*smoothstep(1.0,0.15,r)*smoothstep(0.22,0.8,n)*0.17);}`),
 });
 export function poolWater(b,U){
-  const L=[...b.def.pools||[],...(b.def.steams||[]).map(q=>({...q,dry:true}))];if(!L.length)return null;mats||=make(U);users++;
+  const L=[...b.def.pools||[],...(b.def.runs||[]).map(q=>({color:[0.09,0.20,0.20],...q,y:q.y+WATER})),...(b.def.steams||[]).map(q=>({...q,dry:true}))];if(!L.length)return null;mats||=make(U);users++;
   const g=new THREE.Group(),R=mulberry32(17),pos=[],tint=[],idx=[],sp=[],dat=[],corner=[],si=[];g.name='pools';
   for(const q of L){
     const y=b.F+(q.y||0)-(q.dry?0:WATER),n=pos.length/3;

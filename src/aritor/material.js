@@ -236,7 +236,8 @@ vec3 roomLight(Cell C,vec3 p,vec3 n,vec3 gn,vec3 v,vec3 al,float ro,vec3 spec,fl
     if(through<0.02||day<0.05)continue;
     // the sun: back along its ray to the opening\'s plane
     float t=depth/through;if(t>0.0){vec3 h=d+uSunDir*t;float soft=0.045+0.035*t;
-      if(up){float m=smoothstep(k.z+soft,k.z-soft,length(h.xz));if(m>0.0)direct=max(direct,paneLight(pane,h.xz/(2.0*k.z)+0.5,soft,2.0*k.z)*m*exp(-t*0.02)*1.5);}
+      if(up&&pane<0){if(C.b>=0){vec2 r=uBldR[C.b].xy,e=abs(vec2(h.x*r.x-h.z*r.y,h.x*r.y+h.z*r.x));direct=max(direct,vec3(smoothstep(k.z+soft,k.z-soft,e.x)*smoothstep(k.w+soft,k.w-soft,e.y)));}}   // a roof left open: the sun\'s own rectangle
+      else if(up){float m=smoothstep(k.z+soft,k.z-soft,length(h.xz));if(m>0.0)direct=max(direct,paneLight(pane,h.xz/(2.0*k.z)+0.5,soft,2.0*k.z)*m*exp(-t*0.02)*1.5);}
       else{float lat=dot(h.xz,side),m=smoothstep(k.z+soft,k.z-soft,abs(lat))*smoothstep(k.w+soft,k.w-soft,abs(h.y));
         if(pane>=0){if(m>0.0)direct=max(direct,paneLight(pane,vec2(lat/(2.0*k.z),h.y/(2.0*k.w))+0.5,soft*0.8,2.0*k.z)*m*exp(-t*0.02)*1.5);}
         else{if(k.w<0.9)m*=smoothstep(0.012,0.012+soft,abs(lat))*smoothstep(0.015,0.015+soft,abs(h.y-k.w*0.25));direct=max(direct,vec3(m*exp(-t*0.05)));}}}

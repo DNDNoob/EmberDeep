@@ -191,7 +191,7 @@ export function*civicExterior(k,b,lod){
       if(along){k.quad([x0,top,z0],[x0,top,z1],[mx,r,z1],[mx,r,z0]);k.quad([x1,top,z1],[x1,top,z0],[mx,r,z0],[mx,r,z1]);stone();k.tri([M.x1,top,M.z0],[M.x0,top,M.z0],[mx,r-0.1,M.z0]);k.tri([M.x0,top,M.z1],[M.x1,top,M.z1],[mx,r-0.1,M.z1])}
       else{k.quad([x1,top,z0],[x0,top,z0],[x0,r,mz],[x1,r,mz]);k.quad([x0,top,z1],[x1,top,z1],[x1,r,mz],[x0,r,mz]);stone();k.tri([M.x0,top,M.z0],[M.x0,top,M.z1],[M.x0,r-0.1,mz]);k.tri([M.x1,top,M.z1],[M.x1,top,M.z0],[M.x1,r-0.1,mz])}
     }else{
-      stone(0.7);if(M.eye)roofRound(k,M,top);else k.quad([M.x0,top,M.z1],[M.x1,top,M.z1],[M.x1,top,M.z0],[M.x0,top,M.z0]);
+      stone(0.7);{const O=def.rooms.flatMap(r=>r.open||[]);if(M.eye)roofRound(k,M,top);else if(O.length)for(const q of cutRect(M,O))k.quad([q.x0,top,q.z1],[q.x1,top,q.z1],[q.x1,top,q.z0],[q.x0,top,q.z0]);else k.quad([M.x0,top,M.z1],[M.x1,top,M.z1],[M.x1,top,M.z0],[M.x0,top,M.z0]);}
       const P=[[M.x0,M.z0,M.x1,M.z0],[M.x0,M.z1,M.x1,M.z1],[M.x0,M.z0,M.x0,M.z1],[M.x1,M.z0,M.x1,M.z1]];
       if(!far)for(const [x0,z0,x1,z1] of P){
         // no parapet against a taller mass: it would reach into that one's rooms
@@ -240,7 +240,11 @@ export function*civicInterior(k,b){
     if(r.vault)yield*vaultOver(k,B,r,cy,def);else if(r.paint)yield*domeOver(k,B,r,cy);else{
     // the ceiling; dome: it swells up that much over the room's middle
     const top=(x,z)=>cy+(r.dome?r.dome*Math.sqrt(Math.max(0,1-((2*x-x0-x1)/(x1-x0))**2-((2*z-z0-z1)/(z1-z0))**2)):0);
-    tiles(r,holes.filter(h=>h.y0<cy&&h.y1>cy),r.dome?0.8:2.4,(a,c,q,s)=>{r.coffer?B.m(MAT.MARBLE,r.wall,3,0.62):B.m(r.floor==='plank'?MAT.PLASTER:MAT.STONE,r.wall.map(v=>v*0.7),0,0.5);k.quad([a,top(a,q),q],[c,top(c,q),q],[c,top(c,s),s],[a,top(a,s),s])})}
+    tiles(r,[...holes.filter(h=>h.y0<cy&&h.y1>cy),...(r.open||[])],r.dome?0.8:2.4,(a,c,q,s)=>{r.coffer?B.m(MAT.MARBLE,r.wall,3,0.62):B.m(r.floor==='plank'?MAT.PLASTER:MAT.STONE,r.wall.map(v=>v*0.7),0,0.5);k.quad([a,top(a,q),q],[c,top(c,q),q],[c,top(c,s),s],[a,top(a,s),s])})}
+    // open to the sky: the thickness of the roof round the hole, and a molding under it
+    for(const q of r.open||[]){const up=(def.blocks.find(M=>q.x0>=M.x0&&q.x1<=M.x1&&q.z0>=M.z0&&q.z1<=M.z1)?.h??r.h+0.8)+0.08;B.m(MAT.PLASTER,r.wall,0,0.75);
+      for(const [a,e,g,f] of [[q.x1,q.z0,q.x0,q.z0],[q.x0,q.z1,q.x1,q.z1],[q.x0,q.z0,q.x0,q.z1],[q.x1,q.z1,q.x1,q.z0]])k.quad([g,cy,f],[a,cy,e],[a,up,e],[g,up,f]);
+      B.m(MAT.MARBLE,[0.66,0.61,0.52],0,0.7);const m=0.16;B.box(q.x0-m,cy-0.14,q.z0-m,q.x1+m,cy,q.z0).box(q.x0-m,cy-0.14,q.z1,q.x1+m,cy,q.z1+m).box(q.x0-m,cy-0.14,q.z0,q.x0,cy,q.z1).box(q.x1,cy-0.14,q.z0,q.x1+m,cy,q.z1)}
     const beams=Math.round((x1-x0)/2.6);B.wood(DARKOAK,0.6);if(r.floor==='plank'&&!r.dome&&!r.vault&&!holes.some(h=>h.x0<x1&&h.x1>x0&&h.z0<z1&&h.z1>z0&&h.y0<cy&&h.y1>cy))for(let u=1;u<beams;u++){const x=x0+(x1-x0)*u/beams;B.box(x-0.09,cy-0.2,z0,x+0.09,cy,z1,'nsbwe')}
     if(r.round){yield*roundWall(k,B,r,y,cy,def.doors);continue}
     const wid=r.wmat??(r.floor==='plank'?MAT.PLASTER:r.see==='none'||r.wall[0]<0.3?MAT.STONE:MAT.PLASTER);

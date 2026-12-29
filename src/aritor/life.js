@@ -31,9 +31,9 @@ const stride=info=>6.6*info.pace;
 const ACTS=[['stand',24,17,0,'idle'],['sit',4,3.6,0,'sit'],['talk',32,3.7,0,'talk'],['turn',13,0,0,'turn'],['run',12,0,1,'run'],['hammer',24,1.6,0,'hammer'],['sweep',16,2.62,0,'sweep'],
   ['draw',16,3.31,0,'draw'],['drink',32,7,0,'drink'],['perform',16,1.57,0,'perform'],['watch',32,8,0,'watch'],['load',20,4.19,0,'load'],['mend',12,1.96,0,'mend'],['read',12,15.7,0,'read'],
   ['lean',12,9,0,'lean'],['pray',16,11.4,0,'pray'],['keep',24,7.85,0,'keep'],['browse',24,10.5,0,'browse'],['guard',32,18,0,'guard']];
-const HOME_ACTS=new Set(['lie','floor','knit','pick','beg','begsit','begwrap']);   // only the lifelike people have these
-const BEGGING=['begsit','beg','begwrap','crutch'],KEEPS_DOWN=new Set(['sit','drink',...BEGGING]);   // how somebody asks; who stays as they are when spoken to
-const FIXED_DOWN=new Set(['sit','lie','run']);      // who stays as they are when the dark comes
+const HOME_ACTS=new Set(['lie','floor','knit','gossip','pick','beg','begsit','begwrap']);   // only the lifelike people have these
+const BEGGING=['begsit','beg','begwrap','crutch'],KEEPS_DOWN=new Set(['sit','gossip','drink',...BEGGING]);   // how somebody asks; who stays as they are when spoken to
+const FIXED_DOWN=new Set(['sit','gossip','lie','run']);      // who stays as they are when the dark comes
 const PERIOD=Object.fromEntries(ACTS.map(a=>[a[0],a[2]])),FRAMES=Object.fromEntries(ACTS.map(a=>[a[0],a[1]]));
 const walkClip=(name,n,state)=>[name,n,(k,i)=>(k/n*TAU-i.phase+TAU*4)/stride(i),1,state];
 const CITIZEN=[walkClip('walk',20,'walk'),walkClip('lookL',16,'lookL'),walkClip('lookR',16,'lookR'),

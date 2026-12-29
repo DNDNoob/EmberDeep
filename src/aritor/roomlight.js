@@ -26,6 +26,7 @@ export function createRoomLight({P,materials,life,homes}){
   const civic=([b,y])=>{
     const def=b.def,rooms=def.rooms.map((r,i)=>({...r,k:i+1})).filter(r=>(r.y||0)===y),front=Math.min(...rooms.map(r=>r.z0))-0.6,open=[];
     for(const [list,door] of [[def.doors,true],[def.windows,false]])for(const d of list)if(d.out&&(d.y||0)===y){const [nx,nz]=d.out,t=d.pane?0.28-(d.t??0.6)/2:(d.t??0.6)/2;open.push([d.x+nx*t,d.z+nz*t,d.w/2,door?0:d.sill,door?d.h:d.head,-nx,-nz,PANES[d.pane]])}
+    for(const r of rooms)for(const q of r.open||[])open.push([(q.x0+q.x1)/2,(q.z0+q.z1)/2,(q.x1-q.x0)/2,r.h-(q.z1-q.z0)/2,r.h+(q.z1-q.z0)/2,0,0]);   // open to the sky
     if(!y)for(const s of def.skylights||[])open.push([s.x,s.z,s.r,s.y-s.r,s.y+s.r,0,0,PANES[s.pane]]);   // glass overhead
     return {deep:def.deep,x:b.x,y:b.F+y,z:b.z,yaw:b.yaw,base:b.base,door:0,front,rooms:rooms.map(r=>r.cave?{...r,x0:r.x0-0.9,x1:r.x1+0.9,z0:r.z0-0.9,z1:r.z1+0.9,h:r.h+(r.vault||0)+0.9}:({...r,h:r.h+(r.vault||r.dome||0)})),H:3.6,open,
       foot:b.items.filter(q=>q.h&&!q.out&&q.k!=='bars'&&q.k!=='partition'&&Math.abs(q.y-y)<0.1).map(q=>[q.x,q.z,q.w/2,q.d/2])};
