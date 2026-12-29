@@ -4,6 +4,7 @@
 import {kit} from '../../assets/aritor-civic-kit.js';
 import {bathKit} from '../../assets/aritor-bath-kit.js';
 import {sacredKit} from '../../assets/aritor-temple-kit.js';
+import {nimroot} from '../nimroot.js';
 const PI=Math.PI,OUT={l:[-1,0],r:[1,0],b:[0,1],f:[0,-1]};
 const ROSE=[0.58,0.36,0.24],HONEY=[0.62,0.50,0.32],COOL=[0.42,0.50,0.48],LIME=[0.62,0.55,0.42];
 const DAY=[0.9,0.6,0,0.5,0.9,1],SOME=[0.7,0.4,0,0.3,0.5,0.7],FEW=[0.4,0.3,0,0.15,0.35,0.5],WORK=[1,0.8,0.3,0.7,1,1];
@@ -19,7 +20,12 @@ const POOLS=[
   {x0:-3.2,x1:3.2,z0:-1.2,z1:5.2,color:[0.07,0.34,0.34],bed:[0.14,0.40,0.38],steam:0.35},
   {x0:-14.1,x1:-9.4,z0:-0.4,z1:4.2,color:[0.10,0.32,0.28],bed:[0.36,0.30,0.18],band:[0.42,0.14,0.06],steam:1.3},
   {x0:9.5,x1:14.3,z0:-2.6,z1:4.2,color:[0.04,0.24,0.36],bed:[0.08,0.24,0.38],band:[0.58,0.52,0.40]}];
-export default {
+// nimroot: its seed rests in the quiet room, neither near the furnace nor the cold pool; from there it goes over the doors to every spout
+const Y=2.65,T=[9.2,Y,6.7],down=(x,z)=>[[x,Y,z],[x,1.98,z]],NIM={seed:{x:9.2,z:6.8,yaw:PI,s:1.15},runs:[{from:'seed',use:'graft',r:0.06,pts:[[9.2,1.22,6.7],T]},
+  {from:'graft',use:'spout',r:0.055,pts:[T,[9.2,Y,5.3],[7.7,Y,5.3],[7.7,Y,-3.915],...down(11.9,-3.915)]},
+  {from:'graft',use:'spout',r:0.055,pts:[T,[6.1,Y,6.7],[6.1,Y,7.915],...down(2.6,7.915)]},{from:'graft',use:'spout',r:0.055,pts:[[2.6,Y,7.915],...down(-2.6,7.915)]},
+  {from:'graft',use:'spout',r:0.055,pts:[[-2.6,Y,7.915],[-6.1,Y,7.915],[-6.1,Y,4.6],[-7.7,Y,4.6],[-7.7,Y,5.315],...down(-11.2,5.315)]},{from:'graft',use:'spout',pts:[[-6.1,Y,4.6],[-6.1,Y,-3.9],[-2.4,Y,-3.9],...down(-2.4,-5.325)]}]};
+export default nimroot({
   id:'bathhouse',name:'Bathhouse',size:[32.4,27],stone:[0.50,0.40,0.27],
   blocks:[{x0:-16,x1:16,z0:-12.6,z1:-4.6,h:5.2,roof:'flat'},{x0:-7,x1:7,z0:-4.6,z1:8.6,h:5.6,roof:'flat',eye:{x:0,z:2,r:6.4}},
     {x0:-16,x1:-7,z0:-4.6,z1:6,h:5.0,roof:'flat'},{x0:7,x1:16,z0:-4.6,z1:6,h:5.0,roof:'flat'},{x0:-16,x1:-7,z0:6,z1:12.8,h:4.4,roof:'flat'},{x0:7,x1:16,z0:6,z1:12.8,h:4.4,roof:'flat'},{x0:-7,x1:7,z0:8.6,z1:12.8,h:4.4,roof:'flat'}],
@@ -106,6 +112,6 @@ export default {
     for(const s of [-1,1])for(const x of [6.2,9.8,13.4]){X.arch(s*x,3.3,-12.6,2.3,1.0);B.paint(T[1],0.7);k.box(s*x-1.05,0.6,-12.62,s*x+1.05,2.35,-12.6,{faces:'n'});B.m(15,[0.33,0.14,0.07]).turned(s*(x+1.75),-0.1,-12.98,[[0.18,0],[0.30,0.3],[0.27,0.52],[0.31,0.56],[0.24,0.55]],12);for(let i=0;i<9;i++)B.m(10,[0.05,0.11,0.025]).ball(s*(x+1.75)+(B.R()-0.5)*0.4,0.62+B.R()*0.55,-12.98+(B.R()-0.5)*0.35,0.17,0.15,0.17,7,5)}
     X.lantern(-1.75,3.3,-13.3);X.lantern(1.75,3.3,-13.3);yield;
   },
-};
+},NIM);
 // a carved wave over the door, in place of lettering
 function wavesign(X,x,y,z){const {B}=X;B.m(5,[0.72,0.55,0.20]);for(let j=0;j<3;j++)B.k.tube(Array.from({length:22},(_,i)=>[x-0.78+i*0.074,y-0.34+j*0.3+Math.sin(i*0.9+j*1.4)*0.075,z]),0.035,{seg:5});B.ball(x+0.55,y+0.45,z,0.1,0.1,0.03,12,6)}

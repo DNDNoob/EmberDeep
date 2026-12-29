@@ -77,7 +77,7 @@ export function root(B,pts,{r=0.05,into=[],seed=1,lod=0,rings=true,tip=false,end
       for(let j=0;j<m;j++){const s=0.6+R()*0.7,t0=0.15+R()*Math.max(0,l-s-0.3),turn=(0.7+R()*0.8)*TAU*(R()<0.5?-1:1),a0=R()*TAU,c=mix(CREAM,HONEY,R());tube(B,Array.from({length:13},(_,q)=>{const f=q/12,a=a0+turn*f,e=r*(1.08+0.12*Math.sin(f*Math.PI));return add(add(add(pts[i],D[i],t0+s*f),u,Math.cos(a)*e),v,Math.sin(a)*e)}),f=>r*0.24*Math.sin(Math.min(1,f*5,(1-f)*5)*1.57+0.02),()=>c,4)}}
     for(const q of knuckles){const w=into[q.i];
       if(w&&R()<0.8){const d=norm(w),h=len(w),s=D[q.i];for(let j=0,m=2+(R()*3|0);j<m;j++){const e=(R()-0.5)*0.22,o=cross(d,s),g=(j-(m-1)/2)*0.06+(R()-0.5)*0.03,a=add(add(q.p,d,r*0.7),o,Math.sign(g)*r*0.45),z=add(add(add(q.p,d,h-0.004),s,e),o,g*1.6),k=add(add(add(q.p,d,h*0.8),s,e*0.4),o,g);tube(B,[a,k,z,add(add(z,s,e*0.5),o,g*0.8)],f=>r*(0.21-0.17*f),()=>CREAM,4)}}
-      if(leaves&&R()<0.20*leaves){const w2=w?norm(w).map(v=>-v):[0,1,0];if(R()<0.35)shoot(B,add(q.p,w2,r*0.8),w2,D[q.i],0.10+R()*0.08,r*0.22,R);else for(let j=0;j<2;j++)leaf(B,add(q.p,w2,r*0.9),norm(add(add(w2,D[q.i],(j?1:-1)*(0.5+R()*0.5)),[0,1,0],0.35)),0.055+R()*0.045,R)}}
+      if(leaves&&R()<0.30*leaves){const w2=w?norm(w).map(v=>-v):[0,1,0];if(R()<0.35)shoot(B,add(q.p,w2,r*0.8),w2,D[q.i],0.10+R()*0.08,r*0.22,R);else for(let j=0;j<2;j++)leaf(B,add(q.p,w2,r*0.9),norm(add(add(w2,D[q.i],(j?1:-1)*(0.5+R()*0.5)),[0,1,0],0.35)),0.055+R()*0.045,R)}}
   });
   for(const e of ends)small(()=>e(B));
 }
