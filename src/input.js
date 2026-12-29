@@ -6,7 +6,7 @@
 //   pad     standard-mapping gamepad button indices (Xbox names in PAD)
 //   touch   id of the on-screen button (or null when touch uses a gesture or nothing)
 //   label   what to show the player: [keyboard, controller, touch]
-//   scenes  where the row applies: title, play, room, talk, pause, dead, lobbyPause, roomPause, journal, any
+//   scenes  where the row applies: title, play, room, talk, pause, dead, lobbyPause, roomPause, leaveAsk, journal, any
 //
 // Same key, different scene = different row (Q is pickaxe in the maze, alternate in a room and
 // close in a conversation); they are meant to stay separate. Handlers ask the table instead of
@@ -121,6 +121,10 @@ export const ACTIONS={
   overlayBack:row(K('Escape'),[],null,['Esc','',''],['lobbyPause','roomPause']),
   lobbyResumeAlt:row(K('Space'),[PAD.B],null,['Space','B',''],['lobbyPause']),
   quitToTitle:row(K('KeyT'),[PAD.BACK],null,['T','Back','Quit'],['pause','roomPause','dead']),
+  // the "leave the game?" window (src/leave-ask.js): Esc, B and the Back press that opened it all mean keep playing
+  leaveStay:row(K('Escape'),[PAD.B,PAD.BACK,PAD.START],null,['Esc','B','Keep playing'],['leaveAsk']),
+  leaveMove:row(K('ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS','Tab'),[PAD.LEFT,PAD.RIGHT,PAD.UP,PAD.DOWN],null,['Arrow keys','D-pad',''],['leaveAsk']),
+  leavePick:row(K('Enter','NumpadEnter','Space'),[PAD.A],null,['Enter','A',''],['leaveAsk']),
   stationClose:row(K('Escape'),[PAD.B,PAD.BACK],null,['Esc','B','Close'],['station']),
   stationActivate:row([],[PAD.A,PAD.X],null,['','A','Select'],['station']),
   stationUp:row([],[PAD.UP],null,['','D-pad ↑',''],['station']),

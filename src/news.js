@@ -8,6 +8,7 @@
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
   {date:'2026-12-29',title:'Man or woman, your pick',body:'When the great city on the lake asks who you are, you can now say whether you are a man or a woman. Figures, hairstyles and names follow your choice.'},
+  {date:'2026-12-29',title:'Leaving so soon?',body:'A stray press of Esc, or of Back on a controller, no longer drops you in the lobby. The game asks first, and keeps your place while you decide.'},
   {date:'2026-12-29',title:'Stop and say hello',body:'Everyone in the great city on the lake will talk with you now, whoever they are, and the screen shows which key to press for that, for your journal and for your map. You also look like the person you made there, and the city should catch its breath far less often on long walks and flights.'},
   {date:'2026-12-29',title:'Work wanted in Aritor',body:'There is a board in the Public Square with papers for every sort of visitor, and the work is spread all over the great city on the lake: high up, far out and in quiet corners. Stop, look around, and lend a hand. What you do for people stays done.'},
   {date:'2026-12-29',title:'A story by the fire',body:'Somebody new has been seen in the great city on the lake, and people who were there will not stop talking about it. If an evening finds you among a crowd, stay to the end.'},
