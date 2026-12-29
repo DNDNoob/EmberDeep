@@ -42,3 +42,13 @@ export function passDoorTurn(room,id){
   room.shared=null;
   return true;
 }
+
+// The keeper of an archive visit's record has gone: rebuild it from what every visitor holds (their doorVisit), then take the keeper off it.
+export function inheritDoorParty(visit,gone){
+  const room=createDoorParty(visit.kind);
+  Object.assign(room,{first:visit.first??null,members:new Map(visit.members),turn:visit.turn|0,done:!!visit.done,
+    shared:visit.shared??null,train:visit.train??null,trainId:visit.trainId|0});
+  const board=room.shared;
+  if(leaveDoorParty(room,gone)&&roomDef(room.kind)?.boardState)room.shared=board;
+  return room;
+}
