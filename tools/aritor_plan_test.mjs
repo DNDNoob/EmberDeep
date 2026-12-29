@@ -10,6 +10,7 @@ import {CIVIC} from '../src/aritor/civic-sites.js';
 import {TALL} from '../src/aritor/adorn.js';
 import * as M from '../src/aritor/map.js';
 import {clamp} from '../src/lib/math.js';
+import {isleEdge,isleSeed} from '../src/aritor/isles.js';
 
 const arg=name=>{const i=process.argv.indexOf(name);return i<0?null:process.argv[i+1]};
 let t=performance.now();
@@ -22,14 +23,16 @@ if(process.argv.includes('--no-test'))process.exit(0);
 
 /* the same city every time */
 {
-  const Q=await buildPlan(SEED);
+  const Q=planQueries(await buildPlan(SEED));
   for(const k of ['height','shore','cover','road','glow','lots','lanterns','trees','stream'])assert.ok(Buffer.from(P[k].buffer).equals(Buffer.from(Q[k].buffer)),k+' differs between two builds');
   assert.equal(JSON.stringify([P.places,P.decks,P.props,P.isles,P.solids]),JSON.stringify([Q.places,Q.decks,Q.props,Q.isles,Q.solids]));
   console.log('ok  deterministic');
 }
 assert.ok(count>=25000&&count<=46000,'lot count '+count);
 assert.ok(P.isles.length>=40&&P.isles.length<=80,'isles '+P.isles.length);
-for(const i of P.isles)assert.ok(i.r>=15&&i.r<=350&&P.shoreAt(i.x,i.z)<-i.r,'isle aground');
+for(const i of P.isles)assert.ok(i.r>=15&&(i.great?i.r>=880&&i.r<=960:i.r<=350)&&P.shoreAt(i.x,i.z)<-i.r,'isle aground');
+assert.equal(P.isles.filter(i=>i.great).length,1,'the one great old island');
+for(const b of P.boats)for(let i=0;i<b.pts.length;i+=2)for(const o of P.isles)assert.ok(Math.hypot(b.pts[i]-o.x,b.pts[i+1]-o.z)>o.r+10,'a boat through an isle');
 for(const b of P.boats)for(let i=0;i<b.pts.length;i+=2)assert.ok(P.shoreAt(b.pts[i],b.pts[i+1])<-25,`boat route inshore at ${b.pts[i]|0},${b.pts[i+1]|0}: ${P.shoreAt(b.pts[i],b.pts[i+1])|0}`);
 
 /* lots: filed by chunk, apart from each other, clear of roads, water, the stream and the landmarks */
@@ -268,10 +271,10 @@ function png(file,[px0,py0,pw,ph],zoom){
     if(p.kind==='rock')dot(p.x,p.z,p.r,[122,100,82]);else if(zoom>=3)dot(p.x,p.z,1,p.kind==='stall'?[220,60,50]:p.kind==='banner'?[150,20,30]:[90,64,44]);
   }
   if(zoom>=2)for(let i=0;i<P.lanterns.length;i+=4)dot(P.lanterns[i],P.lanterns[i+2],.8,[255,70,40]);
-  for(const o of P.isles){
+  for(const [n,o] of P.isles.entries()){const {edge}=isleEdge(o.r,isleSeed(o,n));
     // ragged green mats
     for(let j=Math.floor((o.z-o.r*1.2-oz)/m);j<=(o.z+o.r*1.2-oz)/m;j++)for(let i=Math.floor((o.x-o.r*1.2-ox)/m);i<=(o.x+o.r*1.2-ox)/m;i++){
-      const dx=ox+(i+.5)*m-o.x,dz=oz+(j+.5)*m-o.z,a=Math.atan2(dz,dx),r=o.r*(1+.13*Math.sin(a*5+o.seed*9)+.08*Math.sin(a*11+o.seed*31));if(Math.hypot(dx,dz)>r)continue;
+      const dx=ox+(i+.5)*m-o.x,dz=oz+(j+.5)*m-o.z,a=Math.atan2(dz,dx),r=edge((a+Math.PI*2)%(Math.PI*2));if(Math.hypot(dx,dz)>r)continue;
       const n=hash2(Math.floor(dx/9),Math.floor(dz/9),7);set(i,j,o.crop&&Math.floor((dx+dz)/11)%2?[110,140,96]:[52+n*26,100+n*30,44+n*10])}
   }
   const chunk=(type,data)=>{const b=Buffer.alloc(12+data.length);b.writeUInt32BE(data.length,0);b.write(type,4);data.copy(b,8);b.writeUInt32BE(crc32(b.subarray(4,8+data.length)),8+data.length);return b};

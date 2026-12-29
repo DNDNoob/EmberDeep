@@ -6,7 +6,7 @@
 import {mulberry32} from '../lib/rng.js';
 
 export const SIGN=16;
-const SIZE=2048;
+const SIZE=2048,TALL=2488;
 // name, picture, the quarters it belongs in
 export const TAVERNS=[
   ['The Fifth Horn','horn','arena'],['The Skotter and Spear','spear','arena'],['The Dented Shield','shield','arena'],
@@ -31,6 +31,12 @@ export const PLACE_SIGNS={
   ring:["Gado's Thoroughfare",'plate'],flips:['Flip Books','painted'],
   'd.old':['Old Town','district'],'d.college':['College Quarter','district'],'d.market':['Market Quarter','district'],'d.smith':["Smiths' Quarter",'district'],'d.harbor':['Harbor','district'],
   'd.shipyard':['Shipyards','district'],'d.arena':['Arena Quarter','district'],'d.noble':['Noble Quarter','district'],'d.villa':['Villas','district'],'d.south':['Southside','district'],
+  // where the lake ferries call (ferry.js)
+  'y.harbor':['Island Ferry','painted'],'y.basket':['Basket Farm','painted'],'y.raft':['Little Raft','painted'],'y.old':['The Old Island','painted'],'y.rows':['Long Rows','painted'],
+  'y.purple':['Purple Hill','painted'],'y.lantern':['Lantern Isle','painted'],'y.weaver':["Weaver's Isle",'painted'],
+  // where the carriages call on the ring (carriages.js)
+  'c.palace':['Palace Steps','plate'],'c.tower':['Tower Avenue','plate'],'c.south':['South Reach','plate'],'c.east':['East Avenue','plate'],'c.hill':['Arena Hill','plate'],
+  'c.arena':['Arena Gate','plate'],'c.college':['College Gate','plate'],'c.market':['Market Gate','plate'],'c.middle':['Middle Avenue','plate'],'c.harbor':['Harbor Road','plate'],'c.noble':['Noble Gate','plate'],
 };
 
 // ---- where each lies: taverns (with a square picture at the left), shops, then places ----
@@ -44,7 +50,7 @@ export const signKeys=()=>[...RECT.keys()];
 export function signRect(key,pic=false){
   const r=RECT.get(key);if(!r)return null;const w=pic?r.h:r.w;
   // a pixel inside the cell, so the mip levels do not pull the neighbor in
-  return {u0:(r.x+1)/SIZE,u1:(r.x+w-1)/SIZE,v0:1-(r.y+r.h-1)/SIZE,v1:1-(r.y+1)/SIZE,aspect:(w-2)/(r.h-2)};
+  return {u0:(r.x+1)/SIZE,u1:(r.x+w-1)/SIZE,v0:1-(r.y+r.h-1)/TALL,v1:1-(r.y+1)/TALL,aspect:(w-2)/(r.h-2)};
 }
 const BASES={carved:[0.62,0.58,0.50],painted:[0.20,0.12,0.06],plate:[0.03,0.08,0.10],district:[0.20,0.12,0.06],guard:[0.25,0.02,0.015],tavern:[0.08,0.06,0.04],shop:[0.45,0.36,0.22]};
 // a lettered face of w x h (h may be left out: the lettering's own shape), centered at (x,y,z), looking -z. `color` is the stone under carving
@@ -71,7 +77,7 @@ export function nameStores(stores){
 const FONT="Georgia,'Palatino Linotype','Book Antiqua','DejaVu Serif',serif";
 const BOARDS=['#1d3a2c','#4a1712','#182648','#141110','#6b4310','#3a1d35','#123a3c'];
 export function signCanvas(doc=document){
-  const c=doc.createElement('canvas');c.width=c.height=SIZE;const g=c.getContext('2d'),R=mulberry32(33);
+  const c=doc.createElement('canvas');c.width=SIZE;c.height=TALL;const g=c.getContext('2d'),R=mulberry32(33);
   const words=(text,x,y,w,size,fill,{weight=700,italic=false,shadow=null,light=null,spread=0}={})=>{
     g.save();g.font=`${italic?'italic ':''}${weight} ${size}px ${FONT}`;g.textAlign='center';g.textBaseline='alphabetic';if('letterSpacing' in g)g.letterSpacing=spread+'px';
     const m=g.measureText(text),k=Math.min(1,w/m.width),up=m.actualBoundingBoxAscent??size*0.7;g.translate(x,y+size*0.34);g.scale(k,Math.min(1,0.4+k*0.6));

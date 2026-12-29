@@ -1,0 +1,285 @@
+// Aritor's jobs (src/aritor/jobs/), headless: every ready-made job and all six side quests played from start to end with the city's own people
+// about, give up, save and load, the visit's board, bookstalls, storyteller and crowd, the party's shared list, the AI off and the AI giving
+// garbage, a language learned.
+//   node tools/aritor_jobs_test.mjs
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {buildPlan,planQueries} from '../src/aritor/plan.js';
+import {createLife} from '../src/aritor/life.js';
+import {storeQueries} from '../src/aritor/stores.js';
+import {cityBook} from '../src/aritor/people/book.js';
+import {createSociety} from '../src/aritor/people/society.js';
+import {createJobs} from '../src/aritor/jobs/engine.js';
+import {JOBS,READY,QUESTS} from '../src/aritor/jobs/index.js';
+import {TIERS,PAY,KINDS,SAVE_KEY,cleanState,parts} from '../src/aritor/jobs/rules.js';
+import {jobDef} from '../src/aritor/jobs/index.js';
+import {cleanJob,makeTrouble,TROUBLES,newDay,ripen,jobFrom,fair} from '../src/aritor/jobs/made.js';
+import {makeTale,IDEAS,THEMES} from '../src/aritor/jobs/story.js';
+import {createTongues} from '../src/aritor/jobs/tongues.js';
+import {createVisit,loadFolk,jobBoard,tellerSpot} from '../src/aritor/jobs/visit.js';
+import {jobEntries} from '../src/aritor/jobs/journal.js';
+import {SPOTS,HYMN} from '../src/aritor/jobs/spots.js';
+import {questPlaces} from '../src/aritor/quest-places.js';
+import {placeState,showPlaces,merge,blank,changed,cleanPlaces,COVERS,STALKS} from '../src/aritor/jobs/places-state.js';
+import {layout,hitPanel,paperAt,SLOTS,BOARD_PX,EYE} from '../src/aritor/jobs/board.js';
+import {MADE_KEY} from '../src/aritor/people/made.js';
+import {journalData} from '../src/journal/data.js';
+import {createSkills,SKILLS} from '../src/aritor/skills.js';
+import {HAND} from '../src/aritor/people/book.js';
+import {mulberry32} from '../src/lib/rng.js';
+
+const P=planQueries(await buildPlan(7));if(!P.storeAt)storeQueries(P);
+const mat=()=>new THREE.MeshBasicMaterial(),life=createLife({P,materials:{rigged:()=>({mat:mat(),shadow:mat()})},quality:'medium'});await life.warm(async()=>{});
+const book=cityBook(P),DT=1/15;
+const START={hour:6,day:17,quarter:0,year:3853};
+
+function world({saved=null,clock={...START},seed=1}={}){
+  // (a clock of its own for every one)
+  clock={...clock};
+  const w={clock,lines:[],paid:0,goods:[],saves:[],xp:{},deeds:[]};
+  const skills=createSkills();
+  w.skills=skills;
+  w.jobs=createJobs({P,life,book,saved,save:v=>w.saves.push(v),say:t=>w.lines.push(t),clock:()=>w.clock,rng:mulberry32(seed),
+    trade:()=>({earn:n=>{w.paid+=n},gift:id=>{w.goods.push(id);return true}}),skills:()=>skills,deed:d=>w.deeds.push(d),
+    tongues:createTongues({})});
+  return w;
+}
+// somewhere to stand by (x,z) from which it can be pressed: clear footing, under the same roof
+function standBy(w,at,reach){
+  const inside=P.storeAt?.(at.x,at.z)||null;
+  const tx=at.lx??at.x,tz=at.lz??at.z;
+  for(const d of [0,1.2,0.9,1.6,2,2.4])for(let i=0;i<16;i++){
+    const a=i/16*Math.PI*2,x=at.x+Math.sin(a)*d,z=at.z+Math.cos(a)*d,y=at.fixed??w.jobs.places.floor(x,z);
+    if(d>reach||(P.storeAt?.(x,z)||null)!==inside||(d>0||at.lx===undefined)&&w.jobs.places.blocked(x,z,0.25,at.fixed===undefined?undefined:y)||d===0&&at.lx===undefined)continue;
+    const l=Math.hypot(tx-x,tz-z)||1;return {x,z,y,fx:(tx-x)/l,fz:(tz-z)/l};
+  }
+  return null;
+}
+const frame=(w,me,press=false)=>w.jobs.update(0.25,{...me,press});
+const FAR={x:9000,z:9000,y:0,fx:0,fz:1};
+// do the parts of a taken job until it is done
+function play(w,id){
+  const j=w.jobs.job(id);
+  for(let n=0;w.jobs.active(id);n++){
+    assert.ok(n<200,id+' never ends at step '+w.jobs.state.active[id].i);
+    const step=j.steps[w.jobs.state.active[id].i],p=w.jobs.state.active[id],part=parts(step).find(q=>!p.k[q.key]);
+    if(part.hours&&!part.hours.includes(w.clock.hour))w.clock.hour=part.hours[0];
+    if(part.quarter!==undefined)w.clock.quarter=part.quarter;
+    if(part.newDay&&p.last===w.clock.day)w.clock.day++;
+    if(part.kind==='hear'){w.jobs.hear(part.what);continue}
+    const t=w.jobs.targets().find(t=>t.job.id===id&&t.part.key===part.key);
+    if(!t){assert.ok(part.kind==='hour'&&!part.at,id+': a '+part.kind+' step with nowhere to do it');frame(w,FAR);continue}
+    const at=t.at;
+    assert.ok(Number.isFinite(at.x+at.y+at.z),id+' '+part.text+': nowhere');
+    if(part.kind==='reach'||part.kind==='hour'){frame(w,{x:at.x,z:at.z,y:at.y,fx:0,fz:1});continue}
+    const reach=part.who?2.4:(at.r||2.3)-0.1,me=standBy(w,at,reach);
+    assert.ok(me,id+': no footing by "'+part.text+'"');
+    frame(w,me);frame(w,me,true);
+    assert.ok(w.jobs.used,id+': the press did nothing at "'+part.text+'"');
+  }
+}
+
+/* ---- the descriptors ---- */
+{
+  assert.ok(READY.length>=12,'at least twelve ready-made jobs');assert.equal(QUESTS.length,6);
+  for(const t of TIERS)assert.ok(READY.filter(j=>j.tier===t).length>=2,'ready-made jobs of the tier '+t);
+  assert.equal(new Set(JOBS.map(j=>j.id)).size,JOBS.length);
+  const people=new Set(HAND.map(h=>h.id));
+  for(const j of JOBS){
+    assert.ok(j.title&&j.paper&&TIERS.includes(j.tier)&&j.steps.length>=2,j.id);
+    const known=w=>w.startsWith('f:')?!!j.folk?.[w.slice(2)]:people.has(w)&&!!book.people[w];
+    assert.ok(known(j.giver),j.id+': giver '+j.giver);assert.ok(SKILLS[j.rewards.skill],j.id+': skill');
+    for(const s of j.steps){assert.ok(KINDS.includes(s.kind)&&s.text,j.id);for(const p of parts(s)){if(p.who)assert.ok(known(p.who),j.id+': '+p.who);if(p.kind==='check')assert.ok(SKILLS[p.skill],j.id+': '+p.skill)}}
+    assert.ok(fair(j.title+' '+j.paper),j.id);
+  }
+  // every place the side quests name is in the city's own table, and the windows' lines are the ones cut under them
+  {const Q=questPlaces(P),said=jobDef('windows').steps[1].each;assert.equal(said.length,7);
+    for(const [i,g] of HYMN.entries()){const w=Q.windows.find(w=>w.god===g),s=SPOTS.windows(P,i);assert.ok(w&&s&&Math.hypot(s.lx-w.x,s.lz-w.z)<0.01&&said[i].say===w.line,g)}
+    assert.equal(Q.faddras.length,STALKS);assert.equal(Q.blossoms.covers.length,COVERS);
+    assert.ok(SPOTS.roof(P,'scope')&&SPOTS.roof(P,'desk')&&SPOTS.island(P,'heap')&&SPOTS.island(P,'young')&&SPOTS.basket(P,17))}
+}
+
+/* ---- every job, start to end ---- */
+for(const j of JOBS){
+  const w=world({seed:j.id.length});
+  assert.ok(w.jobs.take(j.id),j.id);assert.ok(!w.jobs.take(j.id),'not twice');
+  play(w,j.id);
+  assert.ok(w.jobs.state.done[j.id],j.id+' done');assert.equal(w.paid,PAY[j.tier].setil,j.id+' pay');
+  assert.ok(!w.jobs.offers().some(q=>q.id===j.id),'off the board');
+  if(j.rewards.good)assert.ok(w.goods.includes(j.rewards.good)||j.steps.some(s=>s.year!==undefined));
+}
+
+/* ---- what a job changes at its place, from the save alone ---- */
+{
+  const Q=questPlaces(P),I=Q.island,plain=()=>Q.windows.every(w=>w.text===w.koshid)&&Q.faddras.every(f=>!f.gathered)&&Q.blossoms.covers.every(c=>c.want===null)&&I.state.load===1&&!I.state.roots&&!I.state.pods&&!I.state.young;
+  const see=(w,koshid=false)=>showPlaces(Q,placeState(w.jobs.state,{day:w.clock.day,koshid}));
+  see(world(),true);assert.ok(plain(),'nothing changes without a job, even for a reader of Koshid');
+  // the windows: clear to a reader of Koshid who has the job
+  {const w=world();w.jobs.take('windows');see(w,false);assert.ok(plain());see(w,true);assert.ok(Q.windows.every(q=>q.text===q.line));w.jobs.giveUp('windows');see(w,true);assert.ok(plain())}
+  // press the next part of a job, wherever it is
+  const next=(w,id)=>{const t=w.jobs.targets().find(t=>t.job.id===id);const me=t.part.kind==='reach'?{x:t.at.x,z:t.at.z,y:t.at.y,fx:0,fz:1}:standBy(w,t.at,t.part.who?2.4:(t.at.r||2.3)-0.1);frame(w,me);frame(w,me,t.part.kind!=='reach');return t};
+  const until=(w,id,tag)=>{const at=jobDef(id).steps.findIndex(s=>s.tag===tag);while(w.jobs.state.active[id].i<at)next(w,id)};
+  {const w=world();w.jobs.take('roots');until(w,'roots','load');see(w);assert.ok(plain(),'still heaped');
+    const loads=[];for(let n=0;n<6;n++){for(let k=0;!w.jobs.carrying&&k<9;k++)next(w,'roots');assert.ok(w.jobs.carrying,'a load in the arms');const again=world({saved:w.saves.at(-1)});assert.ok(again.jobs.carrying,'and still there after a load');next(w,'roots');assert.ok(!w.jobs.carrying);see(w);loads.push(I.baskets.filter(b=>b.moved).length)}
+    assert.deepEqual(loads,[3,6,9,12,15,18]);
+    for(let k=0;!I.state.roots&&k<9;k++){next(w,'roots');see(w)}assert.equal(I.state.roots,1);assert.equal(I.state.pods,0);next(w,'roots');next(w,'roots');see(w);assert.equal(I.state.pods,6);assert.equal(I.state.young,0,'not the same day');
+    // another day: the young island is up, and crossing to it finishes the step
+    w.clock.day++;see(w);assert.equal(I.state.young,1);
+    const back=world({saved:w.saves.at(-1),clock:{...w.clock}});Q.reset();see(back);assert.ok(I.state.load===0&&I.state.young===1,'put back on load');
+    play(w,'roots');see(w);assert.equal(I.state.pods,6,'a finished island stays');see(world());assert.ok(plain())}
+  {const w=world();w.jobs.take('sparks');see(w);assert.ok(plain());
+    next(w,'sparks');next(w,'sparks');see(w);assert.equal(Q.faddras.filter(f=>f.gathered).length,1,'a stalk cut');assert.ok(Q.blossoms.covers.every(c=>c.want===0),'the beds are the crawler\'s to cover');
+    until(w,'sparks','cover');next(w,'sparks');see(w);assert.equal(Q.blossoms.covers.filter(c=>c.want===1).length,1,'one by one');
+    // the dark comes before the rest are covered
+    w.clock.hour=3;frame(w,FAR);see(w);assert.ok(Q.faddras.every(f=>!f.gathered)&&Q.blossoms.covers.every(c=>c.want===0));
+    w.jobs.giveUp('sparks');see(w);assert.ok(plain())}
+  // a friend's work is seen while they are here
+  {const w=world();w.jobs.take('sparks');next(w,'sparks');next(w,'sparks');const d=placeState(w.jobs.state);assert.ok(changed(d)&&!changed(blank()));
+    const got=cleanPlaces(JSON.parse(JSON.stringify(d)));showPlaces(Q,merge(blank(),[got]));assert.equal(Q.faddras.filter(f=>f.gathered).length,1);showPlaces(Q,blank());assert.ok(plain());
+    for(const bad of [null,7,{},{c:[1]}])assert.equal(cleanPlaces(bad),null);assert.ok(!changed(cleanPlaces({c:[9,'x',null,null,null,null],g:NaN,l:'0'})))}
+  // Kalon: the glass, then the log, and only one rising a day
+  {const w=world();w.clock.hour=0;w.jobs.take('kalon');next(w,'kalon');next(w,'kalon');next(w,'kalon');const i=w.jobs.state.active.kalon.i;next(w,'kalon');assert.equal(w.jobs.state.active.kalon.i,i,'not twice a day');w.clock.day++;next(w,'kalon');assert.equal(w.jobs.state.active.kalon.i,i+1)}
+  Q.reset();
+}
+
+/* ---- give up, save and load ---- */
+{
+  const w=world();w.jobs.take('letter');w.jobs.take('parcel');
+  assert.ok(w.jobs.giveUp('letter'));assert.ok(!w.jobs.giveUp('letter'));assert.ok(!w.jobs.active('letter'));assert.ok(w.jobs.take('letter'),'it can be taken again');
+  const t=w.jobs.targets().find(t=>t.job.id==='parcel'),me=standBy(w,t.at,2.4);frame(w,me);frame(w,me,true);
+  const at=w.jobs.state.active.parcel.i;assert.equal(at,1);
+  const again=world({saved:w.saves.at(-1)});assert.equal(again.jobs.state.active.parcel.i,at);assert.ok(again.jobs.active('letter'));
+  play(again,'parcel');
+  const third=world({saved:again.saves.at(-1)});assert.ok(third.jobs.state.done.parcel&&!third.jobs.take('parcel'),'done stays done');
+  // a save is untrusted
+  for(const bad of [null,7,'x',{v:2},{v:1,active:{nope:{i:3}},done:[],ai:[{job:{id:'day-1-x',steps:'no'}}]},{v:1,active:{parcel:{i:99,k:{'0':1}}},ai:5}])
+    {const s=cleanState(bad,jobDef,cleanJob);assert.ok(Object.keys(s.active).length<=1&&!s.ai.length)}
+  // the journal
+  const e=jobEntries(again.saves.at(-1));assert.ok(e.open.some(q=>q.name===jobDef('letter').title&&q.steps.length));assert.ok(e.done.some(q=>q.name===jobDef('parcel').title));
+  const d=journalData(k=>k===SAVE_KEY?again.saves.at(-1):null);assert.ok(d.quests.open.length&&d.quests.done.length,'on the Quests tab');
+}
+
+/* ---- deadlines, hours, the dice ---- */
+{
+  const w=world();w.jobs.take('sparks');const j=jobDef('sparks'),timed=j.steps.findIndex(s=>s.until);
+  assert.ok(timed>=0);w.jobs.state.active.sparks.i=timed;w.clock.hour=j.steps[timed].until.hour;frame(w,FAR);
+  assert.equal(w.jobs.state.active.sparks.i,j.steps[timed].until.back,'lost to the dark');
+}
+
+/* ---- the AI off, and giving garbage ---- */
+{
+  const s={v:1,active:{},done:{},ai:[],day:-1},fresh=newDay(s,20,5);
+  assert.equal(fresh.length,3);assert.equal(new Set(fresh.map(f=>f.kind)).size,3);
+  assert.equal(newDay(s,20,5).length,0,'once a day');
+  for(const kind of Object.keys(TROUBLES))for(let d=0;d<12;d++){const R=mulberry32(d),m=TROUBLES[kind].make(R);assert.ok(cleanJob({...m,id:'day-'+d+'-0-'+kind,tier:TROUBLES[kind].tier}),kind+' '+d)}
+  for(let d=30;d<34;d++){
+    const w=world();newDay(w.jobs.state,d,d);
+    for(const e of w.jobs.state.ai){e.posted=0;const id=e.job.id;assert.ok(w.jobs.take(id));play(w,id)}
+  }
+  const garbage=[null,7,'text',{},{steps:'x'},{title:'T',hook:'H',steps:[]},{title:'Ezonai returns',hook:'The Bard',lead:'x',steps:[{kind:'talk',who:'dorit',text:'a',line:'b'},{kind:'talk',who:'dorit',text:'a',line:'b'}]},
+    {title:'T',hook:'H',steps:[{kind:'talk',who:'nobody',text:'a'},{kind:'fly',at:'moon',text:'b'}]},
+    {title:'x'.repeat(9999),hook:'<b>rain</b>',steps:[{kind:'talk',who:'__proto__',text:'a'}]}];
+  for(const g of garbage){
+    assert.equal(jobFrom(g,{id:'day-1-0-parcel',tier:'Dirt',skill:'perception'}),null,JSON.stringify(g)?.slice(0,80));
+    const st={v:1,active:{},done:{},ai:[],day:-1},[f]=newDay(st,40,1),was=f.entry.job;
+    assert.equal(await ripen(st,f,{ask:async()=>g,clock:START,names:id=>id}),false);assert.equal(f.entry.job,was,'the ready one stands');
+    const t=await makeTale('a bell under the water',{ask:async()=>g});assert.ok(cleanJob(t.job),'a tale all the same');
+  }
+  await assert.doesNotReject(ripen({v:1,active:{},done:{},ai:[]},{kind:'debt',entry:{job:{id:'day-1'}}},{ask:async()=>{throw new Error('no')},clock:START,names:id=>id}));
+  // a good answer is taken, with the game's own numbers
+  const st={v:1,active:{},done:{},ai:[],day:-1},[f]=newDay(st,41,2);
+  assert.ok(await ripen(st,f,{clock:START,names:id=>id,ask:async q=>{assert.equal(q.task,'ariJob');assert.ok(q.brief&&q.cast&&q.places&&q.trouble);
+    return {title:'A net gone astray',hook:'Dorit has lost a net.',lead:'Dorit lost a net',steps:[{kind:'talk',who:'dorit',text:'Ask Dorit',line:'It was here.',dc:99},{kind:'find',at:'quay:1',text:'Search the quay',line:'Found it.'},{kind:'give',who:'dorit',text:'Take it back',line:'Thank you.'}],rewards:{setil:100000}}}}));
+  assert.equal(f.entry.job.title,'A net gone astray');assert.equal(f.entry.job.rewards.setil,undefined);
+  // the storyteller: every ready-made tale is a job that plays
+  for(const [i,idea] of IDEAS.entries()){
+    const t=await makeTale(idea);assert.equal(t.job.title,THEMES[i].title);
+    const w=world();assert.ok(w.jobs.addMade(t.job));play(w,t.job.id);assert.equal(w.paid,PAY.Silver.setil);
+  }
+}
+
+/* ---- languages ---- */
+{
+  let kept=null;const t=createTongues({save:v=>{kept=v},self:{language:'majan'}});
+  assert.ok(t.knows('koshan')&&t.knows('worldspeech')&&t.knows('majan')&&!t.knows('koshid'));
+  const before=t.read('Tega as his strength!','koshid');assert.ok(!before.understood&&before.line!=='Tega as his strength!'&&before.note);
+  assert.ok(t.tomes().some(b=>b.language==='koshid'));assert.ok(t.learn('koshid'));assert.ok(!t.learn('koshid'));
+  const after=createTongues({saved:kept}).read('Tega as his strength!','koshid');assert.ok(after.understood&&after.line==='Tega as his strength!');
+  assert.ok(createTongues({saved:{v:1,known:['nonsense',7]}}).known.every(id=>id==='koshan'));
+}
+
+/* ---- the visit: board, bookstalls, storyteller, crowd, party ---- */
+{
+  const store={},sent=[],lines=[];let gold=500,society=null,voice=null;
+  const clock={...START};
+  const o={load:(k,d)=>k in store?JSON.parse(JSON.stringify(store[k])):d,save:(k,v)=>{store[k]=JSON.parse(JSON.stringify(v))},say:t=>lines.push(t),snd(){},
+    roomEvent:(k,d)=>sent.push([k,d]),roomPeers:()=>new Map(),onVoice:v=>{voice=v;return ()=>{voice=null}}};
+  const bk=cityBook(P);loadFolk(o,bk);
+  const make=(b_=bk)=>createVisit({P,C:{life,materials:null},o,A:{},self:{seed:3,language:'koshan',name:'Tess'},book:b_,society:()=>society,
+    trade:()=>({pay:n=>n<=gold&&((gold-=n),true),earn(){},gift:()=>true}),skills:()=>createSkills(),clock:()=>clock,document:null});
+  society=createSociety({P,life,book:bk,say:t=>lines.push(t),self:null});
+  const v=make(),idle=async()=>{await new Promise(r=>setTimeout(r,30))};
+  const look=(x,z,tx,tz,ty)=>{const fx=tx-x,fz=tz-z,l=Math.hypot(fx,fz),y=v.engine.places.floor(x,z);return {x,y,z,yaw:Math.atan2(fx,-fz),pitch:Math.atan2(ty-(y+EYE),l),fx:fx/l,fz:fz/l}};
+  // the board
+  const b=v.board;assert.ok(b&&b===jobBoard(P));
+  const nx=-Math.sin(b.yaw),nz=-Math.cos(b.yaw),front=(d,tx=b.x,tz=b.z,ty=b.y)=>look(b.x+nx*d,b.z+nz*d,tx,tz,ty);
+  assert.ok(!v.engine.places.blocked(b.x+nx*1.6,b.z+nz*1.6,0.3),'room to stand before the board');
+  v.update(DT,front(1.6));await idle();await idle();await idle();await idle();v.update(DT,front(1.6));
+  assert.ok(v.rows.length<=SLOTS&&READY.every(j=>v.rows.some(r=>r.id===j.id))&&QUESTS.every(j=>v.rows.some(r=>r.id===j.id)),'every paper is up: '+v.rows.length);
+  assert.ok(new Set(v.rows.map(j=>j.tier)).size>=3);
+  // look at the first paper and take it
+  const q=layout(v.rows.length)[0],u=(q.x+q.w/2)/BOARD_PX.w,vv=(q.y+q.h/2)/BOARD_PX.h,lx=(0.5-u)*b.w,px=b.x+Math.cos(b.yaw)*lx,pz=b.z-Math.sin(b.yaw)*lx,py=b.y+(0.5-vv)*b.h;
+  const at=front(1.6,px,pz,py);assert.equal(paperAt(hitPanel(b,at),v.rows.length),0,'aim at the first paper');
+  v.update(DT,{...at,press:true});assert.ok(v.open&&v.used,'a paper is taken down');
+  const first=v.rows[0].id,sheet=front(1.6,b.x,b.z,b.y-0.04);
+  v.update(DT,{...sheet,press:true});assert.ok(v.engine.active(first),'taken');assert.equal(v.open,null);
+  v.update(DT,{...at,press:true});assert.equal(v.rows[0].id,first);v.update(DT,{...at,press:true});
+  v.update(DT,{...sheet,press:true});assert.ok(v.engine.active(first),'once arms');v.update(DT,{...sheet,press:true});assert.ok(!v.engine.active(first),'twice gives it up');
+  v.update(DT,{...at,press:true});assert.ok(v.open);v.update(DT,front(7));assert.equal(v.open,null,'walking away puts it back');
+  // a bookstall
+  const s=v.stands[0];assert.equal(v.stands.length,2);
+  const sx=-Math.sin(s.q.yaw),sz=-Math.cos(s.q.yaw),read=look(s.q.x+sx*1.3,s.q.z+sz*1.3,s.q.x,s.q.z,s.q.y);
+  const known=v.tongues.known.length,had=gold;
+  v.update(DT,{...read,press:true});assert.equal(v.tongues.known.length,known);v.update(DT,{...read,press:true});assert.equal(v.tongues.known.length,known+1,'a tome read');assert.ok(gold<had);
+  // the trader speaks Sobellian until it is learned
+  assert.ok(v.speech('trader','Good day.').note);assert.equal(v.speech('dorit','Good day.'),null);
+  v.tongues.learn('sobellian');assert.equal(v.speech('trader','Good day.'),null);
+  // the storyteller
+  const T=v.seat;assert.ok(T&&P.storeAt(T.x,T.z)===T.store,'in a tavern');
+  let tp=null;for(const d of [1.2,1,1.5,0.8])for(let i=0;i<16&&!tp;i++){const a=i/16*Math.PI*2,x=T.x+Math.sin(a)*d,z=T.z+Math.cos(a)*d;if(P.storeAt(x,z)===T.store&&!v.engine.places.blocked(x,z,0.25))tp={...look(x,z,T.x,T.z,T.y+1.5),y:T.y}}
+  assert.ok(tp,'room to stand by the storyteller');
+  v.update(DT,tp);v.update(DT,{...tp,press:true});assert.match(lines.at(-1),/Ysolde/);
+  v.update(DT,{...tp,press:true});await idle();assert.ok(v.engine.state.ai.some(a=>a.job.id.startsWith('tale-')&&v.engine.active(a.job.id)),'a tale under way');
+  const tale=v.engine.state.ai.find(a=>a.job.id.startsWith('tale-')).job.id;v.engine.giveUp(tale);
+  assert.ok(voice&&voice.near().length===1);voice.hear('tell me about a lost cat at the market');await idle();
+  assert.ok(v.engine.state.ai.some(a=>v.engine.active(a.job.id)&&a.job.title==='The thief with feathers'),'spoken words make the tale');
+  // a passer-by becomes somebody
+  const spot={x:P.place('square').x,z:P.place('square').z};
+  {const eye=new THREE.Vector3(spot.x,v.engine.places.floor(spot.x,spot.z)+1.6,spot.z);for(let i=1;i<300;i++)life.update(DT,i*DT,eye,{state:{hour:6}})}
+  let q2=life.near(spot.x,spot.z,120).find(p=>p.id.startsWith('walk')&&!p.person&&life.seedOf(p.id)!==null&&v.passer({x:p.x-1,z:p.z,fx:1,fz:0})?.id===p.id);
+  assert.ok(q2,'somebody to stop');
+  assert.ok(await v.stop(q2,{x:q2.x-1,z:q2.z,fx:1,fz:0}));
+  const rec=store[MADE_KEY].people[0];assert.ok(rec.name&&rec.role&&rec.details.length>=3&&rec.secret);
+  assert.ok(bk.people[rec.id]);
+  const bk2=cityBook(P);loadFolk(o,bk2);assert.deepEqual(bk2.people[rec.id].name,bk.people[rec.id].name,'kept for this crawler');
+  // the party: the leader's list is taken, checked
+  assert.ok(sent.some(([k])=>k==='jobs'),'the day is told to the party');
+  const host=sent.filter(([k])=>k==='jobs').at(-1)[1];
+  delete store[SAVE_KEY];const other=make(cityBook(P));other.recv(host);
+  assert.deepEqual(other.engine.state.ai.map(a=>a.job.id),host.ai.map(a=>a.job.id));
+  other.recv({ai:[{job:{id:'day-1-0-x',title:'Ezonai',steps:[]}},null]});assert.equal(other.engine.state.ai.length,0);
+  other.recv(null);other.recv({ai:'x'});
+  v.dispose();other.dispose();society.dispose();
+}
+
+/* ---- the room passes the party's list on: the leader's only ---- */
+{
+  const {default:room}=await import('../src/door-rooms/aritor.js');
+  const out=[],r={members:new Map([['a',1],['b',1]]),shared:null},io={leader:()=>'a',publish:(k,m,to)=>out.push(to)};
+  room.hostEvent({kind:'jobs',data:{day:1,ai:[]},i:1},'b',r,io);assert.ok(!out.length&&!r.shared?.jobs);
+  room.hostEvent({kind:'jobs',data:{day:1,ai:[]},i:1},'a',r,io);assert.deepEqual(out,['b']);assert.ok(r.shared.jobs);
+  // what one's quest has changed goes to the others, from anybody
+  room.hostEvent({kind:'quest',data:blank(),i:2},'b',r,io);assert.deepEqual(out,['b','a']);room.hostEvent({kind:'quest',data:{c:1},i:3},'b',r,io);assert.equal(out.length,2);
+}
+console.log('aritor jobs: ok ('+READY.length+' ready-made, '+QUESTS.length+' side quests)');
+process.exit(0);

@@ -5,7 +5,7 @@ import {bounds,home,places,stores,districtLabels,locate,namedRoads} from './arit
 import {bare,prepare,paintTile} from './aritor-paint.js';
 import {HAND,TITLE,loadFonts} from '../fonts.js';
 
-const RANK={palace:0,square:1,gate:1,harbor:1,great:1.8,door:1.9,other:3,market:5,tavern:7,shop:8,trade:9};
+const RANK={palace:0,square:1,gate:1,harbor:1,great:1.8,door:1.9,other:3,isle:2.6,market:5,tavern:7,shop:8,trade:9};
 // how far below its place a name sits under the drawing that stands there on the whole-city sheet (meters)
 const UNDER={palace:135,great:95,gate:65,door:40,other:45};
 const obj=v=>!!v&&typeof v==='object';

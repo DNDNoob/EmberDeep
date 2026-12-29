@@ -28,7 +28,27 @@ export const LANGUAGES=[
   {id:'plant',name:'Plant',description:'Rustling, creaking and slow movement. Crawlers need Speak with Plants (or a similar gift) to understand the words; everyone else sees what the plant does.'},
   {id:'dead',name:'Dead',description:'The voice of a corpse. A corpse only answers crawlers who speak to it in Dead, usually through Speak with Dead.'},
 ];
-export const languageOf=id=>LANGUAGES.find(l=>l.id===id)||null;
+/* ---------- Aritor's setting (src/aritor/jobs/tongues.js): the same scrambling, its own list of tongues ---------- */
+// Living tongues and dead ones. What the dungeon calls Worldspeech is heard there as Koshan.
+const T=(id,name,description,dead=false)=>({id,name,description,dead});
+export const ARITOR_LANGUAGES=[
+  T('koshan','Koshan','The tongue of the empire of Kosh, spoken on every street of Aritor.'),
+  T('nandooran','Nandooran','Spoken in Nandoora, across the Snake Sea.'),
+  T('sobellian','Sobellian','Spoken on Sobel and the other islands of Nefar.'),
+  T('majan','Majan','Spoken in the Maja Mountains.'),
+  T('scaba','Scaba','A living tongue heard now and then on the quays.'),
+  T('koshid','Koshid','Old Koshan. It is cut into temple walls and sung in hymns.',true),
+  T('nanderoo','Nanderoo','An old tongue nobody speaks at table any more.',true),
+  T('yutu','Yutu','An old tongue found in few books.',true),
+  T('bockchali','Bockchali','An old tongue found in few books.',true),
+  T('ancient-geim','Ancient Geim','A very old tongue.',true),
+  T('dumacthrian','Dumacthrian','An old tongue found in few books.',true),
+  T('sobellese','Sobellese','Old Sobellian.',true),
+];
+export const ARITOR_SETTING={languages:ARITOR_LANGUAGES,heardAs:{[DEFAULT_LANGUAGE]:'koshan'},home:'koshan'};
+// a tome teaches one tongue for good (Aritor's bookshops and its library)
+export const ARITOR_TOMES=ARITOR_LANGUAGES.filter(l=>l.id!=='koshan').map(l=>({id:'ari-'+l.id,name:(l.dead?'A grammar of ':'A primer of ')+l.name,language:l.id,setil:l.dead?40:24}));
+export const languageOf=id=>LANGUAGES.find(l=>l.id===id)||ARITOR_LANGUAGES.find(l=>l.id===id)||null;
 export const languageName=id=>languageOf(id)?.name||'an unknown tongue';
 export const isGesture=id=>GESTURE_LANGUAGES.includes(id);
 export const isReal=id=>Object.prototype.hasOwnProperty.call(REAL_LANGUAGES,id);
@@ -167,9 +187,10 @@ export function heardAs(c,{text=''}={},id){
 
 // What the crawler sees of a line: {line, act, note, understood}. line is the words (scrambled when not understood),
 // act what the speaker does (Beast, Plant, Dead), note a short tag naming the language when it isn't Worldspeech.
-export function seen(c,{text='',act='',meaning=''},id){
-  const lang=id||DEFAULT_LANGUAGE,understood=understands(c,lang),name=languageName(lang);
-  if(lang===DEFAULT_LANGUAGE)return {line:text,act:'',note:'',understood:true};
+// setting: another city's (ARITOR_SETTING with knows(id)), whose home tongue goes unremarked. Left out: the desert market
+export function seen(c,{text='',act='',meaning=''},id,setting=null){
+  const lang=setting?setting.heardAs[id]||id||setting.home:id||DEFAULT_LANGUAGE,understood=setting?setting.knows(lang):understands(c,lang),name=languageName(lang);
+  if(lang===(setting?setting.home:DEFAULT_LANGUAGE))return {line:text,act:'',note:'',understood:true};
   if(isGesture(lang)){
     if(understood)return {line:text,act,note:'In '+name,understood};
     return {line:act?'':scramble(text,lang),act,note:'In '+name+', which you can\'t understand',understood};

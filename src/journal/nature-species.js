@@ -46,6 +46,7 @@ export const SPECIES=[
   animal('padayipm','Padayipm','aritor-padayipm','Black, with a masked face and a ringed, bushy tail. It sits up on lamp posts and roofs and glides from one to the next.',{},{turn:2.2,tilt:0.15}),
   animal('bruskav','Bruskav','aritor-bruskav','A huge, shaggy draft beast, gentle for its size. It wears a yoke and pulls carts through the streets.',{},{turn:2.1,tilt:0.12}),
   animal('basodor','Basodor','aritor-basodor','An armored swimmer with great rayed fins, far wider than it is thick. It swims in harness under the boats.',{},{turn:2.3,tilt:0.75}),
+  animal('jecooth','Jecooth','aritor-jecooth','A lake fish, thick in the shoulder, with far too many teeth. It keeps to the clear water under the edges of the floating islands.',{},{turn:1.35,tilt:0.12}),
   animal('lakebird','Lake bird','aritor-lake-bird','Small round birds in violet, blue and plum, with gold crests. They peck about together in little flocks.',{},{turn:1.07,tilt:0.2,plant:true}),
 ];
 export const speciesById=id=>SPECIES.find(s=>s.id===id)||null;

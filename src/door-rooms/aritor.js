@@ -3,6 +3,7 @@
 import {aritorRoom,warmCity,validStep} from '../aritor/room.js';
 import {validDragon} from '../aritor/dragon-ride.js';
 import {validTime} from '../aritor/clock.js';
+import {validAboard} from '../aritor/ferry-ride.js';
 
 export default {
   id:'aritor',name:'a marble door carved with rings',look:'aritor',fadeIn:1.6,
@@ -25,6 +26,23 @@ export default {
       else if(!ev||d.n!==ev.n||(d.op!=='do'&&d.op!=='sync'))return;
       else if(d.s)room.shared={...room.shared,ev:{...ev,s:d.s}};
     }
+    // Oboras's tide walk (src/aritor/tidewalk/): the first start of each day wins, the leader says where it stands, anybody may answer
+    else if(m.kind==='tide'){
+      const t=room.shared?.tide;if(!d||!Number.isInteger(d.n)||JSON.stringify(d).length>300)return;
+      if(d.op==='start'){if(d.n<=(t?.n||0))return;room.shared={step:now,...room.shared,tide:{op:'state',n:d.n,k:0,bt:0,s:0,h:0,fresh:1}}}
+      else if(!t||d.n!==t.n)return;
+      else if(d.op==='state'){if(io.leader&&io.leader(room)!==id)return;room.shared={...room.shared,tide:d}}
+      else if(d.op!=='answer')return;
+    }
+    // the Bard's evening (src/aritor/bardshow/): told alike; his cake goes to the first who takes it
+    else if(m.kind==='bard'){
+      const t=room.shared?.bard;if(!d||!Number.isInteger(d.n)||JSON.stringify(d).length>200)return;
+      if(d.op==='start'){if(d.n<=(t?.n||0))return;room.shared={step:now,...room.shared,bard:{op:'state',n:d.n,t:-0.01,c:0}}}
+      else if(!t||d.n!==t.n)return;
+      else if(d.op==='state'){if(io.leader&&io.leader(room)!==id||!Number.isFinite(d.t))return;room.shared={...room.shared,bard:t.c===2?{...d,c:2}:d}}
+      else if(d.op==='cake'){if(t.c===2)return;room.shared={...room.shared,bard:{...t,c:2}}}
+      else return;
+    }
     // the metal dragon (src/aritor/dragon-ride.js): one rider at a time, and the first to ask has it
     else if(m.kind==='dragon'){
       const q=room.shared?.dragon||{by:null,at:null},taken=q.by!==null&&q.by!==id&&room.members.has(q.by);
@@ -38,11 +56,20 @@ export default {
       const day=Number.isInteger(d.day)&&d.day>=0&&d.day<=1e7?d.day:undefined;
       if(kept!==undefined){if(kept!==d.salt||on!==undefined&&on!==day)io.publish('input',{i:m.i,id,kind:'market',data:on===undefined?{salt:kept}:{salt:kept,day:on},all:true},id);return}
       room.shared={step:now,...room.shared,market:d.salt,...(day===undefined?{}:{marketDay:day})};
-    }else return;
+    }
+    // the day's jobs (src/aritor/jobs/): the leader's list is everybody's
+    else if(m.kind==='jobs'){if(io.leader&&io.leader(room)!==id||!d||!Array.isArray(d.ai)||d.ai.length>3||JSON.stringify(d).length>9000)return;room.shared={step:now,...room.shared,jobs:{day:d.day,ai:d.ai}}}
+    // what a side quest has changed at its place (jobs/places-state.js): passed on, not kept, as it is told again and again
+    else if(m.kind==='quest'){if(!d||!Array.isArray(d.c)||d.c.length!==6||JSON.stringify(d).length>200)return}
+    // who sits where, and who rides which ferry and where on its deck (sit.js, ferry-ride.js): passed on, not kept, as each is told again and again
+    else if(m.kind==='seat'){if(d!==null&&(!d||!Number.isFinite(d.x)||!Number.isFinite(d.z)||d.fb!==undefined&&!(Array.isArray(d.fb)&&d.fb.length===2&&d.fb.every(Number.isInteger))))return}
+    else if(m.kind==='aboard'){if(d!==null&&!validAboard(d))return}
+    else return;
     // (handed to whoever walks in later)
     for(const to of room.members.keys())if(to!==id)io.publish('input',{i:m.i,id,kind:m.kind,data:d,all:true},to);
   },
-  mobs:['aritor-tidewalker','aritor-padayipm','aritor-basodor','aritor-bruskav'],
-  achievements:[{id:'aritorRing',title:"Gado's Thoroughfare",desc:'Walk the whole ring road around Aritor in one visit'}],
+  mobs:['aritor-tidewalker','aritor-padayipm','aritor-basodor','aritor-bruskav','aritor-jecooth'],
+  achievements:[{id:'aritorRing',title:"Gado's Thoroughfare",desc:'Walk the whole ring road around Aritor in one visit'},
+    {id:'aritorTideWalk',title:"The tide that shouldn't grow",desc:'Hear a scholar out at the edge of the lake'}],
   build:c=>aritorRoom({group:c.group,scene:c.scene,cam:c.cam,renderer:c.renderer,o:c.o,A:c.A,finish:c.finish,onClear:c.onClear}),
 };

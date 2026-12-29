@@ -76,6 +76,9 @@ export function places(P){
   const tega=at('tega');if(tega)add('great',sign('tega'),tega.x,tega.z,45);
   for(const m of P.markets||[])add('market',sign(m.trade==='fish'?'fishmarket':'m.'+m.trade),m.x,m.z,Math.max(m.w,m.d)*.7);
   const door=at('door');if(door)add('door','The Door',door.x,door.z,30);
+  // where the lake ferries call
+  for(const s of P.coach?.stops||[])add('other',sign(s.key),s.x,s.z,30);
+  for(const s of P.ferry?.stops||[])if(s.isle)add('isle',sign(s.key),s.isle.x,s.isle.z,s.isle.r*1.1+20);else add('other',sign(s.key),s.x,s.z,30);
   // a school or a tower of the college that the city has given a name of its own
   for(const p of buildings(P))if(KNOWN.has(p.id)&&p.id!=='tega'&&p.name&&!NEVER.test(p.name))add('other',p.name,p.x,p.z,Math.max(p.w||0,p.d||0,60)*.6);
   for(const o of others(P))add('other',o.name,o.x,o.z,Math.max(o.w,o.d,60)*.6);
@@ -138,7 +141,7 @@ function lineDistance(x,z,pts){
 export function locate(P,x,z){
   const kind=P.districtAt(x,z),gate=P.places.find(p=>p.id==='gate'),west=gate&&x<gate.x-40;
   const afloat=P.shoreAt(x,z)<0&&!(P.deckAt?.(x,z)!==null&&P.deckAt);
-  const where=west?'in the country west of the West Gate':afloat?'out over Koran Lake':inDistrict(kind);
+  const where=west?'in the country west of the West Gate':afloat?(P.float?.at(x,z)??null)!==null?'out on Koran Lake':'out over Koran Lake':inDistrict(kind);
   const say=(lead,near)=>({district:west||afloat?'':districtName(kind),near,text:'You are '+[lead,near].filter(Boolean).join(', ')+'.'});
   const store=P.storeAt?.(x,z);
   if(store&&signName(store.sign))return say('inside '+signName(store.sign),where);
@@ -146,7 +149,7 @@ export function locate(P,x,z){
   // the closest thing one is at, measured by how far into its ground; else the nearest named place and which way it lies
   let at=null,score=1,far=null,best=1e9;
   for(const p of list){const d=Math.hypot(p.x-x,p.z-z),q=d/p.r;if(q<score){score=q;at=p}if(d<best&&p.kind!=='tavern'&&p.kind!=='shop'){best=d;far=p}}
-  const spoken=p=>SHOPWORDS[p.name]||(/^the /i.test(p.name)?'the '+p.name.slice(4):p.kind==='shop'||p.kind==='tavern'||p.name==='Tega School'?p.name:'the '+p.name);
+  const spoken=p=>SHOPWORDS[p.name]||(/^the /i.test(p.name)?'the '+p.name.slice(4):p.kind==='shop'||p.kind==='tavern'||p.kind==='isle'||p.name==='Tega School'?p.name:'the '+p.name);
   const ring=P.roads?.find(r=>r.id==='ring'),onRing=ring&&!at&&lineDistance(x,z,ring.pts)<14;
   // beside or beyond the gate itself, "west of the West Gate" would be said twice over
   const lead=p=>west&&p?.kind==='gate'?'out in the country':where;

@@ -36,6 +36,7 @@ for(const b in DERIVED)NPC_BODIES['aritor-'+b]??='models/npc-aritor-'+DERIVED[b]
 const OWN={aritea:{skin:0xe8ba9a,stride:0.45,smile:0.06},ezonai:{skin:0xdba888,legs:0.06,smile:0.04},
   'aritor-boy':{legs:0.075,stride:0.95,crowd:true},'aritor-girl':{stride:0.7,crowd:true},'aritor-guard':{legs:0.075,stride:0.85,crowd:true},'aritor-royal':{legs:0.075,stride:0.8,crowd:true},
   'aritor-robe':{legs:0.075,stride:0.45,skirt:true,crowd:true},'aritor-gown':{stride:0.45,skirt:true,crowd:true},
+  'aritor-sage':{legs:0.075,stride:0.5,skirt:true,crowd:true},'aritor-linguist':{stride:0.45,skirt:true,crowd:true},
   'aritor-carter':{legs:0.075,stride:0.85,crowd:true},'aritor-merchant':{legs:0.075,stride:0.55,crowd:true},'aritor-weaver':{stride:0.45,skirt:true,crowd:true},'aritor-matron':{stride:0.42,skirt:true,crowd:true}};
 
 // The face's morphs a recipe can set (0..1 each). The files also hold mouthOpen, pucker and blink, which the motion drives.
@@ -186,8 +187,9 @@ function rigOf(model){
   const eased=new THREE.Quaternion();
   const ease=(n,q,w)=>{const j=J[n];if(!j)return;qb.copy(j.wi).multiply(q).multiply(j.w);j.b.quaternion.slerp(eased.copy(j.rest).multiply(qb),w)};   // turn(), but only w of the way from how it is
   const reset=()=>{for(const n in J)J[n].b.quaternion.copy(J[n].rest)};
+  const turnOn=(n,q)=>{const j=J[n];if(!j)return;qb.copy(j.wi).multiply(q).multiply(j.w);j.b.quaternion.multiply(qb)};   // turn() on top of how it is
   const at=n=>J[n]?.b.getWorldPosition(new THREE.Vector3());
-  return {J,rest,turn,ease,reset,at};
+  return {J,rest,turn,turnOn,ease,reset,at};
 }
 const about=(axis,a)=>new THREE.Quaternion().setFromAxisAngle(axis,a);
 const both=(...qs)=>qs.reduce((p,q)=>p.multiply(q),new THREE.Quaternion());
@@ -230,7 +232,7 @@ function relax(model,rig,legs=0){
 // person-acts.js (sitting, a trade, a load), eased in by weight.
 function animate(rig,morph,hips,R){
   let talkFrom=-1e9,wasTalk=0;const stride=OWN[R.body]?.stride??1,actor=createActor(rig,hips,OWN[R.body]?.skirt);
-  return (t,speed=0,talk=0,attack=0,armUp=0,act=null,weight=1)=>{
+  return (t,speed=0,talk=0,attack=0,armUp=0,act=null,weight=1,gaze=0)=>{
     rig.reset();
     const ph=t*7.5,idle=1-speed;
     // breathing and a slow weight shift
@@ -267,6 +269,8 @@ function animate(rig,morph,hips,R){
     const bt=(t*0.31+0.37*Math.sin(t*0.13))%1;
     morph('blink',act==='lie'?1:bt<0.035?Math.sin(bt/0.035*Math.PI):0);
     if(act)actor(act,t,weight);
+    // the head turned toward somebody (radians, + to their left), over whatever else they are doing
+    if(gaze){rig.turnOn('neck_01',about(Y,gaze*0.4));rig.turnOn('head',about(Y,gaze*0.6))}
   };
 }
 
@@ -333,8 +337,8 @@ export function sharedPersonModel(o={}){
   const stand=marketPersonModel({...o,robe:R.robe,wrap:R.wrap||undefined,skin:R.skin,sash:R.sash,beard:R.beard,beardColor:R.beardColor,scale:1});
   root.add(stand);
   let live=null;
-  root.userData.pose=(t,speed=0,talk=0,attack=0,armUp=0,act=null,weight=1)=>{
-    if(live)live.pose(t,speed,talk,attack,armUp,act,weight);
+  root.userData.pose=(t,speed=0,talk=0,attack=0,armUp=0,act=null,weight=1,gaze=0)=>{
+    if(live)live.pose(t,speed,talk,attack,armUp,act,weight,gaze);
     else stand.userData.pose(t,{speed,talk,attack,armUp});
   };
   whenBody(R.body,file=>{
@@ -342,5 +346,5 @@ export function sharedPersonModel(o={}){
     catch(e){live=null;console.warn('The shared NPC body could not be dressed, so this person keeps the simple look:',e?.message||e)}
   });
   root.userData.shared=()=>!!live;   // true once the 3D body has replaced the stand-in
-  return adaptPose(root,['speed','talk','attack','armUp','act','weight']);
+  return adaptPose(root,['speed','talk','attack','armUp','act','weight','gaze']);
 }
