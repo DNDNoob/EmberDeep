@@ -430,6 +430,15 @@
   #lobbyPause h2{margin:0 0 8px;font-size:clamp(22px,5vw,32px)}
   #lobbyPause div{font-size:15px;letter-spacing:.06em;opacity:.8}
   #lobbyPause:hover{border-color:rgba(255,190,110,.8)}
+  #leaveAsk{position:fixed;inset:0;z-index:45;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.6)}
+  #leaveCard{box-sizing:border-box;width:min(460px,100%);max-height:100%;overflow:auto;padding:26px 28px 22px;text-align:center;
+    background:rgba(14,9,6,.96);border:1px solid rgba(255,190,110,.45);border-radius:12px;box-shadow:0 0 40px rgba(0,0,0,.8)}
+  #leaveCard h2{margin:0 0 10px;font-size:clamp(22px,5vw,32px)}
+  #leaveText{margin:0 0 22px;font-size:16px;line-height:1.45;opacity:.85}
+  #leaveBtns{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+  #leaveBtns button{flex:1 1 170px;padding:12px 14px;font-size:15px;letter-spacing:.08em;box-shadow:none;color:#fff;background:rgba(255,255,255,.14)}
+  #leaveBtns button:focus{color:#1b0f05;background:linear-gradient(#ffcf8f,#f09a3e);outline:2px solid #ffe2b8;outline-offset:2px}
+  #leaveHint{margin-top:16px}
   .setHead{display:block;width:100%;margin:22px 0 -4px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#ffc27a;opacity:.9}
   .gfxNote{margin:6px 0 0;color:#ffc27a;opacity:.85}
   #prompt{position:fixed;left:0;right:0;bottom:31%;text-align:center;font-size:17px;letter-spacing:.06em;color:#ffd9a0;pointer-events:none;text-shadow:0 2px 6px #000,0 0 12px #000}
@@ -1100,6 +1109,18 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
 <div id="lobbyPause" class="hidden" role="button" tabindex="-1" aria-label="Paused. Click to continue">
   <h2>PAUSED</h2>
   <div>Click to continue</div>
+</div>
+
+<div id="leaveAsk" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="leaveTitle" aria-describedby="leaveText">
+  <div id="leaveCard">
+    <h2 id="leaveTitle">LEAVE THE GAME?</h2>
+    <p id="leaveText"></p>
+    <div id="leaveBtns">
+      <button id="leaveStay" type="button">KEEP PLAYING</button>
+      <button id="leaveGo" type="button">EXIT TO LOBBY</button>
+    </div>
+    <div id="leaveHint" class="hint"></div>
+  </div>
 </div>
 
 <div id="pause" class="panel hidden">
