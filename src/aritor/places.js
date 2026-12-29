@@ -7,8 +7,9 @@
 //   update() then streams the rest a few milliseconds a frame; flush(eye) builds all that is wanted from eye at once (tests, loading).
 //   propsFor / hooks are what createStream (stream.js) needs for the near chunks' things; with ownStream (default) update() runs that itself.
 //   door = {group,leaf,setOpen(0..1)}, dial = {group,rings,turn(i,angle)}.
+import {tideRocks} from '../assets/aritor-tiderocks.js';
 import * as THREE from 'three';
-import {CHUNKS,QUALITY} from './config.js';
+import {CHUNKS,QUALITY,chunkAt} from './config.js';
 import {waysideSteps} from '../assets/aritor-wayside.js';
 import {createStream,frameBudget} from './stream.js';
 import {civicExterior} from '../assets/aritor-civic.js';
@@ -22,6 +23,9 @@ import * as G from '../assets/aritor-gardens.js';
 import {monumentSteps} from '../assets/aritor-monuments.js';
 import {priceBoard,SHIP_BOARD} from '../assets/aritor-trade.js';
 import {createGroves} from './trees.js';
+import {merge,move,STEP} from './merge.js';
+import {prepareIsle} from './isles.js';
+import {isleFar} from './isle-view.js';
 import {ARITEA_COURT,COURT_BEDS,COURT_LAMPS,SANCTUARY} from '../assets/aritor-palace.js';
 import {Kit,MAT} from '../assets/aritor-kit.js';
 import {quayWall} from './stonework.js';
@@ -29,33 +33,6 @@ import {lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
 import {mulberry32,hash2} from '../lib/rng.js';
 import {clamp,lerp,smoothstep,TAU} from '../lib/math.js';
 
-const KEYS=['position','normal','uv','color','mt','fc'],STEP=14000;   // vertices touched between two yields
-// one geometry out of many already in world space, or placed by [geometry,x,y,z,yaw,scale]; a generator, one part a step
-function*merge(parts){
-  if(parts.length===1&&!parts[0][0]){const g=parts[0];return g}
-  let nv=0,ni=0;for(const p of parts){const g=p[0]||p;nv+=g.attributes.position.count;ni+=g.index.count}
-  if(!nv)return null;
-  const size=parts.length?KEYS.map(k=>(parts[0][0]||parts[0]).attributes[k].itemSize):[],out=[],box=new THREE.Box3();
-  for(let j=0;j<KEYS.length;j++){out.push(new Float32Array(nv*size[j]));if(nv>STEP)yield}
-  const I=new Uint32Array(ni);let v=0,i=0,since=0;
-  for(const p of parts){
-    const g=p[0]||p,n=g.attributes.position.count,src=g.index.array;
-    for(let a=0;a<n;a+=STEP){
-      const m=Math.min(STEP,n-a);KEYS.forEach((k,j)=>out[j].set(g.attributes[k].array.subarray(a*size[j],(a+m)*size[j]),(v+a)*size[j]));
-      move(out[0],out[1],v+a,m,p[0]?p[1]:0,p[0]?p[2]:0,p[0]?p[3]:0,p[0]&&p[4]||0,p[0]?p[5]??1:1,box);
-      if((since+=m)>=STEP){since=0;yield}
-    }
-    for(let a=0;a<src.length;a+=STEP*3){const end=Math.min(src.length,a+STEP*3);for(let q=a;q<end;q++)I[i+q]=src[q]+v;if(src.length>STEP*3)yield}
-    v+=n;i+=src.length;
-  }
-  const m=new THREE.BufferGeometry();KEYS.forEach((k,j)=>m.setAttribute(k,new THREE.BufferAttribute(out[j],size[j])));m.setIndex(new THREE.BufferAttribute(I,1));
-  m.boundingBox=box;m.boundingSphere=box.getBoundingSphere(new THREE.Sphere());return m;
-}
-function move(P,N,v,n,x,y,z,yaw,s,box){
-  const c=Math.cos(yaw),q=Math.sin(yaw),lo=box.min,hi=box.max;
-  for(let i=v*3;i<(v+n)*3;i+=3){const a=P[i]*s,b=P[i+2]*s,d=N[i],e=N[i+2],X=P[i]=a*c+b*q+x,Y=P[i+1]=P[i+1]*s+y,Z=P[i+2]=b*c-a*q+z;N[i]=d*c+e*q;N[i+2]=e*c-d*q;
-    if(X<lo.x)lo.x=X;if(Y<lo.y)lo.y=Y;if(Z<lo.z)lo.z=Z;if(X>hi.x)hi.x=X;if(Y>hi.y)hi.y=Y;if(Z>hi.z)hi.z=Z}
-}
 // a geometry to its place in the world, in slices
 function*place(g,p,y=p.y){
   const P=g.attributes.position.array,N=g.attributes.normal.array,n=P.length/3,box=new THREE.Box3();
@@ -168,7 +145,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   for(const p of places('sercie'))for(const [section,z,r,near] of [['rock',0,60,170],['bridge',-92,70,170],['halls',8,36,190],['tower',2,40,230]]){const [x,wz]=toWorld(p,0,z);
     family([p],1,function*(p,lod){const g=yield*LANDMARKS.sercie.steps({...p,lod,section});return yield*place(g,p)},{keep1:true,early:true,x,z:wz,r,...great,d0:Math.min(near,great.d0??near)})}
   for(const id of ['tega','oboras','gate','quad'])family(places(id),400,landmark,{d0:id==='gate'?140:220,d1:900,...(id==='gate'?{shadow:false,cast:true}:{})});
-  family(places('college'),500,landmark,{d0:220,d1:1100});
+  family(places('college'),60,landmark,{d0:120,d1:1100,wide:true});   // (each hall for itself: the seat of a carriage passing by has them all in view)
   family(places('school'),300,landmark,{d0:200,d1:800});
   family(places('belltower'),500,landmark,{d0:200,d1:900});
   // the crowns of the hills (assets/aritor-monuments.js)
@@ -316,32 +293,9 @@ void main(){float t=fract(uTime*dat.x+dat.y);vec3 p=position;p.y+=t*t*14.0+t*16.
   }
 
   /* ---------- farm islands ---------- */
+  // (near ones, and all that is on them: isle-view.js. Here is how they look across the bay)
   const shared=new Map(),tpl=(key,make)=>{let g=shared.get(key);if(!g)shared.set(key,g=own(make()));return g};
-  // instanced trees and plants: the template's arrays are shared, the matrices are each island's own
-  const spread=(geo,list,shadow)=>{
-    if(!list.length)return null;const o=mesh(geo,shadow,{count:list.length}),m=new THREE.Matrix4(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),p=new THREE.Vector3(),s=new THREE.Vector3();
-    list.forEach((t,i)=>{m.compose(p.set(t.x,t.y,t.z),q.setFromAxisAngle(up,t.yaw),s.setScalar(t.s));o.main.setMatrixAt(i,m);o.shadow?.setMatrixAt(i,m)});
-    o.geo=null;for(const x of [o.main,o.shadow])x?.computeBoundingSphere();return o;
-  };
-  for(const [n,I] of (P.isles||[]).entries()){
-    const opts=lod=>({r:I.r,seed:(I.seed*9999|0)+n,crop:I.crop,lod}),at=g=>g.translate(I.x,0,I.z),v=n%3;
-    addItem({x:I.x,z:I.z,r:I.r,d0:260,d1:1000,float:true,
-      *geo(lod){
-        const Pt=yield*B.isleSteps(opts(lod)),parts=[Pt.base];
-        const T=tpl('tree'+lod+v,()=>B.trestocur({seed:v+1,lod})),O=tpl('ordus'+lod+v,()=>B.ordus({seed:v+1,lod:Math.max(lod,lod?2:0)}));
-        for(const [i,t] of Pt.trees.entries())if(lod<2||!(i%2))parts.push([T,t.x,t.y,t.z,t.yaw,t.s*(lod<2?1:0.9)]);
-        for(const [i,t] of Pt.plants.entries())if(lod<2||!(i%3))parts.push([O,t.x,t.y,t.z,t.yaw,t.s]);
-        const g=yield*merge(parts);Pt.base.dispose();return at(g);
-      },
-      *make(lod){
-        if(lod)return [mesh(own(yield*this.geo(lod)),false)];
-        const Pt=yield*B.isleSteps(opts(0)),out=[mesh(own(at(Pt.base)),true)];yield;
-        const move=list=>list.map(t=>({...t,x:t.x+I.x,z:t.z+I.z}));
-        for(const [list,key,make,cast] of [[Pt.trees,'tree0',s=>B.trestocur({seed:s,lod:0}),true],[Pt.plants,'ordus0',s=>B.ordus({seed:s,lod:0}),false]]){
-          const o=spread(tpl(key+v,()=>make(v+1)),move(list),cast);if(o)out.push(o);yield}
-        return out;
-      }});
-  }
+  for(const I of P.isles||[])addItem({x:I.x,z:I.z,r:I.r,isle:I,*geo(){const g=yield*isleFar(yield*prepareIsle(I));return g.translate(I.x,0,I.z)}});
 
   /* ---------- the door and the dial ---------- */
   const extras=[];
@@ -446,6 +400,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     for(const p of P.props[chunk]||[]){
       if(skip.has(p.kind))continue;
       if(p.kind==='rock'){const g=A.rock({seed:p.seed*9999|0,r:p.r,base:p.y,lod:quality==='low'&&p.r<1.8?1:0});temp.push(g);parts.push([g,p.x,p.y,p.z,p.yaw]);yield}
+      else if(p.kind==='tiderocks'){const g=tideRocks({lod:quality==='low'?1:0});temp.push(g);parts.push([g,p.x,p.y,p.z,p.yaw]);yield}
       else if(p.kind==='laundry'){const g=A.laundry({seed:p.seed*9999|0,x1:p.x1-p.x,z1:p.z1-p.z,y0:0,y1:p.y1-p.y});temp.push(g);parts.push([g,p.x,p.y,p.z,0]);yield}
       else{const k=propKey(p);if(!k)continue;if(!shared.has(k[0])){tpl(k[0],()=>k[1](0));yield}const low=k[0]+'~';if(k[1].length&&!shared.has(low)){tpl(low,()=>k[1](1));yield}
         const g=shared.get(k[0]),slip=p.kind==='boat',at=[p.x,p.y+(slip?0.45:0),p.z,p.yaw];parts.push([g,...at]);if(k[1].length)plain[parts.length-1]=[shared.get(low),...at];
@@ -509,6 +464,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     for(const b of boats){
       let x=b.x,z=b.z,yaw=b.yaw;
       if(b.route){const s=b.s+b.speed*t;const a=along(b,s+9),ax=a.x,az=a.z,c=along(b,s-9),dx=ax-c.x,dz=az-c.z;const m=along(b,s);x=m.x;z=m.z;yaw=Math.atan2(-dx,-dz)}
+      if(b.route){const a=api.ferries?.push(x,z,36);if(a){x+=a[0];z+=a[1]}}
       const d=Math.hypot(x-eye.x,z-eye.z),far=5200;if(d<260)sailing.push({x,z,r:HULL[b.kind][0],top:tide+HULL[b.kind][1]});
       const lod=d>far?-1:d<220*detail?0:d<900*detail?1:2;
       if(lod!==b.lod){
@@ -544,6 +500,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
   function plan(eye){
     let best=null,score=Infinity;
     for(const it of items){
+      if(it.isle){sky.hide(it,!!api.isleUp?.(it.isle));continue}
       const d=dist(it,eye),d0=it.d0*detail,d1=it.d1*detail,cur=it.shown;
       // pieces of one building turn to the skyline together
       const want=d<d0*(cur===0?1.15:1)?0:(it.anchor?dist(it.anchor,eye):d)<d1*(cur>=0&&cur<=1?1.12:1)?1:2;
@@ -623,11 +580,14 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     plan(eye);sky.flush();lastFill.set(1e9,1e9);fill(eye);groves.reset();groves.update(eye);stream?.flush(eye.x,eye.z);
     sail(time,eye,uni.uTide.value,{boats:1e9});
   }
-  return {
+  const api={
+    isleUp:null,   // isle-view.js: is that island drawn there?
     // the boats under way, as something a flier must not go through: where, how wide and how high
     afloat:()=>sailing,
     group,shadowGroup,items,boats,beasts,planting,stats,door,dial,prepare,update,flush,propsFor,hooks,
     get ready(){return ready},
+    // are the small things of the chunk at (x,z) on screen?
+    drawn:(x,z)=>chunks.has(chunkAt(x,z)),
     casters:groves.casters,
     addTo(scene,shadowScene){scene.add(group);shadowScene.add(shadowGroup)},
     dispose(){
@@ -640,4 +600,5 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
       group.removeFromParent();shadowGroup.removeFromParent();group.clear();shadowGroup.clear();
     },
   };
+  return api;
 }

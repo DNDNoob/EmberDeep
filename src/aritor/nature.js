@@ -4,7 +4,7 @@
 // found. Pure but for the callbacks: no THREE objects are made and nothing is allocated by a check that finds nothing.
 // Never here: the dragon, P.curios, event props and animals, people, and anything in the palace's private court.
 //
-// createNature({P,trees,green,life,places,load,save,say,snd}) -> {check(dt,x,y,z,fx,fy,fz), ready, found(id)}
+// createNature({P,trees,green,life,places,ferries,load,save,say,snd}) -> {check(dt,x,y,z,fx,fy,fz), ready, found(id)}
 import {SPECIES} from '../journal/nature-species.js';
 import {cleanNature} from '../journal/nature-data.js';
 import {locate} from '../journal/maps/aritor-facts.js';
@@ -17,7 +17,7 @@ const AT=Object.fromEntries(SPECIES.map((s,i)=>[s.id,i]));
 export const REACH={froughter:32,broadleaf:30,pine:35,cypress:30,olive:24,palm:45,skideram:45,trestocur:150,ordus:30,tomalt:40,ivy:14,
   poplar:45,spire:45,oak:45,box:7,rose:10,oleander:14,lavender:7,lilac:16,juniper:12,laurel:14,berry:10,broom:10,pampas:14,
   hibiscus:11,bougainvillea:12,fern:8,taro:10,reeds:10,wildflowers:6,'bed-daisies':7,'flower-spikes':7,waterlily:10,
-  tidewalker:6,padayipm:20,bruskav:28,basodor:45,lakebird:12};
+  tidewalker:6,padayipm:20,bruskav:28,basodor:45,jecooth:11,lakebird:12};
 // is a thing of this radius near enough, and roughly on screen? -> its distance, or -1. (fx,fy,fz) the way the player looks, unit length
 const WIDE=0.3,COS=Math.cos(WIDE),SIN=Math.sin(WIDE),LEAST=0.55;
 export function inSight(ex,ey,ez,fx,fy,fz,x,y,z,radius,reach){
@@ -40,7 +40,7 @@ const SHRUBS=[['box','box',0.5,0.6],['box','hedge',0.5,0.8],['rose','rose',0.7,0
 
 const CELL=32,FAR=48,STEP=5,cellKey=(i,j)=>i*4096+j;
 
-export function createNature({P,trees,green,life,places,load,save,say,snd}){
+export function createNature({P,trees,green,life,places,ferries,load,save,say,snd}){
   const n=SPECIES.length,held=new Float32Array(n),best=new Float64Array(n),known=new Uint8Array(n),reach=SPECIES.map(s=>REACH[s.id]||8);
   for(const id in cleanNature(load()).seen)known[AT[id]]=1;
   const queue=[];let wait=0;
@@ -97,8 +97,9 @@ export function createNature({P,trees,green,life,places,load,save,say,snd}){
     if(U)for(const u of U)if(u[8]===0)look(AT.fern,u[0],u[1]+0.4*u[3],u[2],0.7*u[3]);else if(u[8]===2)look(AT.wildflowers,u[0],u[1]+0.2,u[2],0.6);
     const L=life?.lists;
     if(L){about('padayipm',L.padys,0.25,0.4);about('tidewalker',L.tides,0.08,0.25);about('bruskav',L.beasts,1.1,1.4)}
-    // the basodors swim under their boats, where only places.js knows them
-    for(const q of places?.beasts||[])if(q?.g.visible){const e=q.g.matrix.elements;look(AT.basodor,e[12],e[13]+1,e[14],4)}
+    // the basodors swim under their boats, where only places.js and the ferries know them; jecooth by the farm islands' edges
+    for(const f of ferries?.fish()||[])look(AT.jecooth,f.x,f.y,f.z,0.4);
+    for(const L of [places?.beasts,ferries?.beasts])for(const q of L||[])if(q?.g.visible){const e=q.g.matrix.elements;look(AT.basodor,e[12],e[13]+1,e[14],4)}
     // out on the farm islands: trestocurs crowd the rim, ordus stands in the fields of the planted ones
     for(const I of P.isles||[]){
       const dx=ex-I.x,dz=ez-I.z,l=Math.sqrt(dx*dx+dz*dz)||1;if(l>I.r+reach[AT.trestocur])continue;

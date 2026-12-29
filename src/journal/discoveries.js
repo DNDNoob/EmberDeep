@@ -4,9 +4,15 @@ import {doorDesign} from './ornament.js';
 
 export default {
   id:'discoveries',name:'Discoveries',order:50,
-  visible:({scope,discoveries:d})=>scope.maze||d.doors.length+d.achievements.length+d.trophies.length+d.floors.length+d.seen.length>0,
+  visible:({scope,discoveries:d})=>scope.maze||!!d.tide||!!d.bard||d.doors.length+d.achievements.length+d.trophies.length+d.floors.length+d.seen.length>0,
   blocks({discoveries:d}){
     const out=[];
+    if(d.bard)out.push(head('The Bard in the square'),
+      '<p class="j-entry">At dusk'+(d.bard.date?', the '+esc(d.bard.date)+',':'')+' a white-bearded man told in smoke and fire how Agravosk was made, up to the Tryst. When he was done there were only leaves, yellow and red.</p>');
+    if(d.tide)out.push(head('The tide that shouldn\'t grow'),
+      '<p class="j-entry">Saw Oboras, a scholar from Maradell Isle, and his new assistant Janadine walk out to the rocks of the arrival beach at sunset'+(d.tide.date?', the '+esc(d.tide.date):'')+'.</p>',
+      '<p class="j-entry">Tidewalkers keep to the edge of the tide and stain the rock there brown: a band about four feet high, darkest over the middle two feet and paler outward.</p>',
+      '<p class="j-entry">Oboras reads it so: the lake stands much where it did, but the tides are growing stronger. The tides answer to Tomah and Kalon.'+(d.tide.answer==='right'?' I saw it before he said it.':'')+'</p>');
     if(d.doors.length)out.push(head('Strange doors'),...d.doors.map(x=>'<article class="j-entry j-found"><canvas class="j-door" data-door="'+doorDesign(x.look)+'" width="1" height="1" aria-hidden="true"></canvas><h4 class="j-sub">'+esc(x.name)+(x.mastered?' <span class="j-seal">Mastered</span>':'')+'</h4>'+
       (x.steps.length?'<ul class="j-ticks j-row">'+x.steps.map(s=>tick(s.label,s.done)).join('')+'</ul>':'')+'</article>'));
     if(d.achievements.length)out.push(head('Achievements'),...d.achievements.map(a=>'<p class="j-entry j-award"><b>'+esc(a.title)+'</b><br>'+esc(a.desc||'')+' <small>'+esc(day(a.at))+'</small></p>'));

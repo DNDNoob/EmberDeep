@@ -16,6 +16,11 @@ export const SKILLS={
     'closer odds, the likely day and how much',
     'how far to trust a source, and where to sell',
   ]},
+  // what jobs ask of a crawler (jobs/): the rank is added to the d20 of a check
+  ...Object.fromEntries([['persuasion','Persuasion','talking people round'],['athletics','Athletics','carrying and climbing'],['perception','Perception','noticing things'],
+    ['medicine','Medicine','seeing to hurts'],['nature','Nature','what grows and swims'],['history','History','old accounts'],['survival','Survival','making do outdoors'],
+    ['science','Science','the sky and its workings'],['religion','Religion','the temples and their hymns']].map(([id,name,what])=>[id,{name,plain:true,
+    ranks:['Untried','Learner','Able','Practiced','Expert','Master'],shows:[0,1,2,3,4,5].map(r=>'that you add '+r+' to checks of '+what)}])),
 };
 const MOST_XP=1e7;
 const own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
@@ -29,21 +34,23 @@ export function cleanSkills(saved){
   for(const id in SKILLS){
     const n=own(from,id)?from[id]:0;
     xp[id]=typeof n==='number'&&Number.isFinite(n)?Math.max(0,Math.min(MOST_XP,Math.floor(n))):0;
+    // a job's skill is kept only once something has been learned of it
+    if(SKILLS[id].plain&&!xp[id])delete xp[id];
   }
   return {v:1,xp};
 }
 
 export function createSkills({saved=null,save=()=>{},head={}}={}){
   const a=cleanSkills(saved),known=id=>own(SKILLS,id);
-  for(const id in SKILLS)if(own(head,id))a.xp[id]=Math.max(a.xp[id],xpAt(head[id]));
+  for(const id in SKILLS)if(own(head,id))a.xp[id]=Math.max(a.xp[id]||0,xpAt(head[id]));
   const data=()=>({v:1,xp:{...a.xp}});
-  const xp=id=>known(id)?a.xp[id]:0,rank=id=>rankForXp(xp(id));
+  const xp=id=>known(id)?a.xp[id]||0:0,rank=id=>rankForXp(xp(id));
   return {
     xp,rank,data,
     toNext(id){const r=rank(id);return !known(id)||r>=MAX_RANK?0:xpAt(r+1)-xp(id)},
     earn(id,n){
       if(!known(id)||!(n>0)||!Number.isFinite(n))return 0;
-      const was=rank(id);a.xp[id]=Math.min(MOST_XP,a.xp[id]+Math.floor(n));save(data());
+      const was=rank(id);a.xp[id]=Math.min(MOST_XP,xp(id)+Math.floor(n));save(data());
       const now=rank(id);return now>was?now:0;
     },
   };

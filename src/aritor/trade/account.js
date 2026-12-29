@@ -136,6 +136,12 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
     mark(id,district,-1);
     return {ok:true,price,xp};
   }
+  // so many setil for something that is not goods (a ferry's fare)
+  // one of a thing for nothing (what the Bard leaves behind); false when there is no room for it
+  const gift=id=>{if(!isGood(id)||room()<1)return false;a.lots.push([id,1,0,0]);return true};
+  const pay=n=>{n=int(n,MOST_SETIL);if(a.setil<n)return false;a.setil-=n;return true};
+  // setil earned by something other than selling (a job's pay)
+  const earn=n=>{a.setil=Math.min(MOST_SETIL,a.setil+int(n,MOST_SETIL))};
   // 'buyCoins': a gem for setil. 'buyGem': setil for a gem back, only so many a visit
   function change(which){
     if(which==='buyCoins'){
@@ -172,6 +178,6 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
   return {
     setWorld,get world(){return a.world&&{...a.world}},
     get setil(){return a.setil},get visits(){return a.visits},get day(){return today},get gemsLeft(){return GEMS_A_VISIT-gemsOut},spoiledOnEntry,
-    goods,count,room,quote,buy,sell,change,setDay,see,seeRegions,setMarket:m=>{M=m},data:()=>JSON.parse(JSON.stringify(a))
+    goods,count,room,quote,buy,sell,gift,pay,earn,change,setDay,see,seeRegions,setMarket:m=>{M=m},data:()=>JSON.parse(JSON.stringify(a))
   };
 }

@@ -7,7 +7,9 @@
 //     self: who the crawler is in Ari (cleanSelf, ../self/self.js) or null. With it they go by that name, a few neighbors hear once that
 //     somebody new is about, and how that people is first taken shades what they will tell (never the score, never turning anyone away)
 //     {update(dt,me,ctx),deed(d),news(eventId,x,z),aimed,fade,talkable(me),rep,web,watch,dispose}
-//   me: {x,y,z,fx,fz,yaw,press,crouch}   ctx: {hour,watching,aloft,leaving,busy (the press is wanted by something else)}
+//   onHeard(key): a piece of gossip has just been told to the player. speech(personId,line) -> {line,note} how a line in another tongue sounds
+//   me: {x,y,z,fx,fz,yaw,press,crouch}   ctx: {hour,watching,aloft,leaving,busy (the press is wanted by something else), quiet (no remarks: somebody
+//   else is speaking)}
 import {cleanFaces,cleanFace,FACES_KEPT} from '../../journal/faces-data.js';
 import {gossipWeb,cleanGossip} from '../../gossip.js';
 import {reputation,cleanReputation,tierOf,firstFeeling,priceFactor,willTrade,CRIME_NAMES} from '../../reputation.js';
@@ -43,7 +45,7 @@ const seconds=text=>Math.max(3.5,Math.min(10,2.2+text.length*0.065));
 const facing=(me,o,d=dist(o,me))=>d<0.7?1:((o.x-me.x)*me.fx+(o.z-me.z)*me.fz)/d;
 
 export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say=()=>{},snd=()=>{},purse=()=>0,takeGems=()=>false,giveGems=()=>{},
-  name=()=>'',face=()=>null,put=()=>{},faces=null,saveFaces=()=>{},posters=null,now=()=>Date.now(),exchange=null,onVoice=null,self=null,word=null,
+  name=()=>'',face=()=>null,put=()=>{},onHeard=()=>{},speech=null,faces=null,saveFaces=()=>{},posters=null,now=()=>Date.now(),exchange=null,onVoice=null,self=null,word=null,
   speakRow,listen,unlisten}){
   const people=book.people,person=id=>({...people[id],id});
   const crawler=()=>self?.name||name()||'the Delver';
@@ -55,7 +57,9 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   // note: words after the line that are not part of it
   // the reply list open on somebody shows their line itself, so it is not captioned too
   const tellOf=(id,text,s,shown=text,sub)=>{if(!list.take(id,shown,'',sub))tell(text,s)};
-  const quote=(id,line,s,note='')=>{if(line){const words='"'+line.replace(/^"|"$/g,'')+'"',text=people[id].name+': '+words;tellOf(id,text+note,s??seconds(text+note),words+note)}};
+  // how it sounds: another tongue comes garbled, or with a word on which one it was
+  const heardIn=(id,line)=>speech?.(id,line)||{line,note:''};
+  const quote=(id,line,s,note='')=>{if(line){const r=heardIn(id,line);if(r.note)note=' ('+r.note+')'+note;const words='"'+r.line.replace(/^"|"$/g,'')+'"',text=people[id].name+': '+words;tellOf(id,text+note,s??seconds(text+note),words+note)}};
   life.personOf=id=>book.at[id];
 
   // how those met look, for the journal's portraits (journal/faces-data.js): written when first seen close, and again should they change
@@ -168,9 +172,10 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     if(!talk||talk.person!==id)talk={person:id};
     talk.x=o.x;talk.z=o.z;life.attend?.(o.id,me.x,me.z,6);
     if(shut()){refuse(id);talk.greeted=false;return}
-    // the list opens on them; a greeting once, until the player has walked off
+    // the list opens on them; a greeting once, until the player has walked off. Somebody met for the first time speaks when they are ready
+    // (jobs/visit.js): a player who has walked off by then just hears the line
     const greeted=talk.greeted;talk.greeted=true;
-    list.open(id,{o,name:p.name,line:greeted?talk.line||'':''});
+    if(dist(o,me)<=LEAVE)list.open(id,{o,name:p.name,line:greeted?talk.line||'':''});
     if(greeted)return;
     chat.cancel();
     const m=meet(id);
@@ -179,9 +184,10 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     const line=known?chat.hello(id):lines.greeting(p,context(id));
     if(line){
       chat.noted(id,line);
+      const r=heardIn(id,line),words='"'+r.line.replace(/^"|"$/g,'')+'"',note=r.note?' ('+r.note+')':'';
       // the first time of all: who they are
-      if(m.first&&!line.toLowerCase().includes(p.role.toLowerCase()))tellOf(id,p.name+', '+p.role+': "'+line+'"',undefined,'"'+line+'"',p.role);else quote(id,line);
-      talk.line='"'+line.replace(/^"|"$/g,'')+'"';
+      if(m.first&&!r.line.toLowerCase().includes(p.role.toLowerCase()))tellOf(id,p.name+', '+p.role+': '+words+note,undefined,words+note,p.role);else quote(id,line);
+      talk.line=words+note;
     }
     persist();
   }
@@ -206,8 +212,8 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
         // at first, a people is taken a little more or less warmly
         const lean=people_&&(G.met[id]|0)<=1?Math.round(people_.treat*2):0;
         const n=web.tell(id,{roll:1+Math.floor(rng()*20),feel:firstFeeling(rep.score('crawler'))+lean});
-        if(n?.held){const held=HELD[Math.floor(rng()*HELD.length)];tellOf(id,p.name+': '+held,undefined,held)}
-        else if(n){quote(id,n.line);word?.town(n.line,id)}
+        if(n?.held)quote(id,HELD[Math.floor(rng()*HELD.length)]);
+        else if(n){quote(id,n.line);word?.town(n.line,id);onHeard(n.item.k)}
       }
     }else{
       const tie=web.revealTie(id);if(tie)tellOf(id,web.tieLine(tie,id)+'.'+(tie.note?' '+tie.note:''));
@@ -224,7 +230,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   }
   const list=createReplies({
     suggest(id,line){
-      const persona=chat.personaOf(id),memory=chat.memory(id),last=String(line||'').replace(/^"|"$/g,'');
+      const persona=chat.personaOf(id),memory=chat.memory(id),last=String(line||'').replace(/^"/,'').replace(/"( \([^()]*\))?$/,'');
       // after a topic's answer, which is not among what they remember, the replies still follow on from it
       const log=last?[...memory.log,{who:'npc',text:last}]:memory.log;
       return suggest(persona,{...memory,log},rng).map(x=>x.label);
@@ -306,7 +312,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
 
   /* ---------- open talk: out loud, and the small talk after the button's steps ---------- */
   const chat=createChat({book,P,life,web,exchange,onVoice,saved:saved?.talk,rng,now,say:tell,quote,name:()=>self?.name||name(),what:()=>selfWhat(self),shut,seconds,knownOf,meet,persist,
-    refusal:p=>lines.refusal(p,context(p.id)),band:id=>lines.bandOf(context(id)),deed:d=>deed(d),chasing:()=>watch.W.chasers.map(c=>c.id),news:story,panel:()=>list});
+    refusal:p=>lines.refusal(p,context(p.id)),band:id=>lines.bandOf(context(id)),deed:d=>deed(d),chasing:()=>watch.W.chasers.map(c=>c.id),news:story,panel:()=>list,heard:heardIn});
 
   /* ---------- what a press would do ---------- */
   // {kind:'fine'|'poster'|'steal'|'alms'|'talk', ...} or null
@@ -371,7 +377,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   {const r=G.round;web.catchUp(now());const {found}=rep.tick(G.round-r);lawNews(found)}
   let unsaved=true;
 
-  function update(dt,me,{hour=0,watching:w=false,aloft=false,leaving=false,busy=false}={}){
+  function update(dt,me,{hour=0,watching:w=false,aloft=false,leaving=false,busy=false,quiet=false}={}){
     watching=w;here.x=me.x;here.z=me.z;hourNow=hour;fade=Math.max(0,fade-dt/1.4);
     at.x=me.x;at.z=me.z;at.fx=me.fx;at.fz=me.fz;
     if(w){aimed=null;talk=null;list.close();watch.stop();chat.deafen();return}
@@ -391,11 +397,21 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
       if(list.id&&!(aimed&&!(aimed.kind==='talk'&&aimed.o.person===list.id)))list.pick();
       else if(aimed){list.close();act(aimed,me,hour);look=0}
     }
-    if(free&&(remarkLook-=dt)<=0){remarkLook=1;remarks(me)}
+    if(free&&!quiet&&(remarkLook-=dt)<=0){remarkLook=1;remarks(me)}
+  }
+
+  // the reply list has the press while the player is still turned to whoever it is open on, and to nothing else of the townsfolk's
+  function holds(me){
+    if(!list.id)return false;
+    const o=life.near(me.x,me.z,LEAVE).find(q=>q.id===list.person.id);
+    if(!o||facing(me,o)<0.6)return false;
+    const a=talkable(me);return !a||a.kind==='talk'&&a.o.person===list.id;
   }
 
   return {
-    update,news,talkable,rep,web,watch,chat,list,
+    update,news,talkable,holds,rep,web,watch,chat,list,
+    // somebody just met for the first time speaks at once (jobs/visit.js)
+    speak:(o,me)=>speak(o,me),
     // for the market: what a keeper asks of this player, and whether one will deal with them at all
     get factor(){return priceFactor(rep.score('crawler'))},
     trades:()=>!shut(),

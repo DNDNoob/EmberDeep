@@ -6,6 +6,7 @@
 // layoutGardens({seed}) -> {beds:[{kind:'path'|'lawn'|'plaza',poly}], items:[{kind,x,z,yaw,seed,r,w,d}], solids:[{x,z,yaw,w,d,h}|{x,z,r,h}]}
 import {mulberry32} from '../lib/rng.js';
 import {TAU,clamp,lerp} from '../lib/math.js';
+import {HERBS} from './quest-ground.js';
 
 // where the ground is still 20 m from the water, behind the palace: [x,z]
 const COAST=[[-430,264],[-400,244],[-370,224],[-340,206],[-310,200],[-280,216],[-250,238],[-220,252],[-190,260],[-160,260],[-130,252],[-100,262],
@@ -161,6 +162,14 @@ export function layoutGardens({seed=1}={}){
   // flowers at the corners of the plazas and beside the terrace walk
   both(s=>{for(let x=30;x<290;x+=26)if(Math.abs(x-110)>12&&Math.abs(x-232)>14){bed(s*x,171.8,14,2.6);urn(s*(x+9),171)}
     for(let z=-112;z<140;z+=24)if(clear(s*239,z,1.3))bed(s*239,z,2.2,8)});
+
+  // a round cleared in the western grove for the gardener's beds (quest-ground.js), with a walk in from either side. All the rest is laid
+  // by now, so nothing else moves: what stood here goes, and what belongs here comes last
+  {const H=HERBS,W=1.5,near=o=>Math.hypot(o.x-H.x,o.z-H.z)<H.r+1.6||Math.abs(o.x-H.x)<W+1.8&&o.z>57&&o.z<140,off=list=>{for(let i=list.length;i--;)if(near(list[i]))list.splice(i,1)};off(items);off(solids);
+    plaza(H.x,H.z,H.r);way(rect(H.x-W,54,H.x+W,H.z-H.r+0.6));way(rect(H.x-W,H.z+H.r-0.6,H.x+W,142));
+    for(const [x,z] of H.beds)slab(H.x+x,H.z+z,H.bed.w,H.bed.d,0.5);slab(H.x+H.cloths[0],H.z+H.cloths[1],2.2,0.8,0.9);
+    const set=(kind,x,z,yaw,n)=>put(kind,H.x+x,H.z+z,{yaw,seed:n});set('bench',H.bench[0]-1.4,H.bench[1],0,71);set('bench',H.bench[0]+1.4,H.bench[1],0,72);for(const s of SIDES)slab(H.x+H.bench[0]+s*1.4,H.z+H.bench[1],2.1,0.7,0.7);
+    for(const s of SIDES){set('lantern',s*2.6,-10.6,s,73+s);post(H.x+s*2.6,H.z-10.6,0.2,3.3);set('urn',s*2.4,10.7,0,75+s);post(H.x+s*2.4,H.z+10.7,0.5,1.4)}}
 
   // nothing inside the palace's own ground
   const out=o=>Math.abs(o.x)<206&&o.z<156&&o.z>-156;

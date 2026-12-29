@@ -337,9 +337,9 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   W.lampsFrom=list=>{lamps=[];if(!list)return;if(typeof list[0]==='number')for(let i=0;i<list.length;i+=4)lamps.push([list[i],list[i+1]+2.55,list[i+2],1]);else lamps=list.map(l=>[l[0],l[1],l[2],l[3]??1]);lampTick=0};
   W.lampsFrom(plan.lanterns);
   const near=[];
-  const lampsAt=eye=>{if(lampTick--%8)return;near.length=0;let worst=Infinity;
-    const extra=W.extraLamps;
-    for(const l of extra?.length?lamps.concat(extra):lamps){const d=(l[0]-eye.x)**2+(l[1]-eye.y)**2+(l[2]-eye.z)**2;if(near.length<LAMPS||d<worst){near.push([d,l]);near.sort((a,b)=>a[0]-b[0]);if(near.length>LAMPS)near.pop();worst=near[near.length-1][0]}}
+  const lampsAt=eye=>{if(lampTick--%8){for(let i=0;i<near.length;i++)if(near[i][1].moves){const l=near[i][1];U.uLamp.value[i].set(l[0],l[1],l[2],4.5*l[3])}return}near.length=0;let worst=Infinity;
+    const extra=W.extraLamps,moving=W.movingLamps;   // (these two are lists of the same kind; a moving one is {moves} and its place is changed as it goes)
+    for(const l of extra?.length||moving?.length?lamps.concat(extra||[],moving||[]):lamps){const d=(l[0]-eye.x)**2+(l[1]-eye.y)**2+(l[2]-eye.z)**2;if(near.length<LAMPS||d<worst){near.push([d,l]);near.sort((a,b)=>a[0]-b[0]);if(near.length>LAMPS)near.pop();worst=near[near.length-1][0]}}
     for(let i=0;i<LAMPS;i++){const n=near[i],v=U.uLamp.value[i];if(n)v.set(n[1][0],n[1][1],n[1][2],4.5*n[1][3]);else v.set(0,-999,0,0)}};
   U.uLampCol.value.set(...PALETTE.lamplight);
 

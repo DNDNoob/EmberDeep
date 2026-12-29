@@ -5984,6 +5984,8 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   exchange:opts=>npcTalk.roomExchange(opts),onVoice:v=>npcTalk.onVoice(v),
   // a Speak row in a room's own reply list: one hands-free listen, delivered to onVoice's hear; speakRow gives its {label,off}
   listenOnce:()=>npcTalk.listenOnce(),speakRow:()=>npcTalk.speakRow(),cancelListen:()=>npcTalk.cancelListen(),
+  // a scripted line of a room's character, in the game's voice for them (src/npc-voice.js); resolves to its handle or null
+  voice:(text,opts)=>speak(text,opts),
   // a prop built from words by the Fabricator (src/fabrication.js), for a room that furnishes itself: {mesh,scale}, or a rejection
   fabricateProp:prompt=>fabricateTextProp(prompt),fabricatorReady:()=>fabricatorAvailable(),
   // a room's own save slot (emberdeep.<key>, synced with the account like the rest)

@@ -6,6 +6,7 @@
 import {CHUNK,CHUNKS,WORLD,chunkAt} from './config.js';
 import {LOT,FLAG,TREE,toWorld} from './plan.js';
 import {leadsOut} from './fly.js';
+import {prepareIsle} from './isles.js';
 import {FLOOR,roofHeight} from './material.js';
 import {LANDMARKS} from '../assets/aritor-landmarks.js';
 import * as PROPS from '../assets/aritor-props.js';
@@ -16,7 +17,7 @@ export const EDGE=300;   // how far past the city's square the lake wind lets a 
 const EAVE=0.42;
 // crowns by tree kind (trees.js SHAPE): half width and top, a little inside what is drawn, so that leaves may be brushed
 const CROWN=[[3.0,8.4],[2.8,9.6],[0.9,9.6],[2.2,4.4],[0.9,1.3]];
-const LANTERN=3.2,ISLE=8.6;
+const LANTERN=3.2;
 
 // The top of a model as a grid of heights in the place's own frame, -Infinity where there is nothing
 export function heightGrid(g,cell){
@@ -53,8 +54,11 @@ export function createAir(P,walk){
     for(let i=0;i<P.lanterns.length;i+=4)file(posts,P.lanterns[i],P.lanterns[i+2],0.4,{x:P.lanterns[i],z:P.lanterns[i+2],r:0.4,top:P.lanterns[i+1]+LANTERN});
     for(const s of P.solids)file(posts,s.x,s.z,s.r??Math.hypot(s.w,s.d)/2,s);
     yield;
-    // the farm islands stand as high as their trees
-    for(const I of P.isles||[])file(crowns,I.x,I.z,I.r+3,{x:I.x,z:I.z,r:I.r+3,top:ISLE,isle:true});
+    // the farm islands: their trees, their woven branches (low at the foot, high in the middle) and their roofs
+    for(const I of P.isles||[]){const L=yield*prepareIsle(I),crown=(x,z,r,top)=>file(crowns,I.x+x,I.z+z,r,{x:I.x+x,z:I.z+z,r,top});
+      for(const t of L.trees)crown(t.x,t.z,2.7*t.s,t.y+7.4*t.s);
+      for(const d of L.domes)for(const [q,h] of [[1,0.42],[0.86,0.75],[0.6,1]])crown(d.x,d.z,d.r*q,d.y+d.h*h+0.6);
+      for(const h of L.huts)crown(h.x,h.z,Math.hypot(h.w,h.d)/2+0.4,h.y+4.4);yield}
     const same=new Map();
     for(const p of P.places){
       const mark=p.id==='townmark',build=mark?()=>p.mark==='guardhouse'?PROPS.guardhouse({seed:3}):PROPS.townmark({mark:p.mark,seed:1,trees:false})

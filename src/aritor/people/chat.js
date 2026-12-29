@@ -19,7 +19,8 @@ const TOLD={amabel:'f',dorit:'f',ebba:'f',hedda:'f',linny:'f',nan:'f',post3:'f',
   anso:'m',borrick:'m',corin:'m',dask:'m',jory:'m',post2:'m',post4:'m',rusk:'m'};
 
 export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.random,now=()=>Date.now(),say,quote,name=()=>'',what=()=>'',shut=()=>false,refusal,
-  band=()=>'plain',knownOf=()=>[],meet=()=>{},deed=()=>{},chasing=()=>[],persist=()=>{},seconds=()=>5,news=()=>null,panel=()=>null}){
+  band=()=>'plain',knownOf=()=>[],meet=()=>{},deed=()=>{},chasing=()=>[],persist=()=>{},seconds=()=>5,news=()=>null,panel=()=>null,
+  heard=(id,line)=>({line,note:''})}){
   const people=book.people,personaOf=createPersonas(book);
   const mem=new Map();
   for(const [id,m] of Object.entries(saved&&typeof saved==='object'?saved:{}))if(has(people,id))mem.set(id,cleanMemory(m));
@@ -52,9 +53,9 @@ export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.rand
       },
       onLine:({id,line:said})=>{
         line=said;meet(id);before.set(id,memory(id).feel);
-        const mine=!shown&&words?words:'',you=mine?'You: "'+mine+'" ':'',quoted='"'+said.replace(/^"|"$/g,'')+'"';shown=true;
+        const h=heard(id,said),mine=!shown&&words?words:'',you=mine?'You: "'+mine+'" ':'',quoted='"'+h.line.replace(/^"|"$/g,'')+'"'+(h.note?' ('+h.note+')':'');shown=true;
         // the reply list open on them shows it; anybody else's line is a caption
-        if(!panel()?.take(id,quoted,mine||asked))say(you+people[id].name+': '+quoted,seconds(you+said));
+        if(!panel()?.take(id,quoted,mine||asked))say(you+people[id].name+': '+quoted,seconds(you+quoted));
         persist();
       },
       onState:(state,id)=>{panel()?.thinking(state==='thinking'?id:null);if(state==='idle'){line='';engaged.clear()}},
@@ -83,8 +84,8 @@ export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.rand
     ex?.cancel();engaged.clear();line='';
     life.attend?.(q.life,here.x,here.z,4);meet(q.id);
     noteTurn(memory(q.id),'crawler',text,now());noteTurn(memory(q.id),'npc',r.line,now());
-    const out='You: "'+text+'" '+people[q.id].name+': "'+r.line+'"'+r.note;
-    if(!panel()?.take(q.id,'"'+r.line+'"'+r.note,text))say(out,seconds(out));
+    const h=heard(q.id,r.line),told='"'+h.line+'"'+(h.note?' ('+h.note+')':'')+r.note,out='You: "'+text+'" '+people[q.id].name+': '+told;
+    if(!panel()?.take(q.id,told,text))say(out,seconds(out));
     persist();
     return true;
   }

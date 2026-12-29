@@ -9,6 +9,7 @@ import {createEvents} from '../src/aritor/events/index.js';
 import {bestRoute,along,routeLen,freeAt} from '../src/aritor/events/kit.js';
 import {storeQueries} from '../src/aritor/stores.js';
 import {cityBook,savedBook} from '../src/aritor/people/book.js';
+import {writePerson,join} from '../src/aritor/people/made.js';
 import {createSociety} from '../src/aritor/people/society.js';
 import {createPosters} from '../src/aritor/people/posters.js';
 import {PACE,WATCH,clearLine} from '../src/aritor/people/watch.js';
@@ -26,12 +27,12 @@ const spots=P.props.flat().filter(p=>p&&p.kind==='spot'),idAt=p=>`at${p.x.toFixe
 const actors=()=>life.near(0,0,1e5).filter(o=>/^(ev|test)/.test(o.id)).length;
 
 // one player, one society
-function visit({saved=null,gems=10,posters=true,word=null}={}){
+function visit({saved=null,gems=10,posters=true,word=null,speech=null,onHeard}={}){
   const V={says:[],sounds:[],saves:[],gems,dice:null,put:null};const roll=mulberry32(5);
   const canvas=()=>({width:0,height:0,getContext:()=>({fillRect(){},drawImage(){}})});
   V.posters=posters?createPosters({P,materials:{solid:new THREE.ShaderMaterial({uniforms:{uSign:{value:null}}})},scene:new THREE.Scene(),document:{createElement:canvas},draw:()=>{}}):null;
   V.S=createSociety({P,life,book,saved,rng:()=>V.dice??roll(),save:v=>V.saves.push(JSON.stringify(v)),say:(t,s)=>{assert.ok(t&&s>=2.5,'a line stays up: '+t);V.says.push(t)},snd:n=>V.sounds.push(n),
-    purse:()=>V.gems,takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,name:()=>'Zed',put:(x,z,yaw)=>V.put={x,z,yaw},posters:V.posters,word});
+    purse:()=>V.gems,takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,name:()=>'Zed',put:(x,z,yaw)=>V.put={x,z,yaw},posters:V.posters,word,speech,onHeard});
   V.step=(me,n=1,ctx={})=>{for(let i=0;i<n;i++){show(me.x,me.z);V.S.update(DT,i?{...me,press:false}:me,{hour,...ctx})}};
   // what is said, in captions and in the reply list's panel
   const panel=()=>{const L=V.S.list;return L.id&&L.line?L.name+(L.sub?', '+L.sub:'')+': '+L.line:''};
@@ -271,6 +272,35 @@ function crier(n=2){
   life.attend(k.life,k.o.x+2,k.o.z,2);for(let i=0;i<45;i++)show(k.me.x,k.me.z);
   life.attend(k.life,k.o.x,k.o.z-5,0.1);for(let i=0;i<150;i++)show(k.me.x,k.me.z);assert.ok(Math.abs(yaw()-was)<1e-6,'and back');
   console.log('  borrow and attend ok');
+}
+/* ---- another tongue, a lead heard, and who has the press ---- */
+{
+  const k=keeper(),heard=[],V=visit({speech:(id,line)=>({line:'Vel '+line,note:'Sobellian'}),onHeard:key=>heard.push(key)});
+  const greeting=V.press(k.me),L=V.S.list;
+  assert.ok(/"Vel .*\(Sobellian\)/.test(greeting)&&L.line.endsWith('(Sobellian)'),'the list shows how it sounds, and its note: '+greeting);
+  V.S.web.learn(k.id,{key:'job-lead',text:'A crate has gone missing by the quay.',lead:true});V.dice=0.99;
+  L.close();V.S.speak(k.o,k.me);assert.equal(L.id,k.id);assert.ok(L.line.endsWith('(Sobellian)'),'and again when it is reopened');
+  for(let i=0;i<4&&!heard.includes('job-lead');i++)assert.ok(V.ask('news').includes('(Sobellian)'),'news too');
+  assert.ok(heard.includes('job-lead'),'the lead is passed on to the jobs');
+  assert.ok(V.S.holds(k.me),'turned to them, the list has the press');
+  assert.ok(!V.S.holds({...k.me,fx:-k.me.fx,fz:-k.me.fz}),'turned away, it does not');
+  L.move(-L.sel-1);assert.equal(L.rows()[L.sel].kind,'bye');V.press(k.me);assert.equal(L.id,'','E picks the highlighted row');assert.ok(!V.S.holds(k.me));
+  console.log('  speech, leads and the press ok');V.end();
+}
+/* ---- somebody met in the crowd ---- */
+{
+  const k=keeper(),rec=writePerson(book,{n:1,kind:'townsman',seed:0.42,x:k.me.x,z:k.me.z,district:'harbor'}),V=visit();
+  // they join during the visit, after the town's personas have been read
+  V.S.chat.personaOf(k.id);join(book,rec);
+  const persona=V.S.chat.personaOf(rec.id);
+  assert.ok(persona&&persona.role===rec.role&&persona.story&&persona.manner&&persona.everyday.work?.[0],'a persona');
+  assert.ok(!JSON.stringify(persona).includes('let slip')&&!JSON.stringify(persona).includes(rec.secret),'their secret is not part of it');
+  assert.ok(!/undefined/.test(JSON.stringify(persona)));assert.ok(persona.about.length,'and they can speak of their neighbor');
+  const a=life.actor({id:'job:made1',kind:'townsman',seed:rec.seed,x:k.me.x+1.2,z:k.me.z,person:rec.id}),o={id:'job:made1',person:rec.id,x:a.x,z:a.z};
+  const me=at(k.me.x,k.me.z,o);V.S.speak(o,me);assert.equal(V.S.list.id,rec.id,'the reply list opens on them');
+  assert.ok((V.S.list.sub+' '+V.S.list.line).toLowerCase().includes(rec.role.toLowerCase()),'who they are: '+V.S.list.line);V.step(me,3);assert.equal(V.S.list.id,rec.id,'and stays');
+  console.log('  made person ok:',V.S.list.name+': '+V.S.list.line);
+  a.remove();V.end();delete book.people[rec.id];book.ties.splice(book.ties.findIndex(t=>t.a===rec.id),1);
 }
 /* ---- what it costs ---- */
 {
