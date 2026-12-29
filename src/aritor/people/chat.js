@@ -1,12 +1,13 @@
-// Open talk with Aritor's named people (src/conversation.js): out loud through the player's microphone, and the small talk the talk button
-// goes on to. ./society.js runs it; personas are ./talk.js. No THREE and no page, so node can live it (tools/aritor_talk_test.mjs).
+// Open talk with Aritor's named people (src/conversation.js): out loud through the player's microphone, and what is picked or typed in the
+// reply list the talk button opens. ./society.js runs it; personas are ./talk.js. No THREE and no page, so node can live it (tools/aritor_talk_test.mjs).
 //   createChat({book,P,life,web,exchange,onVoice,saved,rng,now,say,quote,name,what,shut,refusal,band,knownOf,meet,deed,chasing,persist,seconds,news}) ->
 //     news(personId) -> {line,note} a story of the day they have that the player has not heard, or null: a question after news gets it
-//     {personaOf,memory(id),metBefore(id),noted(id,line),hello(id),ask(o,words,me),update(dt,me,off),cancel(),memories(),busy,dispose()}
+//     {personaOf,memory(id),metBefore(id),noted(id,line),hello(id),ask(o,me,sentence),update(dt,me,off),cancel(),memories(),busy,dispose()}
 //   near(x,z,r), who(o), together(o,me): who is about (life.near()), the person id of one of them (somebody without an entry in the book is
 //     given one, ./passers.js), and whether they are in the same room as the player; the plain ones are the book's people alone
+//   panel() -> the reply list (replies.js) or null
 //   exchange(opts) and onVoice(voice) are the room's (o.exchange, o.onVoice); without them talk is silent and uses each person's own lines.
-import {createExchange,newMemory,cleanMemory,noteTurn,greeting,suggest,planReplies,cleanName} from '../../conversation.js';
+import {createExchange,newMemory,cleanMemory,noteTurn,greeting,planReplies,cleanName} from '../../conversation.js';
 import {createPersonas} from './talk.js';
 
 export const REMEMBERED=60,EAR_REACH=3.2;
@@ -20,7 +21,8 @@ const TOLD={amabel:'f',dorit:'f',ebba:'f',hedda:'f',linny:'f',nan:'f',post3:'f',
   anso:'m',borrick:'m',corin:'m',dask:'m',jory:'m',post2:'m',post4:'m',rusk:'m'};
 
 export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who=o=>o.person||'',together=(o,me)=>P.storeAt?.(o.x,o.z)===P.storeAt?.(me.x,me.z),web,exchange,onVoice,saved,rng=Math.random,now=()=>Date.now(),say,quote,name=()=>'',what=()=>'',shut=()=>false,refusal,
-  band=()=>'plain',knownOf=()=>[],meet=()=>{},deed=()=>{},chasing=()=>[],persist=()=>{},seconds=()=>5,news=()=>null}){
+  band=()=>'plain',knownOf=()=>[],meet=()=>{},deed=()=>{},chasing=()=>[],persist=()=>{},seconds=()=>5,news=()=>null,panel=()=>null,
+  heard=(id,line)=>({line,note:''})}){
   const people=book.people,personaOf=createPersonas(book);
   const mem=new Map();
   for(const [id,m] of Object.entries(saved&&typeof saved==='object'?saved:{}))if(has(people,id))mem.set(id,cleanMemory(m));
@@ -28,7 +30,8 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
   // what goes in the save: those actually talked with, the most recent
   const memories=()=>Object.fromEntries([...mem].filter(([,m])=>m.met>0).sort((a,b)=>b[1].last-a[1].last).slice(0,REMEMBERED));
 
-  let ex=null,off=null,gone=false,here=null,away=true,line='',words='',shown=true,face=0;
+  // asked: words the reply list is already showing above the answer
+  let ex=null,off=null,gone=false,here=null,away=true,line='',words='',shown=true,face=0,asked='';
   const engaged=new Map(),warmed=new Set(),before=new Map();   // person -> where they are; who has been warmed this visit; feeling before /notes
   // each person's voice, settled the first time they are spoken with, so that stopping it always names the same one
   const voiced=new Map();
@@ -45,17 +48,22 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
     const opts={memory,player,now,rng,
       voiceOf:id=>{const q=engaged.get(id);
         // children have no voice that would suit them: captions only
-        return {speaker:people[id]?.kind==='child'?'':speaker(id),pos:q?{x:q.x,z:q.z}:{x:people[id].x,z:people[id].z}}},
+        return {speaker:people[id]?.kind==='child'?'':speaker(id),pos:q?{x:q.x,z:q.z}:people[id]&&{x:people[id].x,z:people[id].z}}},
       extra:q=>{
         const id=q.id,mine=knownOf(id).slice(-2),rest=web.heardLines(id,3).filter(h=>!mine.some(t=>h.endsWith(t)));
         return {mood:MOOD[band(id)],heard:[...mine,...rest].slice(0,3),nature:web.natureLine(id)};
       },
       onLine:({id,line:said})=>{
+        if(!has(people,id))return;
         line=said;meet(id);before.set(id,memory(id).feel);
-        const you=!shown&&words?'You: "'+words+'" ':'';shown=true;
-        say(you+people[id].name+': "'+said.replace(/^"|"$/g,'')+'"',seconds(you+said));persist();
+        const h=heard(id,said),mine=!shown&&words?words:'',you=mine?'You: "'+mine+'" ':'',quoted='"'+h.line.replace(/^"|"$/g,'')+'"'+(h.note?' ('+h.note+')':'');shown=true;
+        // the reply list open on them shows it; anybody else's line is a caption
+        if(!panel()?.take(id,quoted,mine||asked))say(you+people[id].name+': '+quoted,seconds(you+quoted));
+        persist();
       },
-      onState:state=>{if(state==='idle'){line='';engaged.clear()}},
+      onState:(state,id)=>{panel()?.thinking(state==='thinking'?id:null);if(state==='idle'){line='';engaged.clear()}},
+      // follow-up replies, only while there is a list to show them in
+      onChoices:({id,list})=>panel()?.choices(id,list),wantChoices:()=>!!panel()?.id,
       onNotes:({id,warmth,news,fact})=>{
         if(!has(people,id))return;
         if(news)web.learn(id,{text:news,about:'crawler',key:'said:'+news.toLowerCase().slice(0,50)},'crawler');
@@ -79,13 +87,14 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
     ex?.cancel();engaged.clear();line='';
     life.attend?.(q.life,here.x,here.z,4);meet(q.id);
     noteTurn(memory(q.id),'crawler',text,now());noteTurn(memory(q.id),'npc',r.line,now());
-    const out='You: "'+text+'" '+people[q.id].name+': "'+r.line+'"'+r.note;
-    say(out,seconds(out));persist();
+    const h=heard(q.id,r.line),told='"'+h.line+'"'+(h.note?' ('+h.note+')':'')+r.note,out='You: "'+text+'" '+people[q.id].name+': '+told;
+    if(!panel()?.take(q.id,told,text))say(out,seconds(out));
+    persist();
     return true;
   }
   // hand words to the exchange; list: PERSON rows with the life id and place
   function send(text,list){
-    const was=words,wasShown=shown;words=text;shown=false;
+    const was=words,wasShown=shown;words=text;shown=false;asked='';
     const r=talk().hear(text,list);
     if(!r.plan.length){words=was;shown=wasShown;return false}
     engaged.clear();
@@ -99,14 +108,16 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
   // the named people within earshot, distances in feet between the two bodies
   function near(){
     if(gone||away||!here)return [];
-    const me=here,after=new Set(chasing()),out=new Map();
-    for(const o of about(me.x,me.z,EAR_REACH)){
+    const me=here,after=new Set(chasing()),out=new Map(),open=panel()?.id;
+    for(const o of about(me.x,me.z,open?LEAVE:EAR_REACH)){
       if(o.asleep||after.has(o.id)||!together(o,me))continue;
       const id=who(o);if(!id||!has(people,id))continue;
       const d=Math.hypot(o.x-me.x,o.z-me.z),f=d<0.7?1:((o.x-me.x)*me.fx+(o.z-me.z)*me.fz)/d;
       let feet=Math.max(0,d-BODIES)/FOOT;
       // across a stall's counter, where one stands to talk with them, is near enough
       if(people[id].kind==='stall'&&f>0.6)feet=Math.min(feet,COUNTER);
+      // whoever the reply list is open on hears, and answers first
+      if(id===open){out.set(id,row(o,id,0,1));continue}
       if(feet>5||out.get(id)?.dist<=feet)continue;
       out.set(id,row(o,id,feet,f>0.5?f:0));
     }
@@ -114,6 +125,7 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
   }
   // the player's spoken words
   function hear(text){
+    asked='';
     const list=near();if(!list.length)return;
     if(shut()){
       // nobody will talk: whoever was spoken to says so
@@ -132,14 +144,13 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
     // a line said by the talk button's own steps is part of what they remember
     noted(id,text){noteTurn(memory(id),'npc',text,now())},
     hello:id=>greeting(personaOf(id),memory(id),{now:now(),player:player(),rng}),
-    // the talk button once its own steps are used up: the player asks something, and they answer
-    ask(o,me){
-      const id=o.person,pick=suggest(personaOf(id),memory(id),rng),q=pick[Math.min(pick.length-1,Math.floor(rng()*pick.length))];
-      if(!q)return;
+    // a sentence picked from the reply list, or typed there: put to that one person
+    ask(o,me,text){
+      const id=o.person;if(!has(people,id))return;
       here={x:me.x,y:me.y,z:me.z,fx:me.fx,fz:me.fz};
-      if(answerNews(q.label,[row(o,id,0,1)]))return;
-      say('You: "'+q.label+'"',seconds(q.label));
-      send(q.label,[row(o,id,0,1)]);
+      if(answerNews(text,[row(o,id,0,1)]))return;
+      const list=panel();if(list?.id===id)list.you(text);else say('You: "'+text+'"',seconds(text));
+      if(send(text,[row(o,id,0,1)])&&list?.id===id){shown=true;asked=text}
     },
     // every frame of the player's own visit. off: up in the air, leaving, or otherwise out of anybody's hearing
     update(dt,me,isOff){
@@ -152,7 +163,8 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
       const around=life.near(me.x,me.z,LEAVE+4);
       for(const [id,q] of engaged){
         const o=around.find(p=>p.id===q.life);if(o){q.x=o.x;q.z=o.z}
-        if(Math.hypot(q.x-me.x,q.z-me.z)>LEAVE){ex.leave(id);engaged.delete(id)}
+        // (who() keeps a passer-by's entry fresh; another body under the same id is somebody else)
+        if(o&&who(o)!==id||Math.hypot(q.x-me.x,q.z-me.z)>LEAVE){ex.leave(id);engaged.delete(id)}
         else life.attend?.(q.life,me.x,me.z,1.5);   // stopped, and facing the player
       }
     },

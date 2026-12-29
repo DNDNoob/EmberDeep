@@ -2795,7 +2795,7 @@ function paintTalk(name,text,o){
   $('talkPurse').textContent='● '+wallet+' gems · Level '+plLevel();
   const box=$('talkOpts');box.innerHTML='';
   o.forEach((q,i)=>{if(q.head){const h=document.createElement('div');h.className='tgrp';h.textContent=q.head;box.appendChild(h)}
-    const d=document.createElement('div');d.className='opt'+(i===talk.sel?' sel':'')+(q.off?' off':'');
+    const d=document.createElement('div');d.className='opt'+(i===talk.sel?' sel':'')+(q.off||q.dim?' off':'');
     d.innerHTML='<span>'+(i<9?(i+1)+'. ':'')+q.label+(q.sub?'<small>'+q.sub+'</small>':'')+'</span><span class="cost">'+q.cost+'</span>';
     d.addEventListener('click',e=>{e.stopPropagation();talk.sel=i;pickTalk()});box.appendChild(d)});
   const se=box.querySelector('.sel');if(se&&se.scrollIntoView)se.scrollIntoView({block:'nearest'});
@@ -2821,7 +2821,7 @@ $('talkSay').addEventListener('keydown',e=>{
   else if(e.code==='Escape'){e.preventDefault();e.currentTarget.blur()}
 });
 $('talkSend').addEventListener('click',e=>{e.stopPropagation();sayTyped()});
-function moveTalk(d){if(!talk)return;const n=talk.opts.length;talk.sel=(talk.sel+d+n)%n;buildTalk()}
+function moveTalk(d){if(!talk)return;const n=talk.opts.length;talk.moved=true;talk.sel=(talk.sel+d+n)%n;buildTalk()}
 function useHaunted(showGuard=true){
   const h=F.haunted;
   if(!h)return false;
@@ -5983,6 +5983,8 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   brain:(path,body,ms=20000)=>brainPost(path,body,ms),
   // open talk with a room's own characters: a turn-taker with the AI and voices wired, and the player's spoken words (docs/strange-doors.md)
   exchange:opts=>npcTalk.roomExchange(opts),onVoice:v=>npcTalk.onVoice(v),
+  // a Speak row in a room's own reply list: one hands-free listen, delivered to onVoice's hear; speakRow gives its {label,off}
+  listenOnce:()=>npcTalk.listenOnce(),speakRow:()=>npcTalk.speakRow(),cancelListen:()=>npcTalk.cancelListen(),
   // a scripted line of a room's character, in the game's voice for them (src/npc-voice.js); resolves to its handle or null
   voice:(text,opts)=>speak(text,opts),
   // a prop built from words by the Fabricator (src/fabrication.js), for a room that furnishes itself: {mesh,scale}, or a rejection
@@ -6642,12 +6644,12 @@ function isPadUi(){return currentDevice()==='controller'}
 function roomControl(action){return controlLabel(action)}
 function roomInput(){
   const mode=state==='room'?ROOMS.controlMode():'walk',table=mode==='table',choice=mode==='choice';
-  const piloting=state==='title'&&hub.intro?.pitchEnabled;
+  const piloting=state==='title'&&hub.intro?.pitchEnabled,list=state==='room'&&!!ROOMS.state()?.listOpen;
   const ax=(a,b)=>(a?1:0)-(b?1:0);
-  const actions=roomActions(keys,pad.roomButtons,{mode,mouse:mouseL,touchPress:touch.act,touchJump:touch.jump,touchCrouch:touch.crouch,keyboardSprint:keyboardSprint()});
+  const actions=roomActions(keys,pad.roomButtons,{mode,list,mouse:mouseL,touchPress:touch.act,touchJump:touch.jump,touchCrouch:touch.crouch,keyboardSprint:keyboardSprint()});
   return {...actions,
     mx:clamp(ax(keys.KeyD,keys.KeyA)+pad.mx+touch.mx,-1,1),
-    my:clamp(ax(keys.KeyS||!piloting&&keys.ArrowDown&&!choice&&!table,keys.KeyW||!piloting&&keys.ArrowUp&&!choice&&!table)+pad.my+touch.my,-1,1),
+    my:clamp(ax(keys.KeyS||!piloting&&keys.ArrowDown&&!choice&&!table&&!list,keys.KeyW||!piloting&&keys.ArrowUp&&!choice&&!table&&!list)+pad.my+touch.my,-1,1),
     press:actions.press||(state==='title'&&!!keys.Enter)||(state==='room'&&!!roomDef(ROOMS.kind)?.voiceKey&&!!keys.KeyV),
     sprint:actions.sprint||Math.hypot(touch.mx,touch.my)>0.94,
     lx:(choice||table?0:ax(keys.ArrowRight,keys.ArrowLeft))+pad.lx*MOVE.padTurn,
@@ -8010,7 +8012,7 @@ const npcTalk=createNpcTalk({store,get keys(){return keys},get touch(){return to
   get F(){return F},get P(){return P},get R(){return R},get MP(){return MP},get BRAIN(){return BRAIN},
   brainPost:(...a)=>brainPost(...a),los:(...a)=>los(...a),talk:()=>talk,paint:()=>{if(state==='talk'&&talk)buildTalk()},
   state:()=>state,loading:()=>!!loading,chatOpen:()=>chatOpen,phoneBusy:()=>phoneCalls.usingMic,nearNpc:()=>nearNpc,
-  upstairs:()=>aboveCastleGround()||!!F.haunted&&P.y>1.45,voiceMode:()=>voiceMode,audio:()=>ac,
+  upstairs:()=>aboveCastleGround()||!!F.haunted&&P.y>1.45,voiceMode:()=>voiceMode,setVoiceMode:m=>mpVoiceSet(m),audio:()=>ac,
   // a room with a voice of its own (the picture house) keeps the microphone to itself
   roomOpen:()=>ROOMS.active&&!ROOMS.watching&&!roomPaused&&!roomDef(ROOMS.kind)?.voiceKey,
   myName:()=>myName(),plLevel:()=>plLevel(),maxHp:()=>maxHp(),weaponName:()=>WEAPON[wHeld()]?.name||''});
@@ -8352,6 +8354,7 @@ async function helperPost(path,body,ms=20000,signal){
   signal?.addEventListener('abort',cut,{once:true});
   try{
     const r=await fetch(BRAIN.url+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ac.signal});
+    if(r.status===404)return null;   // an older helper without this ask: it is not down
     const j=r.ok?await r.json():null;BRAIN.ok=!!j;return j;
   }catch{if(!signal?.aborted)BRAIN.ok=false;return null}
   finally{clearTimeout(t);signal?.removeEventListener('abort',cut)}
@@ -8805,6 +8808,8 @@ addEventListener('keydown',e=>{
     if(ap('emote',e))emoteNext();   // dance (chat is on Enter)
     if(ap('chat',e)&&MP.on){e.preventDefault();chatOpenBox()}
   }else if(state==='room'){
+    // a key the list took is not also held: Q shutting it must not be the room's `alternate` next frame
+    if(ROOMS.state()?.listKey?.(e)){keys[e.code]=false;e.preventDefault();return}
     if(ap('mash',e))ROOMS.mash();
     if((ap('roomChat',e)||roomMode!=='table'&&ap('roomChatEnter',e))&&MP.on){e.preventDefault();chatOpenBox()}
   }else if(state==='talk'&&talk&&talk.inv)invKey(e);

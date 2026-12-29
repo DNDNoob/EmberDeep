@@ -9,6 +9,7 @@ import {createEvents} from '../src/aritor/events/index.js';
 import {bestRoute,along,routeLen,freeAt} from '../src/aritor/events/kit.js';
 import {storeQueries} from '../src/aritor/stores.js';
 import {cityBook,savedBook} from '../src/aritor/people/book.js';
+import {writePerson,join} from '../src/aritor/people/made.js';
 import {createSociety} from '../src/aritor/people/society.js';
 import {createPosters} from '../src/aritor/people/posters.js';
 import {PACE,WATCH,clearLine} from '../src/aritor/people/watch.js';
@@ -26,14 +27,18 @@ const spots=P.props.flat().filter(p=>p&&p.kind==='spot'),idAt=p=>`at${p.x.toFixe
 const actors=()=>life.near(0,0,1e5).filter(o=>/^(ev|test)/.test(o.id)).length;
 
 // one player, one society
-function visit({saved=null,gems=10,posters=true,word=null}={}){
+function visit({saved=null,gems=10,posters=true,word=null,speech=null,onHeard}={}){
   const V={says:[],sounds:[],saves:[],gems,dice:null,put:null};const roll=mulberry32(5);
   const canvas=()=>({width:0,height:0,getContext:()=>({fillRect(){},drawImage(){}})});
   V.posters=posters?createPosters({P,materials:{solid:new THREE.ShaderMaterial({uniforms:{uSign:{value:null}}})},scene:new THREE.Scene(),document:{createElement:canvas},draw:()=>{}}):null;
   V.S=createSociety({P,life,book,saved,rng:()=>V.dice??roll(),save:v=>V.saves.push(JSON.stringify(v)),say:(t,s)=>{assert.ok(t&&s>=2.5,'a line stays up: '+t);V.says.push(t)},snd:n=>V.sounds.push(n),
-    purse:()=>V.gems,takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,name:()=>'Zed',put:(x,z,yaw)=>V.put={x,z,yaw},posters:V.posters,word});
+    purse:()=>V.gems,takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,name:()=>'Zed',put:(x,z,yaw)=>V.put={x,z,yaw},posters:V.posters,word,speech,onHeard});
   V.step=(me,n=1,ctx={})=>{for(let i=0;i<n;i++){show(me.x,me.z);V.S.update(DT,i?{...me,press:false}:me,{hour,...ctx})}};
-  V.press=(me,ctx)=>{V.says.length=0;V.step({...me,press:true},2,ctx);return V.says.join(' | ')};
+  // what is said, in captions and in the reply list's panel
+  const panel=()=>{const L=V.S.list;return L.id&&L.line?L.name+(L.sub?', '+L.sub:'')+': '+L.line:''};
+  V.press=(me,ctx)=>{V.says.length=0;V.step({...me,press:true},2,ctx);return [...V.says,panel()].filter(Boolean).join(' | ')};
+  // one row of the list chosen: 'news', 'about' or 'who'; '' when it has nothing left to give
+  V.ask=key=>{const L=V.S.list,i=L.rows().findIndex(r=>r.key===key);if(i<0)return '';V.says.length=0;L.choose(i);return [...V.says,panel()].filter(Boolean).join(' | ')};
   V.data=()=>JSON.parse(V.saves.at(-1));
   V.end=()=>V.S.dispose();
   return V;
@@ -51,9 +56,10 @@ function keeper(skip=0){
   const k=keeper(),V=visit();
   assert.equal(life.near(k.me.x,k.me.z,3).find(o=>o.id===k.life).person,k.id,'near() says who it is');
   const q=V.S.talkable(k.me);assert.equal(q.kind,'talk');assert.equal(q.o.person,k.id);
-  const heard=[];for(let i=0;i<6;i++)heard.push(V.press(k.me));
+  const heard=[V.press(k.me)];assert.equal(V.S.list.id,k.id,'the reply list opens');
+  for(const key of ['about','news','news','who','who'])heard.push(V.ask(key));
   assert.ok(heard[0].includes(book.people[k.id].short),'first: who they are');assert.ok(heard[0].includes(book.people[k.id].role),'and what');
-  assert.ok(heard.every(Boolean),'each press says something');assert.ok(new Set(heard).size>=4,'and goes on: '+heard.join(' / '));
+  assert.ok(new Set(heard.filter(Boolean)).size>=3,'and goes on: '+heard.join(' / '));
   assert.equal(V.data().gossip.met[k.id],1,'met once a visit');assert.ok(savedBook(V.data().book).people[k.id],'the save keeps them');
   // walking away starts over
   V.step(at(k.me.x+30,k.me.z),3);assert.ok(V.press(k.me).includes(book.people[k.id].short));assert.equal(V.data().gossip.met[k.id],1);
@@ -71,7 +77,7 @@ function keeper(skip=0){
 {
   const k=keeper(),V=visit();for(let i=0;i<6;i++)V.S.deed({kind:'kill',to:'captain',witnesses:['captain','post0','post1','post2','post3','post4']});
   assert.ok(V.S.rep.score('crawler')<=-60&&V.S.rep.wanted('crawler')===3);
-  const a=V.press(k.me),b=V.press(k.me);assert.ok(a&&b);assert.ok(!a.includes(book.people[k.id].role),'no introductions');assert.ok(!V.data().gossip.met[k.id]);
+  const a=V.press(k.me),b=V.press(k.me);assert.ok(a&&b);assert.equal(V.S.list.id,'','no list for them');assert.ok(!a.includes(book.people[k.id].role),'no introductions');assert.ok(!V.data().gossip.met[k.id]);
   console.log('  refusal ok:',a);V.end();
 }
 /* ---- alms ---- */
@@ -204,9 +210,9 @@ function crier(n=2){
 {
   const k=keeper(),word=crier(),V=visit({word});V.S.web.learn(k.id,{key:'ev-test',text:'A cart lost a wheel by the fountain'});
   V.dice=0.9999;
-  const said=[];for(let i=0;i<6;i++)said.push(V.press(k.me));
-  const news=said.filter(t=>/Have you heard\? Thing/.test(t));assert.equal(news.length,2,'one a press, two in all: '+said.join(' / '));
-  assert.ok(news[0].endsWith(book.people[k.id].name+': "Have you heard? Thing 1 from '+k.id+'." (Added to your journal.)'),news[0]);assert.ok(!news[1].includes('journal'),news[1]);
+  const said=[V.press(k.me)];for(let i=0;i<5;i++)said.push(V.ask('news'));
+  const news=said.filter(t=>/Have you heard\? Thing/.test(t));assert.equal(news.length,2,'one each time asked, two in all: '+said.join(' / '));
+  assert.ok(news[0].startsWith(book.people[k.id].name)&&news[0].endsWith(': "Have you heard? Thing 1 from '+k.id+'." (Added to your journal.)'),news[0]);assert.ok(!news[1].includes('journal'),news[1]);
   const at_=said.findIndex(t=>t.includes('Thing 2')),gossip=said.findIndex(t=>t.includes('A cart lost a wheel'));
   assert.ok(at_>=0&&gossip>at_,'then the town\'s own news: '+said.join(' / '));
   assert.ok(word.talk.some(([text,id])=>id===k.id&&said[gossip].includes(text)),'written down exactly as told, with who told it: '+JSON.stringify(word.talk));
@@ -215,7 +221,7 @@ function crier(n=2){
   const w2=crier(),W=visit({word:w2});for(let i=0;i<2;i++)W.S.deed({kind:'rob',to:'captain',witnesses:['captain','post0','post1','post2','post3','post4']});
   assert.ok(W.S.rep.score('crawler')<=-25&&W.S.rep.wanted('crawler')<3,'cold, and not yet refused: '+W.S.rep.score('crawler'));
   W.S.web.learn(k.id,{key:'ev-test',text:'A cart lost a wheel by the fountain'});
-  for(let i=0;i<6;i++){const t=W.press(k.me);assert.ok(!/Have you heard|cart lost/.test(t),t)}assert.ok(!w2.got.length&&!w2.talk.length);W.end();
+  W.press(k.me);assert.ok(!W.S.list.rows().some(r=>r.key==='news'),'no news row for the cold');for(let i=0;i<3;i++){const t=W.press(k.me);assert.ok(!/Have you heard|cart lost/.test(t),t)}assert.ok(!w2.got.length&&!w2.talk.length);W.end();
   // an older save's keepers no longer hold the market's talk
   const O=visit();O.S.web.learn(k.id,{key:'3:war_maja:2:on',text:'Old war talk'});O.S.web.learn(k.id,{key:'ev-ball-1',text:'A game'});O.end();
   const N=visit({saved:O.data()});assert.deepEqual(Object.values(N.S.web.G.news).map(q=>q.k).filter(q=>/^\d|^ev-ball/.test(q)),['ev-ball-1']);N.end();
@@ -226,7 +232,7 @@ function crier(n=2){
   const k=keeper(),tie=book.ties.find(t=>t.a===k.id||t.b===k.id),via=tie.a===k.id?tie.b:tie.a;let told=null;
   const word={ask:id=>told?null:{story:1,line:'Somebody told me this. Thing.',via},told:(st,id,v)=>{told=[st,id,v];return ''},town:()=>{}};
   const V=visit({word});V.dice=0.9999;const key=k.id<via?k.id+'|'+via:via+'|'+k.id;
-  assert.ok(!V.S.web.G.ties[key]);for(let i=0;i<4&&!told;i++)V.press(k.me);
+  assert.ok(!V.S.web.G.ties[key]);V.press(k.me);V.ask('news');
   assert.deepEqual(told,[1,k.id,via]);assert.equal(V.data().gossip.ties[key],1,'the web grows');V.end();
   console.log('  a tie from a story ok');
 }
@@ -266,6 +272,35 @@ function crier(n=2){
   life.attend(k.life,k.o.x+2,k.o.z,2);for(let i=0;i<45;i++)show(k.me.x,k.me.z);
   life.attend(k.life,k.o.x,k.o.z-5,0.1);for(let i=0;i<150;i++)show(k.me.x,k.me.z);assert.ok(Math.abs(yaw()-was)<1e-6,'and back');
   console.log('  borrow and attend ok');
+}
+/* ---- another tongue, a lead heard, and who has the press ---- */
+{
+  const k=keeper(),heard=[],V=visit({speech:(id,line)=>({line:'Vel '+line,note:'Sobellian'}),onHeard:key=>heard.push(key)});
+  const greeting=V.press(k.me),L=V.S.list;
+  assert.ok(/"Vel .*\(Sobellian\)/.test(greeting)&&L.line.endsWith('(Sobellian)'),'the list shows how it sounds, and its note: '+greeting);
+  V.S.web.learn(k.id,{key:'job-lead',text:'A crate has gone missing by the quay.',lead:true});V.dice=0.99;
+  L.close();V.S.speak(k.o,k.me);assert.equal(L.id,k.id);assert.ok(L.line.endsWith('(Sobellian)'),'and again when it is reopened');
+  for(let i=0;i<4&&!heard.includes('job-lead');i++)assert.ok(V.ask('news').includes('(Sobellian)'),'news too');
+  assert.ok(heard.includes('job-lead'),'the lead is passed on to the jobs');
+  assert.ok(V.S.holds(k.me),'turned to them, the list has the press');
+  assert.ok(!V.S.holds({...k.me,fx:-k.me.fx,fz:-k.me.fz}),'turned away, it does not');
+  L.move(-L.sel-1);assert.equal(L.rows()[L.sel].kind,'bye');V.press(k.me);assert.equal(L.id,'','E picks the highlighted row');assert.ok(!V.S.holds(k.me));
+  console.log('  speech, leads and the press ok');V.end();
+}
+/* ---- somebody met in the crowd ---- */
+{
+  const k=keeper(),rec=writePerson(book,{n:1,kind:'townsman',seed:0.42,x:k.me.x,z:k.me.z,district:'harbor'}),V=visit();
+  // they join during the visit, after the town's personas have been read
+  V.S.chat.personaOf(k.id);join(book,rec);
+  const persona=V.S.chat.personaOf(rec.id);
+  assert.ok(persona&&persona.role===rec.role&&persona.story&&persona.manner&&persona.everyday.work?.[0],'a persona');
+  assert.ok(!JSON.stringify(persona).includes('let slip')&&!JSON.stringify(persona).includes(rec.secret),'their secret is not part of it');
+  assert.ok(!/undefined/.test(JSON.stringify(persona)));assert.ok(persona.about.length,'and they can speak of their neighbor');
+  const a=life.actor({id:'job:made1',kind:'townsman',seed:rec.seed,x:k.me.x+1.2,z:k.me.z,person:rec.id}),o={id:'job:made1',person:rec.id,x:a.x,z:a.z};
+  const me=at(k.me.x,k.me.z,o);V.S.speak(o,me);assert.equal(V.S.list.id,rec.id,'the reply list opens on them');
+  assert.ok((V.S.list.sub+' '+V.S.list.line).toLowerCase().includes(rec.role.toLowerCase()),'who they are: '+V.S.list.line);V.step(me,3);assert.equal(V.S.list.id,rec.id,'and stays');
+  console.log('  made person ok:',V.S.list.name+': '+V.S.list.line);
+  a.remove();V.end();delete book.people[rec.id];book.ties.splice(book.ties.findIndex(t=>t.a===rec.id),1);
 }
 /* ---- what it costs ---- */
 {

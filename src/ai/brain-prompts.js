@@ -1,5 +1,6 @@
 /* ---------- The AI helper's prompts, for the model in the browser ----------
-   The same asks as tools/mimic_brain.py (/pick, /riddle, /judge, /npc, /system, /talk, /notes), written for the small model that runs on the
+   The same asks as tools/mimic_brain.py (/pick, /riddle, /judge, /npc, /system, /talk, /notes,
+   /choices), written for the small model that runs on the
    player's computer. Each returns what the helper's endpoint would return, or null when the browser gave no usable answer,
    so the caller can ask the helper next. Keep these in step with mimic_brain.py when either changes. */
 const clip=(v,n)=>String(v??'').replace(/\s+/g,' ').trim().slice(0,n);
@@ -232,9 +233,26 @@ export function talkAsk(q){
   for(const m of past.slice(from)){const prev=turns[turns.length-1];if(prev&&prev.role===m.role)prev.content+=' '+m.content;else turns.push({...m})}
   return {
     messages:[{role:'system',content:system},...turns,{role:'user',content:say}],
-    text:true,temperature:q.again?0.85:0.7,topP:0.9,presence:0.3,maxTokens:90,
+    text:true,temperature:q.again?0.85:0.7,topP:0.9,presence:0.3,maxTokens:90,rank:1,
     // a reply with nothing to say in it is {line:''}, so converse asks again
     read:t=>String(t??'').trim()?{line:cleanReply(t,{name,short,player:who})}:null,
+  };
+}
+
+// What the player could say back (src/conversation.js choicesRequest): plain text, one line each, tidied by cleanChoices. It waits
+// behind any /talk (rank), and new words from the player abort it
+export function choicesAsk(q){
+  const name=clip(q?.name,40),line=cleanWords(q?.line,300);
+  if(!name||!line)return null;
+  const short=clip(q.short,40)||name,words=cleanWords(q.words,240);
+  const who=cleanName(q.player&&typeof q.player==='object'?q.player.name:'')||'friend';
+  return {
+    messages:[{role:'user',content:`${short} said to ${who}: "${line}"\n`+(words?`(before that ${who} said: "${words}")\n`:'')+
+      `\nWrite three different things ${who} could say back to ${short}. Line 1 asks about something ${short} just said. `+
+      'Line 2 answers or agrees or disagrees. Line 3 is friendly or funny. Everyday words, under 10 words each, first person. '+
+      `Do not invent facts about ${who}. One per line, only the spoken words, no numbers.`}],
+    text:true,temperature:0.8,topP:0.9,maxTokens:70,rank:-1,
+    read:t=>String(t??'').trim()?{text:String(t).slice(0,600)}:null,
   };
 }
 
@@ -264,7 +282,7 @@ export function notesAsk(q){
   };
 }
 
-export const BRAIN_ASKS={'/pick':pickAsk,'/riddle':riddleAsk,'/judge':judgeAsk,'/npc':npcAsk,'/system':systemAsk,'/forge':forgeAsk,'/talk':talkAsk,'/notes':notesAsk};
+export const BRAIN_ASKS={'/pick':pickAsk,'/riddle':riddleAsk,'/judge':judgeAsk,'/npc':npcAsk,'/system':systemAsk,'/forge':forgeAsk,'/talk':talkAsk,'/notes':notesAsk,'/choices':choicesAsk};
 
 // ask the browser's model; resolves to the endpoint's answer or null. force: ask even a model handed off for being slow
 // (the last try, after the helper gave nothing). signal: give up on it (not held against the model)

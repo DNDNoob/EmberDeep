@@ -97,6 +97,8 @@ export function createDetector({preRoll=0.3,quiet=0.7,min=0.35,max=15,threshold=
     release(){if(!held)return null;held=false;const u=frames?take():null;drop();return u},
     reset(){drop();held=false;carry=new Float32Array(0)},
     get speaking(){return !held&&!!frames||held&&!!voiced},
+    // held down: how long it has been quiet since the last thing said (0 while nothing has been said yet)
+    get hush(){return held&&frames&&voiced?(frames.length-last)*FRAME_S:0},
     get floor(){return floor},
   };
 }
@@ -241,5 +243,6 @@ export function createListener({context,ears,helper,onHeard,onState,saying,mode=
     idle:()=>chain,
     get state(){return state},
     get active(){return active},
+    get hush(){return holding?det.hush||0:0},
   };
 }

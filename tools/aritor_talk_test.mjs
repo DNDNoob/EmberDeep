@@ -156,19 +156,50 @@ const clear=()=>{for(const a of actors.splice(0))a.remove()};
   clear();V.S.dispose();console.log('  refusal ok:',V.says[0]);
 }
 
-/* ---- the talk button: its steps, then small talk; remembered on the next visit ---- */
+/* ---- the talk button: they greet and the reply list opens; remembered on the next visit ---- */
 {
   let saved=null;
   for(const n of [1,2]){
-    const V=visit({saved,exchange:n===1});const a=stand('maren',0,-1.2);
-    const press=async()=>{V.says.length=0;V.step(2,{},{...me,press:true});for(let i=0;i<10;i++)await tick();return V.says.join(' | ')};
-    V.step(3);assert.equal(V.S.talkable(me)?.o.person,'maren');
-    const heard=[];for(let i=0;i<5;i++){heard.push(await press());V.S.chat.cancel()}
-    if(n===1){assert.ok(heard[0].includes('a tavern keeper'),heard[0]);
-      for(const h of heard.slice(4))assert.match(h,/^You: ".+" \| You: ".+" Maren Oakes: ".+"$/,h)}
-    else{assert.match(heard[0],/Zed|Good to see you/,'greeted as somebody known: '+heard[0]);assert.ok(V.S.chat.metBefore('maren'))}
-    saved=V.data();assert.ok(saved.talk.maren.met>0);a.remove();actors.length=0;V.S.dispose();
-    console.log('  button ok, visit',n+':',(n===1?heard[4]:heard[0]).slice(0,160));
+    const V=visit({saved,exchange:n===1});stand('maren',0,-1.2);
+    const press=async(ctx={})=>{V.says.length=0;V.step(2,ctx,{...me,press:true});for(let i=0;i<10;i++)await tick();return V.says.join(' | ')};
+    // the line is in; whoever is still reading it aloud is cut off
+    const answered=async()=>{for(let i=0;i<30;i++)await tick();V.S.chat.cancel()};
+    const L=V.S.list,pick=async label=>{const i=L.rows().findIndex(r=>r.label===label);assert.ok(i>=0,'no row '+label+': '+L.rows().map(r=>r.label));V.says.length=0;L.choose(i);await answered()};
+    const html=()=>L.html('keys').replace(/<[^>]+>/g,' ');
+    V.step(3);assert.equal(V.S.talkable(me)?.o.person,'maren');assert.equal(L.id,'');
+    const first=await press();
+    assert.equal(L.id,'maren');assert.equal(first,'','the panel shows the greeting, so it is not captioned too');
+    if(n===1)assert.ok(html().includes('a tavern keeper'),html());else{assert.match(html(),/Zed|Good to see you/,'greeted as somebody known: '+html());assert.ok(V.S.chat.metBefore('maren'))}
+    const replies=()=>L.rows().filter(r=>r.kind==='reply').map(r=>r.label);
+    assert.equal(replies().length,3);assert.equal(new Set(replies()).size,3);
+    assert.deepEqual(L.rows().slice(-2).map(r=>r.kind),['type','bye']);assert.ok(n===2||L.rows().some(r=>r.key==='who'),'somebody they know');
+    // a press with the list open on them picks the selected row
+    const q=replies()[0],heard=await press();await answered();
+    assert.ok(html().includes('You: '+q.replace(/'/g,"'")),'what was asked shows: '+html());assert.ok(!/You: "/.test(V.says.join()+heard),'and is not captioned');
+    assert.equal(V.data().talk.maren.log.at(-2).text,q);assert.equal(V.data().talk.maren.log.at(-1).who,'npc');
+    assert.equal(replies().length,3);assert.ok(!replies().includes(q),'not offered again');
+    // the topics go where the talk button's steps went, and leave the list once used up
+    if(L.rows().some(r=>r.key==='about'))await pick('Tell me about yourself');assert.ok(!L.rows().some(r=>r.key==='about'));assert.deepEqual(V.says,[]);
+    const ties=()=>L.rows().some(r=>r.key==='who');for(let i=0;i<9&&ties();i++)await pick('Who do you know around here?');assert.ok(!ties());
+    // arrows move, and the row moved to keeps its words when the AI's follow-ups come
+    for(let i=0;i<20&&L.sel!==1;i++)L.move(1);const held=replies()[1];L.choices('maren',['First new one?','Second new one.','Third!']);
+    assert.deepEqual(replies(),['First new one?',held,'Second new one.']);
+    L.choices('dorit',['Nope.']);assert.equal(replies()[0],'First new one?');
+    // typing: a press does nothing meanwhile
+    L.choose(L.rows().findIndex(r=>r.kind==='type'));assert.ok(L.typing&&html().includes('Say something'));assert.equal(L.pick(),false);
+    // back closes, and pressing again opens it without a second greeting
+    V.step(1,{},{...me,back:true});assert.equal(L.id,'');V.says.length=0;await press();assert.equal(L.id,'maren');assert.deepEqual(V.says,[]);
+    await pick('Goodbye');assert.equal(L.id,'');
+    // Q shuts it too, and the hint says so (Esc frees a captured mouse before the page sees it)
+    await press();let drawn='';L.draw({inputDevice:()=>'keyboard',hud:h=>drawn=h},'');assert.match(drawn,/Q close/);assert.doesNotMatch(drawn,/Esc/);
+    L.draw({inputDevice:()=>'controller',hud:h=>drawn=h},'');assert.match(drawn,/B close/);
+    assert.equal(L.key({code:'KeyQ'}),true);assert.equal(L.id,'');assert.equal(L.key({code:'KeyQ'}),false);
+    // walking off, taking flight and a press on something else close it
+    await press();V.step(2,{},{...me,x:me.x+9});assert.equal(L.id,'');V.step(2);
+    await press();assert.equal(L.id,'maren');V.step(1,{aloft:true});assert.equal(L.id,'');V.step(2);
+    await press();V.step(1,{busy:true},{...me,tap:true});assert.equal(L.id,'','the press went elsewhere');
+    saved=V.data();assert.ok(saved.talk.maren.met>0);clear();V.S.dispose();assert.equal(L.id,'');
+    console.log('  button ok, visit',n);
   }
 }
 

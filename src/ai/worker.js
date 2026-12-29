@@ -12,6 +12,7 @@ import {textFabricationRecipe} from '../../tools/fabrication-text.mjs';
 import {compileFabricationRecipe} from '../../tools/fabrication-recipe.mjs';
 import {runChat,samplerFault,probeChat,WEBLLM_VERSION} from './webllm-chat.js';
 import {installPlannerSampler} from './planner-sampler.js';
+import {createChatQueue} from './chat-queue.js';
 
 const WEBLLM_URL=`https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@${WEBLLM_VERSION}/+esm`;
 const KOKORO_URL='https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js';
@@ -36,18 +37,19 @@ async function loadLlm(model){
   engineModel=model;
   return engine;
 }
-let chatChain=Promise.resolve();   // one request at a time on the engine; one stopped while it waits is skipped
+// one request at a time on the engine, in the order of chat-queue.js; one stopped while it waits is skipped
+const chatQueue=createChatQueue(async({m,state})=>{
+  try{
+    if(state.stop){post({type:'reply',id:m.id,text:'',stopped:true,retried:0,timing:{first:0,speed:0,tokens:0}});return}
+    post({type:'start',id:m.id});
+    await runChat(await loadLlm(m.model),m,state,post);
+  }catch(e){post({type:'error',id:m.id,error:errText(e),sampler:samplerFault(e)})}
+  finally{live.delete(m.id)}
+});
 function chat(m){
   const state={stop:false};
   live.set(m.id,state);
-  chatChain=chatChain.then(async()=>{
-    try{
-      if(state.stop){post({type:'reply',id:m.id,text:'',stopped:true,retried:0,timing:{first:0,speed:0,tokens:0}});return}
-      post({type:'start',id:m.id});
-      await runChat(await loadLlm(m.model),m,state,post);
-    }catch(e){post({type:'error',id:m.id,error:errText(e),sampler:samplerFault(e)})}
-    finally{live.delete(m.id)}
-  });
+  chatQueue({m,state,rank:m.rank|0});
 }
 
 /* ---- Kokoro ---- */

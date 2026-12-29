@@ -98,10 +98,16 @@ function fit(parts,max){
 
 export function createPersonas(book){
   const made=new Map(),ties=new Map();
-  for(const t of book.ties||[])for(const [a,b,label] of [[t.a,t.b,t.label],[t.b,t.a,t.back||t.label]])
-    (ties.get(a)||ties.set(a,[]).get(a)).push({to:b,label,strength:t.strength,note:t.note,hand:TIE_LINES[t.a+'|'+t.b]?.[a===t.a?0:1]});
+  // people met in the crowd join the book during a visit (made.js), so ties are read as they come
+  let read=0;
+  function readTies(){
+    for(const t of (book.ties||[]).slice(read))for(const [a,b,label] of [[t.a,t.b,t.label],[t.b,t.a,t.back||t.label]])
+      (ties.get(a)||ties.set(a,[]).get(a)).push({to:b,label,strength:t.strength,note:t.note,hand:TIE_LINES[t.a+'|'+t.b]?.[a===t.a?0:1]});
+    read=(book.ties||[]).length;
+  }
 
   function build(id){
+    readTies();
     const p=book.people[id],voice=voiceOf(p),traits=p.traits||{},mine=(ties.get(id)||[]).filter(t=>book.people[t.to]).sort((a,b)=>(b.hand?1:0)-(a.hand?1:0)||b.strength-a.strength);
     const where=DISTRICT[p.district]||DISTRICT.common;
 
@@ -129,7 +135,8 @@ export function createPersonas(book){
     return {
       id,name:p.name,short:p.short,role:p.role,
       place:'the island city of Aritor, '+where,
-      story:fit(p.details||[],500),
+      // what a made person lets slip is found out by meeting them, not part of what they tell of themselves
+      story:fit((p.details||[]).filter(d=>!d.startsWith('They let slip: ')),500),
       manner:fit([MANNER[voice]||MANNER.plain,...extra],160),
       opinions:fit(take(voice==='child'?CHILD_OPINIONS:OPINIONS,id+'|op',2),160),
       knows:fit(['You know your way around '+(p.district==='palace'?'the palace front':where.replace(/^(in|by|at|among|on) /,''))+'.',...mine.filter(t=>t.note).map(t=>t.note)],350),

@@ -22,7 +22,7 @@ import {batch} from './lib/batch.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {ASSETS} from './assets/index.js';
 import {speak,stopSpeaker,droidSay} from './npc-voice.js';
-import {createExchange,cleanWords,suggest,greeting,EARSHOT_FT,WORDS_MAX} from './conversation.js';
+import {createExchange,cleanWords,suggest,mergeChoices,greeting,EARSHOT_FT,WORDS_MAX} from './conversation.js';
 import {personaFor} from './market-talk.js';
 import {CRAWLER_KEY,cleanCrawler} from './crawler.js';
 import {DEFAULT_LANGUAGE,DEAD,LANGUAGE_TOMES,DEAD_QUESTIONS,languageName,languageOf,cleanPicks,cyclePick,crawlerLanguages,
@@ -1758,7 +1758,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   // Languages (src/market-languages.js): the crawler picks which of their languages to speak in; the speaker answers by the DnD app's
   // rule, and a line the crawler can't follow is shown scrambled (or, in Beast, Plant and Dead, as what the speaker does).
   function startTalk(){S.talk=true;S.sel=0;S.sub='';S.typing=false;S.asking=null;S.profile=false;greet(STATIONS[S.station]?.pid)}
-  function stopTalk(){if(STATIONS[S.station]?.talkOnly){close();return}leaveChat(STATIONS[S.station]?.pid);S.talk=false;S.typing=false;S.asking=null;S.sel=0;S.sub='';S.act='';S.note=''}
+  function stopTalk(){if(STATIONS[S.station]?.talkOnly){close();return}leaveChat(STATIONS[S.station]?.pid);o.cancelListen?.();S.talk=false;S.typing=false;S.asking=null;S.sel=0;S.sub='';S.act='';S.note=''}
   const shortName=pid=>pid==='ketch'?'Mother Ketch':['palm','pellam','barley','purrline','ammet','sabra'].includes(pid)?PERSONAS[pid].name:PERSONAS[pid].episode?personaFor(pid,PERSONAS[pid]).short:PERSONAS[pid].name.split(' ')[0];
   // the language a talk starts in: one the speaker knows and the crawler speaks, else Worldspeech
   function firstTongue(pid){const mine=crawlerLanguages(C);return personLanguages(pid).find(l=>mine.includes(l))||DEFAULT_LANGUAGE}
@@ -1777,9 +1777,18 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   // three things to say next, kept until the talk with them moves on
   function suggestions(pid){
     const mem=talkMemory(C,pid),last=mem.log[mem.log.length-1];
-    const key=pid+'|'+mem.log.length+'|'+(last?.text||'')+'|'+mem.about.length;
-    if(S.suggested?.key!==key)S.suggested={key,list:suggest(personaFor(pid,PERSONAS[pid]),mem,mulberry32(hashStr(key)))};
+    const key=pid+'|'+mem.log.length+'|'+(last?.text||'')+(mem.log.length?'':'|'+mem.about.length);
+    if(S.suggested?.key!==key){
+      const ready=suggest(personaFor(pid,PERSONAS[pid]),mem,mulberry32(hashStr(key))).map(x=>x.label);
+      S.suggested={key,list:S.ai?.pid===pid?mergeChoices(ready,S.ai.list):ready};S.moved=false;
+    }
     return S.suggested.list;
+  }
+  // the AI's follow-ups take the ready ones' places; the row the crawler has moved to keeps its words
+  function chatChoices({id,list}){
+    if(!S.talk&&!STATIONS[S.station]?.talkOnly||STATIONS[S.station]?.pid!==id)return;
+    S.ai={pid:id,list};
+    if(S.suggested)S.suggested.list=mergeChoices(S.suggested.list,list,{keep:S.moved?S.sel:-1});
   }
   function talkPanel(pid){
     const P=PERSONAS[pid],busy=!!S.asking,mine=crawlerLanguages(C);
@@ -1788,8 +1797,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const dead=pid==='pellam',left=DEAD_QUESTIONS-(S.visit.pellam?.q|0),off=busy||(dead&&left<=0);
     const topic=([id,label])=>({label,off,act:()=>ask(pid,{topic:id})});
     const open=peekLanguage(C,pid,S.speakIn).plain;
-    const rows=[...(open?suggestions(pid).map(x=>({label:esc(x.label),off,act:()=>ask(pid,{say:x.label,picked:true})})):
+    const rows=[...(open?suggestions(pid).map(label=>({label:esc(label),off,act:()=>ask(pid,{say:label,picked:true})})):
       TALK_TOPICS.filter(t=>t[0]==='self'||t[0]==='market').map(topic)),...TALK_TOPICS.filter(t=>t[0]==='others'||t[0]==='gossip').map(topic)];
+    const sp=o.speakRow?.();
+    if(sp)rows.push({label:sp.label,dim:sp.off,act:()=>o.listenOnce()});
     rows.push({label:S.typing?'Send':'Say something…',off,act:()=>{if(S.typing)sendTyped();else{S.typing=true;S.focusSay=true}}});
     rows.push({label:S.profile?'Hide their profile':'Their profile',act:()=>{S.profile=!S.profile;o.snd('key')}});
     rows.push({label:'Speak in: ◀ '+languageName(S.speakIn)+' ▶',left:turn(-1),right:turn(1),act:turn(1)});
@@ -1824,7 +1835,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         return {mood:moodOf(feel),trusted:feel>=3,heard:GW?[...thinks,...GW.heardLines(pid,3-thinks.length)]:thinks,nature:GW?GW.natureLine(pid):'',
           language:reply===DEFAULT_LANGUAGE?'':languageName(reply)};
       },
-      onLine:chatLine,onState:chatState,onNotes:chatNotes};
+      onLine:chatLine,onState:chatState,onNotes:chatNotes,onChoices:chatChoices,wantChoices:()=>!!(S.talk||STATIONS[S.station]?.talkOnly)};
     S.ex=o.exchange?o.exchange(opts):createExchange({ask:async()=>null,
       speak:(id,line)=>{const v=voiceOf(id);return v.speaker?speak(line,{speaker:v.speaker,pos:v.pos}):null},
       hush:id=>{const v=voiceOf(id);if(v.speaker)stopSpeaker(v.speaker)},...opts});
@@ -1915,7 +1926,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       const parts=lang.askModel?splitLine(npcFallback(C,pid,'unheard'),lang.reply):splitLine(presetLine(lang.reply,(v.preset=(v.preset|0)+1)+pid.length),lang.reply);
       const {sid}=showLine(pid,parts,lang.reply);voiceLine(sid,soundOf(C,parts,lang.reply));save();return;
     }
-    const talk=exchange();dropChat();
+    const talk=exchange();dropChat();S.ai=null;
     if(able.some(p=>p.id===mine)&&talk.lastWith&&talk.lastWith!==mine)talk.leave(talk.lastWith);
     const {plan}=talk.hear(said,able);if(!plan.length)return;
     const first=plan[0].id;
@@ -1929,7 +1940,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const lang=peekLanguage(C,pid,S.speakIn);
     // an open talk can be cut in on; a fixed line waits its turn
     if(S.asking&&!(S.asking.chat&&lang.plain))return;
-    dropChat();
+    dropChat();S.ai=null;
     talkLanguage(C,pid,S.speakIn);   // they remember which tongue they were spoken to in
     if(C.made){count(C,'npcLines');if(q.say&&!q.picked)count(C,'typedLines')}
     const said=q.say||TALK_TOPICS.find(t=>t[0]===q.topic)?.[2]||'',heardAs=lang.heardKnown?said:'(said something in '+languageName(lang.spoken)+' you did not understand)';
@@ -2057,7 +2068,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5);if(B.fight===FIGHT_ID)narrateNow('lost')}},900);
     }else if(B.over==='yielded'&&!B.paid){B.paid=true;C.bouts.lost=(C.bouts.lost|0)+1;save()}
   }
-  function open(id){S.station=id;S.greeted=false;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.scriptView=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.itemMenu=false;S.trouble='';
+  function open(id){S.station=id;S.ai=null;S.suggested=null;S.greeted=false;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.scriptView=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.itemMenu=false;S.trouble='';
     const st=STATIONS[id];if(st.who)st.who.talk=1;
     if(C.made)quest({kind:'visit',where:id});
     if(st.pid)S.speakIn=firstTongue(st.pid);
@@ -2077,7 +2088,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   function close(){
     if(!S.station)return;
     const st=STATIONS[S.station];if(st.who)st.who.talk=0;
-    leaveChat(st.pid);
+    leaveChat(st.pid);o.cancelListen?.();
     if(st.voice)stopSpeaker(st.voice);S.voiced='';
     if(S.bout&&!S.bout.over){boutAction(S.bout,C,'yield',dice);react()}
     S.station=null;S.sel=0;S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.trouble='';S.act='';S.note='';
@@ -2123,7 +2134,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       esc((o.control?.('navUp')||'↑')+'/'+(o.control?.('navDown')||'↓'))+' choose · '+esc(o.control?.('navLeft')||'←')+'/'+esc(o.control?.('navRight')||'→')+' change · '+esc(o.control?.('press')||'E')+' select · '+esc(o.control?.('back')||'Esc')+' step away';
     return narr+'<div class="bazaar-panel"><b>'+p.title+'</b>'+(p.who?'<i>'+esc(p.who)+'</i>':'')+(p.line?'<p class="bz-line">'+esc(p.line)+'</p>':'')+
       (p.body?'<p>'+p.body+'</p>':'')+(S.sub?'<p class="bz-sub">'+S.sub+'</p>':'')+
-      p.rows.map((r,i)=>'<button type="button" data-room-choice="'+i+'" aria-pressed="'+(i===S.sel)+'"'+(r.off?' class="bz-off"':'')+'>'+r.label+'</button>').join('')+
+      p.rows.map((r,i)=>'<button type="button" data-room-choice="'+i+'" aria-pressed="'+(i===S.sel)+'"'+(r.off||r.dim?' class="bz-off"':'')+'>'+r.label+'</button>').join('')+
       '<small>'+keys+'</small></div>';
   }
 
@@ -2180,6 +2191,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         else{
           if(up)S.sel=(S.sel-1+p.rows.length)%p.rows.length;
           if(down)S.sel=(S.sel+1)%p.rows.length;
+          if(up||down)S.moved=true;
           if(left)runRow(p.rows[S.sel],-1);
           if(right)runRow(p.rows[S.sel],1);
           if(press)runRow(p.rows[S.sel],0);
