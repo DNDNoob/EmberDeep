@@ -369,3 +369,13 @@ export function*monumentSteps({form='eloyan',seed=1,lod=0}={}){
   return yield*k.buildSteps();
 }
 export const monument=o=>{const it=monumentSteps(o);for(;;){const s=it.next();if(s.done)return s.value}};
+// the pieces of a colossus that fell long ago: part 'head' | 'hand', s times life size, lying as the caller turned the kit; moss where the rain lies
+export function*colossusSteps(k,{part='head',s=17,seed=0.3,lod=0}={}){
+  const calm=headSDF({hair:'long',beard:0,fem:true}),worn=(x,y,z)=>{ // a quiet face, long hair under a band; a corner of the brow gone, a crack across the cheek
+      let d=calm(x,y,z);d=smin(d,Math.hypot(Math.hypot(x,(z-0.018)/1.16)-0.089,y-0.058-z*0.12)-0.0058,0.003);d=ssub(d,sdEllipsoid(x+0.075,y-0.105,z+0.02,0.05,0.045,0.06)+Math.sin(x*130+z*70)*0.003+Math.sin(y*150)*0.002,0.003);
+      return ssub(d,sdCapsule(x,y,z,-0.04,0.07,-0.09,-0.052+Math.sin(y*90)*0.004,-0.05,-0.066,0.0022),0.001)},
+    m=part==='head'?yield*bake('great head.'+(lod?1:0),worn,[-0.15,-0.28,-0.14,0.15,0.16,0.2],lod?0.009:0.0036,lod?1200:11000)
+    :yield*bake('colossal hand.'+(lod?1:0),(x,y,z)=>smin(handSDF(false)(x,y,z),sdRoundCone(x,y,z,0,0.0,0,0,0.12,0,0.027,0.034),0.02),[-0.09,-0.18,-0.08,0.07,0.13,0.05],lod?0.008:0.0042,lod?500:1500);
+  k.mat(MAT.MARBLE,{color:BONE.warm,seed});const from=k.count;put(k,m,p=>p.map(v=>v*s));
+  const N=k.A[1],P=k.A[0],C=k.A[3];for(let i=from;i<k.count;i++){const x=P[i*3],y=P[i*3+1],z=P[i*3+2],n=Math.sin(x*1.7+z*1.1)*Math.sin(y*1.9+z*1.3)+0.5*Math.sin(x*4.1-y*3.3+z*3.7),up=N[i*3+1],g=clamp(up*0.75-0.28+n*0.28,0,0.85),v=0.84+0.14*n;for(let c=0;c<3;c++)C[i*3+c]=lerp(C[i*3+c]*v,[0.10,0.115,0.04][c],g)}
+}

@@ -18,8 +18,11 @@ export const QUALITY={
   high:{pano:[8192,1536],steps:90,noise:128,tex:1024,shadow:2048,fft:256,ssr:24,ao:true,shaft:16,scale:1,taps:11,plants:1,near:220,mid:1200,build:2.8,keep:70,crowd:55,full:3,levels:10},
 };
 
-// how much of the crowd is out at each step of the dial: Sunset, Dusk, Night, Eclipse, Midday, Late afternoon
-export const CROWD_BY_HOUR=[1,0.65,0.28,0.55,0.85,1];
+// the city's clock: one Ari day (23.42 hours) goes by in this many real minutes spent there (docs/aritor.md "The running clock")
+export const DAY_MINUTES=30;
+
+// how much of the crowd is out at each named hour: Sunset, Dusk, Night (only the watch), Eclipse, Midday, Late afternoon, Morning
+export const CROWD_BY_HOUR=[1,0.65,0.04,0.55,0.85,1,0.7];
 
 // style defaults the book leaves open (linear albedo)
 export const PALETTE={

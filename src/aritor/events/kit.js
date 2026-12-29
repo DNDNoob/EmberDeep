@@ -2,7 +2,7 @@
 import {TAU} from '../../lib/math.js';
 import {chunkAt} from '../config.js';
 
-export const HOURS={sunset:0,dusk:1,night:2,eclipse:3,midday:4,late:5};
+export const HOURS={sunset:0,dusk:1,night:2,eclipse:3,midday:4,late:5,morning:6};
 export const hash=(a,b=0)=>{const q=Math.sin(a*127.1+b*311.7)*43758.5453;return q-Math.floor(q)};
 export const yawTo=(x,z,tx,tz)=>Math.atan2(x-tx,z-tz);   // the turn that makes -z look from the first point at the second
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);

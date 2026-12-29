@@ -1,7 +1,8 @@
 // The burial ground's pieces (src/aritor/civic/cemetery.js), out of doors and in the chapel. Pure, like aritor-civic-kit.js.
 //   letters(B,text,x,y,z,h,{w})   words cut in stone, stroke by stroke, looking -z, x their middle, y their foot
-//   GRAVES   furniture, taken with graveKit('headstone',..)         cypress(k,R,h,lod)   a dark clipped spire of a tree
+//   GRAVES   furniture, taken with graveKit('headstone',..)
 import {TAU} from '../lib/math.js';
+import {blades,GREENS} from './aritor-wayside.js';
 const PI=Math.PI,OLD=[0.27,0.255,0.21],PALE=[0.42,0.39,0.33],WHITE=[0.62,0.59,0.53],TURF=[0.055,0.088,0.022],SOIL=[0.085,0.055,0.033],OAK=[0.20,0.12,0.06],DARK=[0.11,0.062,0.03],LINEN=[0.55,0.50,0.40],MOSS=[0.075,0.10,0.025];
 // capitals on a 4 x 6 grid
 const F={A:'0,0 2,6 4,0|0.8,2.3 3.2,2.3',B:'0,0 0,6 2.6,6 3.4,5 2.6,3.2 0,3.2|2.6,3.2 3.9,1.8 2.8,0 0,0',C:'4,5 2.6,6 0.8,5.3 0,3 0.8,0.7 2.6,0 4,1',D:'0,0 0,6 2.2,6 4,4 4,2 2.2,0 0,0',E:'3.6,6 0,6 0,0 3.6,0|0,3.2 2.8,3.2',F:'3.6,6 0,6 0,0|0,3.2 2.8,3.2',G:'4,5 2.6,6 0.8,5.3 0,3 0.8,0.7 2.6,0 4,0.9 4,2.7 2.4,2.7',H:'0,0 0,6|4,0 4,6|0,3.1 4,3.1',I:'1,0 1,6',J:'3,6 3,1.2 2,0 0.6,0.3 0,1.4',K:'0,0 0,6|3.8,6 0,2.6|1.2,3.6 4,0',L:'0,6 0,0 3.4,0',M:'0,0 0.4,6 2.3,2 4.2,6 4.6,0',N:'0,0 0,6 4,0 4,6',O:'2,0 0.4,1.3 0,3 0.4,4.7 2,6 3.6,4.7 4,3 3.6,1.3 2,0',P:'0,0 0,6 2.6,6 3.6,4.7 2.6,3 0,3',Q:'2,0 0.4,1.3 0,3 0.4,4.7 2,6 3.6,4.7 4,3 3.6,1.3 2,0|2.4,1.6 4.2,-0.4',R:'0,0 0,6 2.6,6 3.6,4.7 2.6,3 0,3|1.8,3 4,0',S:'3.7,5 2.2,6 0.5,5.2 0.6,3.8 3.4,2.5 3.8,1.1 2.2,0 0,0.9',T:'0,6 4,6|2,6 2,0',U:'0,6 0,1.5 1.4,0 2.7,0 4,1.5 4,6',V:'0,6 2,0 4,6',W:'0,6 1.2,0 2.5,4.4 3.8,0 5,6',X:'0,0 4,6|0,6 4,0',Y:'0,6 2,3 4,6|2,3 2,0',Z:'0,6 4,6 0,0 4,0','&':'4,0 0.8,4.4 1.6,6 2.7,4.8 0.3,2 1.4,0 4,2.2'};
@@ -14,14 +15,6 @@ export function letters(B,text,x,y,z,h,{w=9,color=[0.05,0.045,0.036]}={}){
       const P=[[a[0]-dx+nx,a[1]-dy+ny,z],[a[0]-dx-nx,a[1]-dy-ny,z],[b[0]+dx-nx,b[1]+dy-ny,z],[b[0]+dx+nx,b[1]+dy+ny,z]],o=(P[1][0]-P[0][0])*(P[2][1]-P[0][1])-(P[1][1]-P[0][1])*(P[2][0]-P[0][0]);
       o<0?k.quad(...P):k.quad(P[3],P[2],P[1],P[0])}u-=adv[i]*s});
 }
-export function*cypress(k,R,h,lod=0){
-  const o=R()*9,seg=lod?7:12,rings=lod?6:15;if(!lod){k.mat(4,{color:[0.13,0.09,0.055],seed:0.4});k.cyl(0,-0.2,0,0.17,0.13,1.3,7)}
-  const c=[0.020+R()*0.008,0.050+R()*0.012,0.020];k.mat(10,{color:c,seed:R()});
-  k.sphere(0,h*0.53+0.25,0,h*0.115,h*0.49,h*0.115,{seg,rings,noise:(a,b,d)=>(1-0.30*b)*(1+(lod?0:0.13*Math.sin(Math.atan2(d,a)*7+b*5+o)*Math.sin(b*17+o)+0.10*Math.sin(b*43+a*9+o)))});yield;
-  if(lod)return;
-  for(let i=0;i<22;i++){const t=R(),a=R()*TAU,y=0.7+t*h*0.86,r=h*0.108*Math.sqrt(Math.max(0.03,1-Math.pow(Math.abs((y-h*0.42)/(h*0.60)),2)));k.mat(10,{color:c.map(v=>v*(0.8+R()*0.8)),seed:R()});k.sphere(Math.cos(a)*r,y,Math.sin(a)*r,0.16,0.42+R()*0.35,0.16,{seg:5,rings:4})}yield;
-}
-
 const P=(w,d,h,draw,seats)=>({size:[w,d,h],draw,seats});
 const stoneOf=(B,c,q=1)=>B.m(1,c.map(v=>v*q),0,0.75);
 const candle=(B,x,y,z,h=0.1)=>{B.paint([0.68,0.60,0.44]).cyl(x,y,z,0.026,0.024,h,7);B.glow([1,0.55,0.12]).ball(x,y+h+0.035,z,0.016,0.038,0.016,5,4)};
@@ -32,7 +25,15 @@ const bunch=(B,x,y,z,s=1,c=COL[B.R()*5|0])=>{for(let i=0;i<7;i++){const a=i*2.4,
 const wreath=(B,x,y,z,r=0.2)=>{for(let i=0;i<12;i++){const a=i/12*TAU;B.m(10,[0.04,0.09,0.022]).ball(x+Math.cos(a)*r,y+Math.sin(a)*r,z,0.06,0.06,0.04,5,3);if(i%3===0)B.paint(COL[i%5]).ball(x+Math.cos(a)*r,y+Math.sin(a)*r,z-0.035,0.03,0.03,0.02,6,4)}};
 // the sun of the temples, small
 const sun=(B,x,y,z,r,c)=>{c?B.m(1,c,0,0.75):B.gold();B.ball(x,y,z,r*0.45,r*0.45,0.018,8,4);for(let i=0;i<9;i++){const a=i/9*TAU;B.rod([[x+Math.cos(a)*r*0.6,y+Math.sin(a)*r*0.6,z],[x+Math.cos(a)*r,y+Math.sin(a)*r,z]],r*0.07,3)}};
-const mound=(B,L=1.9,h=0.2,fresh=false,w=0.42)=>{B.m(fresh?15:10,fresh?SOIL:TURF,0,0.8);const o=B.R()*9;B.k.sphere(0,-0.03,-L/2-0.12,w,h,L/2,{seg:10,rings:6,noise:(a,b,c)=>1+(fresh?0.12:0.05)*Math.sin(a*9+o)*Math.sin(c*8-o)})};
+// what lies over the dead: sods laid on heaped earth, sunk with the years, its edges crumbling into the grass; fresh: bare clods and no grass yet
+const mound=(B,L=1.9,h=0.2,fresh=false,w=0.42)=>{const k=B.k,R=B.R,o=R()*9,o2=R()*9,nx=6,nz=10,sink=(R()-0.35)*0.35,id=fresh?-2:-1,at=(i,j)=>{const u=i/nx*2-1,v=j/nz*2-1,e=1+0.09*Math.sin(v*5+o)+0.06*Math.sin(v*11-o2),r=Math.pow(Math.abs(u),2.6)+Math.pow(Math.abs(v),4),y=Math.pow(Math.max(0,1-r),0.62);
+    return [u*w*1.12*e,-0.05+(h+0.05)*y*(1+0.14*Math.sin(v*4+o2)*Math.sin(u*3+o)-sink*Math.exp(-v*v*5-u*u*3))+(fresh?0.035*Math.sin(i*2.7+o)*Math.sin(j*3.1+o2)*y:0),-L/2-0.12+v*L/2*(1+0.05*Math.sin(u*4+o))]};
+  k.mat(12,{color:fresh?[0.06,0.085,0.025]:[0.072+R()*0.03,0.105+R()*0.02,0.03],y:id,seed:R()});const base=k.count;for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){const p=at(i,j),q=at(Math.min(nx,i+1),j),l=at(Math.max(0,i-1),j),f=at(i,Math.min(nz,j+1)),g=at(i,Math.max(0,j-1)),dx=(q[1]-l[1])/(q[0]-l[0]||1),dz=(f[1]-g[1])/(f[2]-g[2]||1),n=Math.hypot(dx,1,dz);k.vert(...p,-dx/n,1/n,-dz/n,p[0],p[2])}
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=base+j*(nx+1)+i,b=a+1,c=a+nx+1,d=c+1;k.face(a,c,b);k.face(b,c,d)}
+  const tuft=(x,y,z,n,g)=>blades(k,R,x,y,z,n,g,GREENS[R()*3|0]);
+  if(fresh){for(let i=0;i<7;i++){const p=at(1+R()*(nx-2)|0,1+R()*(nz-2)|0),r=0.035+R()*0.05;k.mat(12,{color:[0.06,0.085,0.025],y:-2,seed:R()});k.sphere(p[0],p[1]+r*0.3,p[2],r*1.3,r,r,{seg:5,rings:3})}}
+  else for(let i=0;i<11;i++){const p=at(R()*(nx+1)|0,R()*(nz+1)|0);tuft(p[0],p[1]-0.01,p[2],4,0.10+R()*0.10)}
+  for(let i=0;i<7;i++){const s=R()<0.5?-1:1;tuft(s*(w*1.08+R()*0.08),-0.01,-0.1-R()*L,5,0.16+R()*0.14)}};
 const dress=(B,q)=>{if(q<0.22)bunch(B,0.18,0.04,-0.32,1.2);else if(q<0.4){bunch(B,-0.2,0.04,-0.34,1.1);gravelamp(B,0.2,0.02,-0.3)}else if(q<0.55)gravelamp(B,0,0.02,-0.32);else if(q<0.63)wreath(B,0,0.34,-0.13)};
 export const GRAVES={
   // form: 'round' | 'gable' | 'sun' | 'tall' | 'worn' (no name left to read). The stone at z 0 looking -z, the grave before it
@@ -65,7 +66,8 @@ export const GRAVES={
   gravelamp:P(0.3,0.3,0,(B,it)=>gravelamp(B,0,0,0,it.s??1.4)),
   // a tray of sand where candles stand
   candlebed:P(1.8,0.7,0.8,(B,it)=>{stoneOf(B,OLD).at(0,0,0,it.L-0.3,0.55,it.D-0.25).at(0,0.55,0,it.L,0.12,it.D);B.paint([0.45,0.37,0.23]).box(-it.L/2+0.08,0.67,-it.D/2+0.08,it.L/2-0.08,0.68,it.D/2-0.08,'t');for(let i=0;i<34;i++)candle(B,(B.R()-0.5)*(it.L-0.3),0.67,(B.R()-0.5)*(it.D-0.25),0.04+B.R()*0.13)}),
-  cypress:P(0.6,0.6,3,function*(B,it){yield*cypress(B.k,B.R,it.hh??7)}),
+  // (the trunk of a tree of the plan: solid, but trees.js draws it)
+  trunk:P(0.6,0.6,3,()=>{}),
   // flagged way, its stones uneven, grass between
   way:P(2,6,0,(B,it)=>{const n=Math.round(it.L/0.7),m=Math.round(it.D/0.62),w=it.L/n,d=it.D/m;for(let j=0;j<m;j++)for(let i=0;i<n;i++){if(B.R()<0.05)continue;const s=(j&1?0.25:0)*w,x=-it.L/2+(i+0.5)*w+s*0.4,z=-it.D/2+(j+0.5)*d,q=0.8+B.R()*0.4,h=0.045+B.R()*0.02;B.m(1,[0.30,0.275,0.22].map(v=>v*q),0,0.8);B.box(x-w*0.47+B.R()*0.03,-0.1,z-d*0.46,x+w*0.46-B.R()*0.03,h,z+d*0.46-B.R()*0.03,'wenst')}}),
   gravel:P(2,6,0,(B,it)=>{B.paint([0.30,0.25,0.17],0.8).box(-it.L/2,-0.05,-it.D/2,it.L/2,0.022,it.D/2,'t')}),

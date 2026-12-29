@@ -107,8 +107,12 @@ export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
   for(const k of names){const d=KIND[k];setDense(1);const g=d.g();geos.push(g);d.b=batch(g,mat,d.cap,root);d.sh=d.cast?batch(g,depth,d.cap,shadowGroup):null;if(d.sh&&k!=='palm')d.sh.m.layers.set(2);d.list=[]}   // a low plant's shadow: the nearest map only
   const rec=(kind,x,y,z,s,yaw,tint,stretch=1)=>{const d=KIND[kind],q=Math.hypot(x-center.x,z-center.y);if(q<d.reach)d.list.push([x,y,z,s,yaw,tint,stretch,d.reach>100?0:d.reach])};
   const blocked=(x,z)=>{const i=Math.floor((x-win.value.x)/RES),j=Math.floor((z-win.value.y)/RES);return i<0||j<0||i>=SIZE||j>=SIZE||front[(j*SIZE+i)*4+3]>0};
+  // in a walled yard (the cemetery's) bushes keep off the paths and the graves, and off whoever comes to them
+  const BUSH=new Set([...SHRUBS,'shrub','hibiscus','bougain']),yards=(P.civic||[]).filter(b=>b.def.yard).map(b=>({b,r:Math.hypot(b.w,b.d)/2,
+    list:[...b.def.items.filter(i=>i.out).map(i=>{const z=b.def.furniture[i.k]?.size||[1,1];return {x:i.x,z:i.z,w:(i.w||z[0])/2+1,d:(i.d||z[1])/2+(i.k==='headstone'||i.k==='marker'?1.9:1)}}),...(b.def.spots||[]).filter(q=>q.out).map(q=>({x:q.x,z:q.z,w:1.4,d:1.4}))]}));
+  const tended=(x,z)=>yards.some(({b,r,list})=>{if(Math.abs(x-b.x)>r||Math.abs(z-b.z)>r)return false;const [u,v]=b.local(x,z);return list.some(q=>Math.abs(u-q.x)<q.w&&Math.abs(v-q.z)<q.d)});
   // set a thing down where the ground is free
-  const grow=(kind,x,z,s,h,sink=0.04,stretch=1)=>{if(blocked(x,z))return;const y=P.heightAt(x,z);if(y<0.35||road(x,z)>190)return;rec(kind,x,y-sink,z,s,h*40,(h*7.3)%1,stretch)};
+  const grow=(kind,x,z,s,h,sink=0.04,stretch=1)=>{if(blocked(x,z)||BUSH.has(kind)&&tended(x,z))return;const y=P.heightAt(x,z);if(y<0.35||road(x,z)>190)return;rec(kind,x,y-sink,z,s,h*40,(h*7.3)%1,stretch)};
 
   // the prized palms of the palace gardens, in the palace's own frame
   const PALMS=[[-318,36],[-258,36],[-318,-24],[-258,-24],[258,36],[318,36],[-24,150],[24,150],[-96,204],[96,204]];

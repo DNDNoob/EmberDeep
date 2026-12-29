@@ -60,6 +60,7 @@ import * as AB from './aritor-boats.js';
 import * as AT from './aritor-trade.js';
 import * as AG from './aritor-gardens.js';
 import * as AM from './aritor-monuments.js';
+import {WAYSIDE,waysidePiece} from './aritor-wayside.js';
 import * as AP from './aritor-plants.js';
 import {Kit,catalogMesh as aritorMesh} from './aritor-kit.js';
 import {EVENT_MODELS} from './aritor-events.js';
@@ -499,6 +500,7 @@ for(const [id,build,note] of [
 ])ASSETS[id]={group:'prop',build:(o={})=>adaptPose(build(o),[]),note};
 // Aritor's monuments and wiverwells (aritor-monuments.js)
 ASSETS['aritor-monument'] = {group: 'prop', build: ({form = 'eloyan', variant, seed = 2, lod = 0} = {}) => aritorMesh(AM.monument({form: variant === undefined ? form : AM.MONUMENTS[variant % AM.MONUMENTS.length], seed, lod})), note: 'Aritor: the gods of Celestion, kings, sercies, beasts, obelisks, reliefs and shrines (form)'};
+ASSETS['aritor-wayside'] = {group: 'prop', build: ({kind = 'column', variant, seed = 0.4, lod = 0} = {}) => aritorMesh(waysidePiece({kind: variant === undefined ? kind : Object.keys(WAYSIDE)[variant % Object.keys(WAYSIDE).length], seed, lod})), note: 'Aritor: ruins of an older road (columns, drums, lintel, head and hand of a colossus), flags, gate piers, milestones, driftwood, a wreck, stream edges and washing steps'};
 ASSETS['aritor-wiverwell'] = {group: 'prop', build: ({form = 'village', variant, seed = 2, lod = 0} = {}) => aritorMesh(AM.monument({form: variant === undefined ? form : AM.WELLS[variant % AM.WELLS.length], seed, lod})), note: 'Aritor: five wiverwells (village, noble, roofed, trough, stepped)'};
 // the public gardens of Aritor (aritor-gardens.js)
 for(const [id,fn,note] of [['aritor-froughter',()=>AP.plantModel('froughter'),'spreading tree with low limbs heavy with white and pale blue bloom'],['aritor-broadleaf',o=>AP.plantModel('broad',o),'full round garden tree'],['aritor-cypress',o=>AP.plantModel('cypress',o),'tall dark cypress'],['aritor-hedge','hedge','clipped hedge (w, d, h)'],['aritor-flowerbed',AP.bedModel,'stone-curbed bed of flowers in two colors (w, d)'],['aritor-urn','urn','marble urn planted with flowers'],['aritor-garden-statue','statue','robed figure on a round step'],['aritor-pool','pool','still pool in a marble rim with lilies (w, d)'],['aritor-tomalt-wall',AP.vineModel,'tall wall covered both sides in tomalt bark (w, hole)'],['aritor-pavilion','pavilion','round domed belvedere on eight columns'],['aritor-balustrade','railing','a run of stone balustrade (w)'],['aritor-pot',()=>AP.shaderModel(AG.plantPot()),'clay doorstep pot'],['aritor-reeds',()=>AP.shaderModel(AP.reedGeometry()),'clump of lake reeds with brown heads'],['aritor-roots',()=>AP.shaderModel(AP.rootGeometry()),'surface roots spreading from a trunk']])

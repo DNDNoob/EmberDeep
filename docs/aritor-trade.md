@@ -135,13 +135,12 @@ Famines and wars are each one series, dealt like cards, so each comes round befo
   24 measures.
 - **Standing:** a keeper who will not talk to you will not trade. Reputation sets your price (`priceFactor`).
 - **One market, and the day goes on:** each player has one lasting market, `world:{salt,day,first}` in `'aritorTrade'`: the salt fixed at the
-  first visit (an older save: its count of visits), the last market day the pack was aged to and the first one. The city's own day is saved
-  apart, `'ariDay'` (`../clock.js`): one decimal number on the scale of `skyState(...).t`, never written smaller than it stands. A new visit
-  starts the day after it (`floor + 1`, never before the sky's day), and each new market day is saved with it; inside a visit the dial moves
-  it on. Where `'ariDay'` is missing, broken or behind `world.day`, `world.day` stands in, so the market never goes back and no day ages a
-  pack twice. The market day is the sky's day plus an offset set on entry, decided in one function (`marketDay` in `trade.js`), so that a
-  running clock for the city can replace it. The sky still opens on the same date every visit, so the boards and the journal print no
-  calendar date, only "Market day N", counted from the player's first. Seasons in prices follow the market day. Spectators save neither.
+  first visit (an older save: its count of visits), the last market day the pack was aged to and the first one. The market day is the city's
+  day: the city's clock runs (`docs/aritor.md` "The running clock"), saved as `'ariDay'` (`../clock.js`, never written smaller than it stands),
+  one market day a city day. A new visit opens on the morning after the last one ended, or after `world.day` where that is later, so the market
+  never goes back and no day ages a pack twice. A party's market from an older client stands off the city's day by its own amount (`marketDay`
+  in `trade.js`). The boards and the journal print no calendar date, only "Market day N", counted from the player's first. Seasons in prices
+  follow the market day. Spectators save neither.
 - **Parties:** the first one's salt and day hold for all (message `kind:'market'` `{salt,day}`, `room.shared.market` and `marketDay`).
   `day` is the market day as it stood on the sky's first day, so it stays right however far the dial has been turned. An older client sends
   the salt alone. N in "Market day N" counts from each player's own first day. Purse, goods, skills and saved days are each player's own (a

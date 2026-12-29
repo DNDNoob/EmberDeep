@@ -698,6 +698,11 @@ Surf surface(vec3 Vt,vec3 Lt,bool inside,Cell C){
   else if(id==10){vec3 q=vP*7.0;float a=in2(q.xz+q.y*0.73+seed*9.0),b=in2(q.xy*2.7+q.z*1.9);S.al*=mix(1.0,0.35+1.3*a*(0.5+b),det(0.14));S.al*=mix(vec3(1.0),vec3(1.35,1.15,0.6),smoothstep(0.6,0.8,in2(vP.xz*1.3+vP.y+seed))*0.7);
     S.n=normalize(S.n+(vec3(in2(q.yz*1.9),in2(q.zx*1.9+4.0),in2(q.xy*1.9+9.0))-0.5)*1.5*det(0.14));S.ro=0.55;S.mode=1;}
   else if(id==11)leadRoof(S,uv,seed);
+  else if(id==12&&par<-0.5){   // turf and earth laid by hand (mt.y -1 sods, -2 bare soil): clods, roots and thin grass over it, never a shine
+    vec2 q=vP.xz+vP.y*vec2(0.31,0.47);float a=ifb(q*2.1+seed*9.0),b=in2(q*9.0+seed*5.0),c=in2(q*vec2(61.0,47.0)+b*3.0),e=ifb(q*5.3+41.0);vec3 soil=vec3(0.150,0.108,0.070)*(0.55+0.75*b)*(0.8+0.4*c*det(0.03));
+    float g=par<-1.5?smoothstep(0.74,0.86,a*0.6+e*0.5)*0.6:smoothstep(0.34,0.56,a*0.55+e*0.45+(c-0.5)*0.16*det(0.03)+(N.y-0.75)*0.35);
+    vec3 blade=S.al*(0.45+0.95*c*b+0.35*a)*mix(vec3(1.0),vec3(1.55,1.28,0.72),smoothstep(0.55,0.8,e));
+    S.al=mix(soil,blade,g);S.n=normalize(S.n+(vec3(in2(q*13.0),in2(q*13.0+5.0),in2(q*13.0+9.0))-0.5)*mix(1.1,0.8,g)*det(0.08));S.ro=0.97;S.f0=0.015;}
   else if(id==12)rock(S,seed);
   else if(id==13){float t=ifb(uv*3.0+vP.y+seed*7.0);S.al*=0.8+0.4*t;S.al=mix(S.al,vec3(0.45,0.30,0.55),pow(1.0-max(dot(N,V),0.0),2.0)*0.6);S.al*=1.0+0.25*sin(uv.x*18.0+t*9.0-uTime*0.4)*det(0.15);S.ro=0.20+0.2*t;S.mode=2;}
   else if(id==14&&par>0.5){S.al*=0.95+0.1*ifb(uv*40.0+seed*9.0);S.ro=par<1.5?0.56:0.6;if(par>1.5)bumpG(S,grad2(uv*vec2(260.0,40.0),0.4)*0.3*det(0.012));}
