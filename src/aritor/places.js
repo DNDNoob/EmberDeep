@@ -354,7 +354,8 @@ void main(){float t=fract(uTime*dat.x+dat.y);vec3 p=position;p.y+=t*t*14.0+t*16.
 void main(){vec4 v=viewMatrix*vec4(position,1.0);float d=length(v.xyz);gl_Position=projectionMatrix*v;
   // inside the glass cube up close; a spark of at least a pixel and a half from afar
   float s=max(projectionMatrix[1][1]*uPx*0.3/max(-v.z,1.0),1.0);gl_PointSize=d<90.0?0.0:clamp(s,1.6,9.0);
-  if(d<90.0)gl_Position=vec4(2.0,2.0,2.0,1.0);
+  // (miles away they stand closer together than the pixels: they are left out one by one, by day all of them, by night most, or the city would be one red smear)
+  if(d<90.0||fract(position.x*7.13+position.z*3.71)<smoothstep(2600.0,7600.0,d)*mix(1.0,0.72,clamp(uGlow,0.0,1.0)))gl_Position=vec4(2.0,2.0,2.0,1.0);
   float f=0.85+0.15*sin(uTime*(2.0+fract(position.x*0.37))*2.0+position.z);vK=(0.22+uGlow*2.4)*f*(1.0-0.65*uShut)*exp(-d/5200.0)*smoothstep(90.0,260.0,d)+0.1;}`,
 `in float vK;void main(){if(length(gl_PointCoord-0.5)>0.55)discard;o=vec4(vec3(1.0,0.14,0.045)*vK,1.0);}`);
   }

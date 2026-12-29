@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-29',title:'Beyond the West Wall',body:'The west gate of the great city on the lake stands open. Past it lies the rest of the island: farms and vineyards, great estates, deep woods, hills in the middle and a small village on the far southwest shore. It is a long walk, so bring good boots, or find a quicker way to see it.'},
   {date:'2026-12-29',title:'Man or woman, your pick',body:'When the great city on the lake asks who you are, you can now say whether you are a man or a woman. Figures, hairstyles and names follow your choice, and your hairstyle shows on your figure too.'},
   {date:'2026-12-29',title:'Something to say',body:'Chatting is easier now: pick a reply, type your own, or choose Speak and just talk. In the city on the lake you can keep strolling while you chat, and simply wander off when you are done.'},
   {date:'2026-12-29',title:'Leaving so soon?',body:'A stray press of Esc, or of Back on a controller, no longer drops you in the lobby. The game asks first, and keeps your place while you decide.'},

@@ -6,7 +6,7 @@ import {TAU,lerp} from '../lib/math.js';
 import {mulberry32,valueNoise2} from '../lib/rng.js';
 
 const {PLASTER,STONE,TILE,TIMBER,GADINIUM,CLOTH,WATER,LEAVES,PAINT}=MAT;
-const WOOD=[.2,.125,.065],OLD=[.235,.19,.14],DARK=[.085,.055,.034],RUBBLE=[.42,.36,.27],PALE=[.62,.53,.39],THATCH=[.36,.27,.13],ROOF=[.4,.15,.075],HAY=[.5,.38,.15],IRON=[.05,.046,.043];
+const WOOD=[.2,.125,.065],OLD=[.235,.19,.14],DARK=[.085,.055,.034],RUBBLE=[.42,.36,.27],PALE=[.62,.53,.39],THATCH=[.36,.27,.13],ROOF=[.4,.15,.075],HAY=[.4,.31,.155],IRON=[.05,.046,.043];
 const tint=(c,k)=>c.map(v=>v*k),rng=s=>mulberry32((s|0)*7919+29);
 // stones standing a little proud of a wall's face: from (x0,z0) to (x1,z1), seen with x0 on the left
 function proud(k,R,x0,z0,x1,z1,y0,y1,n,color=RUBBLE){const L=Math.hypot(x1-x0,z1-z0);k.push({x:x0,z:z0,yaw:Math.atan2(-(z1-z0),x1-x0)});for(let i=0;i<n;i++){const w=.16+R()*.26,h=.09+R()*.13,x=w+R()*(L-2*w),y=y0+h+R()*(y1-y0-2*h);k.mat(STONE,{color:tint(color,.7+R()*.55),seed:R()});k.box(x-w,y-h,-.02,x+w,y+h,.045,{faces:'wset'})}k.pop()}
@@ -39,8 +39,8 @@ export function barn({seed=1,lod=0,w=10.4,d=16,h=4.4}={}){
   const lz=D*.28;k.box(-W+t,2.75,lz,W-t,2.92,D-t);for(let i=0;i<=3;i++)k.box(lerp(-W+t+.1,W-t-.1,i/3)-.1,0,lz,lerp(-W+t+.1,W-t-.1,i/3)+.1,2.75,lz+.2);
   for(let i=1;i<3;i++){const x=lerp(-W+t,W-t,i/3);k.box(x-.05,0,lz+.2,x+.05,1.35,D-t)}
   k.tube([[-W+t+.8,0,lz-1],[-W+t+.8,3.6,lz-.05]],.045,{seg:5});k.tube([[-W+t+1.35,0,lz-1],[-W+t+1.35,3.6,lz-.05]],.045,{seg:5});for(let i=1;i<10;i++)k.tube([[-W+t+.8,i*.36,lz-1+i*.095],[-W+t+1.35,i*.36,lz-1+i*.095]],.026,{seg:4});
-  const heap=(x,y,z,a,b,c)=>{k.mat(LEAVES,{color:tint(HAY,.75+R()*.4),seed:R(),y:0});k.sphere(x,y,z,a,b,c,{seg:12,rings:7,noise:(p,q,r)=>1+.24*(valueNoise2(p*4+x,r*4+q*3+z,5)-.5)})};
-  heap(-1.4,3,D-2.4,2.6,1.35,2);heap(2,3,D-2.1,2.1,1.1,1.8);heap(W-t-1.3,0,-D+3.6,1.2,.8,1.3);heap(-W/2,.0,D-1.8,1.1,.35,1);
+  const heap=(x,y,z,a,b,c)=>{k.mat(LEAVES,{color:tint(HAY,.75+R()*.4),seed:R(),y:0});k.sphere(x,y,z,a,b,c,{seg:12,rings:7,noise:(p,q,r)=>q<-.05?.1:1+.24*(valueNoise2(p*4+x,r*4+q*3+z,5)-.5)})};
+  heap(-1.4,2.95,D-2.4,2.6,1.35,2);heap(2,2.95,D-2.1,2.1,1.1,1.8);heap(W-t-1.3,0,-D+3.6,1.2,.8,1.3);heap(-W/2,.0,D-1.8,1.1,.35,1);
   k.mat(TIMBER,{color:[.34,.23,.12],seed:.8});for(const [x,y,z,s] of [[-W+t+.65,0,-D+1.7,.42],[-W+t+.6,.72,-D+1.66,.34],[-W+t+1.55,0,-D+1.4,.36]])k.box(x-s,y,z-s,x+s,y+s*1.7,z+s,{bevel:.02});
   k.mat(TIMBER,{color:OLD});for(let i=0;i<3;i++){const x=W-t-.12,z=-D+6+i*.32;k.tube([[x,.05,z],[x-.08,1.75,z+.05]],.022,{seg:4})}
   k.mat(STONE,{color:[.2,.155,.1]});k.box(-W+t,-.4,-D+t,W-t,.03,D-t,{faces:'t'});

@@ -1,4 +1,4 @@
-// The rest of Setil Island as traced from Andrew's own map of it (10 m to a pixel): the whole coast and the woods, in the city's world frame
+// The rest of Setil Island as traced from the author's own map of it (10 m to a pixel): the whole coast and the woods, in the city's world frame
 // (docs/aritor.md: meters, x east, z south). The roads, the hills and where the village stands are ours. Pure data.
 const open=(...s)=>{const n=s.join(' ').split(' ').map(Number),out=[];let x=0,z=0;for(let i=0;i<n.length;i+=2)out.push([(x+=n[i])*10,(z+=n[i+1])*10]);return out};
 

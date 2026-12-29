@@ -215,7 +215,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   for(let z=0;z<sky.noiseSlices;z++){sky.bakeNoise(z);if((z&3)===3)await ease(0.42+0.06*z/sky.noiseSlices,'sky')}
   const caus=createCaustics(renderer,512);
   const scene=W.scene=new THREE.Scene(),shadowScene=W.shadowScene=new THREE.Scene(),wet=W.wet=new THREE.Scene();
-  const ocean=W.ocean=createOcean(renderer,{light,maps,n:Q.fft,ssr:Q.ssr,levels:10,cell:0.25,lake:LAKE});ocean.U.uNight={value:0};await ease(0.5,'lake');wet.add(ocean.mesh);
+  const ocean=W.ocean=createOcean(renderer,{light,maps,n:Q.fft,ssr:Q.ssr,levels:11,cell:0.25,lake:LAKE});ocean.U.uNight={value:0};await ease(0.5,'lake');wet.add(ocean.mesh);
   const ground=W.ground=createGround({half:{low:72,medium:88,high:112}[quality]||112,P:plan,light,textures:tex,caustic:caus.texture,levels:Q.levels,maps,water:ocean.U});scene.add(ground.mesh);shadowScene.add(ground.shadow);
   // the country beyond the city's square, on a grid of its own (country/ground.js)
   let country=null;{const it=createCountryGround({P:plan,light,textures:tex,levels:10,half:{low:56,medium:72,high:72}[quality]||72,water:ocean.U});for(;;){const r=it.next();if(r.done){country=r.value;break}await ease(0.58,'lake')}}W.country=country;scene.add(country.mesh);
@@ -224,7 +224,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     // the two clip grids, coarser on lesser machines, in wedges that are culled (clipcull.js). The island's ocean and our land both ship at
   // their High size
   let top=8;for(let i=0;i<plan.height.length;i+=7)top=Math.max(top,plan.height[i]);
-  const lake=cullGrid(ocean.mesh,{y0:-10,y1:4,was:88,half:{low:48,medium:64}[quality]||88,cell:0.25,levels:10,wet:lakeIn(plan,waterIn(plan.height))});
+  const lake=cullGrid(ocean.mesh,{y0:-10,y1:4,was:88,half:{low:48,medium:64}[quality]||88,cell:0.25,levels:11,wet:lakeIn(plan,waterIn(plan.height))});
   const land=cullGrid(ground.mesh,{y0:-32,y1:top+8,was:{low:72,medium:88,high:112}[quality]||112,half:{low:56,medium:72,high:72}[quality],cell:0.5,levels:10,wet:cityIn,force:true});
   let peak=top;{const h=plan.country.height;for(let i=0;i<h.length;i+=3)peak=Math.max(peak,h[i])}
   const fields=cullGrid(country.mesh,{y0:-32,y1:peak+16,was:0,cell:0.5,levels:10,wet:country.over});

@@ -35,6 +35,7 @@ float road(ivec2 c,vec2 p,out float hw){ivec2 q=clamp(c,ivec2(0),ivec2(${LAND.nx
 void main(){
   vec3 p=vP;vec2 in_=p.xz-vec2(${f(WORLD.x0)},${f(WORLD.z0)});if(in_.x>1.5&&in_.y>1.5&&in_.x<${f(WORLD.size-1.5)}&&in_.y<${f(WORLD.size-1.5)})discard;
   vec2 u=boxUV(p.xz);vec3 V=normalize(uCamPos-p);float dist=length(uCamPos-p),px=length(fwidth(p.xz))+1e-4;
+  if(p.y<-3.0&&dist>6000.0)discard;   // (a lake bed that far off is never seen, and where the water's own grid ends it would lie bare)
   vec2 g=texture(uGradC,u).rg;vec3 N=normalize(vec3(-g.x,1.0,-g.y));vec4 cv=texture(uCoverC,u);
   float slope=length(g),nz=ifb(p.xz*0.11),nf=ifb(p.xz*0.9),n0=ifb(p.xz*0.013),n2=ifb(p.xz*0.23+17.0),h=vG,hw=h-uTide;vec4 sh=shoreAt(p.xz);
   float rock=clamp(smoothstep(0.70,1.15,slope+(nf-0.5)*0.4+max(nz-0.42,0.0)*1.2)+cv.a*(0.95+(nf-0.5)*1.4)-0.12,0.0,1.0);
@@ -91,8 +92,10 @@ void main(){
     if(e>0.002){float hwid=mod(w,100.0),mid=hwid+d,stone=on*step(100.0,w)*(1.0-step(200.0,w));if(on<yard)mid=9.0;
       Mat s=pick2(${LAYER.sand},p.xz,2.0);float dm=ifb(p.xz*0.42+7.0),df=ifb(p.xz*3.1+2.0);vec3 c_=s.c*mix(vec3(0.25,0.19,0.13),vec3(0.46,0.37,0.265),smoothstep(0.25,0.75,dm*0.6+df*0.4));
       if(dist<50.0){Mat q=pick(${LAYER.pebble},p.xz/1.1);c_=mix(c_,q.c*vec3(0.76,0.69,0.58),smoothstep(0.52,0.74,ifb(p.xz*0.8+21.0))*0.7);}
-      // packed stone: rough setts, worn into two tracks
-      if(stone>0.01){vec2 q=p.xz*vec2(2.6,2.6)+vec2(in2(p.xz*1.1),in2(p.xz*1.1+7.0))*0.8,i=floor(q),e_=abs(fract(q)-0.5);float j=smoothstep(0.5,0.40,max(e_.x,e_.y)),k=h22(i).x,fd=smoothstep(0.22,0.06,px);vec3 b=vec3(0.27,0.238,0.188)*(0.78+0.4*dm);c_=mix(c_,b*mix(1.0,(0.72+0.5*k)*(0.5+0.5*j),fd),stone*0.85);}
+      // packed stone: flat stones of every shape fitted together, as old roads are, worn into two tracks
+      if(stone>0.01){float fd=smoothstep(0.22,0.06,px),j=1.0,k=0.5;vec3 b=vec3(0.27,0.238,0.188)*(0.78+0.4*dm);
+        if(fd>0.01){vec2 q=p.xz*1.75,i=floor(q),f_=q-i;float d1=9.0,d2=9.0;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),o=h22(i+g);float r=length(g+0.5+(o-0.5)*0.72-f_);if(r<d1){d2=d1;d1=r;k=o.x;}else if(r<d2)d2=r;}j=smoothstep(0.02,0.12+px,d2-d1);}
+        c_=mix(c_,b*mix(1.0,(0.72+0.5*k)*(0.5+0.5*j),fd),stone*0.85);}
       float rut=exp(-pow((mid-0.85)/0.24,2.0))*on*smoothstep(1.4,0.5,px);c_*=1.0-0.28*rut*(0.6+0.8*dm);
       // grass keeps the middle of a lane, and whatever of a yard nobody treads
       float gr=step(w,99.0)*on*smoothstep(0.42,0.12,mid)*smoothstep(0.35,0.55,n2*0.5+df*0.5)+(1.0-on)*smoothstep(0.50,0.64,n2*0.62+df*0.38)*0.8;c_=mix(c_,m.c,clamp(gr,0.0,0.9));

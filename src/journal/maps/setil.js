@@ -2,7 +2,7 @@
 // journal turns to it when the player is well out in the country. All of it is read from the plan (src/aritor/country/): the shore, the
 // fields by what grows in them, woods, hills, roads, estates, farms and the village; the city is a patch of roofs inside its wall.
 import {loadPlan} from '../../aritor/plan-load.js';
-import {LAND,WORLD} from '../../aritor/config.js';
+import {LAND,WORLD,inCity} from '../../aritor/config.js';
 import {LOT,toWorld} from '../../aritor/plan.js';
 import {FIELD,CROP,fieldSpot,fieldKey} from '../../aritor/country/plan.js';
 import * as M from '../../aritor/map.js';
@@ -41,11 +41,11 @@ function*prepare(P,b,{s}){
   // washes: a sample every `res` meters
   const res=22,w=Math.ceil((b.x1-b.x0)/res),h=Math.ceil((b.z1-b.z0)/res),L=new ImageData(w,h),W=new ImageData(w,h),cv=[0,0,0,0],land=make(w,h),water=make(w,h);
   for(let j=0;j<h;j++){for(let i=0;i<w;i++){const x=b.x0+(i+.5)*res,z=b.z0+(j+.5)*res,o=(j*w+i)*4,shore=P.shoreAt(x,z),n=valueNoise2(x/640,z/640,17),q=valueNoise2(x/190,z/190,18);
-      const wa=.3+.3*Math.exp(-Math.max(0,-shore)/420)+(n-.5)*.13+(q-.5)*.06;W.data[o]=40+n*26;W.data[o+1]=78+n*24;W.data[o+2]=150+q*20;W.data[o+3]=255*wa;if(shore<-90)continue;
+      const wa=.3+.3*Math.exp(-Math.max(0,Math.min(220,-shore))/210)+(n-.5)*.13+(q-.5)*.06;W.data[o]=40+n*26;W.data[o+1]=78+n*24;W.data[o+2]=150+q*20;W.data[o+3]=255*wa;if(shore<-90)continue;
       P.coverAt(x,z,cv);const y=P.heightAt(x,z),e=(P.heightAt(x+26,z+26)-P.heightAt(x-26,z-26))/74;let c=[150,152,86],a=.3;
       if(cv[2]>.3){c=[84,104,62];a=.5}else if(cv[3]>.4){c=[132,112,92];a=.5}else if(y>110){c=[158,142,92];a=.4}else if(shore<60){c=[206,176,116];a=.36}
       // the slope away from the light is darker: that is all that tells a hill on a map
-      const k=Math.max(-.5,Math.min(1,-e*3.2));c=c.map(v=>v*(1-.45*Math.max(0,k)));a=a*(.76+n*.3+q*.2)+Math.max(0,k)*.4+Math.min(0,k)*.24;
+      const k=Math.max(-.5,Math.min(1,-e*3.2))*(inCity(x,z)?.3:1);c=c.map(v=>v*(1-.45*Math.max(0,k)));a=a*(.76+n*.3+q*.2)+Math.max(0,k)*.4+Math.min(0,k)*.24;
       L.data[o]=c[0];L.data[o+1]=c[1];L.data[o+2]=c[2];L.data[o+3]=255*Math.max(.04,Math.min(1,a))}
     if(j%10===9)yield}
   land.getContext('2d').putImageData(L,0,0);water.getContext('2d').putImageData(W,0,0);m.tint={land,water,w:w*res,h:h*res};
@@ -56,7 +56,7 @@ function*prepare(P,b,{s}){
       const key=Math.floor(x/m.SQ)*4096+Math.floor(z/m.SQ);(m.fields.get(key)||m.fields.set(key,[]).get(key)).push([k,q,i*31+j])}
     if((j&31)===31)yield}
   // strokes down the steeper slopes
-  m.strokes=[];for(let z=b.z0;z<b.z1;z+=74){for(let x=b.x0;x<b.x1;x+=74){const u=x+(hash2(x|0,z|0,3)-.5)*70,v=z+(hash2(x|0,z|0,4)-.5)*70;if(P.shoreAt(u,v)<30)continue;const gx=(P.heightAt(u+22,v)-P.heightAt(u-22,v))/44,gz=(P.heightAt(u,v+22)-P.heightAt(u,v-22))/44,g=Math.hypot(gx,gz);if(g<.17||P.coverAt(u,v,cv)[2]>.3)continue;
+  m.strokes=[];for(let z=b.z0;z<b.z1;z+=74){for(let x=b.x0;x<b.x1;x+=74){const u=x+(hash2(x|0,z|0,3)-.5)*70,v=z+(hash2(x|0,z|0,4)-.5)*70;if(P.shoreAt(u,v)<30||inCity(u,v))continue;const gx=(P.heightAt(u+22,v)-P.heightAt(u-22,v))/44,gz=(P.heightAt(u,v+22)-P.heightAt(u,v-22))/44,g=Math.hypot(gx,gz);if(g<.17||P.coverAt(u,v,cv)[2]>.3)continue;
       const l=38+Math.min(80,g*150);m.strokes.push([u,v,-gx/g*l,-gz/g*l,Math.min(1,.35+g)])}yield}
   m.crowns=['broad','pine','oak'].map(k=>[1,2,3].map(n=>tree(k==='oak'?'broad':k,24,n*5+k.length)));yield;
   const put=(s_,fx,fz,wide)=>{const x=b.x0+(b.x1-b.x0)*fx,z=b.z0+(b.z1-b.z0)*fz;m.extras.push({...s_,x,z,wide});return {x,z}};
@@ -91,8 +91,11 @@ function*paintTile(g,m,{x0,z0,w,h,s}){
   for(const pass of [0,1])for(const r of [...K.roads,...(m.streets||(m.streets=P.roads.map(r=>({city:true,w:14,pts:r.pts.reduce((o,v,i)=>(i&1?o.at(-1).push(v):o.push([v]),o),[])}))))]){const wide=Math.max(r.w,px(r.kind===0&&!r.city?3.4:r.city?1.5:r.drive||r.id==='lane'?1:2.2)),small=r.drive||r.id==='lane'||r.city;
     for(const run of near(r.pts,x0-60,z0-60,x1+60,z1+60)){if(r.kind===2){if(!pass)line(g,run,px(1.5),col(INK,.75),[px(5),px(4)]);continue}if(!pass)line(g,run,wide+px(small?1:2),col(INK,small?.5:.8));else{g.globalCompositeOperation='destination-out';line(g,run,wide,'#000');g.globalCompositeOperation='source-over';line(g,run,wide,col('214,180,124',.35))}}}
   // roofs: the city's as a mass, the country's one by one
-  {const L=P.lots,first=K.firstLot*LOT,a=new Path2D(),c=new Path2D();for(let o=0;o<L.length;o+=LOT){const x=L[o],z=L[o+1],k=Math.max(1,px(o<first?1.6:2.6)/Math.min(L[o+3],L[o+4])),lw=L[o+3]/2*k,ld=L[o+4]/2*k;if(!hit(x,z,lw+ld))continue;const u=Math.cos(L[o+5]),v=Math.sin(L[o+5]),p=o<first?a:c;[[-lw,-ld],[lw,-ld],[lw,ld],[-lw,ld]].forEach(([e,f],n)=>{const X=x+e*u+f*v,Z=z-e*v+f*u;n?p.lineTo(X,Z):p.moveTo(X,Z)});p.closePath()}
-    g.fillStyle=col('178,96,62',.62);g.fill(a);g.strokeStyle=col(INK,.3);g.lineWidth=px(.4);g.stroke(a);g.fillStyle=col('176,70,46',.95);g.fill(c);g.strokeStyle=col(INK,.9);g.lineWidth=px(.9);g.stroke(c)}
+  {const L=P.lots,first=K.firstLot*LOT,c=new Path2D();let a=new Path2D(),n=0;
+    // (a few hundred at a time: one path of all the city's roofs takes seconds to fill)
+    const roofs=()=>{g.fillStyle=col('178,96,62',.62);g.fill(a);g.strokeStyle=col(INK,.3);g.lineWidth=px(.4);g.stroke(a);a=new Path2D()};
+    for(let o=0;o<L.length;o+=LOT){const x=L[o],z=L[o+1],k=Math.max(1,px(o<first?1.6:2.6)/Math.min(L[o+3],L[o+4])),lw=L[o+3]/2*k,ld=L[o+4]/2*k;if(!hit(x,z,lw+ld))continue;const u=Math.cos(L[o+5]),v=Math.sin(L[o+5]),p=o<first?a:c;[[-lw,-ld],[lw,-ld],[lw,ld],[-lw,ld]].forEach(([e,f],n)=>{const X=x+e*u+f*v,Z=z-e*v+f*u;n?p.lineTo(X,Z):p.moveTo(X,Z)});p.closePath();if(p===a&&++n%250===0){roofs();yield}}
+    roofs();g.fillStyle=col('176,70,46',.95);g.fill(c);g.strokeStyle=col(INK,.9);g.lineWidth=px(.9);g.stroke(c)}
   yield;
   // an estate's walls, and the West Wall with its gate
   for(const e of K.estates)if(hit(e.x,e.z,220)){const q=[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([u,v])=>toWorld(e,u*Math.max(e.w/2,px(7)),v*Math.max(e.d/2,px(8))));line(g,q,px(1.6),col(INK,.9))}
