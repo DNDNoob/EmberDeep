@@ -280,6 +280,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     const busy=P.roadAt(b.x,b.z)>150;
     return night?'aritor-city-night':busy?'aritor-busy':'aritor-city';
   };
+  const VOICE={aritorHowl:260,aritorBark:70,aritorDragon:120,aritorBleat:45,aritorBray:90,aritorFlutter:10};   // how far off one is heard (m)
   // bells, carts and the small calls of whatever is close
   const voices=dt=>{
     if(below())return;
@@ -287,6 +288,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if((bellAt-=dt)<0){bellAt=45+Math.random()*60;let d=1e9;for(const t of bells)d=Math.min(d,Math.hypot(t.x-b.x,t.z-b.z));if(d<700)o.snd('aritorBell',{vol:ss(700,40,d),n:1+(Math.random()*3|0)})}
     if((cartAt-=dt)<0){cartAt=0.45;let d=30;for(const q of C.life.lists.beasts)if(q.on&&q.moving)d=Math.min(d,Math.hypot(q.x-b.x,q.z-b.z));if(d<30)o.snd('aritorCart',{vol:ss(30,4,d)});
       let h=26,v=0;for(const m of C.life.herd?.mounts||[])if(m.on&&m.v>0.3){const q=Math.hypot(m.x-b.x,m.z-b.z);if(q<h){h=q;v=m.v}}if(h<26)o.snd('aritorTrot',{vol:ss(26,3,h),fast:v>2.2})}
+    // the animals' own (fauna/minds.js says when)
+    {const F=C.life.fauna?.calls;if(F?.length){for(const q of F){const v=ss(VOICE[q.name]||30,3,Math.hypot(q.x-b.x,q.z-b.z));if(v>.02)o.snd(q.name,{vol:v})}F.length=0}}
     if((chirpAt-=dt)<0){chirpAt=4+Math.random()*9;let d=22;for(const q of C.life.lists.padys)if(q.on)d=Math.min(d,Math.hypot(q.x-b.x,q.z-b.z));if(d<22)o.snd('aritorChirp',{vol:ss(22,4,d)})}
   };
   // what the people nearby are up to: smiths' hammers, the guard's boots, a lute and laughter at a tavern, a hawker's wordless call
@@ -299,12 +302,13 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if((laughAt-=dt)<0){laughAt=4+Math.random()*9;let v=0;for(const q of L.fixed)if(q.shown&&q.clip==='drink')v=Math.max(v,far(q,18));if(v)o.snd('aritorLaugh',{vol:v})}
     if((hawkAt-=dt)<0){hawkAt=5+Math.random()*8;if(!inside&&sky.night<0.6){let v=0;for(const m of P.markets||[])v=Math.max(v,far(m,45));if(v)o.snd('aritorHawker',{vol:v})}}
   };
+  const SEEN=['aritor-tidewalker','aritor-padayipm','aritor-bruskav','aritor-horse','aritor-skotter','aritor-goat','aritor-dog','aritor-cat','aritor-pig','aritor-donkey','aritor-deer','aritor-rabbit','aritor-dragon','aritor-flomgogem','aritor-treeosk','aritor-vinebug'];
   // the Mob Archive keeps each kind the first time it is seen well
   const sight=()=>{
     if(below())return;
     const b=walker.b,e={x:b.x,y:EYE+b.y,z:b.z},cp=Math.cos(S.pitch),d=forward.set(Math.sin(S.yaw)*cp,Math.sin(S.pitch),-Math.cos(S.yaw)*cp);
     const see=(id,yes)=>{if(!met.has(id)&&yes()){met.add(id);o.mob?.(id,SEED)}};
-    for(const id of ['aritor-tidewalker','aritor-padayipm','aritor-bruskav','aritor-horse'])see(id,()=>C.life.seen(id,e,d));
+    for(const id of SEEN)see(id,()=>C.life.seen(id,e,d));
     // the basodors swim under their boats, where only places.js knows them
     see('aritor-jecooth',()=>(C.ferries?.fish()||[]).some(f=>spotted([e.x,e.y,e.z],[d.x,d.y,d.z],[f.x,f.y,f.z],9,0.9)));
     see('aritor-basodor',()=>[...C.places.beasts||[],...C.ferries?.beasts||[]].some(q=>q?.g.visible&&spotted([e.x,e.y,e.z],[d.x,d.y,d.z],[q.g.matrix.elements[12],q.g.matrix.elements[13]+1,q.g.matrix.elements[14]],70,0.85)));

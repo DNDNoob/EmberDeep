@@ -10,14 +10,14 @@ const theme=(words,title,hook,place,characters,at,twist,thing)=>({words,title,to
 export const THEMES=[
   theme(['bell','ferry','boat','lake','water','island','sail'],'The bell under the landing','Somebody hears a bell from under the far landing every dusk. The ferry hands will not tie up there.','the far quay',
     [C('Jenna Orduson','a ferry hand','to tie up in peace'),C('Old Corvan','a net mender','to be asked about it')],'quay:3','It is a net float with a brass cup caught in it.','coin'),
-  theme(['thief','feathers','cat','padayipm','bird','animal','bruskav','basodor','pet','lost'],'The thief with feathers','Spoons are going missing all along the food market, one a day, and each owner blames the next.','the food market',
+  theme(['thief','feathers','cat','padayipm','bird','animal','bruskav','basodor','pet','lost'],'The thief on the awnings','Spoons are going missing all along the food market, one a day, and each owner blames the next.','the food market',
     [C('Lusa Goldloom','a soup seller','her spoons back'),C('Tibbet Reedson','a sweeper','to clear their name')],'market:food','A padayipm has been building something very shiny.','purse'),
   theme(['bread','food','cook','recipe','soup','fruit','gobum'],'The recipe nobody wrote down','A cook\'s mother made one sauce that nobody can make again, and the wedding feast is soon.','the cloth market',
     [C('Marit Rowson','a cook','the sauce back'),C('Kellan Potterson','a potter','to be paid for a jar')],'market:cloth','The secret is scratched under the lid of an old jar.','crate'),
   theme(['tune','song','music','ghost','light','dark','night','spooky','strange'],'The tune from the empty stall','A tune is heard at an empty stall after closing, and the neighbors have started leaving it bread.','the Public Square',
     [C('Dorrel Saltson','a stallholder','a night\'s sleep'),C('Pia Wickson','a lamp seller','to hear the tune again')],'square','Somebody practices there, too shy to be seen.','ball'),
 ];
-export const IDEAS=['a bell under the water','a thief with feathers','a recipe nobody wrote down','a tune from an empty stall'];
+export const IDEAS=['a bell under the water','a thief on the awnings','a recipe nobody wrote down','a tune from an empty stall'];
 export function outline(o){
   const title=str(o?.title,48),hook=str(o?.hook,220);
   const characters=(Array.isArray(o?.characters)?o.characters:[]).map(c=>({name:str(c?.name,30),role:str(c?.role,70),want:str(c?.want,120)})).filter(c=>c.name&&c.role&&fair(c.name+' '+c.role)).slice(0,2);

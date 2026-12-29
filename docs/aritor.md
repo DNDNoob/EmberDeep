@@ -322,6 +322,31 @@ author's map; roads, hills and sites are ours, and **nothing out there has a nam
 `node tools/aritor_country_test.mjs` checks land, fields, buildings, every road on foot both ways, growth, the draw and the dragon; with a file name it
 also paints the whole island from above (PPM, a pixel a cell).
 
+## The animals (`src/aritor/fauna/`)
+
+What lives on Setil and in Aritor's back streets, besides the beasts in harness (`herd.js`), the padayipms and the tidewalkers. **There are no birds on
+Setil, by the author's word**: only dragons and vine bugs fly there. (`plan.js` still draws the places of the old flocks, so nothing after them moves, and
+then takes them out.) Setil's own small dragon died out long ago, so the wild ones are strays from elsewhere, in every color.
+
+- **`places.js`** (pure): who lives where. A *haunt* is `{id,kind,x,z,r,reach,beasts}`; `around(x,z,out)` lists those near enough to be awake. They
+  come from what is already there (pasture parcels, farm yards and pens, estate paddocks, the village, beaches, the city's lots by district, single tree
+  trunks in the woods) or from a hashed grid (`wild`: deer glades, rabbit warrens, dragon roosts). Always the same; nothing is saved or sent, so in a
+  party each player sees their own animals about the same places.
+- **`minds.js`** (pure): `KINDS` has a row a kind: clips, speeds, how near one may come at a stand, a walk and a run (`shy`), what it does by day and by
+  night. `onFoot` walks, grazes and bolts; `race` runs a band of horses along the beach; `roost` flies the dragons; `climber` and `bugs` live on trunks.
+- **`index.js`** draws them in life.js's batches, a near and a far shape a kind (`DRAW`: how many, how far). A kind is sculpted the first time one is
+  near, a couple of milliseconds a frame, so nobody waits for it and an idle kind costs nothing.
+- **Models**: `src/assets/aritor-fauna.js` (goat, dog, cat, skotter, flomgogem, tree osk, vine bug, hive) and `aritor-fauna-wild.js` (pig, rabbit, deer,
+  donkey, dragon), on the workshop of `aritor-beasts.js`. Colors are rows of `PELTS` there; `PELT[kind]` says which are whose.
+- **Regions**: when the lands around Koran Lake are built, each gets **subspecies of its own**, at the author's wish: variants of these animals that fit
+  the region. Give one its rows in `PELTS`, an option to the maker for a different shape (as `antlers` makes a stag), a row in `KINDS` and `DRAW`, and
+  its haunts. The kinds here are Setil's.
+- A new kind also needs: `ASSETS`, a Mob Archive case (`src/room-mob-exhibits.js`), `SIGHT` in life.js, `SEEN` in room.js, a row in
+  `src/journal/nature-species.js` with its `REACH` and `WILD` in nature.js, and its call in `VOICES` and `src/sfx/rooms.js`.
+
+`node tools/aritor_fauna_test.mjs` checks who there is, that they keep to open ground and out of the lake, who runs from whom, the dragons' flights and
+what a frame costs.
+
 ## Greenery (trees.js, greenery.js)
 
 `createTrees` also plants a small tree in every planter and market ring (the props draw only the stone) and owns

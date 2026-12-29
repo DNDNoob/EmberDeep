@@ -252,7 +252,7 @@ for(const j of JOBS){
   v.update(DT,{...tp,press:true});await idle();assert.ok(v.engine.state.ai.some(a=>a.job.id.startsWith('tale-')&&v.engine.active(a.job.id)),'a tale under way');
   const tale=v.engine.state.ai.find(a=>a.job.id.startsWith('tale-')).job.id;v.engine.giveUp(tale);
   assert.ok(voice&&voice.near().length===1);voice.hear('tell me about a lost cat at the market');await idle();
-  assert.ok(v.engine.state.ai.some(a=>v.engine.active(a.job.id)&&a.job.title==='The thief with feathers'),'spoken words make the tale');
+  assert.ok(v.engine.state.ai.some(a=>v.engine.active(a.job.id)&&a.job.title==='The thief on the awnings'),'spoken words make the tale');
   // a passer-by becomes somebody
   const spot={x:P.place('square').x,z:P.place('square').z};
   {const eye=new THREE.Vector3(spot.x,v.engine.places.floor(spot.x,spot.z)+1.6,spot.z);for(let i=1;i<300;i++)life.update(DT,i*DT,eye,{state:{hour:6}})}
