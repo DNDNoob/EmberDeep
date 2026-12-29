@@ -12,7 +12,7 @@ function*stones(B,L,D,s,f,put){
   const nx=Math.round(L/s),nz=Math.round(D/s),dx=L/nx,dz=D/nz;
   for(let j=0;j<nz;j++){let run=null;
     for(let i=0;i<=nx;i++){const c=i<nx?f(-L/2+(i+0.5)*dx,-D/2+(j+0.5)*dz,i,j,nx,nz):null,q=i<nx?(Math.imul(i*73856093^j*19349663,2654435761)>>>29):-1;   // eight shades of every color
-      if(run&&(c!==run.c||q!==run.q)){B.paint(T(run.c).map(v=>v*(0.80+run.q*0.055)),0.72);put(-L/2+run.i*dx,-L/2+i*dx,-D/2+j*dz,-D/2+(j+1)*dz);run=null}
+      if(run&&(c!==run.c||q!==run.q)){B.m(15,T(run.c).map(v=>v*(0.80+run.q*0.055)),1,0.72);put(-L/2+run.i*dx,-L/2+i*dx,-D/2+j*dz,-D/2+(j+1)*dz);run=null}
       if(!run&&c)run={c,q,i}}
     if(j%6===5)yield}
 }

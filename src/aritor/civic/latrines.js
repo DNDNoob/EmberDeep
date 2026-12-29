@@ -1,17 +1,18 @@
 // The public restrooms (docs/aritor.md "Public restrooms"), as the old cities had them: a bench of marble round the walls with a row of keyholes,
 // no partitions, water running under it and past one's feet, a roof open to the sky, a basin to wash in. Three plans: `grand` (a portico, a
 // court with a fountain, a hall each side), `street` (a lobby with a trough, two halls behind) and `small` (two halves under one lean roof,
-// the trough outside between the doors). Women to the left as one comes in, men to the right. They have no doors to open and nobody
+// the trough outside between the doors). Men to the left as one comes in, women to the right. They have no doors to open and nobody
 // undresses: people sit in their robes and talk. A site is one row of the list at the bottom.
-import {latrineKit,seatsOf,SEAT} from '../../assets/aritor-latrine-kit.js';
+import {latrineKit,seatsOf,scratchWidth,SEAT} from '../../assets/aritor-latrine-kit.js';
 import {bathKit} from '../../assets/aritor-bath-kit.js';
 import {kit} from '../../assets/aritor-civic-kit.js';
 const PI=Math.PI,WHITE=[0.68,0.64,0.56];
 // how likely: [sunset,dusk,night,eclipse,midday,afternoon]
 const OFTEN=[1,0.7,0,0.5,1,1],SOME=[0.7,0.4,0,0.3,0.75,0.8],FEW=[0.4,0.2,0,0.15,0.5,0.5],ALWAYS=[1,1,1,1,1,1];
 const FURN={...latrineKit('keybench','gutter','fresco','scrawl','lettered','laver','washtrough','sponges','spongejar','tipbowl','mop','herbs','oilamp','niche','grate','slim'),...bathKit('mosaic'),...kit('thing')};
-const S=(act,x,z,yaw,who,chance,o)=>({act,x,z,yaw,who,chance,...o});
-const WOMEN=['townswoman','townswoman','noble','elder','waterbearer','vendor'],MEN=['townsman','townsman','sailor','elder','porter','carter'];
+const S=(act,x,z,yaw,who,chance,o)=>({act,x,z,yaw,chance,...(Array.isArray(who)?{who:who[0],as:{body:who[1],old:who[2]}}:{who}),...o});   // who: a kind, or [kind,body,old]
+// (their bodies are given, so that nobody sits in the other hall)
+const WOMEN=[['townswoman','weaver'],['townswoman','matron'],['noble','matron'],['elder','matron',true],['waterbearer','weaver'],['vendor','weaver']],MEN=[['townsman','merchant'],['townsman','carter'],['sailor','carter'],['elder','merchant',true],['porter','carter'],['carter','carter']];
 
 // a hall: a bench along the walls named in `on` ('w' 's' 'e', from a to b along each), the gutter at its feet, painted walls above.
 // people: how many sit there, picked so that they sit in twos and threes; f: women
@@ -33,6 +34,14 @@ function hall({x0,x1,z0,z1},{on,f,people,theme,seed,H,end}){
   return {items,perches,runs,spots,fresco,seats};
 }
 const scrawl=(side,at,t,y,text,o)=>({k:'scrawl',...(side==='w'?{x:at+0.035,z:t,yaw:-PI/2}:side==='e'?{x:at-0.035,z:t,yaw:PI/2}:side==='s'?{x:t,z:at-0.035,yaw:0}:{x:t,z:at+0.035,yaw:PI}),y,t:text,...o});
+// what is written goes on a panel that has no picture: the nearest one of the wall behind it, in letters as large as fit
+const written=items=>{
+  for(const q of items.filter(i=>i.k==='scrawl')){
+    const c=Math.round(Math.cos(q.yaw)),s=Math.round(Math.sin(q.yaw)),along=o=>(q.x-o.x)*c-(q.z-o.z)*s;
+    const f=items.find(o=>o.k==='fresco'&&Math.abs(o.yaw-q.yaw)<0.01&&Math.abs((q.x-o.x)*s+(q.z-o.z)*c)<0.2&&Math.abs(along(o))<o.w/2);if(!f)continue;
+    const n=Math.max(1,Math.round(f.w/1.5)),w=f.w/n,i=Math.min(n-1,Math.floor((along(f)+f.w/2)/w)),d=(i+0.5)*w-f.w/2-along(f),L=q.t.split('/');
+    q.x+=d*c;q.z-=d*s;q.s=Math.min(0.105,(w-0.48)/Math.max(...L.map(l=>scratchWidth(l,1))));q.y=0.75+(f.hh-1.15)*0.56+(L.length-1)*q.s*0.8;(f.bare||=[]).push(i);if(f.t==='ocher')q.c=[0.10,0.03,0.02]}
+  return items};
 const door=(x,z,axis,w,h,o)=>({x,z,axis,w,h,t:0.5,arch:true,...o});
 const slot=(x,z,axis,w,sill,head,o)=>({x,z,axis,w,sill,head,t:0.5,...o});
 const base=(o)=>({see:'open',light:1,wmat:0,floor:'marble',...o});
@@ -62,7 +71,7 @@ function grand({id,name,stone,trim,theme,floor,form,marks,seed,lines}){
     platforms:[{x:0,z:-5.95,w:8.2,d:1.9,y:0,bare:true}],
     walls:[-3.75,-1.65,1.65,3.75].map(x=>({x0:x-0.12,z0:-6.45,x1:x+0.12,z1:-6.45,h:3.9,t:0.24,bare:true})),
     furniture:FURN,runs:[...L.runs,...R.runs],basins:[{x:0,z:-0.75,r:0.78,y:0.85}],
-    items:[...L.items,...R.items,...open.flatMap(posts),
+    items:written([...L.items,...R.items,...open.flatMap(posts),
       {k:'laver',x:0,z:-0.75},{k:'mosaic',t:marks[0],x:0,z:-0.75,w:4.7,d:5.4,s:0.075},{k:'mosaic',t:marks[1],x:-6.075,z:1.7,w:3.0,d:6.8,s:0.09},{k:'mosaic',t:marks[1],x:6.075,z:1.7,w:3.0,d:6.8,s:0.09},
       {k:'niche',form,x:-0.55,z:3.68,yaw:0,s:0.30},{k:'lettered',t:'WOMEN',x:-2.63,z:-3.4,yaw:-PI/2,y:2.72},{k:'lettered',t:'MEN',x:2.63,z:-3.4,yaw:PI/2,y:2.72},
       {k:'fresco',x:-2.63,z:0.55,yaw:-PI/2,w:6.2,hh:2.72,t:theme,seed:seed+1},{k:'fresco',x:2.63,z:0.55,yaw:PI/2,w:6.2,hh:2.72,t:theme,seed:seed+2},
@@ -71,9 +80,9 @@ function grand({id,name,stone,trim,theme,floor,form,marks,seed,lines}){
       {k:'mop',x:2.0,z:5.9},{k:'spongejar',x:-2.2,z:5.8},{k:'spongejar',x:-1.75,z:5.85},{k:'stool',x:0.6,z:5.4,yaw:0.4},{k:'shelf',x:-0.8,z:5.95,w:1.6},{k:'bucket',x:1.4,z:5.85},
       ...[-2.6,1.7,5.3].flatMap(z=>[{k:'oilamp',x:-8.95,z,yaw:-PI/2,y:2.45},{k:'oilamp',x:8.95,z,yaw:PI/2,y:2.45}]),...[-1.6,3.2].flatMap(z=>[{k:'oilamp',x:-3.2,z,yaw:PI/2,y:2.45},{k:'oilamp',x:3.2,z,yaw:-PI/2,y:2.45}]),{k:'oilamp',x:-2.6,z:1.6,yaw:-PI/2,y:2.45},{k:'oilamp',x:2.6,z:1.6,yaw:PI/2,y:2.45},
       scrawl('w',-9,0.15,1.42,lines[0]),scrawl('w',-9,3.35,1.18,lines[1],{s:0.06}),scrawl('s',6.2,-6.1,1.30,lines[2]),scrawl('e',-3.15,2.0,1.36,lines[3],{s:0.065}),scrawl('e',9,0.4,1.34,lines[4]),scrawl('e',9,3.6,1.55,lines[5],{s:0.06}),scrawl('s',6.2,6.0,1.24,lines[6]),scrawl('w',3.15,2.2,1.40,lines[7],{s:0.065}),
-      {k:'herbs',x:-5.2,z:-5.55,s:1.5,out:true},{k:'herbs',x:5.2,z:-5.55,s:1.5,out:true},{k:'bench',x:-7.3,z:-5.45,w:2.1,out:true},{k:'bench',x:7.3,z:-5.45,w:2.1,out:true},{k:'grate',x:9.0,z:-6.35,out:true}],
+      {k:'herbs',x:-5.2,z:-5.55,s:1.5,out:true},{k:'herbs',x:5.2,z:-5.55,s:1.5,out:true},{k:'bench',x:-7.3,z:-5.45,w:2.1,out:true},{k:'bench',x:7.3,z:-5.45,w:2.1,out:true},{k:'grate',x:9.0,z:-6.35,out:true}]),
     perches:[...L.perches,...R.perches],
-    spots:[...L.spots,...R.spots,S('stand',-3.95,-3.75,-0.6,'townswoman',FEW,{say:'wait'}),S('lean',3.85,-2.55,-PI/2,'townsman',SOME,{say:'wait'}),S('talk',-0.9,-2.5,-PI*0.75,'townswoman',FEW),
+    spots:[...L.spots,...R.spots,S('stand',-3.95,-3.75,-0.6,WOMEN[0],FEW,{say:'wait'}),S('lean',3.85,-2.55,-PI/2,MEN[0],SOME,{say:'wait'}),S('talk',-0.9,-2.5,-PI*0.75,WOMEN[1],FEW),
       S('sweep',1.35,-3.1,2.3,'servant',ALWAYS)],
     lamps:[[-8.6,2.55,-2.6,0.7],[-8.6,2.55,1.7,0.8],[-8.6,2.55,5.3,0.7],[8.6,2.55,-2.6,0.7],[8.6,2.55,1.7,0.8],[8.6,2.55,5.3,0.7],[-3.5,2.55,-1.6,0.6],[3.5,2.55,-1.6,0.6],[-3.5,2.55,3.2,0.6],[3.5,2.55,3.2,0.6],[-2.2,2.55,1.6,0.8],[2.2,2.55,1.6,0.8]],
     yardlamps:[[-3.0,2.9,-6.1,0.8],[3.0,2.9,-6.1,0.8]],
@@ -110,16 +119,16 @@ function street({id,name,stone,trim,theme,floor,form,marks,seed,lines}){
     doors:[door(0,-4.7,'x',2.0,2.7,{out:[0,-1]}),door(-2.93,-1.575,'x',1.5,2.4,{t:0.45}),door(2.45,-1.575,'x',1.3,2.4,{t:0.45}),{x:3.525,z:-3.6,axis:'z',w:0.9,h:2.05,t:0.45}],
     windows:[...[-4.5,-2.7,2.45].map(x=>slot(x,-4.7,'x',0.95,2.15,3.0,{out:[0,-1]})),...[0.2,2.8].flatMap(z=>[slot(-5.85,z,'z',1.0,2.62,3.2,{out:[-1,0]}),slot(5.85,z,'z',1.0,2.62,3.2,{out:[1,0]})])],
     furniture:FURN,runs:[...L.runs,...R.runs],basins:[{x:-5.25,z:-3.1,r:0.9,y:0.75}],
-    items:[...L.items,...R.items,{k:'washtrough',x:-5.3,z:-3.1,yaw:-PI/2,w:2.0,linen:true},{k:'mosaic',t:marks[0],x:-0.6,z:-3.1,w:7.4,d:2.3,s:0.08},{k:'mosaic',t:marks[1],x:-2.925,z:1.3,w:2.7,d:4.3,s:0.09},{k:'mosaic',t:marks[1],x:2.925,z:1.3,w:2.7,d:4.3,s:0.09},
+    items:written([...L.items,...R.items,{k:'washtrough',x:-5.3,z:-3.1,yaw:-PI/2,w:2.0,linen:true},{k:'mosaic',t:marks[0],x:-0.6,z:-3.1,w:7.4,d:2.3,s:0.08},{k:'mosaic',t:marks[1],x:-2.925,z:1.3,w:2.7,d:4.3,s:0.09},{k:'mosaic',t:marks[1],x:2.925,z:1.3,w:2.7,d:4.3,s:0.09},
       ...open.flatMap(o=>[[o.x0,o.z0],[o.x1,o.z0],[o.x0,o.z1],[o.x1,o.z1]].map(([x,z])=>({k:'slim',x,z,hh:H,r:0.11,band:trim}))),
       {k:'niche',form,x:-0.2,z:-1.82,yaw:0,s:0.30},{k:'lettered',t:'WOMEN',x:-2.93,z:-1.81,yaw:0,y:2.55,s:0.15},{k:'lettered',t:'MEN',x:2.45,z:-1.81,yaw:0,y:2.55,s:0.15},
       {k:'tipbowl',x:1.45,z:-4.15},{k:'spongejar',x:1.15,z:-2.1},{k:'herbs',x:-1.35,z:-4.1,s:1.2},{k:'herbs',x:-1.15,z:-2.1,s:1.1},{k:'sponges',x:-1.25,z:-1.1,yaw:PI},{k:'sponges',x:1.2,z:-1.1,yaw:PI},
       {k:'mop',x:5.2,z:-2.1},{k:'shelf',x:5.35,z:-3.4,yaw:PI/2,w:1.3},{k:'bucket',x:4.6,z:-2.05},{k:'stool',x:4.2,z:-2.2,yaw:PI},
       ...[-0.6,3.4].flatMap(z=>[{k:'oilamp',x:-5.55,z:z+0.2,yaw:-PI/2,y:2.3},{k:'oilamp',x:5.55,z:z+0.2,yaw:PI/2,y:2.3}]),{k:'oilamp',x:-0.3,z:1.5,yaw:PI/2,y:2.3},{k:'oilamp',x:0.3,z:1.5,yaw:-PI/2,y:2.3},{k:'oilamp',x:-2.0,z:-3.1,y:2.35,drop:0.95},{k:'oilamp',x:1.7,z:-3.1,y:2.35,drop:0.95},
       scrawl('w',-5.6,1.5,1.30,lines[0],{s:0.065}),scrawl('s',Z1,-2.9,1.36,lines[1]),scrawl('e',-0.25,2.0,1.22,lines[2],{s:0.06}),scrawl('w',0.25,1.9,1.36,lines[3],{s:0.065}),scrawl('s',Z1,2.9,1.24,lines[4]),scrawl('e',5.6,1.4,1.4,lines[5],{s:0.06}),
-      {k:'bench',x:-3.7,z:-5.35,w:2.0,out:true},{k:'herbs',x:-1.75,z:-5.35,s:1.4,out:true},{k:'herbs',x:1.75,z:-5.35,s:1.4,out:true},{k:'grate',x:5.4,z:-5.45,out:true,d:0.9}],
+      {k:'bench',x:-3.7,z:-5.35,w:2.0,out:true},{k:'herbs',x:-1.75,z:-5.35,s:1.4,out:true},{k:'herbs',x:1.75,z:-5.35,s:1.4,out:true},{k:'grate',x:5.4,z:-5.45,out:true,d:0.9}]),
     perches:[...L.perches,...R.perches],
-    spots:[...L.spots,...R.spots,S('stand',-3.9,-2.6,-PI*0.8,'townswoman',SOME,{say:'wait'}),S('lean',2.9,-2.35,0.4,'porter',SOME,{say:'wait'}),S('sweep',0.75,-3.6,2.4,'servant',ALWAYS)],
+    spots:[...L.spots,...R.spots,S('stand',-3.9,-2.6,-PI*0.8,WOMEN[0],SOME,{say:'wait'}),S('lean',2.9,-2.35,0.4,MEN[1],SOME,{say:'wait'}),S('sweep',0.75,-3.6,2.4,'servant',ALWAYS)],
     lamps:[[-5.2,2.4,-0.4,0.7],[-5.2,2.4,3.6,0.7],[5.2,2.4,-0.4,0.7],[5.2,2.4,3.6,0.7],[-0.6,2.4,1.5,0.8],[0.6,2.4,1.5,0.8],[-2.0,2.3,-3.1,1.0],[1.7,2.3,-3.1,1.0]],
     yardlamps:[[0,2.8,-5.3,0.9]],
     *exterior(X,lod){
@@ -144,18 +153,19 @@ function small({id,name,stone,trim,theme,floor,marks,seed,lines}){
     doors:[door(-2.45,-2.2,'x',1.4,2.35,{out:[0,-1]}),door(2.45,-2.2,'x',1.4,2.35,{out:[0,-1]})],
     windows:[-0.6,1.6].flatMap(z=>[slot(-4.0,z,'z',0.9,2.28,2.65,{t:0.45,out:[-1,0]}),slot(4.0,z,'z',0.9,2.28,2.65,{t:0.45,out:[1,0]})]),
     furniture:FURN,runs:[...L.runs,...R.runs],basins:[{x:0,z:-2.75,r:0.9,y:0.75}],
-    items:[...L.items,...R.items,{k:'washtrough',x:0,z:-2.68,w:1.9,out:true,linen:true},{k:'mosaic',t:marks[1],x:-1.72,z:0.55,w:1.7,d:3.1,s:0.09},{k:'mosaic',t:marks[1],x:1.72,z:0.55,w:1.7,d:3.1,s:0.09},
+    items:written([...L.items,...R.items,{k:'washtrough',x:0,z:-2.68,w:1.9,out:true,linen:true},{k:'mosaic',t:marks[1],x:-1.72,z:0.55,w:1.7,d:3.1,s:0.09},{k:'mosaic',t:marks[1],x:1.72,z:0.55,w:1.7,d:3.1,s:0.09},
       {k:'spongejar',x:-0.5,z:-1.55},{k:'spongejar',x:0.5,z:-1.55},{k:'herbs',x:-0.55,z:-0.9},{k:'herbs',x:0.55,z:-0.9},
       {k:'oilamp',x:-0.25,z:0.6,yaw:PI/2,y:2.05},{k:'oilamp',x:0.25,z:0.6,yaw:-PI/2,y:2.05},{k:'oilamp',x:-3.75,z:0.5,yaw:-PI/2,y:2.05},{k:'oilamp',x:3.75,z:0.5,yaw:PI/2,y:2.05},
       scrawl('w',-X,0.9,1.30,lines[0],{s:0.06}),scrawl('s',Z1,-1.7,1.24,lines[1],{s:0.06}),scrawl('e',X,0.9,1.36,lines[2],{s:0.06}),scrawl('s',Z1,1.7,1.30,lines[3],{s:0.06}),
-      {k:'tipbowl',x:1.3,z:-2.75,out:true},{k:'mop',x:3.75,z:-2.75,out:true},{k:'herbs',x:-1.35,z:-2.75,s:1.15,out:true},{k:'herbs',x:-3.7,z:-2.75,s:1.3,out:true}],
+      {k:'lettered',t:'WOMEN',x:-3.74,z:-2.42,yaw:0,y:1.92,s:0.125,out:true},{k:'lettered',t:'MEN',x:3.74,z:-2.42,yaw:0,y:1.92,s:0.125,out:true},
+      {k:'tipbowl',x:1.3,z:-2.75,out:true},{k:'mop',x:3.75,z:-2.75,out:true},{k:'herbs',x:-1.35,z:-2.75,s:1.15,out:true},{k:'herbs',x:-3.7,z:-2.75,s:1.3,out:true}]),
     perches:[...L.perches,...R.perches],
-    spots:[...L.spots,...R.spots,S('lean',-3.55,-3.35,0.3,'sailor',SOME,{out:true,say:'wait'}),S('sweep',1.35,-3.55,0.5,'servant',ALWAYS,{out:true})],
-    lamps:[[-0.55,2.15,0.6,0.9],[0.55,2.15,0.6,0.9],[-3.35,2.15,0.5,0.8],[3.35,2.15,0.5,0.8]],yardlamps:[[-2.45,2.1,-3.1,0.6],[2.45,2.1,-3.1,0.6]],
+    spots:[...L.spots,...R.spots,S('stand',4.35,-3.55,-0.5,MEN[2],SOME,{out:true,say:'wait'}),S('sweep',1.35,-3.55,0.5,'servant',ALWAYS,{out:true})],
+    lamps:[[-0.55,2.15,0.6,0.9],[0.55,2.15,0.6,0.9],[-3.35,2.15,0.5,0.8],[3.35,2.15,0.5,0.8]],yardlamps:[[-2.45,2.0,-3.3,0.8],[2.45,2.0,-3.3,0.8]],
     *exterior(X,lod){
       const {k,B}=X,F=-2.4;k.win(null);yield*tiledRim(X,open,3.45,lod);yield;
       // the lean roof over the trough and the doors, on two posts of cypress
-      k.mat(3,{color:[0.31,0.085,0.038],seed:0.5});k.quad([4.3,2.62,F-0.95],[-4.3,2.62,F-0.95],[-4.3,3.15,F],[4.3,3.15,F]);B.wood([0.13,0.075,0.035]);k.quad([-4.3,2.6,F-0.95],[4.3,2.6,F-0.95],[4.3,3.13,F],[-4.3,3.13,F]);k.box(-4.3,2.5,F-0.93,4.3,2.62,F-0.81);if(!lod){for(let x=-4.05;x<=4.06;x+=0.9)B.rod([[x,2.6,F-0.98],[x,3.1,F]],0.04,5);for(const x of [-4.05,-1.2,1.2,4.05])B.rod([[x,2.0,F],[x,2.52,F-0.8]],0.045,6)}
+      k.mat(3,{color:[0.31,0.085,0.038],seed:0.5});k.quad([4.3,2.62,F-0.95],[-4.3,2.62,F-0.95],[-4.3,3.15,F],[4.3,3.15,F]);B.wood([0.13,0.075,0.035]);k.quad([-4.3,2.6,F-0.95],[4.3,2.6,F-0.95],[4.3,3.13,F],[-4.3,3.13,F]);k.box(-4.3,2.5,F-0.93,4.3,2.62,F-0.81);if(!lod){for(let x=-4.05;x<=4.06;x+=0.9)B.rod([[x,2.6,F-0.98],[x,3.1,F]],0.04,5);for(const x of [-4.05,-1.66,1.66,4.05])B.rod([[x,2.0,F],[x,2.52,F-0.8]],0.045,6)}
       if(lod>1)return;
       X.sign(0,2.32,F-0.28,'restroom');emblem(X,0,3.62,F-0.23,0.28,lod);if(lod)return;
       for(const [a,b] of [[-4.22,-3.28],[-1.62,1.62],[3.28,4.22]]){B.paint(trim,0.9);k.box(a,0.5,F-0.03,b,1.1,F,{faces:'n'})}

@@ -658,6 +658,7 @@ bool indoorSurface(inout Surf S,vec2 uv,float seed,int id,float par,Cell C){
     if(id==4){planks(S,q,seed,wear);return true;}
     if(id==1){flags(S,q,seed,wear,vC.r>vC.g*1.7);return true;}
     if(id==6){weave(S,uv,seed,true);return true;}
+    if(id==15&&par>0.5){float a=in2(q*1.7+seed*9.0),b=in2(q*21.0);S.al*=0.88+0.2*a;S.al*=1.0+(b-0.5)*0.16*det(0.05);S.ro=0.30+0.22*a;S.f0=0.045;return true;}   // little glazed stones (a mosaic)
     if(id==15){float a=in2(q*2.3+seed*9.0),b=in2(q*13.0);S.al*=0.72+0.56*a;S.al*=1.0+(b-0.5)*0.4*det(0.08);S.al=mix(S.al,S.al*1.45,wear);S.ro=0.95-0.25*wear;S.f0=0.02;
       // trodden earth: a few flat stones sunk in it, cracks where it dried, straw and crumbs
       {vec2 fc=q/vec2(0.74,0.62),fi=floor(fc),ff=fract(fc)-0.5;float fr=h2(fi.x+seed*31.0,fi.y);if(fr>0.60){vec2 sz=vec2(0.30,0.33)*(0.75+0.35*h2(fi.y,fi.x)),e=abs(ff+(in2(q*5.0+fi)-0.5)*0.10)-sz;float d=max(max(e.x,e.y),(e.x+e.y)*0.7+0.09)*0.66,m=1.0-smoothstep(-0.004,0.006+fw,d);
