@@ -5,11 +5,11 @@ import assert from 'node:assert/strict';
 import {buildPlan,planQueries} from '../src/aritor/plan.js';
 import {storeQueries} from '../src/aritor/stores.js';
 import {layoutCivic} from '../src/aritor/civic/layout.js';
-import {POLES,RING,ROPE,CORNER,HALL,CELLS} from '../src/aritor/civic/tegaschool.js';
+import {POLES,RING,ROPE,CORNER,HALL,CELLS,TREE} from '../src/aritor/civic/tegaschool.js';
 import {createDuel,BEATS} from '../src/aritor/arena/duel.js';
 import {createBout} from '../src/aritor/arena/bout.js';
 import {createSchool} from '../src/aritor/arena/school.js';
-import {NAMED,PARTS,placeFor,partOf,LADDER,TERMS,SHEETS,LINES,DUEL_LINES,RING_LINES,FEAST,FOLK,foeOf,join} from '../src/aritor/arena/school-script.js';
+import {NAMED,PARTS,placeFor,partOf,LADDER,TERMS,SHEETS,LINES,DUEL_LINES,RING_LINES,FEAST,EVENING,WOKE,NIGHT,FOLK,foeOf,join} from '../src/aritor/arena/school-script.js';
 import {isGameDay,settle,FIRST_DAY} from '../src/aritor/arena/script.js';
 import {PERSON_ACTS} from '../src/assets/person-acts.js';
 import {newCrawler,maxHp} from '../src/bazaar-rules.js';
@@ -19,7 +19,7 @@ import {skyAtTime} from '../src/aritor/hours.js';
 /* ---- on paper ---- */
 {
   const lines=o=>typeof o==='string'?[o]:typeof o==='function'?[0,1,2,3,4,5].map(o):Array.isArray(o)?o.flatMap(lines):Object.values(o).flatMap(lines);
-  for(const l of [LINES,DUEL_LINES,RING_LINES,FEAST.toast.map(q=>q[1]),FEAST.tales.map(q=>q[1]),FEAST.after.map(q=>q[1])].flatMap(lines))assert.ok(l&&!/[—–]/.test(l),'a dash: '+l);
+  for(const l of [LINES,DUEL_LINES,RING_LINES,FEAST.toast.map(q=>q[1]),FEAST.tales.map(q=>q[1]),...[EVENING.say,WOKE,NIGHT.say].map(L=>L.filter(Array.isArray).map(q=>q[1]))].flatMap(lines))assert.ok(l&&!/[—–]/.test(l),'a dash: '+l);
   for(const k of NAMED){assert.ok(FOLK[k]&&SHEETS[k],k);for(const [,p] of PARTS)for(const after of [false,true]){const w=placeFor(k,p,{after});assert.ok(w&&Number.isFinite(w.x+w.z+w.yaw),k+' at '+p);if(w.act&&!['forms','pair','pell'].includes(w.act))assert.ok(PERSON_ACTS[w.act],w.act)}}
   for(let i=1;i<TERMS.length;i++)assert.ok(TERMS[i].cut<=TERMS[i-1].cut&&TERMS[i].healer>=TERMS[i-1].healer);
   assert.ok(settle(10,true,TERMS[5].cut).yours>settle(10,true).yours);
@@ -64,6 +64,12 @@ function player({lead=true,send=()=>{},store={},kiro={seen},id='me',seed=3,t=day
   {const q=player({t:FIRST_DAY-1+0.6,kiro:{}});q.at(0,0);q.run(1);assert.ok(q.g('teg').on&&!q.g('ezonai').on,'the new boy has not come yet');q.S.dispose()}
   o.S.dispose();assert.equal(o.life.guests.size,0);
 }
+// all of a scene, in its order, heard from where the crawler stands
+const hear=(o,L,max)=>{const want=L.filter(Array.isArray).map(([k,t])=>FOLK[k].name+': "'+t+'"');let i=0;for(;i<20*max&&!o.said.includes(want.at(-1));i++)o.tick();let n=-1;for(const w of want){const j=o.said.indexOf(w);assert.ok(j>n,'in its order: '+w+' '+j);n=j}return (i/20)|0};
+{
+  // the evening after the Kirodon, in the barracks
+  const o=player({t:seen+0.80,kiro:{seen}});o.at(0,0);o.run(2);assert.equal(o.g('ezonai').act,'lean');o.at(HALL.x+0.2,HALL.z0+3.543*3.4);const n=hear(o,EVENING.say,260);for(let i=0;i<20*30&&o.S.test.scene;i++)o.tick();assert.ok(!o.S.test.scene);assert.equal(o.S.record.eve,seen);assert.equal(o.g('teg').act,'lie');console.log('ok  the evening in the barracks: '+n+' s');o.S.dispose();
+}
 const learn=o=>{
   o.at(CORNER.x,CORNER.z+2);o.run(1);assert.ok(o.S.topics('tega-barna').some(t=>t.key==='lesson'));assert.equal(o.S.pick('tega-barna','lesson'),null);o.run(0.2);assert.equal(o.armed,'woodsword');
   let n=0;for(;o.S.training&&n<4000;n++){const L=o.S.test.L,b=o.g('barna');o.look(b.x,b.z);o.me.crouch=L.step==='stand';o.me.guard=(L.step==='block'||L.step==='both')&&!!L.mv&&L.mt>0.25&&!L.hit;o.me.press=L.step==='strike'&&n%20===0||L.step==='both'&&L.t<(L.window??-1)&&n%4===0;o.tick()}
@@ -76,7 +82,7 @@ const learn=o=>{
   let pressed=0;while(o.S.test.D&&n++<6000){const D=o.S.test.D,a=D.ask;if(a?.k==='rope')o.at(ROPE[0]+1,ROPE[1]+1);else if(a?.k==='behind')o.at(D.ez.x+0.8,D.ez.z+0.8);else o.at(2.5,1.5);if(o.S.aimed&&a){o.me.press=true;pressed++}o.tick()}
   assert.ok(pressed>=6,'helped '+pressed);assert.equal(o.S.record.duel,day);assert.ok(o.S.record.took,'took the blow for him');assert.equal(o.S.record.helped,pressed);assert.deepEqual(o.news,['tega']);assert.ok(o.won.includes('aritorKeda'));assert.equal(o.life.guests.size,NAMED.length);
   // he lies in his cell and is looked after
-  o.at(HALL.x+1.4,HALL.z0+4.5*(HALL.z1-HALL.z0)/7);o.run(25);assert.equal(o.g('ezonai').act,'lie');assert.ok(o.S.record.cell);assert.ok(o.said.some(s=>s.includes(LINES.cell[0][1].slice(0,30))));
+  o.at(HALL.x+1.4,HALL.z0+4.5*(HALL.z1-HALL.z0)/7);o.run(3);assert.equal(o.g('ezonai').act,'lie');{const n=hear(o,WOKE,150);assert.ok(o.S.record.cell);assert.equal(o.g('ezonai').act,'sit');console.log('ok  he wakes: '+n+' s')}
   assert.equal(o.S.pick('tega-ezonai','duel').line,LINES.thanks.took);
   // the letter at the next meal
   o.t=day+0.49;o.at(-3,13.2);o.run(1);for(let i=0;i<20*150&&o.S.record.letter===undefined;i++)o.tick();assert.equal(o.S.record.letter,day);assert.ok(o.said.some(s=>s.startsWith('Fayodan: "'+LINES.letter[0].slice(0,20))));
@@ -89,7 +95,10 @@ const learn=o=>{
     if(q.k==='sangi')assert.match(o.S.pick('tega-teg','spar').line,/nobody left/)}
   // the evening after Vreh's Valley: a feast, and Teg in the doorway of it
   {o.S.record.duel??=day;const was=kiro.vrehAt;while(!isGameDay(D,true))D++;kiro.vrehAt=D;kiro.rode=D;o.t=D+0.79;o.at(-3,12.6);o.said.length=0;let door=false;for(let i=0;i<20*110;i++){o.tick();const g=o.g('teg');if(Math.hypot(g.lx-2.6,g.lz-12)<0.4)door=true}
-    for(const [k,text] of [...FEAST.toast,...FEAST.rode,...FEAST.tales,...FEAST.teg,...FEAST.after])assert.ok(o.said.includes(FOLK[k].name+': "'+text+'"'),'at the feast: '+text);assert.ok(door,'Teg comes to the door');assert.ok(['barna','ezonai','chosk','sangi'].every(k=>o.g(k).lz>13),'they sit at the table');assert.equal(o.S.record.feast,D);kiro.vrehAt=was}
+    for(const [k,text] of [...FEAST.toast,...FEAST.rode,...FEAST.tales,...FEAST.teg])assert.ok(o.said.includes(FOLK[k].name+': "'+text+'"'),'at the feast: '+text);assert.ok(door,'Teg comes to the door');
+    // then to Teg's cell with a plate, and out to the tree; and nothing of it is said to an empty yard
+    {let i=0;for(;i<20*90&&o.g('ezonai').lx>-20;i++)o.tick();for(let j=0;j<20*8;j++)o.tick();const n=o.said.length;o.run(6);assert.equal(o.said.length,n,'he waits');assert.equal(o.g('ezonai').arm,'platter');assert.equal(o.g('teg').act,'lie');o.at(HALL.x,NIGHT.plate[1]-1.6);const end=NIGHT.say.findIndex(q=>q.near&&q.near[0]>10),a=hear(o,NIGHT.say.slice(0,end),200);o.run(1);for(let j=0;j<20*60&&!(o.g('ezonai').act==='floor'&&!o.g('ezonai').path);j++)o.tick();o.at(TREE.x-3.4,TREE.z-3);const b=hear(o,NIGHT.say.slice(end),240);assert.equal(o.g('barna').act,'floor');o.run(12);assert.ok(!o.S.test.scene);console.log('ok  the night of the feast: '+a+' s at the cell, '+b+' s under the tree, till '+(o.t%1).toFixed(3));o.t=D+0.79;o.at(-3,12.6);o.run(2)}
+    assert.ok(['barna','ezonai','chosk','sangi'].every(k=>o.g(k).lz>13),'they sit at the table');assert.equal(o.S.record.feast,D);kiro.vrehAt=was}
   assert.equal(o.S.record.rank,LADDER.length);assert.equal(o.S.terms,TERMS[5]);assert.ok(o.won.includes('aritorYard'));assert.equal(o.crawler.hp,newCrawler(mulberry32(9),{name:'Pim',job:'brawler'}).hp,'training costs nothing');
   console.log(`ok  the lesson (${s.toFixed(0)} s), the duel (${pressed} helps), the cell, the letter, the table, and up the ladder in ${o.S.record.bouts} bouts`);o.S.dispose();
   // what is kept comes back

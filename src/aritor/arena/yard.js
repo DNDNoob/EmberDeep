@@ -20,6 +20,7 @@ export function createYard({H,P,materials,light,scene}){
   const ring=add((()=>{const k=new Kit();k.mat(6,{color:hemp});const p=[];for(let i=0;i<=28;i++){const a=i/28*TAU;p.push([Math.cos(a),0,Math.sin(a)])}k.tube(p,0.055,{seg:6});return k.build()})());
   // wooden swords on the ground
   const wood=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.8,side:THREE.DoubleSide}),sg=armModel('woodsword');sg.rotateZ(Math.PI/2);own.push(wood);if(light)islandLit(wood,light.U,{taps:4});const swords=[0,1].map(i=>{const q=add(i?sg.clone():sg,wood);q.position.y=0.03;q.rotation.y=i*1.9+0.6;return q});
+  const dish=add(armModel('platter'),wood);
   const water=add(arispringJets({lod:0}));water.scale.set(0.52,0.62,0.52);water.position.set(WELL.x,0.42,WELL.z);let on=0,want=0,t=0;
   const M=new THREE.Matrix4(),Q=new THREE.Quaternion(),A=new THREE.Vector3(),B=new THREE.Vector3(),D=new THREE.Vector3(),S=new THREE.Vector3(),Z=new THREE.Vector3(0,0,1);
   return {
@@ -29,6 +30,8 @@ export function createYard({H,P,materials,light,scene}){
       ring.visible=!!r?.loop;if(r?.loop){ring.position.set(r.loop[0],r.loop[1],r.loop[2]);ring.scale.set(r.loop[3],1,r.loop[3]);ring.rotation.set(r.loop[1]>1?0.25:0.06,0,0.05)}
       const L=r?.pts;let n=0;if(L)for(let i=0;i<L.length-1&&n<SEG;i++){A.set(...L[i]);B.set(...L[i+1]);const d=D.subVectors(B,A).length();if(d<1e-3)continue;Q.setFromUnitVectors(Z,D.divideScalar(d));M.compose(A.add(B).multiplyScalar(0.5),Q,S.set(1,1,d*1.04));line.setMatrixAt(n++,M)}
       if(n||line.count){line.count=n;line.instanceMatrix.needsUpdate=true}},
+    // a plate somebody has set down on the floor of the barracks
+    plate(p){dish.visible=!!p;if(p)dish.position.set(p[0],H.F-g0+0.012,p[1])},
     swords(L){swords.forEach((q,i)=>{q.visible=!!L[i];if(L[i]){q.position.x=L[i][0];q.position.z=L[i][1]}})},
     well(w){want=w?1:0},
     update(dt,eye){t+=dt;group.visible=Math.hypot(eye.x-H.x,eye.z-H.z)<120;if(!group.visible)return;on+=(want-on)*Math.min(1,dt*0.8);water.visible=on>0.03;if(water.visible){const k=on*(1+0.05*Math.sin(t*7)+0.03*Math.sin(t*11.3));water.scale.set(0.52*(0.6+0.4*on),0.62*k,0.52*(0.6+0.4*on));water.rotation.y=t*0.4}},

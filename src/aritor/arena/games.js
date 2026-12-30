@@ -92,7 +92,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     for(const [k,a] of kind==='eclipse'?[...NOBLE_SEATS,PROUD]:NOBLE_SEATS){const r=57.7,[x,z]=A.world(r,a);cast(k,box&&{x,y:A.y+standAt(r),z,yaw:A.face(Math.PI+a)+(run?.K?gazeTo(x,z,A.face(Math.PI+a)):0),act:run?.K&&run.K.t>0?(cheer>0.75&&k!=='aritea'&&k!=='kalri'?'clap':'watch'):null,talk:said_===k&&speaking>0?1:0})}
     // the company in the lounge below it
     const by=off(me.x,me.z)<110,held=kind==='vreh'||kind==='suffer';
-    if(!box)lounge.update(dt_,{me,near:by,tale:kind,bout:run&&held?run:null,early:before&&held&&f>0.40&&!visit,late:game&&!run&&done===day&&(rec.vreh===day||rec.vrehAt===day||rec.suffer===day)&&f<WHEN.at+0.15,speaking});else glass?.star(null);for(const q of lounge.talkers)talkers.push(q);
+    if(!box)lounge.update(dt_,{me,near:by,tale:kind,bout:run&&held?run:null,early:before&&held&&f>0.385&&!visit,late:game&&!run&&done===day&&(rec.vreh===day||rec.vrehAt===day||rec.suffer===day)&&f<WHEN.at+0.15,speaking});else glass?.star(null);for(const q of lounge.talkers)talkers.push(q);
     visits(before&&kind==='suffer'&&near);morning(before&&story()&&near);benches();   // (after the lounge, which sends Kalri off when nobody is in it)
   }
   // the first morning, once: how Ezonai comes to be in that cell (script.js MORNING). It begins when the crawler walks in among the cells, and goes on
@@ -227,6 +227,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       else if(k==='crush'||k==='stuck'||k==='twist'||k==='rip'){heard('aritorStrike',...w,90,{hard:true});if(k==='crush')heard('aritorThud',...w,90);if(Math.hypot(w[0]-me.x,w[1]-me.z)<80)for(let j=0;j<(k==='crush'?3:2);j++)things?.hit(w[0],A.y+A.floor(q.x,q.z)+(k==='crush'?1.65:1.45),w[1],gore(),gore()?6:2)}
       else if(k==='snap'){heard('aritorBlades',...w,120,{hard:true});heard('aritorStaves',...w,90,{hard:true})}
       else if(k==='spit'){if(gore())things?.stain?.(w[0],w[1],0.35)}
+      else if(k==='tell'){if(Math.hypot(w[0]-me.x,w[1]-me.z)<16&&run.show?.tells?.[by])say(run.show.tells[by],4.5)}
       else if(k==='say'){const d=Math.hypot(w[0]-me.x,w[1]-me.z);if(d<48){const n=PEOPLE[q.name]?.name||'Fighter';talk(n,run.show&&run.show.says[by]||LINES[by]||SAYS[by],{at:{x:w[0],z:w[1]}})}box(by)}
     }
   }
@@ -239,6 +240,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   function fell(){if(me_.out)return;me_.out={k:'fell',t:0};me_.sw=-1;rumble(1,400);rec.fights++;rec.best=Math.max(rec.best,run.K.points[mine()]||0);keep()}
   function over(){
     cheer=1;roll=true;later('over',3);things?.bars(0);const my=mySelf(),valley_=run.kind==='vreh',kind=run.kind,first_=within()&&!watching;
+    if(valley_&&within())later(null,8.5,()=>say(WORDS.vreh.wake,4.5));
     if(valley_){if(within()&&!watching){const first=rec.vreh===undefined;if(first)rec.vreh=run.n;rec.vrehAt=run.n;if(my?.state==='ride')rec.rode=run.n;keep();if(first)news('vreh')}}   // (vrehAt, rode: that evening's feast at the school)
     else if(kind==='suffer'){if(first_){if(rec.suffer===undefined){rec.suffer=run.n;news('suffer')}rec.spared=run.K.spared;keep();if(my&&run.K.spared)achieve('aritorStill')}}
     else if(kind==='eclipse'){if(first_){rec.eclipse=run.n;keep();news('eclipse');later(null,2.5,()=>{heard('aritorRoar',A.x,A.z,300);talk('The seats',ECLIPSE.chant,{hold:3,voice:false})});later(null,7,()=>box('point'))}if(my)achieve('aritorEclipse')}
@@ -317,7 +319,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   let riding_=null;
   // pairs with stretchers fetch the fallen, where no one is fighting over them
   function carry(dt){
-    const K=run.K,pen=run.kind==='suffer';if(off(me.x,me.z)>200||pen&&K.over===null)return;
+    const K=run.K,pen=run.kind==='suffer';if(off(me.x,me.z)>200||(pen||run.kind==='vreh')&&K.over===null)return;   // (in the Valley they lie where they fell till the horns)
     if(!bearers.length&&K.t>6)for(let i=0;i<BEARERS;i++){const m=MOUTHS[pen?7:i*2+1],b={i,m,s:'wait',t:2+i*3,x:Math.cos(m.a)*(SAND+2),z:Math.sin(m.a)*(SAND+2),a:m.a+Math.PI,d:null};const lk=s=>{const L=aritorLook(s,{role:'fighter',body:'brute'});L.second=[0.3,0.28,0.24];L.wear=[];return L};b.a_=guest({look:lk(4000+i)});b.b_=guest({look:lk(4100+i)});b.a=b.a_;b.b=b.b_;b.c=null;b.h=m.a+Math.PI;bearers.push(b)}
     for(const b of bearers){
       if(b.s==='wait'){b.a.on=b.b.on=false;things?.stretcher(b.i,null);if((b.t-=dt)<0){let best=null,d=1e9;for(const q of run.downs){if(q.taken||K.t-q.t<(pen?0:7)||pen&&!run.still?.has(q.i)&&run.still?.size)continue;const o=K.F[q.i];if(!run.draw[q.i])continue;const e=Math.hypot(o.x-b.x,o.z-b.z);let free=true;for(const u of K.F)if(K.up(u)&&Math.hypot(u.x-o.x,u.z-o.z)<3){free=false;break}if(free&&Math.abs(A.floor(o.x,o.z))<0.5&&e<d){d=e;best=q}}if(best){best.taken=true;b.d=best;b.s='go'}else b.t=1.5}continue}

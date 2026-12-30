@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-30',title:'The whole story',body:'Under the arena in the great city on the lake, and behind the wall with the black banners, people now say and do everything they always meant to. Come down among the cells early on the morning of a first game, stay after a feast, and walk along with whoever gets up from the table. It is not a gentle story.'},
   {date:'2026-12-30',title:'What the seats came to see',body:'The arena in the great city on the lake is building again: carpenters on the sand by night, and planks where there were none. Ask under the stands what is next, but not everybody down there will want to talk about it. And the old hands say to keep the day of the eclipse free.'},
   {date:'2026-12-30',title:'A table by the cove',body:'The fishing village on the far side of the island has opened its doors. There is a proper tavern on the green now, and four small shops down the lane to the water, for anybody who has walked that far and forgotten to pack something. The catch is fresh, and so is the gossip.'},
   {date:'2026-12-30',title:'Hammers going all day',body:'The smiths and armorers of the great city on the lake have filled their counters: more to choose from every day, both for swinging and for hiding behind. Look closely at what it is made of. Iron is iron, but some of the metals under this sky have habits of their own.'},
