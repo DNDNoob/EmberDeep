@@ -3,7 +3,8 @@
 // hitching rails. life.js makes the batches and calls update once a frame; street-life.js lays out routes and rails.
 //   herdJobs(batch)                      the jobs that sculpt and bake every body and cart, a slice at a time
 //   (team({x,z,yaw,v,cx,cz,cyaw}): a noble's carriage somebody else moves, an event's; it only has to be told where beast and body are)
-//   createHerd(ctx) -> {update(dt,eye,{halt,dark,share,leapt,first,gate}),near(x,z,f),list,beasts,mounts,tied,reset(),dispose()}
+//   createHerd(ctx) -> {update(dt,eye,{halt,dark,share,leapt,first,gate}),near(x,z,f),list,beasts,mounts,tied,guests,reset(),dispose()}
+//   guests: saddle horses somebody else moves (mounts/), drawn as fauna/'s guests are: {on,x,y,z,yaw,gait:{clip,f},scale,rise,tint}
 // A hoof stands still because a stride is spent only by ground covered (go()).
 import {lifePartsJob} from '../assets/aritor-life.js';
 import {STRIDES,saddleAt,SEAT} from '../assets/aritor-beasts.js';
@@ -16,7 +17,7 @@ const gaits={walk:['walk',32,k=>k/32,1,'walk'],trot:['trot',24,k=>k/24,1,'trot']
 const rest=(name,state,n=64)=>[name,n,k=>k*REST,0,state,10];   // (the last ten frames lean into the first)
 export const HERD_CLIPS={bruskav:[...Object.values(gaits),['led',32,k=>k/32,1,'led'],rest('stand','harnessed'),rest('idle','idle')],
   horse:[...Object.values(gaits),rest('stand','idle'),rest('graze','graze',48),rest('tied','tied'),['toss',16,k=>k*1.34/16,0,'toss']]};
-const FRAMES=Object.fromEntries(Object.entries(HERD_CLIPS).map(([k,L])=>[k,Object.fromEntries(L.map(c=>[c[0],c[1]]))]));
+export const HERD_FRAMES=Object.fromEntries(Object.entries(HERD_CLIPS).map(([k,L])=>[k,Object.fromEntries(L.map(c=>[c[0],c[1]]))]));
 // which gait for a speed, with a little give either way
 export const gaitFor=(kind,v,was)=>{const [a,b]=kind==='horse'?[2.2,4.4]:[1.8,4.6];return v<a+(was==='walk'?0.25:-0.25)?'walk':v<b+(was==='canter'?-0.4:0.4)?'trot':'canter'};
 
@@ -50,13 +51,19 @@ export function spend(o,S,F,want,ds,dt,rest=REST){
 export function createHerd({P,quality,R,put,batches,ground,free,roads,along,stationsNear,actor,streets,inView,rand,ra,hourOf}){
   const list=[];   // everything with hooves drawn this frame: {x,y,z,yaw,kind,on}
   let n=0;const seen=(x,y,z,yaw,kind)=>{const o=list[n]||(list[n]={});n++;o.x=x;o.y=y;o.z=z;o.yaw=yaw;o.kind=kind;o.on=true};
-  const go=(o,kind,ds,v,dt,still='stand')=>{const want=v>0.05?gaitFor(kind,v,o.clip):still;spend(o,STRIDES[kind],FRAMES[kind],want,ds,dt,want==='toss'?1.34/16:REST)};
+  const go=(o,kind,ds,v,dt,still='stand')=>{const want=v>0.05?gaitFor(kind,v,o.clip):still;spend(o,STRIDES[kind],HERD_FRAMES[kind],want,ds,dt,want==='toss'?1.34/16:REST)};
   const LED={walk:'led',stand:'idle'};   // (a drover's beast has no reins on)
   function show(o,kind,x,z,yaw,eye,tint,gate,led){
     const fx=-Math.sin(yaw),fz=-Math.cos(yaw),L=0.75,a=ground(x+fx*L,z+fz*L),b=ground(x-fx*L,z-fz*L),flat=Math.abs(a-b)>0.6?ground(x,z):null,y=flat??(a+b)/2,rise=flat===null?(b-a)/(2*L):0;
     seen(x,y,z,yaw,kind);if(gate&&!gate.person(x,y,z))return y;
     const d=Math.hypot(x-eye.x,z-eye.z),near=batches[kind+'0'],B=d<NEAR_BEAST&&near&&near.n<near.cap?near:batches[kind+'1'];
     const from=o.k<1&&o.was?o:null;put(B,x,y,z,yaw,led&&LED[o.clip]||o.clip,o.f,1,Math.round(rise*512)+tint*0.999,0,from&&led&&LED[from.was]?{was:LED[from.was],wf:from.wf,k:from.k}:from);return y;
+  }
+
+  const guests=new Set();
+  function guest(g,eye,gate){
+    seen(g.x,g.y,g.z,g.yaw,'horse');if(gate&&!gate.person(g.x,g.y,g.z))return;const d=Math.hypot(g.x-eye.x,g.z-eye.z);if(d>260)return;
+    const near=batches.horse0;put(d<NEAR_BEAST&&near&&near.n<near.cap?near:batches.horse1,g.x,g.y,g.z,g.yaw,g.gait.clip,g.gait.f,g.scale,Math.round(g.rise*512)+g.tint*0.999,0,g.gait.k<1&&g.gait.was?g.gait:null);
   }
 
   /* ---------- carts and noble carriages, all with somebody in charge ---------- */
@@ -140,10 +147,10 @@ export function createHerd({P,quality,R,put,batches,ground,free,roads,along,stat
   function team(o){const b={v:0,...o,i:'e'+teams.size,on:true,led:false,carriage:true,odo:0,px:o.x,pz:o.z,tint:o.seed??0.5,gait:fresh(),man:null,remove(){leave(b);teams.delete(b)}};teams.add(b);return b}
 
   const api={
-    team,list,beasts,mounts,get tied(){return tied},get riding(){return riding},
+    team,list,beasts,mounts,guests,get tied(){return tied},get riding(){return riding},
     reset(){for(const b of beasts){b.on=false;leave(b)}for(const m of mounts)if(m.on)dismount(m)},
     update(dt,eye,{halt=false,dark=false,share=1,leapt=false,first=false,gate=null}={}){
-      n=0;if(railsAt!==streets.rails.length)tie();
+      n=0;if(railsAt!==streets.rails.length)tie();for(const g of guests)if(g.on)guest(g,eye,gate);
       for(let i=0;i<beasts.length;i++){const b=beasts[i];
         if(i>=Math.ceil(beasts.length*share)&&(!b.on||leapt||!inView(b.x,b.z))){b.on=false;leave(b);continue}
         if(b.on&&Math.hypot(b.x-eye.x,b.z-eye.z)>BR*1.15){b.on=false;leave(b)}

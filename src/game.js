@@ -6654,7 +6654,7 @@ function roomInput(){
   const mode=state==='room'?ROOMS.controlMode():'walk',table=mode==='table',choice=mode==='choice';
   const piloting=state==='title'&&hub.intro?.pitchEnabled,list=state==='room'&&!!ROOMS.state()?.listOpen;
   const ax=(a,b)=>(a?1:0)-(b?1:0);
-  const actions=roomActions(keys,pad.roomButtons,{mode,list,mouse:mouseL,touchPress:touch.act,touchJump:touch.jump,touchCrouch:touch.crouch,keyboardSprint:keyboardSprint()});
+  const actions=roomActions(keys,pad.roomButtons,{mode,list,mouse:mouseL,touchPress:touch.act,touchJump:touch.jump,touchCrouch:touch.crouch,touchMount:touch.mount,keyboardSprint:keyboardSprint()});
   return {...actions,
     mx:clamp(ax(keys.KeyD,keys.KeyA)+pad.mx+touch.mx,-1,1),
     my:clamp(ax(keys.KeyS||!piloting&&keys.ArrowDown&&!choice&&!table&&!list,keys.KeyW||!piloting&&keys.ArrowUp&&!choice&&!table&&!list)+pad.my+touch.my,-1,1),
@@ -8954,7 +8954,7 @@ $('lobbyPause').addEventListener('click',()=>{initAudio();lobbyPauseHide(true)})
 $('againBtn').addEventListener('click',()=>{startFromMenu();lock()});
 $('shadeReturnBtn').addEventListener('click',returnFromShadeDeath);
 // touch controls
-const touch={on:false,mx:0,my:0,jump:false,crouch:false,stickId:null,lookId:null,tapId:null,sx:0,sy:0,lx:0,ly:0};
+const touch={on:false,mx:0,my:0,jump:false,crouch:false,mount:false,stickId:null,lookId:null,tapId:null,sx:0,sy:0,lx:0,ly:0};
 function enableTouch(){
   if(touch.on)return;touch.on=true;document.body.classList.add('touch');
   const upd=()=>{$('rotHint').textContent=innerHeight>innerWidth?'Turn your phone sideways for a wider view':''};
@@ -9040,6 +9040,7 @@ document.addEventListener('touchstart',()=>{if(P.hug)grannyMash()},{capture:true
   btn('tChat',()=>{chatOpenBox()});
   btn('tJournal',()=>journal.open());
   {const b=document.createElement('div');b.id='tRoomMap';b.className='tbtn';b.textContent='MAP';b.setAttribute('aria-label','Map');$('touch').appendChild(b);btn('tRoomMap',()=>{journal.open('map')})}
+  {const b=document.createElement('div');b.id='tMount';b.className='tbtn';b.textContent='CALL';b.setAttribute('aria-label','Call your mount');$('touch').appendChild(b);btn('tMount',()=>{touch.mount=true},()=>{touch.mount=false})}
   $('quitBtn').addEventListener('click',toTitle);
   $('retryBtn').addEventListener('click',()=>startFromMenu(R.seed,R.startDepth));
   document.addEventListener('contextmenu',e=>{if(touch.on)e.preventDefault()});
@@ -10346,7 +10347,7 @@ function step(now){
   const moving=state==='play'||state==='room'||state==='title';
   if(moving!==wasPlaying){wasPlaying=moving;document.body.classList.toggle('playing',wasPlaying)}
   roomWatch();
-  if(state==='room'){prepareDoorRoom();if(!roomPaused)ROOMS.update(dt,roomInput());else if(MP.on)ROOMS.update(dt,NOIN);if(state==='room'){if(roomDef(ROOMS.kind)?.cinematic)document.body.classList.toggle('room-cinematic',ROOMS.controlMode()==='none');$('fade').style.opacity=ROOMS.fade();$('roomCross').classList.toggle('on',ROOMS.aimed());mirrorBtns();if(touch.on){document.body.classList.toggle('room-map',!!ROOMS.state()?.journalMap);document.body.classList.toggle('room-bag',!!roomBag())}}}
+  if(state==='room'){prepareDoorRoom();if(!roomPaused)ROOMS.update(dt,roomInput());else if(MP.on)ROOMS.update(dt,NOIN);if(state==='room'){if(roomDef(ROOMS.kind)?.cinematic)document.body.classList.toggle('room-cinematic',ROOMS.controlMode()==='none');$('fade').style.opacity=ROOMS.fade();$('roomCross').classList.toggle('on',ROOMS.aimed());mirrorBtns();if(touch.on){document.body.classList.toggle('room-map',!!ROOMS.state()?.journalMap);document.body.classList.toggle('room-bag',!!roomBag());document.body.classList.toggle('room-mount',!!ROOMS.state()?.canCall)}}}
   else if(ROOMS.watching){ROOMS.update(dt,NOIN);$('fade').style.opacity=ROOMS.fade()}
   const live=()=>!archiveRun?.mastery&&!archiveParty()&&(state==='play'||(MP.on&&(state==='pause'||state==='talk'||state==='room'&&!lobbyVisit)));   // a lobby room has no floor to simulate
   // a fake hang: nothing moves for you, though the room carries on

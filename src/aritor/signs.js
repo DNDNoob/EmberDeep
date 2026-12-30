@@ -41,6 +41,8 @@ export const PLACE_SIGNS={
   restroom:['Public Restroom','carved'],
   // the other fighting schools (arena/)
   'k.kalon':['Kalon School','carved'],'k.tomah':['Tomah School','carved'],'k.fraya':['Fraya School','carved'],
+  // where mounts are sold (mounts/yards.js)
+  stables:['Stables','painted'],
 };
 
 // ---- where each lies: taverns (with a square picture at the left), shops, then places ----

@@ -43,6 +43,10 @@ export const ROOMS={
   aritorBleat:(p,o={})=>{const v=o.vol??1,f=430+Math.random()*170;for(let i=0;i<5;i++)p.tone(f*(1-0.02*i),0.09,'sawtooth',0.016*v,i*0.075,i&1?-26:22)},
   aritorGrunt:(p,o={})=>{const v=o.vol??1;for(let i=0;i<1+(Math.random()*3|0);i++){p.tone(105+Math.random()*30,0.10,'sawtooth',0.030*v,i*0.17,-28);p.noise(0.09,0.030*v,420,1.4,i*0.17)}},
   aritorSnort:(p,o={})=>{const v=o.vol??1;p.noise(0.34,0.06*v,620+Math.random()*200,0.8);p.noise(0.22,0.03*v,1700,1.2,0.05)},
+  // two fingers in the mouth: up, a dip, and up again
+  aritorWhistle:p=>{for(const [f,g] of [[1,0.05],[2.01,0.008]]){p.tone(1500*f,0.20,'sine',g,0,900*f);p.tone(2350*f,0.10,'sine',g,0.19,-620*f);p.tone(1800*f,0.42,'sine',g,0.30,1050*f)}p.noise(0.6,0.010,5200,2.5)},
+  // leather, a buckle, and a weight that settles
+  aritorSaddle:p=>{p.tone(150,0.16,'triangle',0.05,0,-40);p.noise(0.14,0.07,760,1.1,0.02);p.noise(0.03,0.05,2900,3,0.16);p.tone(1450,0.09,'sine',0.012,0.17);p.noise(0.2,0.05,320,0.8,0.2)},
   aritorBray:(p,o={})=>{const v=o.vol??1;for(let i=0;i<4;i++){p.tone(620-i*30,0.26,'sawtooth',0.018*v,i*0.62,-90);p.tone(240-i*12,0.30,'sawtooth',0.026*v,0.28+i*0.62,-50)}},
   aritorBark:(p,o={})=>{const v=o.vol??1,f=330+Math.random()*110;for(let i=0;i<1+(Math.random()*3|0);i++){p.tone(f*1.2,0.10,'sawtooth',0.030*v,i*0.26,-f*0.5);p.noise(0.07,0.035*v,900,1.2,i*0.26)}},
   // a flomgogem's or a tree osk's long call through the woods

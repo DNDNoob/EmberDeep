@@ -49,6 +49,7 @@ Round and beyond the square lies the rest of Setil Island (see "The country"): `
 | `isles.js`, `isle-view.js` | The farm islands: where everything on them is (pure), and how they are drawn (see "The farm islands") |
 | `ferry.js`, `afloat.js`, `ferry-ride.js`, `ferry-view.js` | The lake ferries: line and timetable, standing on what floats, riding, drawing (see "The ferries") |
 | `carriages.js`, `carriage-ride.js`, `carriage-view.js`, `timetable.js`, `fare.js`, `aboard.js` | The carriage service on the ring (see "The carriages"); the last three are shared with the ferries |
+| `mounts/kinds.js`, `mounts/yards.js`, `mounts/move.js`, `mounts/mounts.js` | Animals to buy, ride and whistle for (see "Mounts"); the first three pure |
 | `merge.js` | Many small meshes into one, in slices |
 | `walk.js` | Where one may walk (`createWalk(P)`) and the ring-road tally (`createRing(P)`). Pure |
 | `events/` | Street events and curiosities (see "Street events") |
@@ -126,6 +127,40 @@ carts keep to the middle of the ring, one way, the street event's carriage keeps
 `carriage-ride.js`: the use key by one that stands or goes slowly takes a seat (one setil a ride, the first free without a coin, `fare.js`);
 by one going faster it hails it. Moving or the use key asks to get down: it slows and the rider is set on clear pavement. The party hears
 `aboard {c,lx,lz}` (the ferries' message; an older client ignores it) and a snapshot carries `cb`. `node tools/aritor_carriage_test.mjs`.
+
+### Mounts (`src/aritor/mounts/`)
+
+Somebody can buy an animal, ride it anywhere outdoors on foot could go, leave it, and whistle for it. From the author's books: people ride horses
+(Aritea races hers along the beaches of Setil), officers sit on "a large warhorse", and in Reshav skizats, "exceptionally fast", are used "in place
+of horses" and steered by the yacaks on their skull, so a skizat has no saddle here. Ours: the donkey, every price and speed, the two yards and
+the two people who sell from them (`DEALERS`).
+
+| | price | walking on / running | leaps |
+|---|---|---|---|
+| donkey | 5 duoa (40 setil) | 8.6 / 12.5 m/s | no |
+| horse | 2 gado (128) | 10.5 / 17.5 | yes |
+| warhorse | 4 gado (256) | 11.5 / 20.5 | yes |
+| skizat | 6 gado (384) | 13 / 26 | yes, furthest |
+
+(On foot it is 7, and 11 for the three seconds one can sprint.) A good or bad name moves the price as it moves every other (`trade.standing`).
+
+- **Where** (`yards.js`): two yards under the board "Stables" (`src/assets/aritor-stables.js`), one where the road from the beach enters the city, one by
+  the Barbitseum's stables. They are looked for on the finished plan, the nearest clear ground that faces a road, so nothing in the plan moves;
+  they are on the journal's map (`places()`) and people can be asked the way (`where.js`, `stables`).
+- **Buying**: the use key at a stall names the price, a second press pays it. One of each kind; at the stall of a kind one owns, the press takes one's
+  own out, and the one that was out goes back in. Kept under `ariMounts`: `{v,own:{kind:tint},out,at:[x,y,z,heading]}`.
+- **Riding** (`move.js`): it goes the way one looks, the turn keys turn both, the sprint gallops for as long as it is held, the jump leaps what is
+  lower than its feet get, the camera key changes from behind to the saddle, and the use key stops it and gets down. It stands only where the walker's
+  own rule lets somebody stand (`walk.js`, with more room about it), feels its way round posts and people, and slows for a crowd it cannot pass. Never
+  indoors, on the arena's sand or stands, under the ground or on what floats (`barred`). `P.mounts` is a solid while it stands (`near`) and has
+  passers step out of its way at a gallop (`aside`); carriages stop for the rider as for anybody.
+- **The whistle** (action `mount`): from where it stands if the way is open, else into sight along the longest clear way there is (`comingFrom`).
+- **Drawn** by the city's own batches: `herd.guests` (saddled horses) and `fauna.guests` (donkeys, skizats). The rider sits as the crowd's `ride`
+  act. Legs never go faster than `CADENCE` strides a second, or they would only blur.
+- **Party**: everyone moves their own. Event `mount`: `{k,c,r:1}` ridden, `{k,c,at}` standing, null none, on every change and every 3 s, passed on
+  and not kept; a rider's mount follows the pose they send. A snapshot for a watcher carries `mt`.
+
+`node tools/aritor_mounts_test.mjs` rides all four over the real plan, buys, whistles, and plays a friend.
 
 ## The plan object
 

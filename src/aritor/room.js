@@ -17,6 +17,7 @@ import {createSeats} from './sit.js';   // sitting
 import {createFly} from './fly.js';   // [fly] temporary
 import {createAir} from './air.js';
 import {createDragonRide,validDragon} from './dragon-ride.js';
+import {createMounts,raiseYards} from './mounts/mounts.js';   // animals to buy and ride
 import {createFerryRide} from './ferry-ride.js';
 import {createCarriageRide} from './carriage-ride.js';
 import {isleOf} from './isles.js';
@@ -96,6 +97,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   let made=null,finds=null,namedSaid=[];   // the made things of the day (items/), those on the beach, and the names friends told before there was a city
   let craft=null;const workers=new Map();   // the bench within reach (craft/), and which friends are at one
   let coach=null;   // the carriages on the ring (carriage-ride.js)
+  let mounts=null,yards=null,whistled=false;const riders=new Map();   // one's own mount (mounts/), and what friends said of theirs before there was a city
   let ferry=null,heave=0;   // the lake ferries (ferry-ride.js), and how much the ground underfoot moves
   let fitting=null;   // the fitting mirrors (self/fitting.js)
   let bodies=null;const selves=new Map();   // the players as they made themselves (self/bodies.js), and what the party has said of itself
@@ -113,7 +115,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   S.time=()=>({t:city_.t,day:Math.floor(city_.t),hour:sky.hour,frac:sky.frac,name:HOUR_NAMES[sky.hour]});
   S.onDay=fn=>city_.onDay(()=>fn(S.time()));
   S.onDay(t=>jobs?.onDay(t.day));
-  const save=()=>{if(entered&&!gate&&S.world&&!A.watching)clock.saveDay(city_.t)};
+  const save=()=>{if(entered&&!gate&&S.world&&!A.watching){clock.saveDay(city_.t);mounts?.save()}};
   // the moment, and what the city is shown of it
   const look_=()=>{sky=city_.state();sky.step=S.step;sky.jumps=city_.jumps;return sky};
   // show a moment the clock has leapt to
@@ -137,14 +139,14 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     // out on the lake the world leans a little, slowly
     if(heave>0.001){const t=C.P.float.sec;cam.position.y+=heave*0.02*Math.sin(t*0.9);cam.rotation.z=heave*(0.0075*Math.sin(t*0.62)+0.003*Math.sin(t*1.13+1));cam.rotation.x+=heave*0.0045*Math.sin(t*0.47+2)}
     if(coach?.riding>=0)cam.rotation.z=coach.coach.roll;cam.updateMatrixWorld()};
-  const put=(x,z,yaw=S.yaw,pitch=S.pitch)=>{seats?.drop();/* sitting */fly?.reset();/* [fly] */ferry?.drop();coach?.drop();if(ride)ride.roof=false;Object.assign(walker.b,{x,z,vx:0,vz:0,vy:0});last.x=x;last.z=z;walker.b.y=walk.ground(x,z);S.yaw=yaw;S.pitch=pitch;C.W.post.cut()};
+  const put=(x,z,yaw=S.yaw,pitch=S.pitch)=>{seats?.drop();/* sitting */fly?.reset();/* [fly] */ferry?.drop();coach?.drop();mounts?.drop();if(ride)ride.roof=false;Object.assign(walker.b,{x,z,vx:0,vz:0,vy:0});last.x=x;last.z=z;walker.b.y=walk.ground(x,z);S.yaw=yaw;S.pitch=pitch;C.W.post.cut()};
 
   const city=createCity({renderer,quality,plan,overrides,pause:rest,slice:()=>rush?24:5,progress:(p,l)=>{raised=p;if(entered&&!gate)o.loading?.(p,l)}});
   S.city=city;
   const draw=city.render;
   const raise=async()=>{
     const P=plan||await loadPlan({onProgress:p=>{if(entered&&!gate)o.loading?.(p*0.3,'Laying out the city')}});if(gone)return;
-    const door=P.place('door');walk=createWalk(P);ring=createRing(P);
+    const door=P.place('door');walk=createWalk(P);yards=raiseYards(P);ring=createRing(P);
     last.x=walker.b.x=door.x;last.z=walker.b.z=door.z-1.8;walker.b.y=walk.ground(door.x,door.z-1.8);pose(eye);
     const jumps=city_.jumps;
     fly=createFly(walk,{x:door.x,z:door.z-1.8});   // [fly]
@@ -188,6 +190,9 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       id:()=>o.roomMe?.()??'me',mine:()=>String(o.roomMe?.()??'me'),lead:()=>!o.party?.()||!!o.party().isLead,put:(x,z,yaw,y)=>{put(x,z,yaw,0);if(y!==undefined)walker.b.y=y},hurt:()=>o.hurtFx?.(),rumble:(...a)=>o.rumble?.(...a),arm:n=>arenaThings?.arm(n),listed:()=>society?.list.person?.id||'',
       enroll:()=>enroll(P),jump:t=>{if(city_.set(t)){leapt();o.roomEvent?.('time',{t:+city_.t.toFixed(6),step:S.step,jump:true})}}});
       if(schoolSaid)school?.recv(schoolSaid)}
+    mounts=createMounts({P,yards,walk,o,b:walker.b,last,life:C.life,W,...stageOf,snd,say:(t,s)=>o.say?.(t,s),purse:()=>trade,standing:()=>society?.factor??1,willTrade:()=>society?.trades()??true,watching:()=>!!A.watching,
+      load:k=>o.load?.(k,null),save:(k,v)=>{if(!A.watching)o.save?.(k,v)},send:m=>o.roomEvent?.('mount',m),achieve:id=>{if(!A.watching)o.achieve?.(id)},cut:()=>C?.W.post.cut()});
+    for(const [id,m] of riders)mounts.recv(m,id);riders.clear();mounts.tell();
     curioStage=createStage(stageOf);curios=createCurios({P,stage:curioStage,sfx:snd});wash=createWash({P,scene:C.W.scene,snd});
     air.boats=()=>C.places.afloat();
     ride=createDragonRide({P,walk,air,o,walker,last,...stageOf,...C.materials,snd,send:m=>o.roomEvent?.('dragon',m),cut:()=>C?.W.post.cut()});if(sharedDragon)ride.shared(sharedDragon);
@@ -287,7 +292,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   // a party's market (an older client sends the salt alone)
   const salted=(n,d)=>{if(validSalt(n)){sharedSalt=n;sharedBase=validDay(d)?d:null;trade?.setWorld(n,sharedBase)}};
   S.ready.catch(e=>{console.error('Aritor could not be built',e);if(!gone&&entered)finish({k:'leave',why:'aritor'})});
-  S.renderFrame=(w,h)=>{if(gate){if(prime&&S.world){prime=false;firstPicture(S.world.W)}gate.render();return}if(!S.world){renderer.clear();return}const dt=Math.min(0.1,Math.max(0,S.t-(S.drawn??S.t)));S.drawn=S.t;const c=entered?main:eye;c.updateMatrixWorld();S.world.W.post.follow(ride?.moving?ride.matrix:null,ride?.box);draw(c,dt,w,h)};
+  S.renderFrame=(w,h)=>{if(gate){if(prime&&S.world){prime=false;firstPicture(S.world.W)}gate.render();return}if(!S.world){renderer.clear();return}const dt=Math.min(0.1,Math.max(0,S.t-(S.drawn??S.t)));S.drawn=S.t;const c=entered?main:eye;c.updateMatrixWorld();S.world.W.post.follow(ride?.moving?ride.matrix:mounts?.behind?mounts.matrix:null,ride?.moving?ride.box:mounts?.behind?mounts.box:undefined);draw(c,dt,w,h)};
 
   /* ---------- the date and the dial ---------- */
   // the date floats up on arrival and when a new day starts, and once more for the eclipse that has a name
@@ -376,7 +381,9 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   };
 
   const facing=p=>{const dx=p.x-walker.b.x,dz=p.z-walker.b.z,l=Math.hypot(dx,dz)||1;return (dx*Math.sin(S.yaw)-dz*Math.cos(S.yaw))/l>0.45};
-  const aloft=()=>below()||!!fly?.high(walker.b)||!!ride?.riding||!!ride?.roof;   // [fly] the door and the dial are out of reach from up there
+  // the dragon, or one's own mount or a stall it is sold from, wants the press
+  const mounting=()=>!!ride?.near(S.yaw)||toMount(),toMount=()=>{const a=mounts?.aimed(S.yaw);return !!a&&(!!a.ride||!society?.aimed)};
+  const aloft=()=>below()||!!fly?.high(walker.b)||!!ride?.riding||!!ride?.roof||!!mounts?.riding;   // [fly] the door and the dial are out of reach from up there
   const atDoor=()=>{const d=C.P.place('door');return !aloft()&&near(d,1.9)&&facing(d)},atDial=()=>{const d=C.P.place('dial');return !aloft()&&near(d,2.2)&&facing(d)};
   let curious=false;
   // the reply list beside somebody (people/replies.js): arrows and d-pad pick a row, number keys and T act, Q shuts it, a tap chooses
@@ -390,14 +397,16 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const carriageAt=()=>aloft()||leaving?null:coach?.aimed(Math.sin(S.yaw),-Math.cos(S.yaw));
   // the bag, for the screen (game.js) and for whatever reads what is worn; null while there is nobody to carry it
   Object.defineProperty(S,'bag',{get:()=>gate||leaving||!S.world||A.watching?null:bag});
+  // whether a whistle would bring anything (the touch button in game.js)
+  Object.defineProperty(S,'canCall',{get:()=>!!S.bag&&!!mounts?.owns&&!mounts.riding&&!ride?.riding});
   Object.defineProperty(S,'craft',{get:()=>S.bag&&craft});
   // a bench is worked at when nobody and nothing else before one wants the press
   const atBench=()=>!!craft?.aimed&&!society?.aimed&&!trade?.aimed&&!jobs?.aimed&&!leaving;
-  S.aimed=()=>gate?!leaving&&gate.aimed():!!S.world&&!leaving&&(!!aimedSeat/* sitting */||!!tide?.aimed||!!bard?.aimed||!!games?.aimed||!!school?.aimed||!!school?.busy||atDoor()||atDial()||!ride?.riding&&!!ride?.near(S.yaw)||curious||!!wash?.aimed||!!events?.aimed||!!finds?.aimed||!!jobs?.aimed||!!fitting?.aimed||!!trade?.aimed||!!society?.aimed||atBench()||!!plank()||!!carriageAt());
+  S.aimed=()=>gate?!leaving&&gate.aimed():!!S.world&&!leaving&&(!!aimedSeat/* sitting */||!!tide?.aimed||!!bard?.aimed||!!games?.aimed||!!school?.aimed||!!school?.busy||atDoor()||atDial()||!ride?.riding&&!mounts?.riding&&mounting()||curious||!!wash?.aimed||!!events?.aimed||!!finds?.aimed||!!jobs?.aimed||!!fitting?.aimed||!!trade?.aimed||!!society?.aimed||atBench()||!!plank()||!!carriageAt());
   // whether the reply list has the press (society.js holds): then it picks a row, and sits nobody down, boards nothing and stops nobody
   const listHolds=()=>!!society?.holds({x:walker.b.x,y:walker.b.y,z:walker.b.z,fx:Math.sin(S.yaw),fz:-Math.cos(S.yaw),crouch:(walker.b.crouchBlend||0)>0.5});
   const street=(dt,input,press,hold)=>{
-    const b=walker.b,taken=!!fitting?.aimed||!!seats?.seat/* sitting */||atDoor()||atDial()||ride.riding||ride.near(S.yaw)||!hold&&!!carriageAt(),me={x:b.x,y:b.y,z:b.z,yaw:S.yaw,pitch:S.pitch,fx:Math.sin(S.yaw),fz:-Math.cos(S.yaw),press:press&&!taken&&!A.watching&&!leaving};
+    const b=walker.b,taken=!!fitting?.aimed||!!seats?.seat/* sitting */||atDoor()||atDial()||ride.riding||mounts.riding||mounts.used||mounting()||!hold&&!!carriageAt(),me={x:b.x,y:b.y,z:b.z,yaw:S.yaw,pitch:S.pitch,fx:Math.sin(S.yaw),fz:-Math.cos(S.yaw),press:press&&!taken&&!A.watching&&!leaving};
     const gaming=!!games?.fighting;games?.update(dt,{...me,eye:main.position,press:me.press&&!hold,guard:!!input.alternate},sky,{watching:A.watching,aloft:aloft()||!!leaving});if(games?.used||gaming)me.press=false;
     const bout=school?.bout,lone=bout?!!input.navUp!==nav.up||!!input.navDown!==nav.down:false;
     if(bout){if(me.press&&!hold){bout.pick();me.press=false}else if(lone)bout.move(input.navUp&&!nav.up?-1:input.navDown&&!nav.down?1:0)}
@@ -426,13 +435,13 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     jobs?.after(dt,{...at,press:used&&!busy&&!worked&&!trade?.used&&!society?.aimed},{busy:hold||busy||!!trade?.aimed||!!society?.aimed||!!plank(),aloft:up});
     craft?.update(dt,{...at,press:used&&!busy&&!worked&&!trade?.used&&!society?.aimed&&!jobs?.used},{busy:hold||busy||!!trade?.aimed||!!society?.aimed||!!jobs?.aimed,aloft:up,watching:A.watching});
     // the gadoscope: a narrow view while use is held; looking about stays as it was, only finer
-    zoom+=((seen.zoom?0.18:1)-zoom)*(1-Math.exp(-dt*9));const fov=CAMERA.fov*zoom+ride.fov;if(Math.abs(main.fov-fov)>1e-3){main.fov=fov;main.updateProjectionMatrix()}
+    zoom+=((seen.zoom?0.18:1)-zoom)*(1-Math.exp(-dt*9));const fov=CAMERA.fov*zoom+ride.fov+mounts.fov;if(Math.abs(main.fov-fov)>1e-3){main.fov=fov;main.updateProjectionMatrix()}
   };
   // the player as others see them, whenever the view is from outside
   const people=dt=>{
-    if(!bodies)return;bodies.update(dt);const b=walker.b,up=ride.riding,at=seats?.seat;
-    S.ownBody=bodies.mine(b,{on:!A.watching&&(up?!ride.saddle:(o.cameraView?.()||'first')!=='first'),yaw:at?at.yaw:S.yaw,speed:up||fly.mode!=='walk'?0:Math.hypot(b.vx||0,b.vz||0),
-      sit:at?(at.h>0.5?'bench':'sit'):null,crouch:(b.crouchBlend||0)>0.5,lean:up?q=>ride.leanOf(undefined,q):null,far:up,t:S.t});
+    if(!bodies)return;bodies.update(dt);const b=walker.b,up=ride.riding,at=seats?.seat,on=mounts.rides();
+    S.ownBody=bodies.mine(b,{on:!A.watching&&(up?!ride.saddle:on?mounts.behind:(o.cameraView?.()||'first')!=='first'),yaw:at?at.yaw:on?on.yaw:S.yaw,speed:up||on||fly.mode!=='walk'?0:Math.hypot(b.vx||0,b.vz||0),
+      sit:at?(at.h>0.5?'bench':'sit'):on?'ride':null,crouch:(b.crouchBlend||0)>0.5,lean:up?q=>ride.leanOf(undefined,q):null,far:up,t:S.t});
   };
   S.update=(dt,input)=>{
     if(!entered){entered=true;if(!gate){rush=true;main.fov=CAMERA.fov;main.near=CAMERA.near;main.far=CAMERA.far;main.updateProjectionMatrix()}}
@@ -450,7 +459,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     // and the carriages stop for whoever is in the road
     C.P.coaches.set(city_.t,dt,{eye:main.position,jumps:city_.jumps,people:[...C.life.standing(),...(ride.riding||seats.seat?[]:[b]),...[...(o.roomPeers?.()?.values?.()||[])].map(q=>q.pose).filter(q=>Number.isFinite(q?.x+q?.z))]});coach.carry(S);
     if(A.watching&&(S.fb||S.cb)){const p=S.fb?ferry.apply(S.fb):coach.apply(S.cb);if(p){Object.assign(b,p);last.x=b.x;last.z=b.z}}
-    if(A.watching){fly.reset();/* [fly] */ride.update(dt,S,input,false,true)}
+    if(A.watching){fly.reset();/* [fly] */ride.update(dt,S,input,false,true);mounts.update(dt,S,input,false,true)}
     let pressed=false,hold=false;
     if(!A.watching){
       let press=!!input.press&&!S.was;S.was=!!input.press;pressed=press;
@@ -460,14 +469,16 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       if(press&&!hold&&!leaving&&fitting?.press()){society?.list.close();press=pressed=false}
       if(coach.riding>=0){coach.input(press&&!hold,Math.hypot(input.mx||0,input.my||0)>0.35||!!input.jump);if(!hold)press=pressed=false}
       else if(seats.seat){if(press||Math.hypot(input.mx||0,input.my||0)>0.35||input.jump){seats.stand(b);last.x=b.x;last.z=b.z;walker.pj=!!input.jump;o.snd('cabinCreak',{v:0.25})}press=pressed=false}
-      const free=!seats.seat&&!hold&&!leaving&&!aloft()&&!atDoor()&&!atDial()&&!ride.near(S.yaw)&&!curious&&!fitting?.aimed&&!wash?.aimed&&!events?.aimed&&!tide?.aimed&&!bard?.aimed&&!games?.aimed&&!games?.fighting&&!school?.aimed&&!school?.busy&&!finds?.aimed&&!jobs?.aimed&&!trade?.aimed&&!society?.aimed&&!atBench()&&!carriageAt();
+      const free=!seats.seat&&!hold&&!leaving&&!aloft()&&!atDoor()&&!atDial()&&!mounting()&&!curious&&!fitting?.aimed&&!wash?.aimed&&!events?.aimed&&!tide?.aimed&&!bard?.aimed&&!games?.aimed&&!games?.fighting&&!school?.aimed&&!school?.busy&&!finds?.aimed&&!jobs?.aimed&&!trade?.aimed&&!society?.aimed&&!atBench()&&!carriageAt();
       aimedSeat=(free||below()&&!hold&&!seats.seat&&!leaving)&&b.y<walk.ground(b.x,b.z,b.y)+0.2?seats.near(b.x,b.z,Math.sin(S.yaw),-Math.cos(S.yaw),S.pitch,below()||C.P.civicAt(b.x,b.z)||C.P.arena?.inStands(b.x,b.z,b.y)?b.y:undefined):null;
       if(press&&aimedSeat&&seats.sit(aimedSeat,b)){society?.list.close();press=pressed=false;aimedSeat=null;o.snd('cabinCreak',{v:0.35})}
-      if(press&&!hold&&!leaving&&!atDoor()&&!atDial()&&!ride.near(S.yaw)&&!aloft()&&!seats.seat&&coach.press(Math.sin(S.yaw),-Math.cos(S.yaw))){society?.list.close();press=pressed=false;aimedSeat=null}
+      if(press&&!hold&&!leaving&&!atDoor()&&!atDial()&&!mounting()&&!aloft()&&!seats.seat&&coach.press(Math.sin(S.yaw),-Math.cos(S.yaw))){society?.list.close();press=pressed=false;aimedSeat=null}
       if(!leaving){lookStep(S,dt,(input.lx||0)*zoom,(input.ly||0)*zoom,MOVE.roomPitch);
         // [fly] flying or falling takes the body over from the walker, which then must not snap back to where it was
-        if(seats.seat){ride.update(dt,S,input,false,false);walker.pj=!!input.jump;walker.ev=null}   // sitting
+        const calls=!!input.mount&&!whistled;whistled=!!input.mount;if(calls&&!hold&&!seats.seat&&!ride.riding&&!below())mounts.call(S);
+        if(seats.seat){ride.update(dt,S,input,false,false);mounts.update(dt,S,input,false,true);walker.pj=!!input.jump;walker.ev=null}   // sitting
         else if(games?.carry(dt,b,S,input)){last.x=b.x;last.z=b.z;walker.pj=!!input.jump;walker.ev=null}   // on a skizat (arena/valley.js)
+        else if(!ride.riding&&mounts.update(dt,S,input,press&&!hold&&!atDoor()&&!atDial()&&!ride.near(S.yaw)&&!ride.roof&&!below()&&(mounts.riding||toMount()),false)){ride.update(dt,S,input,false,false);ride.label='';pressed=false;walker.pj=!!input.jump;walker.ev=null}   // on one's own mount (mounts/)
         else if(ride.update(dt,S,input,press&&!hold&&!atDoor()&&!atDial(),false)){pressed=false;walker.pj=!!input.jump;walker.ev=null}
         else if(!below()&&fly.step(dt,b,input,S.yaw,C.W.tide||0)){ride.roof=false;last.x=b.x;last.z=b.z;walker.pj=!!input.jump;walker.ev=null}else walker.step(dt,input,S.yaw)}
       if(press&&!leaving&&free&&!aimedSeat){const r=plank();if(r){ferry.step(r);society?.list.close();press=pressed=false}}
@@ -491,12 +502,12 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(dialAt!==S.step){dialAt+=(S.step-dialAt)*(1-Math.exp(-dt*2.6));if(Math.abs(S.step-dialAt)<0.002)dialAt=S.step;for(let i=0;i<3;i++)C.places.dial.turn(i,REST[i]+dialAt*TURN[i])}
     pose(main);seats.update(dt);if(A.watching){S.low=clamp((S.low||0)+(S.st?dt:-dt)*2,0,1);main.position.y-=(EYE-1.15)*S.low}if(seats.view(main.position)||S.low)main.updateMatrixWorld();   // sitting
     if(fitting){const cp=Math.cos(S.pitch),e=main.position;fitting.update(dt,{x:b.x,z:b.z,eye:[e.x,e.y,e.z],dir:[Math.sin(S.yaw)*cp,Math.sin(S.pitch),-Math.cos(S.yaw)*cp],watching:!!A.watching,busy:hold||atDoor()||atDial()||!!society?.list.id,aloft:aloft()||!!leaving})}
-    ride.draw(dt,main.position);sight3=ride.camera(dt,S,main);street(dt,input,pressed,hold);if(!leaving&&society)S.fade=Math.max(S.fade,society.fade);if(!leaving&&games)S.fade=Math.max(S.fade,games.fade);if(!leaving&&school)S.fade=Math.max(S.fade,school.fade);
+    ride.draw(dt,main.position);mounts.draw(dt,main.position);sight3=ride.camera(dt,S,main)||mounts.camera(dt,S,main);street(dt,input,pressed,hold);if(!leaving&&society)S.fade=Math.max(S.fade,society.fade);if(!leaving&&games)S.fade=Math.max(S.fade,games.fade);if(!leaving&&school)S.fade=Math.max(S.fade,school.fade);
     if(arenaThings){const g=(o.cameraView?.()||'first')==='first'&&!sight3&&(games?.grip||school?.grip);arenaThings.hold(main,{on:!!g,...g,walk:b.bob||0});arenaThings.update(dt,sight3?.position||main.position)}people(dt);C.update(dt,sight3||main);
     if((look-=dt)<0){look=0.25;S.ambience=soundscape();
       if(!A.watching&&!leaving){const e=(sight3||main).matrixWorld.elements;nature?.check(0.25,e[12],e[13],e[14],-e[8],-e[9],-e[10]);sight();if(!ring.done&&!below()&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
     voices(dt);folk(dt);
-    if((sellIn-=dt)<=0){sellIn=0.4;const k=S.bag&&!ride.riding&&bag.keeper();const out=!!k&&bag.wares().length>0,buys=!!k&&bag.buys(k);sells=out&&buys?'Buy and sell: ':out?'Look over the wares: ':buys?'Sell in bulk: ':''}
+    if((sellIn-=dt)<=0){sellIn=0.4;const k=S.bag&&!ride.riding&&!mounts.riding&&bag.keeper();const out=!!k&&bag.wares().length>0,buys=!!k&&bag.buys(k);sells=out&&buys?'Buy and sell: ':out?'Look over the wares: ':buys?'Sell in bulk: ':''}
     const spar=!A.watching&&school?.bout,under=words(!A.watching&&!!(spar||society?.list.id));
     if(A.watching||!(spar?spar.draw(o,under):society?.list.draw(o,under)))o.hud(under);
   };
@@ -506,9 +517,9 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const words=open=>{
     if(A.watching)return '<small>'+(A.label||'')+'</small>';
     if(leaving)return '';
-    const key=id=>o.control?.(id)||'',press=t=>t&&key('press')+' '+t,deal=sells&&!open?sells+key('bag'):'',first=ride.label||press(fitting?.label||tide?.label||bard?.label||games?.label||school?.label||events?.label||wash?.label||(finds?.aimed?'open':'')||jobs?.label()||(atBench()&&!open?craft.label:'')||(aimedSeat?'sit':open?'':society?.offer));   // sitting
-    const label=[first,ride.riding?'':deal].filter(Boolean).join(' · ');
-    const by=o.inputDevice?.(),keys=by==='touch'||by==='controller'&&o.archiving?.()?'':by==='controller'?`<b>${key('bag')}</b> bag <b>${key('pause')}</b> journal and map`:`<b>${key('bag')}</b> bag <b>${key('journal')}</b> journal <b>${key('journalMapKey')}</b> map`;
+    const key=id=>o.control?.(id)||'',press=t=>t&&key('press')+' '+t,deal=sells&&!open?sells+key('bag'):'',first=ride.label||(mounts.riding||toMount()?mounts.label:'')||press(fitting?.label||tide?.label||bard?.label||games?.label||school?.label||events?.label||wash?.label||(finds?.aimed?'open':'')||jobs?.label()||(atBench()&&!open?craft.label:'')||(aimedSeat?'sit':open?'':society?.offer));   // sitting
+    const label=[first,ride.riding||mounts.riding?'':deal].filter(Boolean).join(' · ');
+    const by=o.inputDevice?.(),keys=by==='touch'||by==='controller'&&o.archiving?.()?'':by==='controller'?`<b>${key('bag')}</b> bag <b>${key('pause')}</b> journal and map${mounts.owns&&!mounts.riding?` <b>${key('mount')}</b> call mount`:''}`:`<b>${key('bag')}</b> bag <b>${key('journal')}</b> journal <b>${key('journalMapKey')}</b> map${mounts.owns&&!mounts.riding?` <b>${key('mount')}</b> call mount`:''}`;
     const G=games?.hud,bout=G?'<span class="ari-bout">'+(G.hp!==undefined?'<i class="ari-life'+(G.hurt>0.4?' hit':'')+'"><u style="width:'+Math.round(G.hp*100)+'%"></u></i>':'')+'<b>'+G.standing+'</b> standing'+(G.over||G.t<0?'':' · <b>'+Math.max(0,G.standing-G.left)+'</b> to go')+(G.points!==undefined?' · <b>'+G.points+'</b> '+(G.points===1?'point':'points'):'')+(G.hp!==undefined&&G.t>0&&!G.over&&!games.riding?'<br><b>'+key('press')+'</b> strike · <b>'+key('alternate')+'</b> block':'')+(G.marked?'<br><em>The red light is on you</em>':'')+(G.goal?'<br><em class="ari-goal">'+G.goal+'</em>':'')+'</span>':'';
     const tip=school?.hud?.hint;if(tip&&!G)return '<span class="ari-bout">'+tip+(school.training?'<br><b>'+key('press')+'</b> strike · <b>'+key('alternate')+'</b> guard · <b>'+key('crouch')+'</b> crouch':'')+'</span>'+(label&&!open?'<span class="ari-prompt">'+label+'</span>':'');
     if(G)return bout+(label&&!open?'<span class="ari-prompt">'+label+'</span>':'');
@@ -519,9 +530,9 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   S.partyInput=(kind,data,id)=>{
     if(kind==='hour'&&validStep(data))setStep(data);
     else if(kind==='time'&&validTime(data?.t)){follow(data.t,data.step,data.jump===true||!city_.joined);city_.joined=true}   // (two who walk in together: the first word of the leader's time is gone to outright, as a late comer's is)
-    else if(kind==='ev')events?.recv(data);else if(kind==='tide'){if(tide)tide.recv(data);else if(data?.op==='state')tideSaid=data}else if(kind==='bard'){if(bard)bard.recv(data);else if(data?.op==='state')bardSaid=data}else if(kind==='games'){if(games)games.recv(data,id);else if(data?.op==='state')gamesSaid=data}else if(kind==='tega'){if(school)school.recv(data,id);else if(data?.op==='duel')schoolSaid=data}else if(kind==='dragon')ride?.recv(data,id);else if(kind==='market')salted(data?.salt,data?.day);else if(kind==='jobs'){if(jobs)jobs.recv(data);else sharedJobs=data}else if(kind==='quest')jobs?.recvPlaces(id,data);else if(kind==='named'){if(made)made.recv(data);else namedSaid.push(data)}else if(kind==='self')known_(id,data);else if(kind==='work'){if(data?.act==='hammer'||data?.act==='mend')workers.set(String(id),{act:data.act,from:S.t,arm:null,get at(){return S.t-this.from}});else workers.delete(String(id))}else if(kind==='seat')seats?.remote(id,data)/* sitting */;else if(kind==='aboard'){ferry?.recv(id,data);coach?.recv(id,data)}};
+    else if(kind==='ev')events?.recv(data);else if(kind==='tide'){if(tide)tide.recv(data);else if(data?.op==='state')tideSaid=data}else if(kind==='bard'){if(bard)bard.recv(data);else if(data?.op==='state')bardSaid=data}else if(kind==='games'){if(games)games.recv(data,id);else if(data?.op==='state')gamesSaid=data}else if(kind==='tega'){if(school)school.recv(data,id);else if(data?.op==='duel')schoolSaid=data}else if(kind==='dragon')ride?.recv(data,id);else if(kind==='mount'){if(mounts)mounts.recv(data,id);else if(riders.size<24)riders.set(String(id),data)}else if(kind==='market')salted(data?.salt,data?.day);else if(kind==='jobs'){if(jobs)jobs.recv(data);else sharedJobs=data}else if(kind==='quest')jobs?.recvPlaces(id,data);else if(kind==='named'){if(made)made.recv(data);else namedSaid.push(data)}else if(kind==='self')known_(id,data);else if(kind==='work'){if(data?.act==='hammer'||data?.act==='mend')workers.set(String(id),{act:data.act,from:S.t,arm:null,get at(){return S.t-this.from}});else workers.delete(String(id))}else if(kind==='seat')seats?.remote(id,data)/* sitting */;else if(kind==='aboard'){ferry?.recv(id,data);coach?.recv(id,data)}};
   // somebody aboard a ferry is where the ferry is, not where they were when they last said
-  S.peerPlace=id=>{const p=!gate&&(ferry?.peer(id)||coach?.peer(id));return p?{x:p.x,y:p.y,z:p.z,step:p.moving,crouch:seats?.takenBy(p.x,p.z)?1:0}:null};
+  S.peerPlace=id=>{const on=!gate&&mounts?.peer(id);if(on)return on;const p=!gate&&(ferry?.peer(id)||coach?.peer(id));return p?{x:p.x,y:p.y,z:p.z,step:p.moving,crouch:seats?.takenBy(p.x,p.z)?1:0}:null};
   S.peerCrouchAt=(x,z)=>seats?.takenBy(x,z)?1:0;   // sitting: others on a seat are shown bent down on it
   S.partyApply=q=>{salted(q?.market,q?.marketDay);for(const [id,v] of Object.entries(q?.selves||{}))known_(id,v);if(q?.jobs){if(jobs)jobs.recv(q.jobs);else sharedJobs=q.jobs}if(Array.isArray(q?.named)){if(made)q.named.forEach(made.recv);else namedSaid=q.named.slice(0,24)}if(q?.dragon){sharedDragon=q.dragon;ride?.shared(q.dragon)}if(q?.ev){sharedEv=q.ev;events?.shared(q.ev)}
     if(q?.tide){if(tide)tide.recv(q.tide);else tideSaid=q.tide}if(q?.bard){if(bard)bard.recv(q.bard);else bardSaid=q.bard}if(q?.games){if(games)games.recv(q.games);else gamesSaid=q.games}if(q?.tega){if(school)school.recv(q.tega);else schoolSaid=q.tega}
@@ -529,7 +540,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(validTime(q?.t)){follow(q.t,q.step,!city_.joined);city_.joined=true}else if(validStep(q?.step))setStep(q.step,!S.world)};
   const known_=(id,q)=>{if(String(id)===String(o.roomMe?.()))return;selves.set(String(id),q);if(selves.size>24)selves.delete(selves.keys().next().value);bodies?.learn(id,q)};
   // where the player is, for the journal's map (read only)
-  S.journalMap=()=>C&&!gate&&!A.watching?{id:C.P.country&&(walker.b.x<GATE.x-850||walker.b.z>WORLD.z0+WORLD.size+200)?'setil':'aritor',x:walker.b.x,z:walker.b.z,yaw:S.yaw,plan:C.P}:null;   // (well out in the country: the island's own sheet)
+  S.journalMap=()=>C&&!gate&&!A.watching?{id:C.P.country&&(walker.b.x<GATE.x-850||walker.b.z>WORLD.z0+WORLD.size+200)?'setil':'aritor',x:walker.b.x,z:walker.b.z,yaw:S.yaw,plan:C.P,mount:mounts?.where()||null}:null;   // (well out in the country: the island's own sheet)
   const finger=new THREE.Vector3();
   S.tap=(nx,ny,camera)=>{
     if(gate)return !leaving&&gate.tap(nx,ny,camera);
@@ -537,17 +548,17 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     const cam=camera||main,e=cam.position;finger.set(nx,ny,0.5).unproject(cam).sub(e).normalize();return fitting.tap([e.x,e.y,e.z],[finger.x,finger.y,finger.z]);
   };
   // (a player still in the threshold is, to everyone else, standing by the door)
-  S.snap=()=>gate?S.world&&{x:+S.world.P.place('door').x.toFixed(2),z:+(S.world.P.place('door').z-1.8).toFixed(2),y:+walk.ground(S.world.P.place('door').x,S.world.P.place('door').z-1.8).toFixed(2),a:SPAWN_YAW,p:0,h:S.step,ct:+city_.t.toFixed(5),sd:SEED}:({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),a:+S.yaw.toFixed(3),p:+S.pitch.toFixed(3),h:S.step,ct:+city_.t.toFixed(5),st:seats?.seat?1:undefined,/* sitting */sd:SEED,dr:ride?.snap()||undefined,fb:ferry?.snap(),cb:coach?.snap()});
+  S.snap=()=>gate?S.world&&{x:+S.world.P.place('door').x.toFixed(2),z:+(S.world.P.place('door').z-1.8).toFixed(2),y:+walk.ground(S.world.P.place('door').x,S.world.P.place('door').z-1.8).toFixed(2),a:SPAWN_YAW,p:0,h:S.step,ct:+city_.t.toFixed(5),sd:SEED}:({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),a:+S.yaw.toFixed(3),p:+S.pitch.toFixed(3),h:S.step,ct:+city_.t.toFixed(5),st:seats?.seat?1:undefined,/* sitting */sd:SEED,dr:ride?.snap()||undefined,mt:mounts?.snap()||undefined,fb:ferry?.snap(),cb:coach?.snap()});
   // the view while riding: from behind and above, or from the saddle (rooms.js asks; undefined leaves the player's own choice of view alone)
-  S.placeCamera=cam=>{if(gate)return false;if(!ride?.riding||A.watching)return undefined;if(!sight3)return false;cam.position.copy(sight3.position);cam.quaternion.copy(sight3.quaternion);cam.updateMatrixWorld();return true};
-  S.cycleView=()=>ride?.toggleView()||'';
+  S.placeCamera=cam=>{if(gate)return false;if(!ride?.riding&&!mounts?.riding||A.watching)return undefined;if(!sight3)return false;cam.position.copy(sight3.position);cam.quaternion.copy(sight3.quaternion);cam.updateMatrixWorld();return true};
+  S.cycleView=()=>ride?.toggleView()||mounts?.toggleView()||'';
   S.peerShown=(id,avatar)=>{if(gate)return false;ride?.seatPeer(id,avatar);return true};
   S.poseAvatar=(avatar,id)=>{
     // (a friend this near is not drawn: they stand where you do)
-    if(id!==undefined&&avatar.visible&&bodies?.friend(id,avatar,q=>ride?.leanOf(id,q),S.t))avatar.visible=false;
+    if(id!==undefined&&avatar.visible&&bodies?.friend(id,avatar,q=>ride?.leanOf(id,q),S.t,mounts?.rides(id)))avatar.visible=false;
     ride?.poseAvatar(avatar,id)};
-  S.apply=q=>{for(const k of ['x','z','y','a','p'])if(!Number.isFinite(q[k]))return;if(Math.abs(q.x)>24000||Math.abs(q.z)>24000)return;walker.watch(0.1,q.x,q.z,clamp(q.y,-3,700));S.yaw=q.a;S.pitch=clamp(q.p,-1.3,1.3);S.st=!!q.st;/* sitting */last.x=walker.b.x;last.z=walker.b.z;if(validTime(q.ct))follow(q.ct,q.h,true);else setStep(q.h,true);S.fb=ferry?.apply(q.fb)?q.fb:null;S.cb=coach?.apply(q.cb)?q.cb:null;ride?.apply(q.dr)};
-  S.test={get fitting(){return fitting},get seats(){return seats},/* sitting */event:id=>events?.direct(sky.hour,id),get sky(){return sky},get tide(){return tide},get bard(){return bard},get games(){return games},get school(){return school},time:t=>{if(city_.set(t))leapt()},save,get events(){return events},get society(){return society},get jobs(){return jobs},get trade(){return trade},get made(){return made},get craft(){return craft},get workers(){return workers},get finds(){return finds},step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get air(){return air},get ride(){return ride},get ferry(){return ferry},get coach(){return coach},get ring(){return ring},met};
-  onClear(()=>{save();gone=true;rush=false;hush();fitting?.dispose();fitting=null;gate?.dispose();gate=null;freeBodies?.();freeBodies=null;events?.dispose();tide?.dispose();tideStage?.dispose();bard?.dispose();bardStage?.dispose();school?.dispose();games?.dispose();mirrors?.dispose();games=arenaThings=mirrors=null;jobs?.dispose();jobStage?.dispose();jobs=jobStage=null;finds?.dispose();finds=null;made?.dispose();made=null;trade?.dispose();bag=null;society?.dispose();bodies?.dispose();bodies=null;curios?.dispose();wash?.dispose();wash=null;ride?.dispose();ride=sight3=ferry=coach=null;curioStage?.dispose();events=society=trade=curios=curioStage=tide=tideStage=bard=bardStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
+  S.apply=q=>{for(const k of ['x','z','y','a','p'])if(!Number.isFinite(q[k]))return;if(Math.abs(q.x)>24000||Math.abs(q.z)>24000)return;walker.watch(0.1,q.x,q.z,clamp(q.y,-3,700));S.yaw=q.a;S.pitch=clamp(q.p,-1.3,1.3);S.st=!!q.st;/* sitting */last.x=walker.b.x;last.z=walker.b.z;if(validTime(q.ct))follow(q.ct,q.h,true);else setStep(q.h,true);S.fb=ferry?.apply(q.fb)?q.fb:null;S.cb=coach?.apply(q.cb)?q.cb:null;ride?.apply(q.dr);mounts?.apply(q.mt)};
+  S.test={get fitting(){return fitting},get seats(){return seats},/* sitting */event:id=>events?.direct(sky.hour,id),get sky(){return sky},get tide(){return tide},get bard(){return bard},get games(){return games},get school(){return school},time:t=>{if(city_.set(t))leapt()},save,get events(){return events},get society(){return society},get jobs(){return jobs},get trade(){return trade},get made(){return made},get craft(){return craft},get workers(){return workers},get finds(){return finds},step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get air(){return air},get ride(){return ride},get mounts(){return mounts},get ferry(){return ferry},get coach(){return coach},get ring(){return ring},met};
+  onClear(()=>{save();gone=true;rush=false;hush();fitting?.dispose();fitting=null;gate?.dispose();gate=null;freeBodies?.();freeBodies=null;events?.dispose();tide?.dispose();tideStage?.dispose();bard?.dispose();bardStage?.dispose();school?.dispose();games?.dispose();mirrors?.dispose();games=arenaThings=mirrors=null;jobs?.dispose();jobStage?.dispose();jobs=jobStage=null;finds?.dispose();finds=null;made?.dispose();made=null;trade?.dispose();bag=null;society?.dispose();bodies?.dispose();bodies=null;curios?.dispose();wash?.dispose();wash=null;ride?.dispose();if(mounts)mounts.dispose();else yards?.dispose();mounts=yards=null;ride=sight3=ferry=coach=null;curioStage?.dispose();events=society=trade=curios=curioStage=tide=tideStage=bard=bardStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
   return S;
 }
