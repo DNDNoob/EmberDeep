@@ -28,7 +28,8 @@ import {NEON_PRIZES,neonTier} from './neon-ride.js';
 import {RINGS,ringsRaster,ringsTurn,ringsOptions} from './rings.js';
 import {EMOTES,emotePose,BPM as EMOTE_BPM} from './emotes.js';
 import {drawForm,formOf} from './forms/index.js';
-import {avatarColors,avatarDef,hubVisitor,localAvatar,mirrorPortrait} from './avatars/index.js';
+import {appearanceColor,avatarColors,avatarDef,hubVisitor,localAvatar,mirrorPortrait} from './avatars/index.js';
+import {handShape,placeHand,shade} from './assets/classic-hand.js';   // the crawler's own hands
 import {drawNpc,gripDebug,characterDef} from './characters/index.js';
 import {createNpcTalk,NO_EARS_HINT} from './npc-talk.js';
 import {animalHitEffects,MOOSE_SPIKE_PRICE} from './moose-defense.js';
@@ -1291,6 +1292,18 @@ function emit(mesh,f,c,s,col,R2){
   }
   T.n+=cnt;
 }
+// one of the crawler's hands (src/assets/classic-hand.js): its corners carry how ruddy, creased or nail they are, and take the skin given
+const HAND_C=[0,0,0];
+function emitHand(shape,f,c,R2,size,skin){
+  const cnt=shape.length/9,T=TB;if(T.n+cnt>T.cap)return;
+  const R=m3(f.R,R2),p=fpt(f,c),b=T.buf,lo=f.lo||ZERO3,l0=c[0]+lo[0],l1=c[1]+lo[1],l2=c[2]+lo[2],mat=skin[3]||0;let o=T.n*13;
+  for(let i=0;i<shape.length;i+=9){
+    const x=shape[i]*size,y=shape[i+1]*size,z=shape[i+2]*size,nx=shape[i+3],ny=shape[i+4],nz=shape[i+5],wx=R[0]*nx+R[1]*ny+R[2]*nz,wy=R[3]*nx+R[4]*ny+R[5]*nz,wz=R[6]*nx+R[7]*ny+R[8]*nz,il=1/(Math.hypot(wx,wy,wz)||1);shade(HAND_C,skin,shape[i+6],shape[i+7],shape[i+8]);
+    b[o++]=p[0]+R[0]*x+R[1]*y+R[2]*z;b[o++]=p[1]+R[3]*x+R[4]*y+R[5]*z;b[o++]=p[2]+R[6]*x+R[7]*y+R[8]*z;b[o++]=wx*il;b[o++]=wy*il;b[o++]=wz*il;
+    b[o++]=HAND_C[0];b[o++]=HAND_C[1];b[o++]=HAND_C[2];b[o++]=l0+x;b[o++]=l1+y;b[o++]=l2+z;b[o++]=mat;
+  }
+  T.n+=cnt;
+}
 const ball=(f,c,s,col,lo)=>emit(lo?SPH_LO:SPH_HI,f,c,typeof s==='number'?[s,s,s]:s,col);
 const slab=(f,c,s,col,R2)=>emit(BOX6,f,c,s,col,R2);
 function seg(f,a,b,r0,r1,col){
@@ -1455,17 +1468,20 @@ function drawRecipe(baked,lod,fr,blink,owner){
 }
 /* ---------- creatures in the same jointed style ---------- */
 const facingMoose=s=>s.mooseLure?.active||MP.guest&&s.mooseFollowing;
+// your own hand and sleeve, in the colors your friends see on you. at, dir: what it is closed round; elbow: where the arm comes from
+function ownHand(f,side,elbow,at,dir){
+  const {cloak,skin}=avatarColors(AVATAR_CTX),c=[cloak[0]*0.72,cloak[1]*0.72,cloak[2]*0.72,2],cuff=appearanceColor(playerLook,appearanceField.trim)||[cloak[0]*0.42,cloak[1]*0.42,cloak[2]*0.42,2];
+  const along=[at[0]-elbow[0],at[1]-elbow[1],at[2]-elbow[2]],q=placeHand({side,at,dir,along,size:0.92}),w=q.c,l=Math.hypot(w[0]-elbow[0],w[1]-elbow[1],w[2]-elbow[2])||1,u=k=>[0,1,2].map(i=>w[i]+(elbow[i]-w[i])/l*k);
+  emitHand(handShape('grip',side,0),f,w,q.R,0.92,skin);
+  seg(f,elbow,u(0.006),0.040,0.0225,c);seg(f,u(0.012),u(-0.002),0.0246,0.0240,cuff);
+}
 function buildHand(t,ex,ey,ez,yaw,pitch){
   const sw=Math.sin(P.bob)*0.006,up=Math.abs(Math.cos(P.bob))*0.007+Math.sin(t*1.3)*0.002-Math.min(0.03,Math.max(-0.03,P.vy*0.006));
   const f={p:[ex,ey,ez],R:m3(rYaw(yaw),rZ(pitch*0.85)),lo:[0.2,0.4,0.6]};
-  const skin=[0.74,0.54,0.42,1],lea=[0.3,0.2,0.12,3],wood=[0.36,0.23,0.12,6],rag=[0.13,0.1,0.08,2],iron=[0.16,0.15,0.15,4];
-  const h=[0.205,-0.172+up,0.185+sw],tip=[0.224,-0.07+up,0.172+sw];
-  seg(f,[0.02,-0.34+up,0.3+sw],[0.17,-0.195+up,0.2+sw],0.034,0.024,lea);
-  seg(f,[0.165,-0.2+up,0.203+sw],[0.19,-0.18+up,0.192+sw],0.027,0.023,iron);
-  ball(f,h,[0.024,0.022,0.024],skin);
-  for(let i=0;i<4;i++)ball(f,[h[0]+0.014,h[1]-0.014+i*0.0095,h[2]-0.008],[0.011,0.006,0.016],skin,true);
-  ball(f,[h[0]-0.004,h[1]+0.018,h[2]-0.014],[0.009,0.012,0.009],skin,true);
-  seg(f,[h[0]-0.004,h[1]-0.05,h[2]+0.002],tip,0.007,0.008,wood);
+  const wood=[0.36,0.23,0.12,6],rag=[0.13,0.1,0.08,2],iron=[0.16,0.15,0.15,4];
+  const h=[0.209,-0.146+up,0.182+sw],tip=[0.224,-0.07+up,0.172+sw],foot=[0.194,-0.232+up,0.192+sw];
+  ownHand(f,-1,[0.05,-0.30+up,0.27+sw],h,[tip[0]-foot[0],tip[1]-foot[1],tip[2]-foot[2]]);
+  seg(f,foot,tip,0.007,0.008,wood);
   seg(f,[tip[0]-0.002,tip[1]-0.012,tip[2]],[tip[0]+0.002,tip[1]+0.012,tip[2]],0.011,0.0135,rag);ball(f,[tip[0]+0.002,tip[1]+0.014,tip[2]],[0.013,0.01,0.013],rag,true);
   seg(f,[tip[0]-0.002,tip[1]-0.016,tip[2]],[tip[0]-0.002,tip[1]-0.011,tip[2]],0.0125,0.0125,iron);
   return fpt(f,[tip[0]+0.003,tip[1]+0.045,tip[2]]);
@@ -2874,7 +2890,7 @@ const FX_TIMERS=['baby','hedge','moon','bob','pug','rat','plague','fat','loud','
 const FX_DUR={baby:120,hedge:120,moon:60,bob:120,form:120,fat:120,loud:30,tin:60,plague:120,pox:300,tickled:3};
 let TK=null,TS=null,wofOut=null,tinNode=null,BRK=null;
 // the first-person breaks (Walmart, the ad) are their own little 3D scenes, drawn instead of the maze while they run
-const brk=()=>BRK||(BRK=createBreaks(renderer,{ui:breakUI,onBeep:k=>{if(!ac)return;if(k==='ding'){sfx('breakDing')}else tone(2350,0.08,'square',0.06)}}));
+const brk=()=>BRK||(BRK=createBreaks(renderer,{me:()=>avatarColors(AVATAR_CTX),ui:breakUI,onBeep:k=>{if(!ac)return;if(k==='ding'){sfx('breakDing')}else tone(2350,0.08,'square',0.06)}}));
 const wofForm=()=>FX.baby>0?5:FX.hedge>0?4:FX.plague>0?3:FX.pug>0&&FX.rat>0?(FX.last==='rat'?2:1):FX.rat>0?2:FX.pug>0?1:0;   // 0 you, 1 pug, 2 rat, 3 plague rat, 4 hedgehog, 5 a crawling baby
 const wofSpeed=()=>(FX.baby>0?0.5:1)*(FX.hedge>0&&FX.curl===2?3.2:1)*(FX.fat>0?0.1:1)*(FX.tickled>0?0.3:1)*(FX.stag>0?0.35:1);
 const wofEye=()=>wofForm()===4?(FX.curl?0.3:0.38):[1,0.42,0.55,0.55,0.38,0.4][wofForm()];
@@ -4657,16 +4673,15 @@ function wDrawHand(t,ex,ey,ez,yaw,pitch){
   const id=wHeld();if(!id)return;
   const sw=Math.sin(P.bob)*0.006,up=Math.abs(Math.cos(P.bob))*0.007-Math.min(0.03,Math.max(-0.03,P.vy*0.006));
   const f={p:[ex,ey,ez],R:m3(rYaw(yaw),rZ(pitch*0.85)),lo:[0.2,0.4,0.6]};
-  const skin=[0.74,0.54,0.42,1],lea=[0.3,0.2,0.12,3];
-  const h=[0.2,-0.16+up,-0.16+sw];
-  seg(f,[0.02,-0.33+up,-0.29+sw],[h[0]-0.03,h[1]-0.02,h[2]-0.01],0.034,0.024,lea);ball(f,h,[0.024,0.022,0.024],skin);
-  wDrawHeldWeapon(t,id,f,h);
+  const h=[0.2,-0.143+up,-0.16+sw],q=wDrawHeldWeapon(t,id,f,h);
+  ownHand(f,1,[0.05,-0.29+up,-0.25+sw],q.p,q.d);
 }
 function wDrawHeldWeapon(t,id,f,h){
   const lea=[0.3,0.2,0.12,3],steel=[0.75,0.76,0.8,4],dark=[0.2,0.18,0.17,4],wood=[0.4,0.26,0.13,6],brass=[0.8,0.6,0.25,4];
   const p=W.swing,e=p*p*(3-2*p),up=h[1]+0.16,sw=h[2]+0.16;
-  const dir=(a,b,c)=>{const l=Math.hypot(a,b,c);return [a/l,b/l,c/l]},at=(d,k)=>[h[0]+d[0]*k,h[1]+d[1]*k,h[2]+d[2]*k];
-  return itemDef(id).draw({t,f,h,p,e,up,sw,dir,at,seg,slab,ball,fpt,W,lea,steel,dark,wood,brass});
+  let way=null;const dir=(a,b,c)=>{const l=Math.hypot(a,b,c),d=[a/l,b/l,c/l];way??=d;return d},at=(d,k)=>[h[0]+d[0]*k,h[1]+d[1]*k,h[2]+d[2]*k];
+  const D={t,f,h,p,e,up,sw,dir,at,seg,slab,ball,fpt,W,lea,steel,dark,wood,brass},w=itemDef(id);w.draw(D);
+  return w.hold?.(D)||{p:h,d:way||[0,1,0]};   // where a hand is on it: the haft's own line, unless the weapon says
 }
 // bolts in flight, health bars and the hit flash (spr and CH primitives, drawn with the creatures)
 function wDraw(t,ex,ez,rx,rz){
@@ -7902,7 +7917,7 @@ function mpTick(raw){
 }
 // the avatars (src/avatars/): the Delver every player wears, the T-pose figure and the rigs that stand a player in a room. AVATAR_CTX hands them the draw
 // primitives and the few game facts they read (the run clock for emotes, the held weapon, the local player's color and look, exhibitModel).
-const AVATAR_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,face,AV,get ID3(){return ID3},forms:FORM_CTX,
+const AVATAR_CTX={seg,ball,slab,limb,hand:emitHand,subF,fpt,rYaw,rX,rZ,m3,face,AV,get ID3(){return ID3},forms:FORM_CTX,
   time:()=>R.time,heldWeapon:wDrawHeldWeapon,
   exhibitModel,EYE,localPose:()=>localAvatarPose(),meId:()=>MP.on?MP.id:'me',localColor:()=>localPlayerColor(),look:()=>playerLook,wear:()=>PZ.bits()};
 // the NPCs (src/characters/): the Keeper, Ilse, Brakk, Pat, the salesman, the gremlin, the tickle monster, the Brewer and the Smith. CHAR_CTX hands them the draw
@@ -9343,7 +9358,7 @@ const PRIZE_CTX={store,sfx,say,rumble,mpSend,los,solidAt,collect,get P(){return 
   doorBusy:i=>doorParties.has(i),redoor(){buildStatic(F);doorPreload.kick()},homeward:()=>hub.setKeepsakes(PZ.ownedHome()),
   gift(id){if(BOONS.has(id))return giveBoon(id);if(!WEAPON[id]||SMITH.own[id])return false;SMITH.own[id]=true;if(!SMITH.eq)SMITH.eq=id;smithSave();return true},
   tickets(n){const purse=store.get('room.carnival',null)||{};purse.tickets=Math.max(0,+purse.tickets||0)+n;store.set('room.carnival',purse)}};
-const PZ=createPocket(PRIZE_CTX),prizeView=createPrizeView({scene,renderer});
+const PZ=createPocket(PRIZE_CTX),prizeView=createPrizeView({scene,renderer,me:()=>avatarColors(AVATAR_CTX)});
 let prizeStep='',prizeAt=0,prizeDt=0;
 const prizeHolder=s=>s.heldBy===potMe()?{x:P.x,z:P.z,y:P.y,yaw:P.yaw}:(p=>p&&{x:p.rx,z:p.rz,y:p.ry,yaw:p.ryaw})(MP.peers.get(s.heldBy));
 function prizePeople(){const L=[];if(!P.down&&!P.away)L.push({x:P.x,y:P.y,z:P.z,yaw:P.yaw,wear:PZ.bits(),mine:true});if(MP.on)for(const p of MP.peers.values())if(p.wear&&mpDrawn(p))L.push({x:p.rx,y:p.ry||0,z:p.rz,yaw:p.ryaw,wear:p.wear});return L}
@@ -9854,15 +9869,17 @@ function poseLurkShadow(n,t){
   lurkShadow.scale.set(1.28,SHADOWS?1.28:0.045,1.28);
 }
 // the torch hand is lit by its own flame, so it never blows out against the light it carries
-const HB={buf:new Float32Array(13*6000),n:0,cap:6000};
+const HB={buf:new Float32Array(13*18000),n:0,cap:18000};
 const handMat=new THREE.ShaderMaterial({
   uniforms:{uAmb:{value:new THREE.Vector3()},uTorch:{value:new THREE.Vector3()},uTip:{value:new THREE.Vector3()}},
   vertexShader:`attribute vec3 color;varying vec3 vN;varying vec3 vC;varying vec3 vP;
 void main(){vN=normal;vC=color;vP=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0);}`,
   fragmentShader:`uniform vec3 uAmb;uniform vec3 uTorch;uniform vec3 uTip;varying vec3 vN;varying vec3 vC;varying vec3 vP;
-void main(){vec3 alb=pow(max(vC,vec3(0.0)),vec3(2.2));vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;
-  float nl=max(dot(N,normalize(uTip-vP)),0.0)*0.8+0.2;
-  gl_FragColor=vec4(alb*(uAmb+uTorch*nl),1.0);
+void main(){vec3 alb=pow(max(vC,vec3(0.0)),vec3(2.2));alb=mix(vec3(dot(alb,vec3(0.3,0.5,0.2))),alb,0.72);vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;
+  // the flame is a hand's breadth off: it falls away along the arm, wraps a little round the fingers and shows red where it does, and leaves a dull shine
+  vec3 to=uTip-vP,L=normalize(to),V=normalize(cameraPosition-vP);float c=dot(N,L),far=length(to)/0.03,near=0.055+0.945/(1.0+0.42*far*far);vec3 fire=mix(vec3(dot(uTorch,vec3(0.34))),uTorch,0.4);
+  vec3 lit=max((vec3(c)+vec3(0.30,0.22,0.19))/vec3(1.30,1.22,1.19),0.0)*0.9+0.08,H=normalize(L+V);
+  gl_FragColor=vec4(alb*(uAmb*(0.72+0.28*N.y)+fire*lit*near*0.52)+fire*near*0.012*pow(max(dot(N,H),0.0),18.0)*step(0.0,c),1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,side:THREE.DoubleSide});

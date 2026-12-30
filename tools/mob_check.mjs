@@ -130,7 +130,7 @@ for(const d of AVATAR_DEFS){
 // smoke: the Delver and the T-pose draw in node with stub primitives, dancing, holding a weapon, as a form, and mid-Mimic-turn
 {const I=[1,0,0,0,1,0,0,0,1],ident=()=>I,fr=()=>({p:[0,0,0],R:I}),noop=()=>{};
  const forms={seg:noop,ball:noop,slab:noop,limb:noop,subF:fr,fpt:()=>[0,0,0],rYaw:ident,rZ:ident,m3:ident,viewY:y=>0.5+y,crying:()=>false};
- const ctx={seg:noop,ball:noop,slab:noop,limb:noop,subF:fr,fpt:()=>[0,0,0],rYaw:ident,rX:ident,rZ:ident,m3:ident,face:noop,AV:1.07,ID3:I,forms,time:()=>5,heldWeapon:noop};
+ const ctx={seg:noop,ball:noop,slab:noop,limb:noop,hand:noop,subF:fr,fpt:()=>[0,0,0],rYaw:ident,rX:ident,rZ:ident,m3:ident,face:noop,AV:1.07,ID3:I,forms,time:()=>5,heldWeapon:()=>({p:[0.2,-0.16,-0.16],d:[0,1,0]})};
  const base={id:'me',col:[0.6,0.3,0.2],look:0,rx:1,rz:1,ry:0,ryaw:0.5,rpitch:0.2,spd:1,walk:2,crouchBlend:0.3};
  for(const [name,p,rev] of [['plain',base],['emote',{...base,spd:0,emote:{id:0,t0:3}}],['weapon',{...base,weapon:'sword',fat:true,pox:true,bob:true,mirror:true}],['dance',{...base,dz:{t:4.8,lane:2}}],['ko',{...base,ko:2}],['form',{...base,hedge:true,curl:1}],['mimic',base,0.6]])
   try{const r=avatarDef('player').draw(p,1.5,rev,0.5,ctx);if(!Array.isArray(r?.torch)||r.torch.length!==3)bad(`avatar player (${name}): draw must return {torch:[x,y,z]}`)}

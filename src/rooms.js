@@ -7,6 +7,7 @@
 //   carnival   an evening carnival: twenty-nine games to play for tickets, and rides over the fence (src/carnival.js)
 //   neonride  a neon dark ride: a cart rolls you past wooden alien cutouts to shoot; the score buys a prize at the end (src/neon-ride.js)
 // Each room owns its own scene. See docs/strange-doors.md for the authoring workflow.
+import {handOn} from './assets/classic-hand.js';
 import * as THREE from 'three';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
@@ -118,7 +119,14 @@ const rnd=rng32(1234567);
 
 // the mirror room's shaders: one lit material for everything (wrap light in two zones, fresnel rim, patterns from world position) and the pane itself
 const LIT_VS=`varying vec3 vN;varying vec3 vW;varying vec2 vUv;
-void main(){vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;vN=normalize(transpose(inverse(mat3(modelMatrix)))*normal);vUv=uv;gl_Position=projectionMatrix*viewMatrix*w;}`;
+#ifdef USE_COLOR
+varying vec3 vC;
+#endif
+void main(){
+#ifdef USE_COLOR
+vC=color;
+#endif
+vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;vN=normalize(transpose(inverse(mat3(modelMatrix)))*normal);vUv=uv;gl_Position=projectionMatrix*viewMatrix*w;}`;
 const NOISE_GLSL=`${HASH21}
 ${VNOISE2}
 float fb(vec2 p){return 0.5*vnoise2(p)+0.3*vnoise2(p*2.1+3.0)+0.2*vnoise2(p*4.3+7.0);}
@@ -130,6 +138,9 @@ uniform vec3 uLP[4],uLC[4],uBP,uBC,uAmbP,uAmbB;uniform float uWallZ;
 uniform vec3 uWain,uTrim,uRugA,uRugB,uRugC;uniform vec4 uRug;uniform float uWpat,uWsc,uRugP;
 #ifdef USE_MAP
 uniform sampler2D uMap;
+#endif
+#ifdef USE_COLOR
+varying vec3 vC;
 #endif
 varying vec3 vN;varying vec3 vW;varying vec2 vUv;
 ${NOISE_GLSL}
@@ -159,6 +170,9 @@ void main(){
   vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;
   vec3 V=normalize(cameraPosition-vW);
   vec3 c=uCol;
+  #ifdef USE_COLOR
+  c*=vC;
+  #endif
   #ifdef USE_MAP
   c*=texture2D(uMap,vUv).rgb;
   #endif
@@ -938,8 +952,8 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       const key=p.u?null:JSON.stringify([col,p]);if(key&&cache.has(key))return cache.get(key);
       const m=new THREE.ShaderMaterial({uniforms:Object.assign({uCol:{value:CC(col)},uRimC:{value:CC(p.rc||0)},uRim:{value:p.rim||0},uSpec:{value:p.sp||0},uWrap:{value:p.wrap===undefined?0.35:p.wrap},
         uGlow:{value:p.glow||0},uLit:{value:p.lit===undefined?1:p.lit},uPat:{value:p.pat||0},uAlpha:{value:p.al===undefined?1:p.al}},LU),
-        vertexShader:LIT_VS,fragmentShader:LIT_FS,side:p.dbl?THREE.DoubleSide:THREE.FrontSide,transparent:p.al!==undefined&&p.al<1,depthWrite:!(p.al!==undefined&&p.al<1)});
-      if(p.map){m.uniforms.uMap={value:p.map};m.defines={USE_MAP:''};m.map=p.map}
+        vertexShader:LIT_VS,fragmentShader:LIT_FS,side:p.dbl||p.vc?THREE.DoubleSide:THREE.FrontSide,transparent:p.al!==undefined&&p.al<1,depthWrite:!(p.al!==undefined&&p.al<1)});
+      if(p.map){m.uniforms.uMap={value:p.map};m.defines={USE_MAP:''};m.map=p.map}if(p.vc)m.vertexColors=true;
       if(key)cache.set(key,m);return m;
     };
     const geo={},G=(k,f)=>geo[k]||(geo[k]=f());
@@ -1170,9 +1184,8 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     S.can=makeCan(canQ);S.can.scale.setScalar(0.95);S.can.position.set(SX,SH+0.125,SZ);S.can.spin.rotation.y=Math.atan2(SX,SZ-0.1)+0.2;group.add(S.can);
     S.canC=[SX,SH+0.14,SZ];Object.defineProperty(S,'canAim',{get:()=>{const dx=SX-S.px,dy=S.canC[1]-S.eyeY,dz=SZ-S.pz;return{yaw:Math.atan2(dx,-dz),pitch:Math.asin(dy/Math.hypot(dx,dy,dz))}}});
     S.hand=new THREE.Group();S.hand.visible=false;group.add(S.hand);
-    {const skin=lit(0xd2a085,{rim:0.9,rc:[0.8,0.5,0.4],wrap:0.5}),sl=lit(0x2a2f3a,{rim:0.6,rc:[0.4,0.5,0.8]});
-      const a=cyl(S.hand,sl,0.34,-0.5,-0.4,0.07,0.06,0.9);a.rotation.set(1.0,0,-0.35);ball(S.hand,skin,0.2,-0.2,-0.58,0.075,0.07,0.1);
-      S.handCan=makeCan();S.handCan.position.set(0.2,-0.2,-0.58);S.hand.add(S.handCan);for(let i=0;i<3;i++)ball(S.hand,skin,0.14+i*0.04,-0.16,-0.52-i*0.02,0.02,0.02,0.035)}
+    {const h=handOn({pose:'cup',scale:1.6,at:[0,-0.03,0],dir:[0,1,0],along:[-0.75,0,0.5],length:0.5,me:o.avatarColors?.()}),m=lit(0xffffff,{rim:0.5,rc:[0.8,0.5,0.4],wrap:0.5,vc:1});h.traverse(q=>{if(q.isMesh)q.material=m});
+      S.handCan=makeCan();S.handCan.add(h);S.handCan.position.set(0.2,-0.2,-0.58);S.hand.add(S.handCan)}
     S.hand.userData.cam=true;
     // lights
     const WARM=[1.0,0.62,0.32];
@@ -1561,9 +1574,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       if(S.held&&(S.bt<0||S.ch===1)){const c=t-S.ct,up=ss(0,0.5,t-S.ht)*(S.ch===2?1-ss(2.6,3.4,c):1);hv=up>0.01;
         S.hand.position.copy(cam.position);S.hand.quaternion.copy(camQ);
         const turn=S.ch===2?ss(0.35,0.9,c):0,aimY=S.ch===1?0:0;
-        S.hand.children[0].position.set(0.34-turn*0.12,-0.5-(1-up)*0.8,-0.4);
-        S.handCan.position.set(0.2-turn*0.14,-0.2-(1-up)*0.8,-0.58+turn*0.18);S.handCan.rotation.set(S.ch===1?-1.45:-1.45+turn*3.0,0,S.ch===1?0.0:0.0);
-        S.hand.children[1].position.set(0.2-turn*0.14,-0.22-(1-up)*0.8,-0.58+turn*0.18);for(let i=0;i<3;i++)S.hand.children[3+i].position.set(0.14+i*0.04-turn*0.14,-0.16-(1-up)*0.8,-0.52-i*0.02+turn*0.18)}
+        S.handCan.position.set(0.2-turn*0.14,-0.2-(1-up)*0.8,-0.58+turn*0.18);S.handCan.rotation.set(-1.45+turn*3.0,turn*-1.24,0)}
       S.hand.visible=hv&&!observing;
       if(S.ch===0&&t<S.spj)S.hand.position.y+=Math.sin(t*70)*0.004;
       if(S.ch===0&&t<S.spj&&t>S.spj-0.5)emit(0,Math.max(1,Math.round(dt*140)),[cam.position.x+0.2,cam.position.y-0.3,cam.position.z-0.8],S.spt);

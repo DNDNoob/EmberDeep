@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {TAU,clamp} from '../lib/math.js';
 import {racingPigModel} from '../assets/carnival-people.js';
 import {pieModel,pieSplatModel} from '../assets/carnival-booths.js';
+import {handOn} from '../assets/classic-hand.js';
 import {whoopeeModel,moonPieceModel,handMirrorModel,cornSpillGeometry} from '../assets/prizes.js';
 import {painted} from '../lib/materials.js';
 import {WEAR,wearing} from './index.js';
@@ -14,7 +15,7 @@ const BUILD={pig:()=>{const g=new THREE.Group();g.add(racingPigModel({color:0}))
 const NEEDS={pig:['pig'],cushion:['toot'],pie:['pie','splat','face'],moon:['moon']};   // what each prize puts in the maze
 const PIG_SIZE=0.46,THING=0.62;   // the maze is built a little under life size
 
-export function createPrizeView({scene,renderer}){
+export function createPrizeView({scene,renderer,me=()=>null}){
   const root=new THREE.Group();root.name='carnival prizes';scene.add(root);
   const pools=new Map();
   // the i-th copy of a model this frame, built when there was never one before
@@ -69,7 +70,7 @@ export function createPrizeView({scene,renderer}){
   // ---- the hand mirror: the maze once more, looking back over your shoulder, in the glass of a mirror held up on the left ------------------------
   function buildHand(){
     const s=new THREE.Scene(),cam=new THREE.PerspectiveCamera(34,1,0.05,10),m=handMirrorModel(),rt=new THREE.WebGLRenderTarget(300,384,{type:THREE.HalfFloatType,samples:0}),back=new THREE.PerspectiveCamera(66,0.106/0.136,0.06,40);
-    rt.texture.wrapS=THREE.RepeatWrapping;rt.texture.repeat.x=-1;m.userData.show(rt.texture);
+    rt.texture.wrapS=THREE.RepeatWrapping;rt.texture.repeat.x=-1;m.userData.show(rt.texture);m.add(handOn({at:[0,0.07,0],dir:[0,1,0],along:[-0.6,0.35,-1],me:me()}));
     const key=new THREE.PointLight(0xffb070,2.4,6);key.position.set(1.1,0.5,0.4);s.add(new THREE.HemisphereLight(0xc8b8a8,0x2a2018,0.9),key,m);
     return {s,cam,m,rt,back,up:0};
   }

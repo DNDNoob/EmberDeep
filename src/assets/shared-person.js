@@ -53,7 +53,43 @@ export const NPC_FACES=['heavy','bones','nose','nostrils','jaw','long','lips','b
 // ---- loading a body's model file, once ----
 const loaded={},waiting={},raw={};
 export function canLoad(){return typeof document!=='undefined'&&typeof location!=='undefined'&&/^https?:$/.test(location.protocol)}
-function arrive(body,file){loaded[body]=file;for(const f of (waiting[body]||[]).splice(0))f(file)}
+// Most of the files are missing a coin of skin at the root or the tip of each thumb, which nobody sees across a street and everybody sees on their
+// own hand. It is closed once a file: a cap as round as the skin at its rim says, all of it on the bones of the rim.
+function mendHands(scene){
+  scene?.traverse(m=>{
+    if(!m.isSkinnedMesh||m.material.name!=='handskin'||m.geometry.userData.mended||m.geometry.morphAttributes.position)return;
+    const g=m.geometry,A=g.attributes;let P=A.position;const I=Array.from(g.index.array),n=P.count,one=new Map(),same=[],edges=new Map(),next=new Map();g.userData.mended=true;
+    for(let i=0;i<n;i++){const k=[P.getX(i),P.getY(i),P.getZ(i)].map(v=>v.toFixed(5)).join();if(!one.has(k))one.set(k,i);same[i]=one.get(k)}
+    for(let i=0;i<I.length;i+=3){const t=[same[I[i]],same[I[i+1]],same[I[i+2]]];if(t[0]!==t[1]&&t[1]!==t[2]&&t[0]!==t[2])for(let k=0;k<3;k++)edges.set(t[k]*n+t[(k+1)%3],[t[k],t[(k+1)%3]])}
+    for(const [a,b] of edges.values())if(!edges.has(b*n+a))next.set(b,a);
+    const loops=[],at=(a,i)=>new THREE.Vector3().fromBufferAttribute(a,i);
+    while(next.size){let c=next.keys().next().value;const l=[];while(next.has(c)){const b=next.get(c);next.delete(c);l.push(c);c=b}if(l.length>4)loops.push(l)}
+    // (the longest on each side is the wrist, open under the sleeve)
+    const side=l=>Math.sign(P.getX(l[0])),wide=l=>{const b=new THREE.Box3();for(const i of l)b.expandByPoint(at(P,i));return b.getSize(new THREE.Vector3()).length()};
+    const holes=loops.filter(l=>loops.some(o=>o!==l&&side(o)===side(l)&&wide(o)>wide(l)));if(!holes.length)return;
+    const rows=[],RINGS=[0.72,0.44,0.18];   // each new corner: which corner it takes its bones and color from, its place, its normal
+    // (a corner of the rim that strayed from its neighbors comes back between them)
+    const stray=new Map();
+    for(const l of holes){const step=l.reduce((q,i,k)=>q+at(P,i).distanceTo(at(P,l[(k+1)%l.length]))/l.length,0);
+      l.forEach((i,k)=>{const a=l[(k+l.length-1)%l.length],b=l[(k+1)%l.length],m=at(P,a).lerp(at(P,b),0.5);if(m.distanceTo(at(P,i))>1.6*step)stray.set(i,[m,at(A.normal,a).add(at(A.normal,b)).normalize()])})}
+    if(stray.size){const move=(a,k)=>{const q=new THREE.BufferAttribute(new Float32Array(n*3),3);for(let i=0;i<n;i++){const v=stray.get(same[i])?.[k]||at(a,i);q.setXYZ(i,v.x,v.y,v.z)}return q};A.position=P=move(P,0);A.normal=move(A.normal,1)}
+    for(const l of holes){
+      const c=new THREE.Vector3(),axis=new THREE.Vector3();for(const i of l){c.addScaledVector(at(P,i),1/l.length);axis.add(at(A.normal,i))}axis.normalize();
+      let lean=0;for(const i of l)lean+=Math.acos(Math.min(1,Math.max(-1,at(A.normal,i).normalize().dot(axis))))/l.length;lean=Math.min(1.45,Math.max(0.05,lean));
+      let rim=l.slice();
+      for(const t of RINGS){const ring=l.map(i=>{const b=at(P,i).sub(c),r=b.length(),R=r/Math.sin(lean);rows.push([i,b.multiplyScalar(Math.sin(lean*t)/Math.sin(lean)).add(c).addScaledVector(axis,R*(Math.cos(lean*t)-Math.cos(lean))),at(A.normal,i).multiplyScalar(t).addScaledVector(axis,1-t).normalize()]);return n+rows.length-1});
+        for(let k=0;k<l.length;k++){const q=(k+1)%l.length;I.push(rim[k],rim[q],ring[q],rim[k],ring[q],ring[k])}rim=ring}
+      const top=rim.reduce((v,i)=>v.addScaledVector(rows[i-n][1],1/rim.length),new THREE.Vector3());rows.push([l[0],top,axis.clone()]);for(let k=0;k<rim.length;k++)I.push(rim[k],rim[(k+1)%rim.length],n+rows.length-1);
+    }
+    for(const [name,a] of Object.entries(A)){
+      const s=a.itemSize,own=name==='position',out=new THREE.BufferAttribute(own?new Float32Array((n+rows.length)*s):new a.array.constructor((n+rows.length)*s),s,own?false:a.normalized);
+      for(let i=0;i<n+rows.length;i++)for(let k=0;k<s;k++){const q=rows[i-n];out.setComponent(i,k,q&&own?q[1].getComponent(k):q&&name==='normal'?q[2].getComponent(k):a.getComponent(q?q[0]:i,k))}
+      g.setAttribute(name,out);
+    }
+    g.setIndex(I);
+  });
+}
+function arrive(body,file){try{mendHands(file.near)}catch(e){console.warn('Hands left as they came:',e?.message||e)}loaded[body]=file;for(const f of (waiting[body]||[]).splice(0))f(file)}
 function whenBody(body,fn){
   if(loaded[body]){fn(loaded[body]);return}
   const first=!waiting[body];(waiting[body]??=[]).push(fn);
@@ -329,6 +365,40 @@ function pointEars(model){
     const g=m.geometry.clone();g.setAttribute('position',new THREE.BufferAttribute(to,3));g.userData.own=true;m.geometry=g;
   });
 }
+
+// ---- only the arms, for a view from a person's own eyes (own-arms.js) ----
+// The same mesh, dyes and bones as the whole person, cut down to what hangs on one arm; a cut is made once a body and shared.
+const ARM=/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/,cuts=new WeakMap();
+function cutArm(m,side){
+  const g=m.geometry;let C=cuts.get(g);if(!C)cuts.set(g,C={});if(side in C)return C[side];
+  const names=m.skeleton.bones.map(b=>ARM.test(b.name)&&b.name.endsWith('_'+side)),J=g.attributes.skinIndex,W=g.attributes.skinWeight,I=g.index,map=new Map(),index=[],n=g.attributes.position.count,on=new Uint8Array(n);
+  for(let i=0;i<n;i++){let w=0;for(let k=0;k<4;k++)if(names[J.getComponent(i,k)])w+=W.getComponent(i,k);on[i]=w>0.5?1:0}
+  for(let i=0;i<I.count;i+=3){const t=[I.getX(i),I.getX(i+1),I.getX(i+2)];if(t.every(v=>on[v]))for(const v of t){if(!map.has(v))map.set(v,map.size);index.push(map.get(v))}}
+  if(!index.length)return C[side]=null;
+  const out=new THREE.BufferGeometry(),from=[...map.keys()];
+  for(const [name,a] of Object.entries(g.attributes)){const s=a.itemSize,b=new Float32Array(from.length*s);from.forEach((v,i)=>{for(let k=0;k<s;k++)b[i*s+k]=a.getComponent(v,k)});out.setAttribute(name,new THREE.BufferAttribute(b,s))}
+  // what the shoulder and the chest pull at too goes with the upper arm alone, or it would stretch as the arm goes out
+  const top=m.skeleton.bones.findIndex(b=>b.name==='upperarm_'+side),Jo=out.attributes.skinIndex,Wo=out.attributes.skinWeight;
+  for(let i=0;i<from.length;i++)for(let k=0;k<4;k++)if(Wo.getComponent(i,k)&&!names[Jo.getComponent(i,k)])Jo.setComponent(i,k,top);
+  out.setIndex(index);g.addEventListener('dispose',()=>out.dispose());return C[side]=out;
+}
+// o: a recipe as sharedPersonModel takes it. Resolves to {root,arms:{l:[meshes],r:[meshes]},rig,eye} in the model's own frame (x to the person's
+// left, y up, z ahead), or null where bodies can't load. Nothing moves it but its owner.
+export const sharedArms=o=>new Promise(ok=>{
+  const R=recipe({...o,items:[]});if(!canLoad()&&!loaded[R.body])return ok(null);
+  whenBody(R.body,file=>{try{
+    const model=cloneSkinned(file.near),root=new THREE.Group(),arms={l:[],r:[]},all=[];root.add(model);model.traverse(m=>{if(m.isSkinnedMesh)all.push(m)});
+    dress(model,R);const rig=rigOf(model);relax(model,rig);
+    const l=rig.at('eye_l'),r=rig.at('eye_r'),eye=l&&r?l.add(r).multiplyScalar(0.5):new THREE.Vector3(0,1.6,0.08);
+    for(const m of all){
+      if(m.visible)for(const side of ['l','r']){const g=cutArm(m,side);if(!g)continue;
+        const q=new THREE.SkinnedMesh(g,m.material);q.name=m.name+'_'+side;q.position.copy(m.position);q.quaternion.copy(m.quaternion);q.scale.copy(m.scale);m.parent.add(q);q.updateMatrixWorld(true);q.bind(m.skeleton,m.bindMatrix);
+        q.frustumCulled=false;q.castShadow=false;q.receiveShadow=true;arms[side].push(q)}
+      m.removeFromParent()}
+    for(const m of all)if(![...arms.l,...arms.r].some(q=>q.material===m.material))m.material.dispose();
+    ok({root,arms,rig,eye});
+  }catch(e){console.warn('A pair of arms could not be made:',e?.message||e);ok(null)}});
+});
 
 const FAR=6;   // meters from the camera; the switch back is a little nearer, so nobody flickers on the line
 function* build3D(R,file){

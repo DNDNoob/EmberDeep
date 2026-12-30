@@ -59,7 +59,8 @@ the game things a hook may touch (`P`, `F`, `R`, `POT`, `say`, `sfx`, `tone`, `p
    into numbers (the fields are listed at the top of `src/weapons.js`). Ids are saved in the smith save and must never change.
    `prize: true` keeps it out of the Blacksmith's shop until the player owns it (the rubber mallet comes from the carnival).
 3. Hooks: `onSwing(st, X)` and `onHit(hits, X)` for a melee weapon (the whoosh and the thud, a screen shake); `onShoot(X)` for a shot weapon;
-   `draw(D)` for the model in the left hand. `D` has the hand frame `f` and point `h`, the swing pose (`p`, the eased `e`, `up`, `sw`),
+   `hold(D)` for the point on the model the fist closes round and the way the shaft runs (`{p,d}` in the frame `f`; without it, the first
+   `dir` that `draw` asks for; `docs/hands.md`), `draw(D)` for the model in the left hand. `D` has the hand frame `f` and point `h`, the swing pose (`p`, the eased `e`, `up`, `sw`),
    `dir`/`at` helpers, the drawing primitives (`seg`, `slab`, `ball`, `fpt`), the weapon state `W` and the palette. Return `null`, or
    for a glowing tip the point from `fpt`.
 4. Import it in `src/items/index.js` and add it to `WEAPON_DEFS`. A new field that `stats()` returns needs the code in `wAttack` / `wHit` /
