@@ -35,7 +35,7 @@ export function placeHand({pose='grip',side=1,size=1,at,dir=null,along=[1,0,0],b
 }
 // redder where the skin is thin, darker in the creases, paler and pinker on the nails
 export function shade(out,skin,ruddy,crease,nail){
-  const k=1-0.20*crease,r=0.5*ruddy;
+  const k=1-0.20*crease,r=0.5*ruddy*Math.min(1,1.3*skin[1]);
   out[0]=skin[0]*k*(1+0.03*r);out[1]=skin[1]*k*(1-0.17*r);out[2]=skin[2]*k*(1-0.21*r);
   if(nail){out[0]+=(Math.min(1,skin[0]*1.10+0.05)-out[0])*nail;out[1]+=(skin[1]*1.02+0.035-out[1])*nail;out[2]+=(skin[2]*1.03+0.04-out[2])*nail}
   return out;

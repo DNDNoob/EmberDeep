@@ -9874,10 +9874,10 @@ const handMat=new THREE.ShaderMaterial({
   vertexShader:`attribute vec3 color;varying vec3 vN;varying vec3 vC;varying vec3 vP;
 void main(){vN=normal;vC=color;vP=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0);}`,
   fragmentShader:`uniform vec3 uAmb;uniform vec3 uTorch;uniform vec3 uTip;varying vec3 vN;varying vec3 vC;varying vec3 vP;
-void main(){vec3 alb=pow(max(vC,vec3(0.0)),vec3(2.2));vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;
+void main(){vec3 alb=pow(max(vC,vec3(0.0)),vec3(2.2));alb=mix(vec3(dot(alb,vec3(0.3,0.5,0.2))),alb,0.72);vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;
   // the flame is a hand's breadth off: it falls away along the arm, wraps a little round the fingers and shows red where it does, and leaves a dull shine
-  vec3 to=uTip-vP,L=normalize(to),V=normalize(cameraPosition-vP);float c=dot(N,L),far=length(to)/0.03,near=1.0/(1.0+0.42*far*far);vec3 fire=mix(vec3(dot(uTorch,vec3(0.34))),uTorch,0.5);
-  vec3 lit=max((vec3(c)+vec3(0.34,0.20,0.16))/vec3(1.34,1.20,1.16),0.0)*0.9+0.08,H=normalize(L+V);
+  vec3 to=uTip-vP,L=normalize(to),V=normalize(cameraPosition-vP);float c=dot(N,L),far=length(to)/0.03,near=1.0/(1.0+0.42*far*far);vec3 fire=mix(vec3(dot(uTorch,vec3(0.34))),uTorch,0.28);
+  vec3 lit=max((vec3(c)+vec3(0.30,0.22,0.19))/vec3(1.30,1.22,1.19),0.0)*0.9+0.08,H=normalize(L+V);
   gl_FragColor=vec4(alb*(uAmb*(0.72+0.28*N.y)+fire*lit*near*0.52)+fire*near*0.012*pow(max(dot(N,H),0.0),18.0)*step(0.0,c),1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
