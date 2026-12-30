@@ -1,7 +1,7 @@
 // Who each of Aritor's named people is when the player talks with them: the persona src/conversation.js wants, made from the city's book
 // (./book.js). The same person every visit (everything is picked by their id). Pure: no THREE, no page, no clock, no Math.random.
 //   createPersonas(book) -> personaOf(id) -> {id,name,short,role,place,story,manner,opinions,knows,talk,aliases,everyday,about} or null
-import {voiceOf} from './lines.js';
+import {voiceOf,gruff} from './lines.js';
 import {hashStr} from '../../lib/rng.js';
 import {EVERYDAY_PLAIN,EVERYDAY_CHILD,EVERYDAY_GUARD,EVERYDAY_ISLE,EVERYDAY_ISLE_CHILD,TRADE_WORK,SEAT_WORK} from './everyday.js';
 
@@ -112,9 +112,9 @@ export function createPersonas(book){
     const p=book.people[id],voice=voiceOf(p),traits=p.traits||{},mine=(ties.get(id)||[]).filter(t=>book.people[t.to]).sort((a,b)=>(b.hand?1:0)-(a.hand?1:0)||b.strength-a.strength);
     const where=DISTRICT[p.district]||DISTRICT.common;
 
-    const extra=[];
+    const extra=gruff(p)?['You are gruff and short with strangers.']:[];
     if(traits.talk>=4)extra.push('You like to chat.');else if(traits.talk<=2)extra.push('You are a person of few words.');
-    if(traits.charm>=4)extra.push('You are cheerful.');else if(traits.tight>=4)extra.push('You are private.');else if(traits.wits>=4)extra.push('You notice things.');
+    if(gruff(p));else if(traits.charm>=4)extra.push('You are cheerful.');else if(traits.tight>=4)extra.push('You are private.');else if(traits.wits>=4)extra.push('You notice things.');
 
     const isle=p.district==='isle',pool=isle?voice==='child'?EVERYDAY_ISLE_CHILD:EVERYDAY_ISLE:voice==='child'?EVERYDAY_CHILD:voice==='guard'||voice==='royal'?EVERYDAY_GUARD:EVERYDAY_PLAIN;
     const everyday={};

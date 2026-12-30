@@ -4,7 +4,7 @@
 // The plain townspeople are lifelike (LIFELIKE): crowd-person.js draws each as richly as their distance deserves, whatever they are doing. Until
 // its models have loaded, or where they can't, they are the old figures; so are the kinds with no lifelike body yet.
 // createLife({P,materials,light,quality}) -> {group,shadowGroup,addTo(scene,shadowScene),warm(),update(dt,t,eye,W),seen(kind,eye,look),
-//   guests,actor({id,kind,seed,x,z,yaw,scale,person}),near(x,z,r),borrow(id),attend(id,x,z,seconds),personOf,dispose(),stats}
+//   guests,actor({id,kind,seed,x,z,yaw,scale,person}),near(x,z,r),borrow(id),attend(id,x,z,seconds),show(id,x,z,seconds),personOf,dispose(),stats}
 // personOf(id) -> who of people/book.js that is (set by people/society.js); near() then says so.
 // Guards, keepers and children keep an id from the plan (the spot or beat they belong to); passers-by are 'walk<n>' while they are about.
 import * as THREE from 'three';
@@ -297,7 +297,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     let v=w.speed*(0.25+0.75*w.go),clip=null;
     // spoken to: they stop, whatever they were about, and face whoever it is
     const held=w.wait>0&&w.face!==null;
-    if(held){w.wait-=dt;v=0;turnTo(w,w.face,dt*5);if(w.wait<=0)w.face=null}
+    if(held){w.wait-=dt;v=0;turnTo(w,w.face,dt*5);if(w.points)clip='point';if(w.wait<=0){w.face=null;w.points=false}}
     else if(w.lead){
       const L=w.lead;if(!L.on){w.lead=null;w.road=-1}else{
         const c=Math.cos(L.yaw),n=Math.sin(L.yaw),tx=L.x+c*w.side+n*w.back,tz=L.z-n*w.side+c*w.back,d=Math.hypot(tx-w.x,tz-w.z);
@@ -506,7 +506,13 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     const s=fixed.find(q=>q.id===id);
     if(s){if(!KEEPS_DOWN.has(s.clip))attended.set(id,{x,z,left:seconds,yaw:attended.get(id)?.yaw??s.yaw});return}
     if(urchins.attend(id,x,z,seconds))return;
-    const w=walkers.find(q=>q.on&&q.id===id);if(w){w.wait=seconds;w.face=Math.atan2(w.x-x,w.z-z);if(w.lead?.on)w.lead.wait=Math.max(w.lead.wait,seconds)}   // whoever they are out with waits too
+    const w=walkers.find(q=>q.on&&q.id===id);if(w){w.wait=seconds;w.face=Math.atan2(w.x-x,w.z-z);w.points=false;if(w.lead?.on)w.lead.wait=Math.max(w.lead.wait,seconds)}   // whoever they are out with waits too
+  }
+  // somebody turns to (x,z) and points that way; false for those who keep their seat, or are moved about by something else
+  function show(id,x,z,seconds=3){
+    const s=fixed.find(q=>q.id===id);if(s){if(KEEPS_DOWN.has(s.clip))return false;attend(id,x,z,seconds);attended.get(id).clip='point';return true}
+    if(urchins.attend(id,x,z,seconds,'point'))return true;
+    const w=walkers.find(q=>q.on&&q.id===id);if(!w)return false;attend(id,x,z,seconds);return w.points=true;
   }
   // somebody was kind to this one: street children run off with it, whooping
   const glad=id=>urchins.glad(id);

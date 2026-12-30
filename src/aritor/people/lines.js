@@ -7,11 +7,19 @@
 //   met: how many times this person has been met, counting this one (0 or 1 is a first meeting)
 // Lines are spoken, short and never a hint about the game: no keys, no places to find things.
 
+import {hashStr} from '../../lib/rng.js';
+
 // voices: child, guard, royal, tavern, noble, low, priest, scholar, sercie (hellos of their own, the scholars' lines otherwise), plain
 // (workers too)
 export const voiceOf=p=>p?.kind==='child'?'child':p?.kind==='guard'?'guard':p?.kind==='royal'?'royal':
   p?.kind==='priest'?'priest':p?.kind==='scholar'?'scholar':p?.kind==='sercie'?'sercie':p?.kind==='worker'?'plain':
   p?.kind==='keeper'&&/tavern/.test(p.role||'')?'tavern':p?.faction==='noble'?'noble':p?.faction==='low'?'low':'plain';
+// short with strangers, by their nature and their name: about one in six grown people. Hosts are not: turning people away is bad for trade
+export function gruff(p){
+  if(!p||p.sheet||p.kind==='child'||p.kind==='priest'||voiceOf(p)==='tavern')return false;
+  const t=p.traits||{},c=t.charm??3;
+  return c<=1||c===2&&((t.talk??3)<=2||hashStr('gruff:'+p.name)%3===0);
+}
 // how they take the player: enemy, wanted, hated, cold, watched, plain, warm, dear
 export function bandOf({score=0,tier,level=0}={}){
   if(level>=3)return 'enemy';
@@ -37,7 +45,7 @@ const own=(table,v)=>table[v]||(v==='sercie'?table.scholar:undefined);
 const pick=(list,ctx)=>list[Math.min(list.length-1,Math.max(0,((ctx?.rng?ctx.rng():Math.random())*list.length)|0))]||'';
 // {n}: the player's name, or a word that fits when they have none; {me}: the speaker; {role}: what they are. Whatever lands at the
 // start of a sentence gets its capital ("I'm Emwen. A food seller, ...")
-const fill=(line,p,ctx)=>{
+export const fill=(line,p,ctx)=>{
   const name=ctx?.name&&!/^the delver$/i.test(ctx.name)?String(ctx.name).slice(0,40):'';
   return line.replaceAll('{n}',name||(voiceOf(p)==='noble'||voiceOf(p)==='royal'?'traveler':'friend')).replaceAll('{me}',p?.short||p?.name||'me').replaceAll('{role}',p?.role||'a neighbor').replace(/(^|[.!?]["']?\s+)([a-z])/g,(m,a,c)=>a+c.toUpperCase());
 };
