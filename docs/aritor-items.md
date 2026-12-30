@@ -13,7 +13,7 @@ Weapons, armor, clothing, rings, lamps, charms and keepsakes without end. There 
 
 ## A thing is its id
 
-`ari1-` + shape + stuff + mark + mark (two letters each, `oo` for none) + rarity (0 to 4) + state (`n` new, `u` used, `d` out of the lake) + origin + `-` + seed, such as `ari1-swtstgke3ngu-abc`. `madeOf(id)` works the whole item out from that, the same on every machine. So the crawler's save holds only ids, as it does for everything else, nothing can be lost from it, and `itemOf` in `src/market-library.js` (which asks `madeOf` last) makes the desert market, the journal, the arena and a friend's game know every one. An id that breaks the rules below is nothing at all: a changed save cannot make a better sword.
+`ari1-` + shape + stuff + mark + mark (two letters each, `oo` for none) + rarity (0 to 4) + state (`n` new, `u` used, `d` out of the lake, `h` the crawler's own work, `docs/aritor-craft.md`) + origin + `-` + seed, such as `ari1-swtstgke3ngu-abc`. `madeOf(id)` works the whole item out from that, the same on every machine. So the crawler's save holds only ids, as it does for everything else, nothing can be lost from it, and `itemOf` in `src/market-library.js` (which asks `madeOf` last) makes the desert market, the journal, the arena and a friend's game know every one. An id that breaks the rules below is nothing at all: a changed save cannot make a better sword.
 
 **The two-letter keys are saved. Never rename, reuse or drop one, and never change what `R` is asked for before a name in `nameOf` without thinking: the names of things people own would change.** New parts can be added freely.
 

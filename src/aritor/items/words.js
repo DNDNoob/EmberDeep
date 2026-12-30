@@ -32,7 +32,7 @@ export function doesWords(it){
 export function itemAsk(it){
   const q=read(it.id);if(!q)return null;
   return {task:'ariItem',brief:BRIEF,thing:'a'+(q.f.pl?' pair of ':/^[aeiou]/.test(q.m.n)?'n ':' ')+q.m.n+' '+q.f.n,rank:RARE[q.r],from:q.o.say[0],does:doesWords(it),
-    state:{n:'new',u:'second-hand',d:'washed up on the shore of the lake'}[q.state],story:it.description};
+    state:{n:'new',u:'second-hand',d:'washed up on the shore of the lake',h:'new, and the owner made it themselves'}[q.state],story:it.description};
 }
 export function checkWords(a,it){
   const q=it&&read(it.id);if(!q||!obj(a))return null;

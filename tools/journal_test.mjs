@@ -297,6 +297,7 @@ ok(trade().visible(d)&&d.trade.merchant.rank===2&&d.trade.merchant.title==='Trad
 ok(ranked.includes('160 of 300 to Merchant')&&ranked.includes('Next you will see')&&!ranked.includes('last news')&&!ranked.includes('Gone.'),'trade: rank drawn, an old save\'s paper dropped: '+ranked);
 ok(ranked.indexOf('Merchant')<ranked.indexOf('Purse'),'trade: the rank comes first');
 ok(html('trade',jd(get({ariSkills:{v:1,xp:{merchant:1e6}}}))).includes('nothing left to learn'),'trade: the last rank');
+{const h=html('you',J.journalData(get({ariSkills:{v:1,xp:{smithing:160,persuasion:40}},aritorTrade:{v:1,setil:5}}),null,null,J.SCOPES.ari));ok(/At the workbench/.test(h)&&/rank 2, Journeyman smith/.test(h)&&/160 of 300/.test(h)&&!/Tailoring|Persuasion/.test(h),'you: the crafts one has tried')}
 // a peddler's head start shows here as it does at the market, and alone is no reason for the tab
 const peddler={...me,answers:{...me.answers,work:'a peddler'}};
 d=jd(get({ariCrawler:peddler,aritorTrade:{v:1,setil:1}}));

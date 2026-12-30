@@ -11,6 +11,7 @@
 import {GOODS,goodsFor} from '../trade/goods.js';
 import {CAPACITY} from '../trade/account.js';
 import {itemLines,slotName} from '../../market-library.js';
+export {itemLines as gearLines};   // the bag's own words for a thing, for the workbench too
 import {wareOf,wornAs} from './wares.js';
 import {priceOf as asked,sellPrice} from '../items/make.js';
 import {goodTags,gearTags,kindOf,kindOrder,kindName,tagName} from './tags.js';
