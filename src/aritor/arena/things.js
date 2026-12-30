@@ -41,7 +41,7 @@ export function createThings({arena,materials,light,scene,quality='high'}){
   // dust and blood
   const ball=c=>{const k=new Kit();k.mat(15,{color:c,ao:1});k.sphere(0,0,0,1,1,1,{seg:7,rings:5});return k.build()};
   const dust=many(ball([0.55,0.44,0.28]),PUFFS),blood=many(ball([0.20,0.006,0.006]),PUFFS),bits=[];
-  const flat=(()=>{const k=new Kit();k.mat(15,{color:[0.13,0.012,0.010]});const n=14;for(let i=0;i<n;i++){const a=TAU*i/n,b=TAU*(i+1)/n,r=q=>0.8+0.25*Math.sin(q*3+1)+0.15*Math.sin(q*5);k.quad([0,0,0],[Math.cos(b)*r(b),0,Math.sin(b)*r(b)],[Math.cos(a)*r(a),0,Math.sin(a)*r(a)],[0,0,0])}return k.build()})();
+  const flat=(()=>{const k=new Kit();k.mat(15,{color:[0.10,0.009,0.008]});const n=40;for(let i=0;i<n;i++){const a=TAU*i/n,b=TAU*(i+1)/n,r=q=>0.72+0.13*Math.sin(q*3+1)+0.08*Math.sin(q*5)+0.05*Math.sin(q*11+2);k.quad([0,0,0],[Math.cos(b)*r(b),0,Math.sin(b)*r(b)],[Math.cos(a)*r(a),0,Math.sin(a)*r(a)],[0,0,0])}return k.build()})();
   const stains=many(flat,STAINS);let stainN=0;
 
   // a stretcher: two poles and a cloth

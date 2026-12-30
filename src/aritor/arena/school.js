@@ -30,7 +30,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
   const at=(x,z)=>H.world(x,z),heard=(name,x,z,range,o={})=>{const d=Math.hypot(x-lx,z-lz),v=clamp(1-d/range,0,1);if(v>0)snd(name,{...o,vol:v*v*(o.vol??1)})};
   const talk=(k,text,{pos,hold}={})=>{const s=Math.min(hold||9,readTime(text)/1000+0.6),g=folk.get(k);speaking=Math.max(speaking,s);if(g)g.talkFor=s;say(FOLK[k].name+': "'+text+'"',s);
     Promise.resolve(voice?.(text,{speaker:'aritor:m:'+k,pos:pos||g&&{x:g.x,z:g.z}||null})).catch(()=>{})};
-  const chat=(L,gap=0.7)=>{let t=0;for(const [k,text] of L){later(t,()=>{if(Math.hypot((folk.get(k)?.x??1e9)-me.x,(folk.get(k)?.z??1e9)-me.z)<26)talk(k,text)});t+=readTime(text)/1000+0.6+gap}return t};
+  const chat=(L,gap=0.7)=>{let t=0;for(const [k,text] of L){later(t,()=>{if(Math.hypot((folk.get(k)?.x??1e9)-me.x,(folk.get(k)?.z??1e9)-me.z)<26)talk(k,text)});t+=readTime(text)/1000+0.6+gap}hush=Math.max(hush,t);return t};let hush=0;   // (hush: nobody greets the crawler in the middle of it)
 
   /* ---------- the ground, to walk about on ---------- */
   const S=0.5,NX=113,NZ=74,X0=-28.25,Z0=-18.5;let grid=null;
@@ -141,7 +141,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
   const spent=()=>{const n=kirodon()?.suffer;return n!==undefined&&(day===n&&f>0.52||day===n+1&&rec.wake!==n)},cellSpot=()=>{const [s,i]=CELLS.ezonai,w=(HALL.z1-HALL.z0)/7;return [HALL.x+s*1.4,HALL.z0+w*(i+0.5)]};
   function aftermath(){
     if(watching||waits.length||speaking>0)return;const n=kirodon()?.suffer,e=kirodon()?.eclipse,[cx,cz]=cellSpot();
-    if(n!==undefined&&day===n+1&&rec.wake!==n&&f>0.50&&Math.hypot(lx-cx,lz-cz)<3.4&&folk.get('barna')?.on){rec.wake=n;woken=day;keep();chat(SUFFER.wake,0.6)}
+    if(n!==undefined&&day===n+1&&rec.wake!==n&&f>0.50&&Math.hypot(lx-cx,lz-cz)<3.4&&folk.get('barna')?.on){rec.wake=n;woken=day;keep();hush=chat(SUFFER.wake,0.6)+40}
     else if(e===day&&rec.supper!==day&&f>=0.785&&f<0.93&&inRoom(lx,lz)?.id==='mess'){rec.supper=day;keep();chat(ECLIPSE.after,0.5)}}
   let woken=-1;
   const feasting=()=>{const k=kirodon();return !!k&&k.vrehAt===day&&f>=0.775&&f<0.925&&!D};
@@ -267,7 +267,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
 
   const api={
     update(dt,m,state,{watching:w=false,aloft=false}={}){
-      if(gone||!H)return;me=m;sky=state;watching=w;dt_=dt;clock+=dt;aimed=used=false;label='';hint='';speaking=Math.max(0,speaking-dt);if(Math.abs(sky.t-was)>0.008)first=true;was=sky.t;const nd=Math.floor(sky.t);   // (a leap of the clock: everybody is where they would be)
+      if(gone||!H)return;me=m;sky=state;watching=w;dt_=dt;clock+=dt;aimed=used=false;label='';hint='';speaking=Math.max(0,speaking-dt);hush=Math.max(0,hush-dt);if(Math.abs(sky.t-was)>0.008)first=true;was=sky.t;const nd=Math.floor(sky.t);   // (a leap of the clock: everybody is where they would be)
       if(nd!==day){day=nd;sick=false}f=sky.t-day;[lx,lz]=H.local(me.x,me.z);
       for(let i=waits.length-1;i>=0;i--)if((waits[i].t-=dt)<=0)waits.splice(i,1)[0].fn();
       if(fade>0&&!held)fade=Math.max(0,fade-dt*0.9);if(held&&waits.length===0)held=false;if(held&&(quiet+=dt)>1){held=false;quiet=0}
@@ -295,7 +295,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
     actOf(id){if(id!=='me'&&String(id)!==String(mine())||!(L||bout))return null;return {arm:'woodsword',act:'sword',at:swing.t>=0?momentOf('sword','cutHigh',swing.t*1.1):momentOf('sword',swing.block>0.5?'parryHigh':'guard',swing.block>0.5?0.5:clock%2.4)}},
     get grip(){return (L&&L.t>1.4||L&&L.step!=='open'||bout)&&!watching?{swing:swing.t,block:swing.block,t:clock}:null},
     get hud(){return hint?{hint}:null},get bout(){return bout?.on?bout:null},get busy(){return !!(L||bout||D&&!watching&&Math.hypot(lx-D.ez.x,lz-D.ez.z)<18)},get training(){return !!L},
-    get aimed(){return aimed},get used(){return used},get label(){return label},get fade(){return fade},get speaking(){return speaking>0},
+    get aimed(){return aimed},get used(){return used},get label(){return label},get fade(){return fade},get speaking(){return speaking>0||hush>0},
     get terms(){return signed()?TERMS[Math.min(5,rec.rank||0)]:TERMS[0]},get skill(){return Math.min(3,rec.lessons||0)},get record(){return rec},
     test:{folk,extras,get D(){return D},get L(){return L},get bout(){return bout},spar,lesson,begin,way,free,event,BEATS,get stage(){return stage()},H,fresh:()=>{first=true}},
     dispose(){if(gone)return;gone=true;endDuel();fill(false);for(const g of folk.values())life?.guests?.delete(g);folk.clear();bout?.close();yard?.dispose()},
