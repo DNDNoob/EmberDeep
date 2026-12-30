@@ -1,5 +1,6 @@
 // The long window of the lab, and what a good hammer does to it: three blows of cracks, and a fourth that takes the glass out. The same for everybody on the visit.
 import * as THREE from 'three';
+import {handOn} from '../assets/classic-hand.js';
 import {clamp} from '../lib/math.js';
 import {glow} from '../lib/materials.js';
 import {hash2} from '../lib/rng.js';
@@ -9,9 +10,9 @@ import {GALLERY,SILL} from './plan.js';
 
 export const BLOWS=4;
 /** parts: planBelow's (pane, rail, gallery). root: where the hammer in your hand is drawn. */
-export function createWindow({parts,cam,root,snd,rumble}){
+export function createWindow({parts,cam,root,snd,rumble,me}){
   const q=GALLERY.glass,W=q.x1-q.x0,H=q.y1-q.y0,cx=(q.x0+q.x1)/2,cy=(q.y0+q.y1)/2,z=GALLERY.z1+0.1;let hits=[],swing=9,due=null,fell=-1,crack=null,shards=null,bits=[];
-  const M=new THREE.Matrix4(),V=new THREE.Vector3(),Q=new THREE.Quaternion(),E=new THREE.Euler(),ONE=new THREE.Vector3(1,1,1),hammer=showHammerModel();hammer.visible=false;root.add(hammer);
+  const M=new THREE.Matrix4(),V=new THREE.Vector3(),Q=new THREE.Quaternion(),E=new THREE.Euler(),ONE=new THREE.Vector3(1,1,1),hammer=showHammerModel();hammer.visible=false;root.add(hammer);hammer.add(handOn({at:[0,0.12,0],dir:[0,1,0],along:[-1,0.15,-0.15],me}));
   function paint(){
     if(!crack){const art=canvasArt(2048,436,()=>{});crack=new THREE.Mesh(new THREE.PlaneGeometry(W,H),new THREE.MeshBasicMaterial({map:art.tex,transparent:true,depthWrite:false,side:THREE.DoubleSide}));crack.position.set(cx,cy,z);crack.rotation.y=Math.PI;crack.renderOrder=7;crack.userData.art=art;parts.gallery.add(crack)}
     crack.userData.art.redraw((g,w,h)=>{const k=w/W;g.lineCap='round';hits.forEach((x0,n)=>{const X=(q.x1-x0)*k,Y=h*(0.42+0.12*hash2(n,1,3));for(let i=0;i<26;i++){const a=i*0.2417+hash2(i,n,1)*0.2,L=(60+260*hash2(i,n,2))*(1+0.35*n);let x=X,y=Y,b=a;g.strokeStyle='rgba(235,250,255,'+(0.5+0.4*hash2(i,n,5))+')';g.lineWidth=2.6-1.4*hash2(i,n,4);g.beginPath();g.moveTo(x,y);for(let s=0;s<6;s++){b+=(hash2(i*7+s,n,6)-0.5)*0.5;x+=Math.cos(b)*L/6;y+=Math.sin(b)*L/6;g.lineTo(x,y)}g.stroke()}

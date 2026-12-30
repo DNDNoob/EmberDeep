@@ -28,7 +28,7 @@ export function createBelow({group,o,b,cam,scene,low,snd,say,rumble,clock,avatar
     todo=[...parts.steps,...scenes.plays.map((_,i)=>()=>{const s=scenes.make(i),p=parts.panes[i];s.S.g.position.z=-0.2;p.group.add(s.S.g);p.label(s.plate);shows[i]={...s,t:0,on:false};s.play(0.01);s.S.g.visible=false}),
       ()=>{Promise.resolve(o.compile?.(parts.group,cam,scene)).catch(()=>{}).then(()=>{ready=true})}];   // while it is hidden: its one lamp stands for the hall's, so the count is right
   }
-  const prepare=()=>{o.paintPieces?.();if(todo.length)todo.shift()();else if(ready===true&&later.length&&(late=(late+1)%4)===0)later.shift()();if(!pane&&parts?.pane)pane=createWindow({parts,cam,root:group,snd,rumble})};   // the studio is built while you are on the stairs
+  const prepare=()=>{o.paintPieces?.();if(todo.length)todo.shift()();else if(ready===true&&later.length&&(late=(late+1)%4)===0)later.shift()();if(!pane&&parts?.pane)pane=createWindow({parts,cam,root:group,snd,rumble,me:o.avatarColors?.()})};   // the studio is built while you are on the stairs
 
   // ---- the elevator
   function lift(t,dt){
@@ -176,7 +176,7 @@ export function createBelow({group,o,b,cam,scene,low,snd,say,rumble,clock,avatar
     ambience:()=>inHall()?'':shape==='stage'||shape==='aisle'?'below-show':shape==='lab'||shape==='sill'?'below-lab':door_>0.4||place(b).z<GALLERY.z1+0.4&&P.y>-2?'below-lab':P.y<FOOT.y+4&&P.z<FOOT.z1?'below-foot':'below-stairs',
     /** Tests and pictures: stand somewhere, in the plan's own space. */
     robotAt,put(x,z,y=0,s='gallery'){where='below';shape=s;const q=fromHall(x,z);Object.assign(b,{x:q.x,z:q.z,y:HALL.y-DROP+y});hush();reveal()},
-    finish(){while(todo.length)todo.shift()();if(parts.pane)pane??=createWindow({parts,cam,root:group,snd,rumble})},finishShow(){while(later.length)later.shift()()},
+    finish(){while(todo.length)todo.shift()();if(parts.pane)pane??=createWindow({parts,cam,root:group,snd,rumble,me:o.avatarColors?.()})},finishShow(){while(later.length)later.shift()()},
     show:()=>show,window:()=>pane,
     /** From the plan's own space to the room's: [x,y,z]. */
     world(x,y,z){const q=fromHall(x,z);return [q.x,HALL.y-DROP+y,q.z]},

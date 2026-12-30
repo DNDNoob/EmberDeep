@@ -11,10 +11,11 @@ import {islandLit} from '../../island/standard.js';
 import {ROOM_GLSL} from '../material.js';
 import {SAND,SAND_Y,WALL,MOUTHS,TEGA} from './shape.js';
 import {ARMS} from './script.js';
+import {createHeldHands} from '../held-hands.js';
 import {TAU,smoothstep as ss} from '../../lib/math.js';
 
 const PUFFS=48,STAINS=120,FLAGS=60;
-export function createThings({arena,materials,light,scene,quality='high'}){
+export function createThings({arena,materials,light,scene,quality='high',self=()=>null,compile=null}){
   const A=arena,group=new THREE.Group(),own=[],solid=materials.solid;group.name='arena-things';scene?.add(group);
   const mesh=(g,m=solid)=>{own.push(g);const q=new THREE.Mesh(g,m);group.add(q);return q},many=(g,n)=>{own.push(g);const q=new THREE.InstancedMesh(g,solid,n);own.push(q);q.count=0;q.frustumCulled=false;group.add(q);return q};
   const at=(q,r,a,y)=>{const [x,z]=A.world(r,a);q.position.set(x,A.y+y,z);q.rotation.y=A.face(a);return q};
@@ -52,6 +53,8 @@ export function createThings({arena,materials,light,scene,quality='high'}){
   const armMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.55,metalness:0.25,side:THREE.DoubleSide});if(light)islandLit(armMat,light.U,{taps:4,inside:materials.U&&{U:materials.U,glsl:ROOM_GLSL}});own.push(armMat);
   const hand=new THREE.Group(),turnG=new THREE.Group();hand.add(turnG);hand.visible=false;scene?.add(hand);let held=null,heldName='';const arms=new Map();
   const fist=(()=>{const g=new THREE.SphereGeometry(0.041,10,8);g.scale(0.85,1.05,1.2);const s=new THREE.CylinderGeometry(0.032,0.062,0.95,10);s.rotateX(Math.PI/2);s.translate(0,0,-0.5);const col=(q,c)=>{const n=q.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set(c,i*3);q.setAttribute('color',new THREE.BufferAttribute(a,3));return q};col(g,[0.52,0.32,0.21]);col(s,[0.10,0.075,0.055]);own.push(g,s);const q=new THREE.Group();q.add(new THREE.Mesh(g,armMat),new THREE.Mesh(s,armMat));return q})();hand.add(fist);
+  // (that is the hand of somebody whose body is not here yet: with it, these are the very hands their friends see on them)
+  const hands=createHeldHands({scene,light,inside:materials.U&&{U:materials.U,glsl:ROOM_GLSL},self,compile});
   // a small round shield on the other arm, for the one weapon that goes with it
   const guard=new THREE.Group();guard.visible=false;scene?.add(guard);let plate=null;
 
@@ -72,19 +75,19 @@ export function createThings({arena,materials,light,scene,quality='high'}){
     stain(x,z,k=1){const i=stainN++%STAINS;set(stains,i,x,A.ground(x,z,A.y+3)+0.022+(i%7)*0.001,z,i*1.7,(0.35+((i*37)%10)*0.05)*k);stains.count=Math.min(STAINS,stainN);stains.instanceMatrix.needsUpdate=true},
     clear(){stainN=stains.count=0;bits.length=0;flags.count=0},
     stretcher(i,q){const o=litters[i];o.visible=!!q;if(q){o.position.set(q.x,q.y,q.z);o.rotation.y=q.yaw}},
-    arm(name){if(name===heldName)return;heldName=name;if(held)turnG.remove(held);held=null;if(!name)return;let q=arms.get(name);if(!q){const g=armModel(name);own.push(g);q=new THREE.Mesh(g,armMat);arms.set(name,q)}turnG.add(held=q);if(ARMS[name]?.shield&&!plate){const g=armModel('roundshield');g.rotateY(Math.PI);own.push(g);guard.add(plate=new THREE.Mesh(g,armMat))}},
+    arm(name){if(name)hands.want();if(name===heldName)return;heldName=name;if(held)turnG.remove(held);held=null;if(!name)return;let q=arms.get(name);if(!q){const g=armModel(name);own.push(g);q=new THREE.Mesh(g,armMat);arms.set(name,q)}turnG.add(held=q);if(ARMS[name]?.shield&&!plate){const g=armModel('roundshield');g.rotateY(Math.PI);own.push(g);guard.add(plate=new THREE.Mesh(g,armMat))}},
     // in front of the camera: swing 0..1 through a blow (or -1), block 0..1, walk a stride
-    hold(cam,{on,swing=-1,block=0,walk=0,t=0}){hand.visible=!!on&&!!held;guard.visible=hand.visible&&!!ARMS[heldName]?.shield;if(!hand.visible)return;const bow=ARMS[heldName]?.style==='bow',staff=ARMS[heldName]?.style==='staff',b=ss(0,1,block);
-      let x=0.27,y=-0.30,z=-0.50,pitch=0.95,yaw=0.12,roll=-0.12;y+=Math.sin(t*1.7)*0.006+Math.abs(Math.sin(walk))*0.018;x+=Math.cos(walk)*0.010;
-      if(bow){x=-0.20;y=-0.13+Math.sin(t*1.7)*0.005+Math.abs(Math.sin(walk))*0.014;z=-0.62;pitch=0;yaw=0;roll=0.30;if(swing>=0){const draw=ss(0,0.40,swing)*(1-ss(0.42,0.48,swing)),up=ss(0,0.2,swing)*(1-ss(0.7,1,swing));x+=0.06*up;y+=0.06*up;z-=0.03*draw-0.05*ss(0.42,0.5,swing)*(1-ss(0.5,0.75,swing));roll-=0.22*up}}
-      else if(staff){pitch=0.22;yaw=0.06;y=-0.32;if(swing>=0){const back=ss(0,0.3,swing)*(1-ss(0.3,0.5,swing)),out=ss(0.3,0.5,swing)*(1-ss(0.6,1,swing));z+=back*0.22-out*0.62;pitch-=out*0.12;x-=out*0.10}}
+    hold(cam,{on,swing=-1,block=0,walk=0,t=0}){hand.visible=!!on&&!!held;guard.visible=hand.visible&&!!ARMS[heldName]?.shield;if(!hand.visible){hands.hide();return}const bow=ARMS[heldName]?.style==='bow',staff=ARMS[heldName]?.style==='staff',b=ss(0,1,block);
+      let x=0.26,y=-0.255,z=-0.50,pitch=0.95,yaw=0.12,roll=-0.12;y+=Math.sin(t*1.7)*0.006+Math.abs(Math.sin(walk))*0.018;x+=Math.cos(walk)*0.010;
+      if(bow){const aim=swing>=0?ss(0,0.2,swing)*(1-ss(0.6,0.9,swing)):0;x=-0.20;y=-0.17+Math.sin(t*1.7)*0.005+Math.abs(Math.sin(walk))*0.014;z=-0.62;pitch=-0.22*(1-aim);yaw=-0.62*(1-aim);roll=0.30;if(swing>=0){const draw=ss(0,0.40,swing)*(1-ss(0.42,0.48,swing)),up=ss(0,0.2,swing)*(1-ss(0.7,1,swing));x+=0.17*up;y+=0.03*up;z-=0.09*draw-0.05*ss(0.42,0.5,swing)*(1-ss(0.5,0.75,swing));roll-=0.22*up}}
+      else if(staff){pitch=0.22;yaw=0.06;y=-0.275;if(swing>=0){const back=ss(0,0.3,swing)*(1-ss(0.3,0.5,swing)),out=ss(0.3,0.5,swing)*(1-ss(0.6,1,swing));z+=back*0.20-out*0.46;pitch-=out*0.12;x-=out*0.10}}
       else if(swing>=0){const back=ss(0,0.32,swing)*(1-ss(0.32,0.46,swing)),cut=ss(0.32,0.54,swing)*(1-ss(0.68,1,swing));pitch+=back*0.75-cut*1.35;yaw+=back*-0.35+cut*0.75;roll+=back*-0.25+cut*0.75;x+=back*0.08-cut*0.34;y+=back*0.16-cut*0.02;z-=cut*0.22}
       x+=(0.02-x)*b*0.8;y+=(-0.17-y)*b;z+=(-0.46-z)*b;pitch+=(0.42-pitch)*b;yaw+=((bow?0.5:staff?1.35:1.12)-yaw)*b;roll+=(0-roll)*b;
       P.set(x,y,z).applyQuaternion(cam.quaternion);hand.position.copy(cam.position).add(P);hand.quaternion.copy(cam.quaternion).multiply(Q.setFromEuler(E.set(0,Math.PI,0)));turnG.rotation.set(-pitch,-yaw,-roll,'YXZ');
-      if(guard.visible){const out=swing>=0?ss(0.25,0.5,swing)*(1-ss(0.6,1,swing)):0;P.set(-0.44+0.34*b-0.06*out,-0.50+0.28*b-0.05*out+Math.abs(Math.sin(walk))*0.014+Math.sin(t*1.7+1)*0.005,-0.62+0.02*b).applyQuaternion(cam.quaternion);guard.position.copy(cam.position).add(P);guard.quaternion.copy(cam.quaternion).multiply(Q.setFromEuler(E.set(0.10-0.08*b,0.34-0.30*b+0.3*out,0.10,'YXZ')));guard.updateMatrixWorld(true)}
+      if(guard.visible){const out=swing>=0?ss(0.25,0.5,swing)*(1-ss(0.6,1,swing)):0;P.set(-0.44+0.34*b-0.06*out,-0.46+0.24*b-0.05*out+Math.abs(Math.sin(walk))*0.014+Math.sin(t*1.7+1)*0.005,-0.60).applyQuaternion(cam.quaternion);guard.position.copy(cam.position).add(P);guard.quaternion.copy(cam.quaternion).multiply(Q.setFromEuler(E.set(0.10-0.08*b,0.34-0.30*b+0.3*out,0.10,'YXZ')));guard.updateMatrixWorld(true)}
       // (the arm runs back to an elbow that stays where it is, below the eye)
       P.set(bow?x+0.62:x-0.40,-0.66-y,z-0.16);fist.quaternion.setFromUnitVectors(S.set(0,0,-1),P.normalize());
-      hand.updateMatrixWorld(true)},
+      hand.updateMatrixWorld(true);fist.visible=!hands.hold(cam,heldName,{at:hand.position,turn:turnG,swing,block,guard:guard.visible?guard:null,bow:bow?held:null})},
     update(dt,eye){
       const d=Math.hypot(eye.x-A.x,eye.z-A.z),up=eye.y-A.y>12;group.visible=d<(up?900:170);if(!group.visible)return;
       for(const q of bars){const y=q.position.y-A.y,to=q.userData.open*3.35;if(Math.abs(y-to)>1e-3)q.position.y=A.y+(to>y?Math.min(to,y+dt*1.1):Math.max(to,y-dt*3.2));q.visible=y<3.3}
@@ -92,7 +95,7 @@ export function createThings({arena,materials,light,scene,quality='high'}){
       let i=0,j=0;for(let k=bits.length-1;k>=0;k--){const b=bits[k];b.t+=dt;if(b.t>b.life){bits.splice(k,1);continue}b.vy-=dt*(b.red?6:0.9);b.x+=b.vx*dt;b.y=Math.max(A.y+SAND_Y,b.y+b.vy*dt);b.z+=b.vz*dt;if(!b.red){b.vx*=1-dt*2;b.vz*=1-dt*2}const u=b.t/b.life,s=b.red?b.s:b.s*(1+u*1.6)*(1-u*u);if(b.red){if(i<PUFFS)set(blood,i++,b.x,b.y,b.z,0,s,s*1.3,s)}else if(j<PUFFS)set(dust,j++,b.x,b.y,b.z,0,s,s*0.7,s)}
       blood.count=i;dust.count=j;if(i)blood.instanceMatrix.needsUpdate=true;if(j)dust.instanceMatrix.needsUpdate=true;
     },
-    dispose(){group.removeFromParent();hand.removeFromParent();guard.removeFromParent();for(const o of own)o.dispose?.()},
+    dispose(){group.removeFromParent();hand.removeFromParent();guard.removeFromParent();hands.dispose();for(const o of own)o.dispose?.()},
   };
   return api;
 }

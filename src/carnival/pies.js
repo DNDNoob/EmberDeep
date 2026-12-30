@@ -24,7 +24,7 @@ const SPEED=11.5,FALL=9,MAX=8;
 /** hit(kind, what, pie): kind is 'person', 'friend', 'me' or 'thud'. friends(): [{id,x,y,z}]. */
 export function createPies({group,crowd,friends,hit}){
   const flying=Array.from({length:MAX},()=>{const m=pieModel();m.visible=false;group.add(m);return {m,on:false}}),marks=Array.from({length:14},()=>{const m=pieSplatModel();m.visible=false;group.add(m);return m});
-  const held=new THREE.Group(),hand=gloveModel();held.add(pieModel());hand.position.set(0,-0.05,0.02);hand.rotation.set(-1.25,0,0);hand.scale.set(-1,1,1);held.add(hand);held.scale.setScalar(0.72);held.visible=false;group.add(held);
+  const held=new THREE.Group(),hand=gloveModel({pose:'open'});held.add(pieModel());hand.position.set(0.01,-0.012,0.05);hand.quaternion.set(0,Math.SQRT1_2,-Math.SQRT1_2,0);hand.scale.set(-1,1,1);held.add(hand);held.scale.setScalar(0.72);held.visible=false;group.add(held);
   const right=new THREE.Vector3(),up=new THREE.Vector3(),fwd=new THREE.Vector3(),q=new THREE.Quaternion(),e=new THREE.Euler();let mark=0,swing=9;
   const splat=(x,y,z,nx,nz)=>{const m=marks[mark++%marks.length];m.visible=true;m.position.set(x,y,z);m.rotation.set(0,mark*1.7,0);if(nx||nz)m.quaternion.setFromUnitVectors(up.set(0,1,0),fwd.set(nx,0,nz).normalize())};
   return {

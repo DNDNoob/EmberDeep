@@ -12,6 +12,7 @@ import {mulberry32} from './lib/rng.js';
 import {createSwing} from './lib/melee.js';
 import * as models from './assets/hamlet.js';
 import {villageMaterial} from './assets/hamlet.js';
+import {handOn} from './assets/classic-hand.js';
 import {hamletRemainsModel} from './assets/hamlet-remains.js';
 import {createHamlet,HOUSES,LAMPS,LAMP,BLOCKS,BOUNDS,WALL_Z,ROPE,ALTAR,WELL,ATTACK,CUT,NIGHT_AT,DAWN,LIMB_BITS,DRESSING,strikeHits,legsOf,inChapel,pushOut,ROLES} from './hamlet-rules.js';
 import {groundMesh,boundaryWalls,createWood,createRidges,createSky,createMist,createSmoke,createFireflies,createPools,createStraw} from './hamlet-scenery.js';
@@ -141,7 +142,7 @@ export function hamletRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=7})
   for(const k of ['armL','armR','legL','legR']){const m=shade(models.nightThingLimb(k));m.visible=false;group.add(m);limbs[k]={m,t:0,vx:0,vz:0}}
   const altarSword=models.obsidianSwordModel();altarSword.position.set(-0.45,1.04,ALTAR.z);altarSword.rotation.set(0,0.12,-Math.PI/2);group.add(altarSword);
   const hand=new THREE.Group();hand.visible=false;group.add(hand);
-  const blade=models.obsidianSwordModel();blade.scale.setScalar(0.58);hand.add(blade);
+  const blade=models.obsidianSwordModel();blade.scale.setScalar(0.58);hand.add(blade,shade(handOn({at:[0,0.002,0],dir:[0,1,0],along:[-1,0.15,0.15],me:o.avatarColors?.()})));
   // the aimed thing gleams when it is in reach; nothing is written anywhere
   const gleamTex=(()=>{const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d');
     const r=g.createRadialGradient(32,32,0,32,32,30);r.addColorStop(0,'rgba(255,246,220,1)');r.addColorStop(0.18,'rgba(255,230,170,0.5)');r.addColorStop(1,'rgba(255,200,120,0)');
