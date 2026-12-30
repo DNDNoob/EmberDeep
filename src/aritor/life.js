@@ -4,7 +4,7 @@
 // The plain townspeople are lifelike (LIFELIKE): crowd-person.js draws each as richly as their distance deserves, whatever they are doing. Until
 // its models have loaded, or where they can't, they are the old figures; so are the kinds with no lifelike body yet.
 // createLife({P,materials,light,quality}) -> {group,shadowGroup,addTo(scene,shadowScene),warm(),update(dt,t,eye,W),seen(kind,eye,look),
-//   guests,actor({id,kind,seed,x,z,yaw,scale,person}),near(x,z,r),borrow(id),attend(id,x,z,seconds),personOf,dispose(),stats}
+//   guests,actor({id,kind,seed,x,z,yaw,scale,person}),near(x,z,r),borrow(id),attend(id,x,z,seconds),show(id,x,z,seconds),personOf,dispose(),stats}
 // personOf(id) -> who of people/book.js that is (set by people/society.js); near() then says so.
 // Guards, keepers and children keep an id from the plan (the spot or beat they belong to); passers-by are 'walk<n>' while they are about.
 import * as THREE from 'three';
@@ -297,7 +297,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     let v=w.speed*(0.25+0.75*w.go),clip=null;
     // spoken to: they stop, whatever they were about, and face whoever it is
     const held=w.wait>0&&w.face!==null;
-    if(held){w.wait-=dt;v=0;turnTo(w,w.face,dt*5);if(w.wait<=0)w.face=null}
+    if(held){w.wait-=dt;v=0;turnTo(w,w.face,dt*5);if(w.points)clip='point';if(w.wait<=0){w.face=null;w.points=false}}
     else if(w.lead){
       const L=w.lead;if(!L.on){w.lead=null;w.road=-1}else{
         const c=Math.cos(L.yaw),n=Math.sin(L.yaw),tx=L.x+c*w.side+n*w.back,tz=L.z-n*w.side+c*w.back,d=Math.hypot(tx-w.x,tz-w.z);
@@ -506,7 +506,14 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     const s=fixed.find(q=>q.id===id);
     if(s){if(!KEEPS_DOWN.has(s.clip))attended.set(id,{x,z,left:seconds,yaw:attended.get(id)?.yaw??s.yaw});return}
     if(urchins.attend(id,x,z,seconds))return;
-    const w=walkers.find(q=>q.on&&q.id===id);if(w){w.wait=seconds;w.face=Math.atan2(w.x-x,w.z-z);if(w.lead?.on)w.lead.wait=Math.max(w.lead.wait,seconds)}   // whoever they are out with waits too
+    const w=walkers.find(q=>q.on&&q.id===id);if(w){w.wait=seconds;w.face=Math.atan2(w.x-x,w.z-z);w.points=false;if(w.lead?.on)w.lead.wait=Math.max(w.lead.wait,seconds)}   // whoever they are out with waits too
+  }
+  // somebody turns to (x,z) and points that way; false for those who keep their seat, or are moved about by something else
+  function show(id,x,z,seconds=3){
+    const s=fixed.find(q=>q.id===id);if(s){if(KEEPS_DOWN.has(s.clip))return false;attend(id,x,z,seconds);attended.get(id).clip='point';return true}
+    if(urchins.attend(id,x,z,seconds,'point'))return true;
+    const met=[...actors].find(a=>a.on&&a.id===id&&id.startsWith('job:'));if(met){met.points={x,z,left:seconds,yaw:met.points?.yaw??met.yaw};return true}
+    const w=walkers.find(q=>q.on&&q.id===id);if(!w)return false;attend(id,x,z,seconds);return w.points=true;
   }
   // somebody was kind to this one: street children run off with it, whooping
   const glad=id=>urchins.glad(id);
@@ -607,7 +614,8 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
       put(b,x,y,z,yaw,clip,f,scale,o.tint,v);people++};
     urchins.update(dt,eye,{dark:night()||hour===1,halt,leapt,first});
     for(const a of actors){if(!a.on||Math.hypot(a.x-eye.x,a.z-eye.z)>R*1.2)continue;
-      a.y=ground(a.x,a.z)+a.lift;const c=a.clip,moving=c==='walk'||c==='run'||c==='skip';if(moving)a.far+=a.speed*dt;
+      a.y=ground(a.x,a.z)+a.lift;const p=a.points;if(p){p.left-=dt;turnTo(a,p.left>0?Math.atan2(a.x-p.x,a.z-p.z):p.yaw,dt*5);if(p.left<-0.8)a.points=null}
+      const c=p?.left>0?'point':a.clip,moving=c==='walk'||c==='run'||c==='skip';if(moving)a.far+=a.speed*dt;
       person(a,a.x,a.y,a.z,a.yaw,c,c==='walk'?a.far*20/1.35:c==='run'?a.far*12/1.1:workFrame(FRAMES[c]?c:'stand',a.seed,a.at??t))}
     // in the total dark everybody stops and looks up at it
     const az=(W?.state?.sun?.az??0)*Math.PI/180,sunYaw=Math.atan2(-Math.sin(az),Math.cos(az)),up=o=>(o.seed??o.tint??0)%1<0.35?'point':'stand';
@@ -677,6 +685,6 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   }
   const addTo=(scene,shadowScene)=>{scene.add(group);shadowScene?.add(shadowGroup)};
   function dispose(){group.traverse(o=>{if(o.isInstancedMesh)o.dispose()});herd.dispose();urchins.dispose();P.herd=P.fauna=null;actors.clear();borrowed.clear();attended.clear();crowd.dispose();group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
-  const api={standing,group,shadowGroup,casters:crowd.casters,addTo,warm,update,seen,roofed,actor,near:nearby,lookOf,seedOf,retire,borrow,attend,glad,personOf:null,dispose,stats,crowd,guests,lists:{walkers,fixed,beasts:herd.beasts,padys,tides,guards:squadMen,hits},streets,herd,urchins,pady,fauna,onTheft:null,zone:null};   // zone: {x,z,r} kept clear (events)
+  const api={standing,group,shadowGroup,casters:crowd.casters,addTo,warm,update,seen,roofed,actor,near:nearby,lookOf,seedOf,retire,borrow,attend,show,glad,personOf:null,dispose,stats,crowd,guests,lists:{walkers,fixed,beasts:herd.beasts,padys,tides,guards:squadMen,hits},streets,herd,urchins,pady,fauna,onTheft:null,zone:null};   // zone: {x,z,r} kept clear (events)
   return api;
 }
