@@ -40,7 +40,8 @@ export function createGado({P,W,materials=null,quality='high'}){
   function next(K,cat){
     n++;const E=K?.who?.('ezonai'),e=E&&K.up(E)&&Math.hypot(E.x,E.z)<SAND?E:null,near=!!e&&(n%2===1);
     if(!K){const a=n*2.1;return n%3===0?{k:'rim',a,to:()=>({x:Math.cos(a+2.6)*30,z:Math.sin(a+2.6)*30,y:4}),fov:46,s:8}:n%3===1?{k:'rim',a,to:()=>({x:0,z:0,y:6}),fov:58,s:9}:{k:'low',a,r:30,h:2.4,to:()=>({x:Math.cos(a+Math.PI)*46,z:Math.sin(a+Math.PI)*46,y:7}),fov:50,s:8}}
-    if(near){const side=n%4===1?1:-1,wide=e.state==='ride';return {k:'by',of:()=>e,side,d:wide?9:cat?7.2:6.2,h:wide?3.2:2.0,to:()=>({x:e.x,z:e.z,y:wide?2.0:1.25}),fov:wide?46:40,s:cat?4.2:5}}
+    if(near){const side=n%4===1?1:-1,wide=e.state==='ride';   // (over the shields, while there is a wall of them)
+      return {k:'by',of:()=>e,side,d:wide?9:cat?7.2:6.2,h:wide?3.2:K.tale<5?3.9:2.0,to:()=>({x:e.x,z:e.z,y:wide?2.0:1.25}),fov:wide?46:40,s:cat?4.2:5}}
     if(cat&&n%4===2)return {k:'by',of:()=>cat,side:1,d:8,h:2.4,to:()=>({x:cat.x,z:cat.z,y:0.9}),fov:40,s:4.5};
     const m=mid(K),a=Math.atan2(m.z,m.x)+(n%4===0?0.9:-0.7);return n%4===0?{k:'rim',a:a+Math.PI*0.86,to:()=>{const q=mid(K);return {...q,y:1}},fov:24,s:6}:{k:'rim',a,to:()=>{const q=mid(K);return {...q,y:1}},fov:44,s:5.5};
   }

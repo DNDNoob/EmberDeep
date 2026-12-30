@@ -268,7 +268,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       if(run)fight(dt);away(dt);
       if(glass){glass.near(near<110);const K=run?.K,c=K?.B?.at(-1);glass.update(dt,{on:near<95&&lounge.inside(me),K:K&&K.t>(K.start??-40)?K:null,cat:c&&c.st!=='under'&&c.st!=='dead'?c:null});
         // whoever the scope is close to is drawn as if one stood there
-        if(run&&(glass.on||scoped)){scoped=glass.on;const e=glass.cam?.position;for(const g of run.draw)if(g)g.near=scoped&&e&&g.on?Math.min(1,(Math.hypot(g.x-e.x,g.z-e.z)+3)/Math.max(1,Math.hypot(g.x-me.x,g.z-me.z))):1}}
+        if(run&&(glass.on||scoped)){scoped=glass.on;const e=glass.cam?.position;for(const g of run.draw)if(g){const d=scoped&&e&&g.on?Math.hypot(g.x-e.x,g.z-e.z):99;g.near=d<13?Math.min(1,(d+3)/Math.max(1,Math.hypot(g.x-me.x,g.z-me.z))):1}}}
       // the ways onto the sand: Tega's is open for its own while they file in, and for anybody shut in with nothing to fight
       const T=A.bars[TEGA*2],stuck=!run&&!me_.out&&A.onSand(me.x,me.z,me.y)&&!aloft,[mx,mz]=A.world(SAND,T.a),in_=!!my&&!!run&&run.K.t<0;T.shut(!(in_||stuck));if(!run)things?.bars(stuck&&Math.hypot(me.x-mx,me.z-mz)<16?1:0,TEGA*2);
       things?.plug(!(H&&Math.hypot(me.x-H.x,me.z-H.z)<52&&(A.onSand(me.x,me.z,me.y)||inside())));
