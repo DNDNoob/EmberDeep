@@ -2,17 +2,18 @@
 //   storeGround(kit,store)            the whole ground floor: front with its openings and sign, walls, floor, ceiling, what stands outside.
 //                                     World coordinates, so call it with the kit's transform at identity (houses.js merges it into the chunk).
 //   yield* storeFurniture(kit,store)  counter, shelves, goods, hearth, tables, lamps: streamed near the player (aritor/interiors.js)
-//   tradeSign(kit,trade,size)         the picture on a shop's sign, facing -z, centered
 // Indoor faces carry mt.w = 2*room + shade: material.js lights them by their own room's lamps and keeps the street's light off them.
 import {Kit,MAT,catalogMesh} from './aritor-kit.js';
 import {storePlan,storeTop,roomId,WALL_T,TRADES} from '../aritor/stores.js';
 import {lotLook} from '../aritor/material.js';
 import {PALETTE} from '../aritor/config.js';
 import {mulberry32} from '../lib/rng.js';
-import {signFace,signRect,TAVERNS} from '../aritor/signs.js';
+import {hangKey,TAVERNS} from '../aritor/signs.js';
+import {HANG} from '../aritor/street-signs.js';
+import {hangingSign,hangDrop} from './aritor-signs.js';
 import {helmet} from './aritor-props.js';
 import {thing} from './aritor-housewares.js';
-import {FIT,barberChair,mirrorUnit,washStand,towelRail,hairClippings,barberPole,shelfThing,combAndShears} from './aritor-barber.js';
+import {FIT,barberChair,mirrorUnit,washStand,towelRail,hairClippings,barberPole,shelfThing} from './aritor-barber.js';
 import {clamp,TAU,lerp} from '../lib/math.js';
 
 const T=WALL_T;
@@ -87,34 +88,6 @@ function row(B,trade,R,x0,x1,y,z,step=0.34,s=1){for(let x=x0+step/2;x<x1-step*0.
 export function tankard(B,x,y,z){B.wood(WOODS[3]).cyl(x,y,z,0.055,0.06,0.15,7);B.iron().ring(x+0.075,y+0.08,z,0.035,0.009,7);B.paint(CREAM).ball(x,y+0.155,z,0.052,0.025,0.052,6,3)}
 export function barrel(B,x,y,z,r=0.36,h=0.9){B.wood(WOODS[1]).turned(x,y,z,[[r*0.8,0],[r,h*0.33],[r*1.02,h*0.55],[r*0.8,h]],9);B.k.disc(x,y+h-0.02,z,r*0.8,9);B.iron();for(const q of [0.18,0.78])B.cyl(x,y+h*q,z,r*0.99,r*0.99,0.045,9,false)}
 
-// ---- the pictures on signs: drawn facing -z, centered at the origin, s across ----
-export function tradeSign(k,trade,s=1,B=brush(k,{seed:0.3,x:0,z:0},false)){
-  const R=mulberry32(5),tri=(a,b,c)=>k3(B,a,b,c),Z=-0.02*s;
-  switch(trade){
-    case 'baker':{B.paint([0.75,0.40,0.08]);const P=[];for(let i=0;i<=26;i++){const a=i/26*TAU*1+Math.PI/2;P.push([Math.sin(a*1)*0.42*s*(1),Math.cos(a)*0.3*s+Math.abs(Math.sin(a))*0.07*s,Z])}B.rod(P,0.085*s,6);B.rod([[-0.28*s,-0.18*s,Z],[0.1*s,0.2*s,Z-0.04*s]],0.07*s,6);B.rod([[0.28*s,-0.18*s,Z],[-0.1*s,0.2*s,Z-0.04*s]],0.07*s,6);break}
-    case 'butcher':B.paint([0.62,0.12,0.09]).ball(-0.08*s,0,Z,0.34*s,0.26*s,0.07*s,12,8);B.paint([0.8,0.55,0.45]).ball(-0.08*s,0,Z-0.05*s,0.15*s,0.11*s,0.03*s);B.paint(CREAM).rod([[0.2*s,0.08*s,Z],[0.42*s,0.2*s,Z]],0.06*s,6);B.ball(0.45*s,0.25*s,Z,0.08*s).ball(0.48*s,0.17*s,Z,0.08*s);break;
-    case 'fish':B.m(MAT.WIVER,[0.55,0.75,0.9]).ball(-0.08*s,0,Z,0.36*s,0.2*s,0.06*s,12,8);tri([0.22*s,0,Z],[0.5*s,0.22*s,Z],[0.5*s,-0.22*s,Z]);tri([-0.12*s,0.17*s,Z],[0.1*s,0.34*s,Z],[0.14*s,0.14*s,Z]);B.paint(BLACK).ball(-0.28*s,0.05*s,Z-0.06*s,0.045*s);break;
-    case 'cloth':for(const [x,y,c] of [[-0.2,-0.17,RED],[0.2,-0.17,BLUE],[0,0.17,GOLD]]){B.cloth(c).k.tube([[x*s,y*s,0.03*s],[x*s,y*s,-0.1*s]],0.18*s,{seg:12});B.paint(CREAM).ring(x*s,y*s,-0.105*s,0.09*s,0.018*s)}break;
-    case 'potter':B.paint([0.68,0.26,0.09]).turned(0,-0.42*s,Z,[[0.14*s,0],[0.33*s,0.28*s],[0.27*s,0.5*s],[0.12*s,0.62*s],[0.13*s,0.76*s],[0.19*s,0.82*s],[0.001,0.82*s]],12);B.rod([[0.14*s,0.3*s,Z],[0.4*s,0.24*s,Z],[0.41*s,0.02*s,Z],[0.3*s,-0.06*s,Z]],0.045*s,6);B.paint(CREAM).cyl(0,-0.13*s,Z,0.33*s,0.32*s,0.07*s,12,false);break;
-    case 'books':B.paint(RED);for(const q of [-1,1]){tri([0,-0.28*s,Z],[q*0.48*s,-0.16*s,Z],[q*0.48*s,0.32*s,Z]);tri([0,-0.28*s,Z],[q*0.48*s,0.32*s,Z],[0,0.2*s,Z])}
-      B.paint([0.82,0.76,0.6]);for(const q of [-1,1]){tri([0,-0.2*s,Z-0.03],[q*0.42*s,-0.1*s,Z-0.03],[q*0.42*s,0.3*s,Z-0.03]);tri([0,-0.2*s,Z-0.03],[q*0.42*s,0.3*s,Z-0.03],[0,0.2*s,Z-0.03])}B.paint(IRON).rod([[0,-0.22*s,Z-0.05],[0,0.2*s,Z-0.05]],0.015*s);break;
-    case 'smith':B.m(MAT.WIVER,[0.55,0.6,0.68]).box(-0.2*s,0.05*s,-0.09*s,0.42*s,0.27*s,0.03*s);tri([-0.2*s,0.27*s,-0.09*s],[-0.48*s,0.22*s,-0.04*s],[-0.2*s,0.08*s,-0.09*s]);B.box(-0.07*s,-0.2*s,-0.07*s,0.22*s,0.05*s,0.02*s).box(-0.25*s,-0.36*s,-0.09*s,0.4*s,-0.2*s,0.03*s);break;
-    case 'lanterns':B.gold().box(-0.26*s,-0.34*s,-0.1*s,0.26*s,-0.27*s,0.05*s);B.glow([1,0.3,0.1]).box(-0.19*s,-0.27*s,-0.08*s,0.19*s,0.2*s,0.03*s);B.gold();for(const x of [-0.19,0,0.19])B.box((x-0.02)*s,-0.27*s,-0.1*s,(x+0.02)*s,0.2*s,-0.07*s);tri([-0.32*s,0.2*s,-0.09*s],[0.32*s,0.2*s,-0.09*s],[0,0.42*s,-0.05*s]);B.ring(0,0.47*s,-0.05*s,0.06*s,0.015*s);break;
-    case 'apothecary':B.paint([0.10,0.55,0.32]).turned(0,-0.36*s,Z,[[0.18*s,0],[0.12*s,0.09*s],[0.33*s,0.3*s],[0.39*s,0.48*s],[0.34*s,0.48*s],[0.001,0.4*s]],12);B.paint(CREAM).rod([[0.02*s,0.02*s,Z],[0.3*s,0.4*s,Z]],0.06*s,7);B.ball(0.32*s,0.43*s,Z,0.095*s);break;
-    case 'wine':B.paint([0.30,0.05,0.42]);for(const [x,y] of [[-0.18,0.1],[0,0.1],[0.18,0.1],[-0.09,-0.06],[0.09,-0.06],[0,-0.22]])B.ball(x*s,y*s,Z,0.11*s,0.11*s,0.09*s);B.paint([0.12,0.42,0.08]);tri([0,0.2*s,Z],[0.34*s,0.42*s,Z],[0.06*s,0.44*s,Z]);tri([0,0.2*s,Z],[-0.28*s,0.34*s,Z],[-0.02*s,0.42*s,Z]);break;
-    case 'jewels':B.m(MAT.FADDRAS,[0.15,0.55,1.0],-1.6).turned(0,-0.1*s,Z,[[0.001,-0.32*s],[0.34*s,0.12*s],[0.2*s,0.3*s],[0.001,0.31*s]],6);B.gold().ring(0,-0.22*s,Z-0.02,0.2*s,0.035*s,16);break;
-    case 'armor':B.paint([0.55,0.04,0.04]);{const P=[[-0.36,0.34],[0.36,0.34],[0.34,-0.02],[0,-0.44],[-0.34,-0.02]].map(([x,y])=>[x*s,y*s,Z-0.02]);for(let i=1;i<4;i++)tri(P[0],P[i],P[i+1]);B.gold().rod([...P,P[0]],0.04*s,5);B.box(-0.045*s,-0.3*s,Z-0.05,0.045*s,0.32*s,Z-0.02).box(-0.32*s,0.04*s,Z-0.05,0.32*s,0.12*s,Z-0.02)}break;
-    case 'rope':B.cloth([0.62,0.45,0.18]);for(const r of [0.38,0.27,0.16])B.ring(0,0,Z,r*s,0.055*s,20);B.rod([[0.38*s,0,Z],[0.42*s,-0.25*s,Z],[0.28*s,-0.45*s,Z]],0.055*s,5);break;
-    case 'secondhand':B.wood([0.62,0.40,0.16],0.9);for(const x of [-0.22,0.18])B.box(x*s,-0.42*s,-0.07*s,(x+0.055)*s,x<0?0.44*s:-0.03*s,0);B.box(-0.22*s,-0.08*s,-0.09*s,0.3*s,0,0.01);for(const y of [0.16,0.34])B.box(-0.18*s,y*s,-0.06*s,-0.02*s,(y+0.07)*s,-0.01);B.paint([0.1,0.35,0.45]).turned(0.12*s,0,Z,[[0.08*s,0],[0.14*s,0.14*s],[0.06*s,0.26*s],[0.08*s,0.3*s]],9);break;
-    case 'barber':combAndShears(B,s);break;
-    // a sack tied at the neck, with a jar and a lantern before it
-    case 'general':B.cloth([0.66,0.52,0.30]).ball(-0.08*s,-0.12*s,Z,0.29*s,0.31*s,0.08*s,12,7);B.ball(-0.08*s,0.25*s,Z,0.13*s,0.09*s,0.06*s,9,5);B.cloth([0.34,0.20,0.08]).ring(-0.08*s,0.17*s,Z-0.02*s,0.09*s,0.03*s,10,true);
-      B.gold().box(0.17*s,-0.42*s,-0.1*s,0.41*s,-0.37*s,-0.02*s);B.glow([1,0.3,0.1]).box(0.2*s,-0.37*s,-0.09*s,0.38*s,-0.1*s,-0.03*s);B.gold();tri([0.15*s,-0.1*s,Z-0.05*s],[0.43*s,-0.1*s,Z-0.05*s],[0.29*s,0.04*s,Z-0.03*s]);break;
-    case 'flowers':B.paint([0.85,0.20,0.34]);for(let i=0;i<6;i++){const a=i/6*TAU;B.ball(Math.cos(a)*0.22*s,0.08*s+Math.sin(a)*0.22*s,Z,0.15*s,0.15*s,0.05*s)}B.paint([0.9,0.62,0.05]).ball(0,0.08*s,Z-0.05*s,0.12*s);B.paint([0.10,0.40,0.08]).rod([[0,-0.2*s,Z],[0.04*s,-0.48*s,Z]],0.04*s);tri([0.02*s,-0.38*s,Z],[0.3*s,-0.3*s,Z],[0.18*s,-0.44*s,Z]);break;
-    default:B.wood([0.55,0.32,0.11],0.95).cyl(-0.05*s,-0.36*s,Z,0.24*s,0.27*s,0.6*s,11);B.iron();for(const y of [-0.26,0.12])B.cyl(-0.05*s,y*s,Z,0.268*s,0.272*s,0.05*s,11,false);B.wood([0.55,0.32,0.11]).ring(0.27*s,-0.06*s,Z,0.15*s,0.042*s,12);B.paint([0.85,0.80,0.68]);for(const [x,y,r] of [[-0.2,0.27,0.11],[-0.03,0.31,0.13],[0.13,0.26,0.1]])B.ball(x*s,y*s,Z,r*s,r*s*0.8,r*s);
-  }
-}
-
 // ---- the ground floor ----
 export function storeGround(k,store){
   const P=storePlan(store),{hw,hd,ix,iz,H,doorX,doorW,windows,sill,head,tav}=P,s=store,trade=tav?'tavern':s.trade,look=TRADE[trade]||TRADE.tavern;
@@ -185,19 +158,9 @@ export function storeGround(k,store){
       k.quad(Bq,A,D,C);k.quad(A,Bq,C,D);k3(out,D,C,[(x0+x1)/2,y-0.55,-hd-0.83])}
     out.iron();for(const x of [a-0.1,b+0.1])out.rod([[x,y-0.75,-hd-0.02],[x,y-0.35,-hd-0.8]],0.016);
   }
-  // the name over the door, clear above the awnings and under the floor above (signs.js; taverns bring their little picture)
-  const key=s.sign||(tav?'t0':'s.'+trade),aspect=signRect(key).aspect;
-  {const low=f+2.62;let bh=tav?0.56:0.48,bw=bh*aspect;   // it may stand a little over the string course
-    if(bw>hw*2-0.8){bw=hw*2-0.8;bh=bw/aspect}
-    const x=clamp(doorX,-hw+bw/2+0.4,hw-bw/2-0.4),y=low+bh/2;
-    out.wood(WOODS[2],0.9).box(x-bw/2-0.05,low-0.02,-hd-0.14,x+bw/2+0.05,low+bh+0.02,-hd);out.paint(paint,1).box(x-bw/2-0.09,low+bh+0.01,-hd-0.18,x+bw/2+0.09,low+bh+0.06,-hd);
-    signFace(k,key,x,y,-hd-0.152,bw,bh)}
-  // the hanging sign, seen along the street: the picture, out at the end of the front where no awning reaches
-  {const side=doorX>0?-1:1,x=side*(hw-0.17),y=f+2.72;
-    out.iron().box(x-0.025,y+0.46,-hd-1.15,x+0.025,y+0.51,-hd);out.rod([[x,y+0.02,-hd-0.02],[x,y+0.46,-hd-0.55]],0.02);
-    for(const q of [0.3,0.98])out.rod([[x,y+0.33,-hd-q],[x,y+0.46,-hd-q]],0.012);
-    out.paint(paint,0.95).box(x-0.035,y-0.42,-hd-1.08,x+0.035,y+0.34,-hd-0.2);if(!tav)out.paint([0.75,0.66,0.46],1).box(x-0.045,y-0.35,-hd-1.01,x+0.045,y+0.27,-hd-0.27);
-    for(const d of [1,-1]){k.push({x:x+d*0.055,y:y-0.04,z:-hd-0.64,yaw:-d*Math.PI/2});if(tav)signFace(k,key,0,0,0,0.7,0.7,{pic:true});else tradeSign(k,trade,0.6,out);k.pop()}}
+  // the hanging sign, seen along the street (street-signs.js says where along the front it has room)
+  {const at=s.hang||{x:(doorX>0?-1:1)*(hw-0.2),w:tav?HANG.tavern:HANG.shop},k2=hangKey(s.sign||(tav?'t0':'s.'+trade));
+    k.push({x:at.x,y:f+HANG.clear+0.05+hangDrop(k2,at.w),z:-hd});hangingSign(k,k2,{w:at.w,lean:((s.seed*57.3)%1-0.5)*0.07,lamp:tav,seed:s.seed});k.pop()}
   // lanterns by the door
   for(const q of tav?[-1,1]:[doorX>0?1:-1]){const x=doorX+q*(doorW/2+0.24),y=f+2.05;if(Math.abs(x)>hw-0.14)continue;out.iron().box(x-0.02,y+0.3,-hd-0.3,x+0.02,y+0.34,-hd).box(x-0.13,y+0.2,-hd-0.36,x+0.13,y+0.25,-hd-0.1);
     out.glow().at(x,y-0.1,-hd-0.23,0.18,0.3,0.18);out.iron().at(x,y-0.15,-hd-0.23,0.23,0.05,0.23)}

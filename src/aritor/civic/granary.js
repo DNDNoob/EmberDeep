@@ -4,7 +4,7 @@ import {kit,plaque,cone,hip,awning} from '../../assets/aritor-civic-kit.js';
 const PI=Math.PI,WALL=[0.40,0.31,0.18],DAY=[0.8,0.4,0,0.4,1,1],ON=[1,1,0.6,0.8,1,1];
 const p=(act,x,z,yaw,o)=>({act,x,z,yaw,who:'porter',chance:DAY,...o});
 export default {
-  id:'granary',name:'Grain Stores',size:[39,24],stone:[0.44,0.30,0.14],
+  id:'granary',hang:[[5.2,4.5,-6,'granary']],name:'Grain Stores',size:[39,24],stone:[0.44,0.30,0.14],
   blocks:[{x0:-12,x1:12,z0:-6,z1:10,h:7.6,roof:'flat'}],
   rooms:[
     {id:'scaleroom',x0:-11.4,x1:-5.6,z0:-5.4,z1:1.4,h:3.8,floor:'flag',see:'front',wall:WALL},

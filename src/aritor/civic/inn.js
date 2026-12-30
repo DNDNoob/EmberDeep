@@ -1,10 +1,10 @@
 // An inn inside the city gate: a common room, a kitchen, the stair up to four bedrooms under a timber gallery, and the stable yard beside.
-import {kit,plaque,hip,vine} from '../../assets/aritor-civic-kit.js';
+import {kit,hip,vine} from '../../assets/aritor-civic-kit.js';
 const PI=Math.PI,U=3.5,WALL=[0.50,0.40,0.24],EVE=[1,1,0.7,0.8,0.7,0.8],DAY=[0.9,0.7,0.2,0.5,1,1],SLEEP=[0,0.1,1,0.5,0,0.1],ALL=[1,1,1,1,1,1];
 const up=o=>({...o,lv:U}),room=(id,x0,x1,z0,z1,c)=>({id,x0,x1,z0,z1,y:U,h:3,floor:'plank',see:'front',wall:c});
 const bedroom=(x,z,s,c)=>[up({k:'table',x:x-s*2.6,z:z-1.7,w:1,d:0.7}),up({k:'thing',t:'jug',x:x-s*2.6,z:z-1.7,y:0.79}),up({k:'thing',t:'boots',x:x-s*1.4,z:z+1,y:0}),up({k:'bed',x,z,yaw:s>0?PI/2:-PI/2,c}),up({k:'washstand',x:x+s*0.2,z:z-2,yaw:s>0?PI/2:-PI/2}),up({k:'chest',x,z:z+2.6}),up({k:'stool',x:x-s*1.9,z}),up({k:'rug',x:x-s*2,z,w:1.8,d:2}),up({k:'thing',t:'candle',x,z:z+2.6,y:0.57}),up({k:'thing',t:'painting',x:x+s*0.99,z,yaw:s>0?PI/2:-PI/2,y:1.9})];
 export default {
-  id:'inn',name:'The Traveler Inn',size:[24,18],stone:[0.52,0.36,0.14],
+  id:'inn',hang:[[0.9,3.95,-9,'inn']],name:'The Traveler Inn',size:[24,18],stone:[0.52,0.36,0.14],
   blocks:[{x0:-12,x1:7,z0:-8,z1:7,h:6.8,roof:'flat'}],
   rooms:[
     {id:'common',x0:-11.4,x1:-3.6,z0:-7.4,z1:1,h:3.1,floor:'plank',see:'front',wall:WALL},
@@ -52,9 +52,6 @@ export default {
     if(lod>1)return;
     // the timber gallery over the front and the beams of the upper story
     B.wood(OAK);B.box(-12,3.3,-9,7,3.48,-8);for(let x=-11.8;x<=6.9;x+=2.35){B.rod([[x,2.6,-8],[x,3.3,-8.85]],0.07,5);B.box(x-0.06,3.5,-8.06,x+0.06,6.7,-7.98)}B.box(-12,4.45,-9,7,4.53,-8.92);if(!lod)for(let x=-12;x<=7;x+=0.32)B.box(x-0.025,3.48,-8.99,x+0.025,4.45,-8.94);B.box(-12,6.6,-8.1,7,6.74,-7.98);
-    // the hanging sign
-    B.iron().rod([[0.9,3.2,-9],[0.9,3.2,-10.1]],0.03,6);B.wood([0.20,0.11,0.05]).box(0.86,2.2,-10.05,0.94,3,-9.2);
-    k.push({x:0.85,y:2.6,z:-9.62,yaw:PI/2});plaque(X,0,0,0,'bed',0.38);k.pop();
     if(!lod){for(const x of [-2.4,0.4])X.lantern(x,2.6,-8.1);vine(X,-11.4,-8.05,2,5,[0.55,0.08,0.05],90);vine(X,6.4,-8.05,1.2,4,[0.4,0.1,0.45],50);
       for(const x of [-9.6,-5.6,4]){B.wood(OAK).box(x-0.7,0.78,-8.22,x+0.7,0.95,-8);for(let i=0;i<9;i++){B.m(10,[0.05,0.12,0.025]).ball(x-0.55+i*0.14,1.02,-8.14,0.1,0.09,0.08,5,3);if(i%2)B.paint([0.5,0.04,0.02]).ball(x-0.55+i*0.14,1.1,-8.18,0.045,0.045,0.045,5,3)}}}
   },

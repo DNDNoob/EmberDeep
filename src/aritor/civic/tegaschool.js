@@ -58,7 +58,7 @@ const FURN={
   basket:{size:[0.6,0.6,0],draw(B,it,H){H.thing(B,'basket',B.R,0,0,0,1.6)}},
 };
 export default {
-  id:'tegaschool',name:'Tega School',at:'tega',own:true,closed:true,yard:true,size:[56,36],stone:PLASTER,mat:0,
+  id:'tegaschool',hang:[[2.6,3.92,-18.3,'tega']],name:'Tega School',at:'tega',own:true,closed:true,yard:true,size:[56,36],stone:PLASTER,mat:0,
   blocks:[{x0:-28,x1:-16.4,z0:-18,z1:18,h:3.7,roof:'gable'},{x0:-16.4,x1:14,z0:10.6,z1:18,h:4.4,roof:'gable'},{x0:17,x1:28,z0:-18,z1:6,h:3.6,roof:'gable'}],
   rooms:[
     {id:'office',x0:-27.4,x1:-17,z0:-17.4,z1:-8,h:3.1,floor:'plank',see:'front',wall:[0.46,0.37,0.26]},
@@ -104,7 +104,7 @@ export default {
     const B=X.B,k=X.k;X.gateArch(0,-17.7,5.2,3.9);
     // spikes along the top of the wall, turned inward
     if(!lod){B.iron();for(let x=-15.6;x<16.6;x+=0.7)if(Math.abs(x)>3.6)B.rod([[x,3.15,-17.5],[x,3.55,-17.05]],0.022,4);for(let x=14.6;x<27.5;x+=0.7)B.rod([[x,3.15,17.5],[x,3.55,17.05]],0.022,4);for(let z=6.6;z<17.4;z+=0.7)B.rod([[27.5,3.15,z],[27.05,3.55,z]],0.022,4)}
-    if(lod<2){for(const x of [-13.5,-8,8,13.5])X.banner(x,2.95,-18.05,BLACK,CREAM);X.sign(0,4.9,-18.15,'tega');k.push({z:10.55});for(const x of [-14.2,-4,4.9,12.4])X.banner(x,3.7,0,BLACK,CREAM);k.pop()}
+    if(lod<2){for(const x of [-13.5,-8,8,13.5])X.banner(x,2.95,-18.05,BLACK,CREAM);k.push({z:10.55});for(const x of [-14.2,-4,4.9,12.4])X.banner(x,3.7,0,BLACK,CREAM);k.pop()}
     if(!lod){for(const [x,z] of [[-3.9,-17.1],[3.9,-17.1],[-3.9,10.2],[-16,-4],[16.6,-1]])X.lantern(x,2.7,z);X.chimney(-4.2,17.2,6.4);X.chimney(10.6,17.2,6.2);X.chimney(26.3,2.4,5.6)}
     skideramTree(k,TREE.x,TREE.z,lod);
   },

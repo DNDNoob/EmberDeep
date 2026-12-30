@@ -27,7 +27,7 @@ const tomb=(x,z,yaw,o)=>({k:'familytomb',x,z,yaw,out:true,name:family().toUpperC
 const TREES=CIVIC.find(c=>c.id==='cemetery').trees.map(([x,z])=>({k:'trunk',x,z,out:true}));   // (planted by plan.js, drawn with the city's trees)
 
 export default {
-  id:'cemetery',name:'Cemetery',size:[51,43],stone:LIME,mat:1,yard:true,
+  id:'cemetery',hang:[[2.86,3.5,-21.6,'cemetery',{w:0.86}]],name:'Cemetery',size:[51,43],stone:LIME,mat:1,yard:true,
   blocks:[
     {x0:-4.6,x1:4.6,z0:6,z1:21,h:5.0,roof:'gable',rise:3,tile:[3,[0.26,0.09,0.045]]},{x0:4.6,x1:8,z0:12.4,z1:21,h:3.1,roof:'flat'},
     {x0:-24.2,x1:-17,z0:-20,z1:-14,h:2.9,roof:'gable',rise:1.7,tile:[3,[0.27,0.10,0.05]]},

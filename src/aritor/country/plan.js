@@ -12,6 +12,7 @@ import {COAST,WOODS,SUMMITS,ROADS,VILLAGE} from './map.js';
 import {layEstate,layFarm,layVillage} from './sites.js';
 import {storePlan,storeTop,storeToWorld,layoutStores} from '../stores.js';
 import {spareTavern} from '../signs.js';
+import {hangStores} from '../street-signs.js';
 import {FLAG,KIND_NAMES} from '../plan.js';
 
 const {cell:C,nx:W,nz:H,x0:X0,z0:Z0}=LAND,EDGE=WORLD.x0,SOUTH=WORLD.z0+WORLD.size;
@@ -292,7 +293,7 @@ export async function addCountry(P,{tick=async()=>{}}={}){
       s.topY=storeTop(s);s.sign=kind==='tavern'?spareTavern(P.stores,'harbor'):'s.'+trade;return s});
     // nothing stands across a door, and nobody but the store's own people inside
     for(const s of made){const [x,z]=storeToWorld(s,storePlan(s).doorX,-s.d/2-1.4);add.props=add.props.filter(p=>p.kind==='spot'||Math.hypot(p.x-x,p.z-z)>2.4)}
-    const I=layoutStores(made,{heightAt:land});add.solids.push(...I.solids);add.decks.push(...I.decks);add.props.push(...I.spots);P.stores.push(...made);K.stores=made}
+    const I=layoutStores(made,{heightAt:land});add.solids.push(...I.solids);add.decks.push(...I.decks);add.props.push(...I.spots);hangStores(P,made,{LOT:L});P.stores.push(...made);K.stores=made}
   while(P.props.length<ALL_CHUNKS)P.props.push([]);
   for(const p of add.props){const c=chunkAt(p.x,p.z);if(c>=CITY_CHUNKS)P.props[c].push(p)}
   P.solids.push(...add.solids);P.decks.push(...add.decks);P.places.push(...add.places);(P.garden||=[]).push(...add.garden);

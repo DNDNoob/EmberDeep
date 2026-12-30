@@ -5,7 +5,7 @@ import {PI,TAU,DAY,SOME,FEW,RITE,WATCH,SWEEP,FURN,god,six,light,rose,door,S} fro
 const BLACK=[0.085,0.078,0.076],ASH=[0.15,0.135,0.125],RUST=[0.20,0.075,0.045],RED=[0.42,0.022,0.018];
 
 export default {
-  id:'temple-kalon',god:'kalon',name:'Temple of Kalon',size:[21,27.4],stone:BLACK,
+  id:'temple-kalon',hang:[[2.5,4.4,-12.6,'temple.kalon']],god:'kalon',name:'Temple of Kalon',size:[21,27.4],stone:BLACK,
   blocks:[{x0:-5.8,x1:5.8,z0:-8.8,z1:12.8,h:10.4,roof:'flat'},{x0:-9.8,x1:-5.8,z0:-6.4,z1:12.8,h:4.1,roof:'flat'},{x0:5.8,x1:9.8,z0:-6.4,z1:12.8,h:4.1,roof:'flat'},{x0:-3.2,x1:3.2,z0:-12.6,z1:-8.8,h:5,roof:'flat'}],
   rooms:[
     {id:'hall',x0:-5,x1:5,z0:-8.2,z1:12.2,h:6.7,vault:3.2,bare:{mat:1,color:[0.10,0.085,0.08]},ribs:[-4.8,-0.6,3.6,7.8],pier:[0.09,0.08,0.078],verse:false,floor:'flag',see:'front',wall:ASH,wmat:1,still:true},

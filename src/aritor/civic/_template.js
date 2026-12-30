@@ -20,5 +20,5 @@ export default {
   // people: act is one of life.js's; who a kind of person; chance by the hour [sunset,dusk,night,eclipse,midday,afternoon]
   spots:[{act:'stand',x:0,z:2,yaw:0,who:'keeper',chance:[1,1,0,1,1,1]}],
   lamps:[[0,3,0,1.2]],   // x, y, z, strength, 1 = a flame that flickers
-  exterior(X,lod){X.sign(0,3.6,-6,'shield')},
+  exterior(X,lod){X.hang(2.4,4.1,-6,'guard')},
 };

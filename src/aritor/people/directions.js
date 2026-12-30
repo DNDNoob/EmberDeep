@@ -10,6 +10,7 @@ import {toWorld} from '../plan.js';
 import {lotToWorld} from '../homes.js';
 import {GATE} from '../map.js';
 import {signName,districtLabels,buildings} from '../../journal/maps/aritor-facts.js';
+import {tellSign} from '../signs.js';
 
 const PACE=0.8,LONG=900,ACROSS=1300,LEGS=4,NEAR=22;
 const COUNT=[[10,'ten'],[20,'twenty'],[30,'thirty'],[40,'forty'],[50,'fifty'],[60,'sixty'],[80,'eighty'],[100,'a hundred'],[120,'a hundred and twenty'],[150,'a hundred and fifty'],[200,'two hundred'],[250,'two hundred and fifty'],[300,'three hundred'],[400,'four hundred'],
@@ -109,8 +110,8 @@ export function createDirections(P,{places,ways,village=null}){
     }
     return out;
   }
-  // the roads that have a plate with a name on them (signs.js)
-  const PLATES={ring:'ring',harbor:'c.harbor',middle:'c.middle',east:'c.east',sercie:'c.tower'},roadOf=g=>PLATES[g.road]?' along '+signName(PLATES[g.road]):'';
+  // the roads that have boards with a name on them (signs.js)
+  const roadOf=g=>{const n=g.road?signName(g.road==='ring'?'ring':'road.'+g.road):'';return n?' along '+n:''};
   const turn=(a,b)=>{const t=angle(a,b);return Math.abs(t)>2.2?(t<0?'double back to the left':'double back to the right'):Math.abs(t)<0.85?(t<0?'bear left':'bear right'):t<0?'turn left':'turn right'};
   let names=null;
   const inQuarter=(x,z)=>{let best='',d=420;for(const q of names??=P.lots?districtLabels(P):[]){const e=Math.hypot(q.x-x,q.z-z);if(e<d){d=e;best=q.name}}return best&&(best==='Old Town'?'in Old Town':best==='Southside'?'on the Southside':best==='Harbor'?'by the harbor':'in the '+best)};
@@ -133,6 +134,9 @@ export function createDirections(P,{places,ways,village=null}){
   }
   const named=found=>{const {want:w,site:s}=found,own=s.name&&(s.store?.kind==='tavern'||/,/.test(s.name)||/^the Temple/.test(s.name)||/Market$/.test(s.name))?s.name.split(',')[0]:'';return own&&!w.one?own.replace(/^The /,'the '):''};
 
+  // the picture that hangs over its door, for whoever cannot read the name (signs.js); where the board is not to be seen from, nothing
+  const HUNG=/^(?:restroom|bathhouse|healer|inn|guard|barracks|dungeon|mint|customs|embassy|granary|cemetery|playhouse|slavemarket|slavequarters)$/,signed=found=>{const {want:w,site:s}=found,god=/^the Temple of (\w+)/.exec(s.name||'')?.[1]?.toLowerCase();
+    return tellSign(s.store?s.store.sign:god?'temple.'+god:HUNG.test(w.key)?w.key:w.key==='scholars'?'scholarsguild':w.key==='smiths'?'smithsguild':w.key.startsWith('market:')?(w.key==='market:fish'?'fishmarket':w.key.replace('market:','m.')):'')};
   function tell(found,{who=null,me=null,voice='plain',curt=false,rng=Math.random}={}){
     const {want:w,site:s,way,from,out}=found,quarter=(x,z)=>w.key.startsWith('quarter:')?'':inQuarter(x,z),pick=l=>l[Math.floor(rng()*l.length)%l.length],own=named(found);
     const open=t=>t.replaceAll('{n}',w.one?w.the:w.a).replaceAll('{N}',cap(w.one?w.the.replace(/^the /,'The '):w.a)),plural=/s$/.test(w.the)&&!/['’]s$/.test(w.the)?'they are':'it is';
@@ -158,9 +162,10 @@ export function createDirections(P,{places,ways,village=null}){
       for(let i=1;i<Math.min(G.length,LEGS);i++){const m=corner(G[i-1]);bits.push(`${cap(turn(G[i-1],G[i]).replace('turn ',''))}${m?' at '+m.name:''}, ${paces(G[i].len).replace(' paces','')}`)}
       return say([hello,bits.join('. ')+'.',G.length>LEGS?'Then ask somebody else.':cap(there(found,G.at(-1)))+'.'],ahead);
     }
+    const look=signed(found),seek=look?pick([`Look for ${look} on the sign.`,`The sign has ${look} on it.`,`You will see ${look} on the sign.`]):'';
     const start=out?`Out of the door, ${k==='ahead'?'straight on':k==='behind'?'round behind the house':'to your '+k}, ${w0}`:k==='behind'?`Go the way behind you, ${w0}`:k==='ahead'?`Go on past me, ${w0}`:`Go to your ${k}, ${w0}`;
     const along=roadOf(first);
-    if(G.length===1)return say([hello,nearest,`${start}${along}, about ${paces(way.len)}. ${cap(plural)} ${there(found,first)}.`],ahead);
+    if(G.length===1)return say([hello,nearest,`${start}${along}, about ${paces(way.len)}. ${cap(plural)} ${there(found,first)}.`,seek],ahead);
     if(way.len>ACROSS){
       // the far side of the city: where it is, how to set out, and somebody nearer can say the rest
       const q=quarter(s.x,s.z),m=corner(first),c=ride(found);
@@ -175,7 +180,7 @@ export function createDirections(P,{places,ways,village=null}){
       const t=turn(G[i],G[i+1]);
       parts.push(m?pick([`Keep on${road} to ${m.name} and ${t} there.`,`Then it is ${paces(G[i].len)}${road} to ${m.name}, where you ${t}.`]):pick([`After about ${paces(G[i].len)}${road}, ${t}.`,`Go on ${paces(G[i].len)}${road} and ${t}.`]));
     }
-    if(G.length<=LEGS)parts.push(pick([`${cap(plural)} ${paces(G[last].len)} farther, ${there(found,G[last])}.`,`From there ${plural} ${paces(G[last].len)} on, ${there(found,G[last])}.`]));
+    if(G.length<=LEGS)parts.push(pick([`${cap(plural)} ${paces(G[last].len)} farther, ${there(found,G[last])}.`,`From there ${plural} ${paces(G[last].len)} on, ${there(found,G[last])}.`]),seek);
     else{const a=way.pts[G[last].a],q=quarter(s.x,s.z);parts.push(`From there ${plural} still ${paces(Math.max(way.len-walked,30))} ${wind(s.x-a.x,s.z-a.z)}${q?', '+q:''}. Ask again when you get that far.`)}
     return say([hello,nearest,...parts,ride(found)],ahead);
   }
