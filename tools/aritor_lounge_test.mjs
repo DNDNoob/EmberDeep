@@ -21,14 +21,14 @@ const every=Object.entries(LINES.lounge).flatMap(([k,v])=>k==='leaving'?[v]:k===
 const life={guests:new Set()},said=[],on=[];let stars=0;
 const glass={near(){},update(dt,o){on.push(o.on)},star(o){if(o)stars++;return false}},day=FIRST_DAY+2,me={x:0,y:0,z:0,yaw:0,fx:0,fz:-1,press:false,guard:false};
 const G=createGames({P,life,glass,say:t=>t&&said.push(t),load:()=>({v:1,fights:0,stood:0,best:0,debt:0,seen:FIRST_DAY}),letter:()=>FIRST_DAY+1});
-let t=day+0.41;const tick=(dt=1/20)=>{t+=dt/1800;G.update(dt,me,skyAtTime(t));me.press=false},at=(x,z)=>{const [X,Z]=H.world(x,z);Object.assign(me,{x:X,y:H.F,z:Z})};
+let t=day+0.389;const tick=(dt=1/20)=>{t+=dt/1800;G.update(dt,me,skyAtTime(t));me.press=false},at=(x,z)=>{const [X,Z]=H.world(x,z);Object.assign(me,{x:X,y:H.F,z:Z})};
 at(30,15.5);tick();assert.equal(on.at(-1),false,'nobody in the room, no picture');
 at(5,14);const look=(x,z)=>{const [X,Z]=H.world(x,z),d=Math.hypot(X-me.x,Z-me.z);me.fx=(X-me.x)/d;me.fz=(Z-me.z)/d};tick();assert.equal(on.at(-1),true);assert.ok(stars>0,'Aritea is asked for');
 for(const k of Object.keys(COMPANY))assert.ok(G.test.folk.get(k)?.on,k+' is there');
-for(let i=0;i<20*60;i++)tick();for(const [k,l] of LINES.lounge.before)assert.ok(said.includes(PEOPLE[k].name+': "'+l+'"'),l);
+for(let i=0;i<20*190&&!said.includes(PEOPLE.kalri.name+': "'+LINES.lounge.before.at(-1)[1]+'"');i++)tick();for(const [k,l] of LINES.lounge.before)assert.ok(said.includes(PEOPLE[k].name+': "'+l+'"'),l);
 at(-1.0,1.3);look(COMPANY.dantin[0],COMPANY.dantin[1]);tick();assert.match(G.label,/talk with (Dantin|Aritea)/);me.press=true;tick();assert.ok(G.used);
 at(1.2,3.4);t=day+0.4679;said.length=0;for(let i=0;i<40&&!G.state;i++)tick();assert.ok(G.state,'the horn');let left=0,gone=false,over=0;
-for(let i=0;i<20*230&&G.state&&!(G.state.over!==null&&G.state.t>G.state.over+34);i++){tick();over=G.state?.over??over;const k=G.test.folk.get('kalri');if(!k.on&&!gone){gone=true;left=G.state.t}}
+for(let i=0;i<20*300&&G.state&&!(G.state.over!==null&&G.state.t>G.state.over+34);i++){tick();over=G.state?.over??over;const k=G.test.folk.get('kalri');if(!k.on&&!gone){gone=true;left=G.state.t}}
 const order=['loop','cat','again','mad','eaten','done','head','same'].flatMap(k=>LINES.lounge[k].map(([w,l])=>PEOPLE[w].name+': "'+l+'"'));let n=-1;for(const l of order){const i=said.indexOf(l);assert.ok(i>n,'in its order: '+l);n=i}
 assert.ok(gone&&left<over,'he has gone before the end: '+left.toFixed(0));assert.ok(G.test.folk.get('vania').on);
 at(30,15.5);tick();assert.equal(on.at(-1),false,'and the picture stops');

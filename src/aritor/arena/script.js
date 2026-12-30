@@ -33,6 +33,36 @@ export function strengthOf(saved){
 }
 
 /* ---------- money (setil: 8 to the duoa, 64 to the gado) ---------- */
+// The morning of the first Kirodon under the seats, as the first chapter has it, for whoever is there to see it (games.js morning): lines, and between
+// them where people go ({go}), how, and what is done. Places are in the hall's own frame; `huska` is Ezonai before he has anybody's armor on.
+export const MORNING=[
+  {go:{huska:[-1.45,7.1]},face:{huska:'bookkeeper'}},
+  ['bookkeeper',"Please! Please, ask the master to spare me, I-I can't fight. I don't know how! I was a bookkeeper before all this!"],['huska',"I'm sorry, friend, but you know as well as I do, Fayodan wouldn't spare you."],
+  {go:{huska:[1.5,-0.7]},face:{huska:'rallien'}},{do:'rattle',wait:0.8},['huska',"Hey, you, wake up. I've got your weapon here."],{do:'rattle',wait:1.6},
+  {go:{huska:[0.7,14.9]},run:true,face:{huska:'fayodan'}},
+  ['huska','Master Fayodan.'],['fayodan','What is it, Ezonai?'],['huska','One of the radiatories, I think his name was Rallien, is very sick. I could barely skeeg his pulse off him.'],
+  ['fayodan',"Kalon's fire! That's stoning inconvenient. I was worried this would happen; he didn't look very good this morning."],['fayodan',"Well, let's have a look at him then."],
+  {go:{fayodan:[3.7,0.5],huska:[4.0,-1.25]},door:'open',face:{fayodan:'rallien',huska:'rallien'}},
+  ['fayodan','Come on, give me a hand turning him on his back, so we can have a proper look at him.'],{do:'turn',wait:1.4},
+  ['fayodan',"Stones! The plague's gotten to him. He could barely fight, but he'll probably be dead in a day at this rate if I don't pay twice his worth for one of the sercie healers to come down here."],
+  ['huska',"That'll take too long. The game will begin any minute. What are you going to do?"],{face:{fayodan:'huska',huska:'fayodan'},wait:1.6},
+  {do:'shove',wait:0.9},{go:{fayodan:[1.45,0.3]},run:true,door:'shut',face:{fayodan:'huska'}},{do:'bars',wait:0.6},
+  ['huska','Master, what are you doing?'],['fayodan',"I'm sorry lad, but there's just no way around it. You're a good kid, and you're quick on your feet. Who knows? Maybe you'll survive."],['fayodan','I had little more experience than you do now, when I was tossed into my first fight.'],
+  ['huska',"Master, please! I can't fight!"],['fayodan',"It's a stonin' shame lad. It really is. Here ya go."],{do:'sword',wait:0.5},{go:{fayodan:'home'},along:true},
+  ['teg','Don\'t worry kid, I will make sure to give you an honorable death!'],['teg','You see these marks? I\'ll let you guess what all sixty-eight of them mean.'],['vandian','Well, thank you Teg.'],['teg','Eh? For what?'],
+  ['vandian','Why, for giving me yet another insult in my rapidly growing arsenal from which to assault you with! I already knew you were ugly, now I know you are stupid, too! There are only sixty-seven scratches on your handle.'],['teg','Why, I\'ll kill you, you snake!'],
+  ['vandian','Come now, Teg. I really must advise that you leave such higher cognitive functions to those actually in possession of a brain. As for killing me, well, the day Teg the Clumsy can catch me, I\'ll gladly bend my neck.'],
+  ['vandian','Well, on second thought, maybe I\'ll lift it. I\'m afraid if I got any closer to your feet, the smell just might make me faint, and going into the afterlife unconscious would be so undignified, I really must protest.'],
+  {do:'slam',wait:0.8},['teg','I\'ll show you.'],['vandian','The name\'s Vandian, kid. Don\'t worry about Teg. He\'s all bark and no bite, on account of him missing several teeth that is.'],['teg','Why you imbecile! I\'m gonna kill you this time, Vandian. I—'],
+  ['barna','I\'m sure we\'ll all be grateful if we see the other side of this fight. Ezonai, right?'],['huska','Yes.'],
+  ['barna','I won\'t lie to you; it\'s going to be ugly out there. Your best chance for survival is to just stay out of combat. Don\'t engage anyone. If someone engages you, run in the opposite direction, and you might just survive.'],['huska','Thank you, Barna.'],
+  ['barna','Rallien\'s armor will no longer prevent him from entering into Gorah\'s Court, but it might keep you this side of eternity. Take it off and put it on. He looks to be about your size.'],{do:'armor',wait:3},
+  ['barna','The left vambrace is reinforced with iron. Do you feel the extra weight?'],['barna','Good. Now, if you must, raise your left arm to block a blow, you\'ll at least have a better chance that way than trying to block it with your sword, which will be little more than deadweight in your arms.'],
+  ['teg','It\'s pointless trying to help the boy. He\'ll be food for mighty warriors like me in a matter of minutes.'],['vandian','Cannibalism, Teg? Really? I had suspected there were some animals, particularly ugly ones, that is, in your lineage, but I hadn\'t anticipated they would be so close in your ancestry.'],
+  ['teg','Cannibalism? That\'s not what I… bah.'],['ezonai','Why are you helping me, Barna?'],['barna','You remind me of someone I once knew.'],
+  ['barna','Last thing. There might be some artificial hills in the Barbitseum this time. Stay away from them. People go for them because they think it will give them an advantage, but it only makes you a target.'],
+  ['barna','Stick to the edge of the arena, but not so far that your back gets pressed against a wall. And avoid getting too close to the Watch Tower, or else they might single you out for failing to engage in the fight.'],
+];
 // what is put up for each point, a little for having stood to the end, what the school keeps of it, and what the sercie asks for a night's healing
 export const PRIZE={point:14,stood:64},CUT=0.4,HEALING=56;
 export function settle(points,stood,cut=CUT){const all=points*PRIZE.point+(stood?PRIZE.stood:0),keeps=Math.round(all*cut);return {all,keeps,yours:all-keeps}}
@@ -49,6 +79,8 @@ export const PEOPLE={
   rystaff:{name:'The man with the Rystaff',seed:75,body:'brute',people:'spadillite',look:{wear:['Helm2'],scale:1.05,over:lin(0x2e2a28)},arm:'rystaff'},
   sangi:{name:'Sangi',seed:91,body:'fighter',people:'koshan',look:{beard:true,cloth:lin(0x33302e),second:lin(0x3a2c22),wear:['Vest','Guard']}},
   chosk:{name:'Chosk',seed:97,body:'fighter',people:'reshavi',look:{beard:false,cloth:lin(0x2c2a2c),second:lin(0x3a2c22),wear:['Vest','Helm2','Guard'],scale:1.03}},
+  huska:{name:'Ezonai',seed:33,body:'fighter',look:{hair:lin(0x5a2c16),beard:false,iris:'#5f9a58',scale:0.955,smile:0,wear:[],cloth:lin(0x6a6660)},face:{heavy:-0.8,jaw:-0.7,brow:-0.5}},
+  bookkeeper:{name:'The bookkeeper',seed:118,body:'carter',look:{beard:false,smile:0,scale:0.95}},
   rallien:{name:'Rallien',seed:82,body:'carter',look:{beard:false,smile:0,scale:0.96}},
   sercie:{name:'Sercie healer',seed:12,body:'sage',role:'sercie',spot:{x:-11.9,z:17.6,yaw:0.5}},
   aritea:{name:'Aritea',seed:7,body:'gown',role:'noble',look:{hair:lin(0xd9b36a),cloth:lin(0x7a1420),over:lin(0x7a1420),second:lin(0xe8dcc0),iris:'#8065a0',scale:0.95,smile:0.1,wear:['Jewels']},face:{heavy:-1,jaw:-0.8,brow:-0.7}},
@@ -63,26 +95,40 @@ export const NOBLE_SEATS=[['aritea',0.475],['vania',0.488],['dantin',0.501],['ye
 
 /* ---------- lines ---------- */
 export const LINES={
-  offer:["I am one short, and the horn sounds at midday. Take a weapon off my rack and stand for Tega. A share of the prize, less mine.","Black ring, twenty men. I need the twentieth. Can you hold a blade the right way round?"],
-  plain:["Kirodon at midday. Five schools, a hundred on the sand, and it stops when half of them are down. I have room on my line.","You again. The black ring has a gap in it."],
+  offer:["A Kirodon, at midday. A death battle. Five schools, a hundred men, and it goes on until half of them are dead or too injured to fight. I am one short. Take a weapon off my rack and stand for Tega. A share of the prize, less mine.","Black ring, twenty men. I need the twentieth. Can you hold a blade the right way round?"],
+  plain:["Kirodon at midday. Five schools, a hundred on the sand, and it goes on until half of them are dead or too injured to fight. I have room on my line.","You again. The black ring has a gap in it."],
   signed:["Good. Go to your cell and wait for the horn. When the doors go, walk out to the light.","Do not run from it all day. The men in the tower see everything."],
   noGame:["No Kirodon today. Come back in the morning of a game.","The sand is raked and the bars are down. There is nothing here for you today."],
   late:["You are too late for this one. Go up and watch."],
   absent:"Tega stood with nineteen today. Fayodan will not forget it.",
   won:["You stood to the end. Here is your share."],
   lost:["You owe the healer. I have already paid her out of your purse."],
+  mark:'The horn of the coward. The red light is on you, and whoever kills you gets triple the points. They are all coming, so stand and fight!',
+  // From here on, what the book has is word for word the book's (docs/aritor.md "The author's words"): chapters one and two.
   cells:{
-    barna:["First time? Then listen. Stay out of the fighting for as long as they let you.","Keep to the edge of the arena, but not so far that your back gets pressed against a wall.","Stay off the hills. A hill only makes you a target.","Block with the arm that has the iron on it. Keep the other one for the blade.","And stay away from the tower."],
-    ezonai:["I have never done this. Do you think it shows?","The boy over there is sick. Nobody has come for him.","Barna says to stay by the wall. But not against it. How far is that?"],
-    teg:["Sixty-eight. One scratch for every man. There is room on the handle for more.","Do not stand near me out there. I swing wide."],
-    vandian:["He says sixty-eight. I have counted. There are only sixty-seven scratches on your handle, Teg.","Smile when you walk out. They pay to see your face."],
-    rallien:["Leave me be. I cannot even stand up."],
+    barna:["I won't lie to you; it's going to be ugly out there. Your best chance for survival is to just stay out of combat.","Don't engage anyone. If someone engages you, run in the opposite direction, and you might just survive.",
+      "There might be some artificial hills in the Barbitseum this time. Stay away from them. People go for them because they think it will give them an advantage, but it only makes you a target.","Stick to the edge of the arena, but not so far that your back gets pressed against a wall.",
+      "And avoid getting too close to the Watch Tower, or else they might single you out for failing to engage in the fight."],
+    ezonai:["One way or another, I'm going to die.","It goes on until half of us are either dead or too injured to fight, and even then, there's always a chance a particularly demented game orchestrator will demand the fight continue.","I can't fight!"],
+    teg:["Don't worry kid, I will make sure to give you an honorable death!","You see these marks? I'll let you guess what all sixty-eight of them mean.","You'll be food for mighty warriors like me in a matter of minutes."],
+    vandian:["There are only sixty-seven scratches on his handle. I already knew he was ugly, now I know he is stupid, too!","Don't worry about Teg, kid. He's all bark and no bite, on account of him missing several teeth that is."],
+    bookkeeper:["Please, ask the master to spare me, I-I can't fight. I don't know how! I was a bookkeeper before all this!"],
     sercie:["Lie still. Half of what hurts will be gone by evening.","You will keep the arm. Tell your trainer he owes me for it."],
   },
-  // what the people in the box say, and when: t in seconds from the last horn, or an event of the fight
-  box:[{on:'horn1',who:'yetan',line:'Here they come! Black is Tega. My money is on black.'},{on:'mark',who:'vania',line:'The red light! He has been running from them. Oh, now he will have to fight.'},{on:'marked',who:'aritea',line:'He looks like just a boy!'},
-    {on:'hill',who:'dantin',line:'He is on a hill. That is a mistake.'},{on:'defies',who:'aritea',line:'They are from the same school. Why is he doing that?'},
-    {on:'over',who:'aritea',line:'Dantin, will you do me a favor and determine which school that boy fought for? This can\'t happen again.'}],
-  defies:'No man defies me and lives.',enough:'The horn is about to sound, Teg. Put it down.',after:'Watch yourselves.',
+  // what the people in the box say, and when: t in seconds from the last horn, or an event of the fight. One after another, till something happens
+  box:[{on:'horn1',say:[['yetan','Here they come! Black is Tega. My money is on black.']]},
+    {on:'horn3',say:[['aritea','I know that these games are supposed to be the highlight of Koshan social life, but must there always be such bloodshed?'],['yetan','But Princess, is it not for the bloodshed that the people watch the games?'],['aritea','Do you have entertainment such as this in Nandoora, Yetan?'],
+      ['yetan','Well, yes we have entertainment, but not quite of this nature.'],['aritea','Do your people enjoy watching that entertainment as well, Yetan?'],['yetan','Of course. You should see the turnout our Banji tournaments get!'],['aritea','Well then, it\'s quite clear that bloodshed doesn\'t determine how interesting a game can be.'],
+      ['dantin','I do agree though, I wish the fights could be done with less bloodshed.'],['vania','How would such a thing be achieved?'],['dantin','Oh, in any number of ways, really. Score points based on hits rather than blood, provide better armor to the radiatories, focus on games involving more strategy.']]},
+    {on:'cry',say:[['yetan','The games in and of themselves I see no issue with, but if there is fault to be found it is in the manner by which the warriors are selected. If they were all hardened, violent criminals, it would be one thing, but I have… heard that is not the case.'],
+      ['dantin','We are refined, or so we say, and yet we can\'t seem to part with the centuries old practices of our ancestors. Perhaps reform is in order.']]},
+    {on:'mark',say:[['aritea','What\'s going on? Someone is refusing to fight?'],['dantin','No, it looks like someone is running, trying to stay out of combat. He\'s actually doing a halfway decent job of it, by the looks of it too.'],['aritea','He looks like just a boy! He can\'t possibly know how to fight.'],
+      ['dantin','In hard times, the military has been known to press lads as young as fourteen into the military, Arisvan, but in this case I\'d have to agree. He looks very poorly trained.'],['aritea','I thought there were rules against this. There\'s a requirement that radiatories be trained in combat prior to entering the Barbitseum. They threw him in to be slaughtered!'],
+      ['yetan','In Nandoora, we have a saying Princess. Ya Toobah, Riah, Yakam: A law is only as useful as the measure by which it is enforced.']]},
+    {on:'hill',say:[['dantin','Ah, see there. Now he\'s effectively trapped himself. There\'s nowhere for him to run.']]},
+    {on:'no',say:[['aritea','They are from the same school. Why is he doing that?']]},
+    {on:'over',say:[['dantin','Well then, he\'ll live to fight another day.'],['aritea','Dantin, will you do me a favor and determine which school that boy fought for? This can\'t happen again.']]}],
+  // on the hill (kirodon.js), and what Ezonai thinks as he runs past somebody
+  no:'No!',howl:'Aaargh!',defies:'No man defies me and lives.',watch:'Watch yourselves.',keeper:'Was that the bookkeeper from before?',
   count:n=>n+' more, and it is over!',
 };
