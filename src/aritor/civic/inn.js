@@ -35,10 +35,11 @@ export default {
     up({k:'wardrobe',x:-7.6,z:-0.95}),up({k:'wardrobe',x:-7.6,z:6.05}),
     // the stable yard
     {k:'stall',x:9.4,z:5.2,w:4,d:2.6,out:true,solid:false},{k:'trough',x:11,z:1,yaw:PI/2,out:true},{k:'hay',x:10.8,z:-2,out:true},{k:'hay',x:8.4,z:5,out:true},{k:'barrel',x:7.6,z:-6.8,out:true},{k:'bench',x:-9.6,z:-8.6,w:2,out:true},{k:'barrel',x:-11.4,z:-8.6,out:true}],
+  words:{keeper:{role:'an innkeeper',work:'I keep the beds aired, the stew on and the door open.',lines:['Supper is whatever is in the pot. It is a good pot.','The water here runs through nimroot older than the house. Travelers always ask why it tastes sweet.','I feed the nimroot muddy water once a month, and it feeds the rest of us the other days.','Boots off on the stairs, please. The floors remember.','There is a bed, if you do not mind the horses talking.']}},
   spots:[
     {act:'drink',x:-8.6,z:-3.7,yaw:0,who:'carter',chance:EVE},{act:'drink',x:-7.4,z:-5.5,yaw:PI,who:'sailor',chance:EVE},{act:'sit',x:-7.4,z:-0.3,yaw:0,who:'townsman',chance:EVE},{act:'sit',x:-6.8,z:-2.1,yaw:PI,who:'vendor',chance:EVE},
-    {act:'keep',x:-9.4,z:3.9,yaw:PI/2,who:'keeper',chance:DAY},{act:'stand',x:-7,z:2.8,yaw:PI,who:'servant',chance:DAY},
-    {act:'stand',x:0.85,z:-5,yaw:PI/2,who:'keeper',chance:ALL},{act:'sit',x:3.1,z:-5,yaw:-PI/2,who:'noble',chance:EVE},{act:'sit',x:4.2,z:1.9,yaw:0,who:'elder',chance:DAY},
+    {act:'keep',x:-9.4,z:3.9,yaw:PI/2,who:'keeper',say:'keeper',chance:DAY},{act:'stand',x:-7,z:2.8,yaw:PI,who:'servant',chance:DAY},
+    {act:'stand',x:0.85,z:-5,yaw:PI/2,who:'keeper',say:'keeper',chance:ALL},{act:'sit',x:3.1,z:-5,yaw:-PI/2,who:'noble',chance:EVE},{act:'sit',x:4.2,z:1.9,yaw:0,who:'elder',chance:DAY},
     up({act:'lie',x:-10.3,z:-4.6,yaw:-PI/2,y:0.1,who:'carter',chance:SLEEP}),up({act:'lie',x:-10.3,z:2.6,yaw:-PI/2,y:0.1,who:'vendor',chance:SLEEP}),up({act:'lie',x:5.3,z:-4.6,yaw:PI/2,y:0.1,who:'sailor',chance:SLEEP}),up({act:'lie',x:5.3,z:2.6,yaw:PI/2,y:0.1,who:'townswoman',chance:SLEEP}),
     up({act:'sweep',x:-2.2,z:4.8,yaw:0,who:'servant',chance:DAY}),
     {act:'sweep',x:8.4,z:-1,yaw:0,who:'farmhand',chance:DAY,out:true}],

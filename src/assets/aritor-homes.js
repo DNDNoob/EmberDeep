@@ -6,6 +6,8 @@ import {Kit,MAT} from './aritor-kit.js';
 import {brush,ware,barrel,WOODS,IRON} from './aritor-interiors.js';
 import {thing,THINGS} from './aritor-housewares.js';
 import {homePlan,T} from '../aritor/homes.js';
+import {homeTap} from '../aritor/nimroot-rooms.js';
+import {roomRoot} from './aritor-nimroot.js';
 import {lotLook,DISTRICT_LOOK} from '../aritor/material.js';
 import {mulberry32} from '../lib/rng.js';
 import {clamp,TAU} from '../lib/math.js';
@@ -240,6 +242,7 @@ export function*homeModel(k,night,h){
     k.pop();yield;
   }
   B.shade=0.7;B.fine=false;
+  {const n=homeTap(p,h);if(n){roomRoot(B,n,h.seed);yield}}
   if(p.straw){for(let i=0;i<150;i++){const x=ra(x0+0.1,x1-0.1),z=ra(z0+0.1,z1-0.1),q=ra(0,TAU),L=ra(0.1,0.28);B.cloth(STRAW.map(v=>v*ra(0.6,1.2)));k.tri([x,0.012,z],[x+Math.cos(q)*L,0.014,z+Math.sin(q)*L],[x+0.03,0.012,z+0.02]);k.tri([x,0.012,z],[x+0.03,0.012,z+0.02],[x+Math.cos(q)*L,0.014,z+Math.sin(q)*L])}}
   // things hung from the beams, toward the back where the fire is
   for(const r of rooms){

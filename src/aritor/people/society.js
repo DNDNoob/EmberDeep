@@ -24,7 +24,7 @@ import {createWatch} from './watch.js';
 import {createChat} from './chat.js';
 import {createReplies} from './replies.js';
 import {suggest} from '../../conversation.js';
-import {createPassers,MARK} from './passers.js';
+import {createPassers,placeTalk,MARK} from './passers.js';
 import {PLACE_SIGNS} from '../signs.js';
 import {toWorld} from '../plan.js';
 import {chunkAt} from '../config.js';
@@ -366,6 +366,11 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     // those who ask say so, once each
     const poor=life.near(me.x,me.z,3.4).find(o=>(o.kind==='beggar'||o.kind==='urchin'&&life.urchins?.asks(o.id))&&!visit.alms.has(o.id)&&!visit.asked.has(o.id)&&facing(me,o)>0.3);
     if(poor){visit.asked.add(poor.id);remarkAt=t+REMARK_GAP*0.4;const L=lines.ASKING[poor.kind];tell('"'+L[Math.floor(rng()*L.length)]+'"');return}
+    // where a place has a talk of its own (passers.js placeTalk), somebody in it says a piece of it aloud, whoever is listening
+    if(P.civicAt?.(me.x,me.z)?.def.words&&rng()<0.5){
+      const said=life.near(me.x,me.z,5).map(o=>({o,L:!o.asleep&&placeTalk(P,o)})).filter(q=>q.L&&q.o.person!==remarked);
+      if(said.length){const {o,L}=said[Math.floor(rng()*said.length)];remarkAt=t+REMARK_GAP*0.6;remarked=o.person||passers.id(o);quote(remarked,L.lines[Math.floor(rng()*L.lines.length)]);return}
+    }
     const score=rep.score('crawler'),close=life.near(me.x,me.z,4).filter(o=>o.person&&has(people,o.person)&&o.person!==remarked&&facing(me,o)>0.4&&P.storeAt?.(o.x,o.z)===P.storeAt?.(me.x,me.z));
     if(!close.length)return;
     const chosen=rng(),welcome=fresh&&welcomes<2&&Math.abs(score)<10;

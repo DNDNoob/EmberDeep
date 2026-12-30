@@ -82,7 +82,7 @@ function lay(P,def,p){
     if(h&&it.solid!==false)solid(box(o.x,o.z,o.w,o.d),F+o.y+h,(it.lv??0)>=UPPER?F+it.lv:undefined);return o});
   // people
   const spot=(q,i)=>{const [x,z]=b.world(q.x,q.z),y=F+(q.out?-RISE:levelAt(def,q.x,q.z,q.lv))+(q.y||0);
-    const o={kind:'spot',act:q.act,x,y,z,yaw:p.yaw+(q.yaw||0),seed:(0.137+i*0.381+p.x*0.01)%1,who:q.who,as:q.as,chance:q.chance,civic:def.id};o.seed=Math.abs(o.seed);
+    const o={kind:'spot',act:q.act,say:q.say,x,y,z,yaw:p.yaw+(q.yaw||0),seed:(0.137+i*0.381+p.x*0.01)%1,who:q.who,as:q.as,chance:q.chance,civic:def.id};o.seed=Math.abs(o.seed);
     b.spots.push(o);const c=chunkAt(x,z);if(c>=0)P.props[c].push(o)};
   def.spots.forEach(spot);
   // seats nobody has taken
@@ -92,6 +92,8 @@ function lay(P,def,p){
     const [x,z]=b.world(lx,lz),o={x,z,y:F+it.y,seat:0.47,yaw:p.yaw+it.yaw,civic:def.id};b.seats.push(o);P.seats.push(o)}
   // and those the building itself offers: a tier of stone, a ledge
   for(const q of def.perches||[]){if(def.spots.some(s=>Math.hypot(s.x-q.x,s.z-q.z)<0.5))continue;const [x,z]=b.world(q.x,q.z),o={x,z,y:F+q.y,seat:q.seat??0.44,yaw:p.yaw+(q.yaw||0),civic:def.id};b.seats.push(o);P.seats.push(o)}
+  // where one can wash one's hands (room.js)
+  for(const q of def.basins||[]){const [x,z]=b.world(q.x,q.z);P.basins.push({x,z,y:F+q.y,r:q.r,civic:def.id})}
   // lamps out of doors, which light the ground as the street's lanterns do (places.js)
   for(const [x,y,z,k=1] of def.yardlamps||[]){const [wx,wz]=b.world(x,z);P.yardLamps.push([wx,F+y,wz,k])}
   // cells: the door's solid is in while it is shut
@@ -115,7 +117,7 @@ export const shutCell=(P,i)=>P.jail?.cells[i]?.shut();
 
 export function layoutCivic(P,defs=CIVIC_DEFS){
   if(P.civic)return P.civic;
-  P.seats||=[];P.yardLamps||=[];P.civic=[];
+  P.seats||=[];P.yardLamps||=[];P.basins=[];P.civic=[];
   for(const p of P.places)if(p.id==='civic'&&defs[p.site])P.civic.push(lay(P,defs[p.site],p));
   // the rooms inside the palace: its front is opened, and they stand on its own floor
   const pal=openFront(P);if(pal)for(const def of Object.values(HALL_DEFS)){const [x,z]=toWorld(pal.p,0,-7.5);P.civic.push(lay(P,def,{x,z,yaw:pal.p.yaw,y:pal.F-RISE,w:def.size[0]+2,d:def.size[1]+1}))}

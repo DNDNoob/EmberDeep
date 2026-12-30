@@ -43,11 +43,15 @@ export function layoutFerry(P){
     const p=[s.x+dx*STRAIGHT,s.z+dz*STRAIGHT],q=[b.x-b.dir[0]*STRAIGHT,b.z-b.dir[1]*STRAIGHT],l=Math.hypot(q[0]-p[0],q[1]-p[1]),n=Math.max(2,Math.round(l/11)),h=Math.min(320,l*0.5+30);
     for(let k=1;k<n;k++){const t=k/n,u=1-t,a=u*u*u,b1=3*u*u*t,c=3*u*t*t,d=t*t*t;raw.push([a*p[0]+b1*(p[0]+dx*h)+c*(q[0]-b.dir[0]*h)+d*q[0],a*p[1]+b1*(p[1]+dz*h)+c*(q[1]-b.dir[1]*h)+d*q[1],0])}}
   const crag=(x,z)=>Math.hypot(x-SERCIE.x,z-SERCIE.z),M=raw.length;
+  // which islands can push at a point: by squares of 128 m, each with every one that reaches it from where a point can get to in one round (its
+  // pushes are 8 m at most), in the islands' own order
+  const G=128,HOP=64,by=new Map(),NONE=[],hold=isles.map(I=>({x:I.x,z:I.z,m:I.r*1.03+30,edge:edges[I.n]}));
+  for(const q of hold)for(let i=Math.floor((q.x-q.m-HOP)/G);i<=Math.floor((q.x+q.m+HOP)/G);i++)for(let j=Math.floor((q.z-q.m-HOP)/G);j<=Math.floor((q.z+q.m+HOP)/G);j++){const k=i*4096+j;(by.get(k)||by.set(k,[]).get(k)).push(q)}
   for(let it=0;it<420;it++){
     for(let pass=0;pass<3;pass++)for(let i=pass%2;i<M;i+=1){const p=raw[i];if(p[2])continue;const a=raw[(i+M-1)%M],b=raw[(i+1)%M],a2=raw[(i+M-2)%M],b2=raw[(i+2)%M];p[0]=p[0]*0.4+(a[0]+b[0])*0.4-(a2[0]+b2[0])*0.1;p[1]=p[1]*0.4+(a[1]+b[1])*0.4-(a2[1]+b2[1])*0.1}
     if(it>395)continue;
-    for(const p of raw){if(p[2])continue;let x=p[0],z=p[1],near=1e9;for(const s of stops)near=Math.min(near,Math.hypot(s.x-x,s.z-z));const berth=clamp(OFF-1+(near-STRAIGHT)*0.25,OFF-1,30);
-      for(const I of isles){const dx=x-I.x,dz=z-I.z,m=I.r*1.03+30;if(dx>m||dx<-m||dz>m||dz<-m)continue;const d=Math.hypot(dx,dz)||1,o=edges[I.n](wrap(Math.atan2(dz,dx)))+berth;if(d<o){const k=Math.min(8,(o-d)*0.5);x+=dx/d*k;z+=dz/d*k}}
+    for(const p of raw){if(p[2])continue;let x=p[0],z=p[1],near=1e18,at=null;for(const s of stops){const a=s.x-x,b=s.z-z,q=a*a+b*b;if(q<near){near=q;at=s}}near=Math.hypot(at.x-x,at.z-z);const berth=clamp(OFF-1+(near-STRAIGHT)*0.25,OFF-1,30);
+      for(const {x:ix,z:iz,m,edge} of by.get(Math.floor(x/G)*4096+Math.floor(z/G))||NONE){const dx=x-ix,dz=z-iz;if(dx>m||dx<-m||dz>m||dz<-m)continue;const d=Math.hypot(dx,dz)||1,o=edge(wrap(Math.atan2(dz,dx)))+berth;if(d<o){const k=Math.min(8,(o-d)*0.5);x+=dx/d*k;z+=dz/d*k}}
       if(P.shoreAt(x,z)>-70){const gx=P.shoreAt(x+30,z)-P.shoreAt(x-30,z),gz=P.shoreAt(x,z+30)-P.shoreAt(x,z-30),g=Math.hypot(gx,gz)||1;x-=gx/g*5;z-=gz/g*5}
       const c=crag(x,z);if(c<230){x+=(x-SERCIE.x)/c*6;z+=(z-SERCIE.z)/c*6}p[0]=x;p[1]=z}}
   // even steps along it

@@ -32,6 +32,14 @@ export const WALKS={
   keeper:W('a shop hand|a tavern hand','I wipe tables, fetch and carry, and listen a good deal.','taverns'),
 };
 
+// what is talked of where they are: a civic building's own words (`def.words`: {servant,bench,wait} of {role?,work?,lines}), for somebody at one of its
+// spots, or null. Those who wait their turn (`say:'wait'`) have words of their own.
+export function placeTalk(P,o){
+  for(const b of P.civic||[]){if(!b.def.words||Math.hypot(b.x-o.x,b.z-o.z)>Math.max(16,b.w))continue;
+    const q=b.spots.find(q=>Math.hypot(q.x-o.x,q.z-o.z)<0.3);if(q)return b.def.words[q.say||(q.who==='servant'?'servant':'bench')]||null}
+  return null;
+}
+
 export function createPassers({P,book}){
   const people=book.people,by=new Map();   // life id -> {id,body}
   const taken=new Set(Object.values(people).map(p=>p.name)),banned=new Set(BANNED_NAMES);
@@ -54,7 +62,7 @@ export function createPassers({P,book}){
     else if(child){kind='child';faction='kids';role=pick(R,CHILD_ROLE)+' '+where;work='';pool=CHILD_WORDS}
     else if(office){kind=o.kind;faction=office.faction;role=office.role;work='';pool=office.pool}
     else if(R()<0.4)pool=ANYONE;
-    const as=o.as||{};if(as.role)role=as.role;if(as.work)work=as.work;
+    const here=o.as||child||kind==='guard'?null:placeTalk(P,o),as=o.as||here&&{role:here.role,work:here.work,details:[pick(R,here.lines)]}||{};if(as.role)role=as.role;if(as.work)work=as.work;
     return {name:as.name||name,short:as.short||short,role,...(as.about&&{about:as.about}),details:[...(as.details||[]),pick(R,pool).replaceAll('{n}',as.short||short)],traits:{talk:Math.max(2,trait(R)),tight:trait(R),memory:trait(R),wits:trait(R),charm:trait(R)},
       faction,base:Math.round(-6+R()*24),x:Math.round(o.x*10)/10,z:Math.round(o.z*10)/10,district,kind,...(work&&{work})};
   }

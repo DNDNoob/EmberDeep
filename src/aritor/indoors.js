@@ -1,6 +1,8 @@
 // What can be seen while the eye is inside a store or a home: the room round it, and the city only through the front's door and windows.
 // Everything else is left out of the color and lake passes (world.js), and people out there are not drawn (life.js). Shadows keep all their
 // casters, so nothing seen outside changes; the wider cascades just refresh in turn. Nothing is culled with the eye in or before the doorway.
+// A civic room marked see:'open' (the restrooms) is looked out of in more ways than one: each doorway, each window on any side and each opening of
+// the roof (rooms' `open`) is taken by itself.
 //   createIndoors({P,homes}) -> {update(eye) -> the gate or null}
 //   gate: person(x,y,z) · hide(cam,scene) -> the frustum for the land and lake · restore()
 import * as THREE from 'three';
@@ -10,9 +12,14 @@ import {homePlan} from './homes.js';
 const PAD=0.2,DEEP=0.3;   // openings are taken a little wide; this far inside the front face still counts as outside
 export function createIndoors({P,homes}){
   const V=()=>new THREE.Vector3(),planes=()=>new THREE.Frustum(...[0,1,2,3,4,5].map(()=>new THREE.Plane(V().set(0,1,0),1e9)));
-  const all=planes(),view=planes(),camF=new THREE.Frustum(),M=new THREE.Matrix4(),room=new THREE.Box3(),box=new THREE.Box3(),ball=new THREE.Sphere(),eye=V(),p=V(),mid=V(),q=[V(),V(),V(),V()],hidden=[];
-  let B=null,c=1,s=0;
+  const all=[planes()],view=[planes()],camF=new THREE.Frustum(),M=new THREE.Matrix4(),room=new THREE.Box3(),box=new THREE.Box3(),ball=new THREE.Sphere(),eye=V(),p=V(),mid=V(),q=[V(),V(),V(),V()],hidden=[];
+  let B=null,c=1,s=0,alls=1,views=0;
+  const meets=(L,n,f,o)=>{for(let i=0;i<n;i++)if(L[i][f](o))return true;return false};
   const world=(x,y,z,out)=>out.set(B.x+x*c+z*s,y,B.z-x*s+z*c);
+  // every way to look out of a building of open rooms: four corners, and which way is out (its own frame, y over the floor)
+  const gapsOf=def=>[...[...def.doors.map(d=>[d,0,d.h]),...def.windows.map(d=>[d,d.sill,d.head])].filter(([d])=>d.out).map(([d,a,b])=>{
+      const h=d.w/2+PAD,q=(t,y)=>d.axis==='x'?[d.x+t,y,d.z]:[d.x,y,d.z+t];a-=PAD;b+=PAD;return {q:[q(-h,a),q(h,a),q(h,b),q(-h,b)],n:[d.out[0],0,d.out[1]]}}),
+    ...def.rooms.flatMap(r=>(r.open||[]).map(o=>({q:[[o.x0,r.h,o.z0],[o.x1,r.h,o.z0],[o.x1,r.h,o.z1],[o.x0,r.h,o.z1]],n:[0,1,0]})))];
   // the building round the eye, its openings as [x0,x1,y0,y1] on the front face (lot frame)
   const find=e=>{
     let h=P.homeIn,o=null;
@@ -22,8 +29,9 @@ export function createIndoors({P,homes}){
       open:[[pl.doorX-pl.doorW/2,pl.doorX+pl.doorW/2,0,Math.min(2.5,pl.H-0.55)],...pl.windows.map(([a,b])=>[a,b,pl.sill,pl.head])]}}
     else if(h=P.civicAt?.(e.x,e.z,e.y)){
       // inside a civic room that shows nothing of the city, or only what is before its front (civic/)
-      const [x,z]=h.local(e.x,e.z),at=q=>h.def.rooms.find(r=>x>r.x0-q&&x<r.x1+q&&z>r.z0-q&&z<r.z1+q&&Math.abs(e.y-h.F-(r.y||0)-1.7)<(h.def.deep?9:1.3)),r=at(0)||h.def.deep&&(at(0.9)||h.def.rooms[0])||h.def.at&&at(0.7);
-      if(r&&r.see&&r.see!=='all'){const y=r.y||0,front=h.def.deep?-h.d/2:Math.min(...h.def.blocks.filter(b=>x>=b.x0&&x<=b.x1&&z>=b.z0&&z<=b.z1).map(b=>b.z0));
+      const [x,z]=h.local(e.x,e.z),at=q=>h.def.rooms.find(r=>x>r.x0-q&&x<r.x1+q&&z>r.z0-q&&z<r.z1+q&&Math.abs(e.y-h.F-(r.y||0)-1.7)<(h.def.deep?9:1.3)),r=at(0)||h.def.deep&&(at(0.9)||h.def.rooms[0])||h.def.at&&at(0.7)||h.def.rooms[0].see==='open'&&at(0.3);
+      if(r?.see==='open')o={o:h,x:h.x,z:h.z,y:h.F,high:r.h+0.6,yaw:h.yaw,front:-h.d/2,w:h.w,d:h.d,gaps:h.gaps||=gapsOf(h.def)};
+      else if(r&&r.see&&r.see!=='all'){const y=r.y||0,front=h.def.deep?-h.d/2:Math.min(...h.def.blocks.filter(b=>x>=b.x0&&x<=b.x1&&z>=b.z0&&z<=b.z1).map(b=>b.z0));
         o={o:h,x:h.x,z:h.z,y:h.F+y,high:h.def.deep?h.def.down+0.4:h.def.tall,yaw:h.yaw,front,w:h.w,d:h.d,open:r.see==='none'?[]:[...h.def.doors.map(d=>[d,0,d.h]),...h.def.windows.map(d=>[d,d.sill,d.head])].filter(([d])=>d.out&&Math.abs(d.z+d.out[1]*(d.t??0.6)/2-front)<0.3&&d.out[1]<0).map(([d,a,b])=>[d.x-d.w/2,d.x+d.w/2,(d.y||0)-y+a,(d.y||0)-y+b])}}
     }
     if(!o||Math.abs(e.y-o.y-1.6)>(o.high??2.2))return null;
@@ -37,6 +45,13 @@ export function createIndoors({P,homes}){
     for(let i=0;i<4;i++){const L=F.planes[i].setFromCoplanarPoints(eye,q[i],q[(i+1)&3]);if(L.distanceToPoint(mid)<0)L.negate()}
     F.planes[4].setFromNormalAndCoplanarPoint(p.set(-s,0,-c),world(0,0,B.front+DEEP,mid));
   };
+  // the same through one gap. An eye level with it, or past it, sees no edge to go by: then everything on its far side counts
+  const past=(F,{q:Q,n})=>{
+    for(let i=0;i<4;i++)world(Q[i][0],B.y+Q[i][1],Q[i][2],q[i]);mid.copy(q[0]).add(q[2]).multiplyScalar(0.5);p.set(n[0]*c+n[2]*s,n[1],-n[0]*s+n[2]*c);
+    const from=p.dot(mid)-p.dot(eye);F.planes[4].setFromNormalAndCoplanarPoint(p,mid);F.planes[4].constant+=DEEP;
+    for(let i=0;i<4;i++){const L=F.planes[i];if(from<0.12){L.normal.set(0,1,0);L.constant=1e9;continue}L.setFromCoplanarPoints(eye,q[i],q[(i+1)&3]);if(L.distanceToPoint(mid)<0)L.negate()}
+  };
+  const room4=(L,i)=>L[i]||(L[i]=planes());
   const union=L=>L.reduce((a,r)=>a?[Math.min(a[0],r[0]),Math.max(a[1],r[1]),Math.min(a[2],r[2]),Math.max(a[3],r[3])]:r.slice(),null);
   const drop=o=>{o.visible=false;hidden.push(o)};
   const sift=(o,open)=>{
@@ -48,22 +63,24 @@ export function createIndoors({P,homes}){
       if(!o.frustumCulled||o.isInstancedMesh){if(!open)drop(o)}
       else{
         const g=o.geometry;if(!g.boundingBox&&!g.isInstancedBufferGeometry)g.computeBoundingBox();
-        if(g.boundingBox){box.copy(g.boundingBox).applyMatrix4(o.matrixWorld);if(!box.intersectsBox(room)&&!(open&&view.intersectsBox(box)))drop(o)}
-        else if(g.boundingSphere){ball.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);if(!room.intersectsSphere(ball)&&!(open&&view.intersectsSphere(ball)))drop(o)}
+        if(g.boundingBox){box.copy(g.boundingBox).applyMatrix4(o.matrixWorld);if(!box.intersectsBox(room)&&!(open&&meets(view,views,'intersectsBox',box)))drop(o)}
+        else if(g.boundingSphere){ball.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);if(!room.intersectsSphere(ball)&&!(open&&meets(view,views,'intersectsSphere',ball)))drop(o)}
       }
     }
     for(let i=0;i<o.children.length;i++)sift(o.children[i],open);
   };
   const gate={
     // indoors, or seen through an opening, whichever way the eye is turned (with room to spare for arms, loads and shadows)
-    person(x,y,z){const dx=x-B.x,dz=z-B.z;if(B.o.def?.deep)return y<B.y+3;if(Math.abs(dx*c-dz*s)<B.w/2&&Math.abs(dx*s+dz*c)<B.d/2)return true;return all.intersectsSphere(ball.set(p.set(x,y+1,z),2))},
+    person(x,y,z){const dx=x-B.x,dz=z-B.z;if(B.o.def?.deep)return y<B.y+3;if(Math.abs(dx*c-dz*s)<B.w/2&&Math.abs(dx*s+dz*c)<B.d/2)return true;ball.set(p.set(x,y+1,z),2);return meets(all,alls,'intersectsSphere',ball)},
     hide(cam,scene){
       eye.setFromMatrixPosition(cam.matrixWorld);camF.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
-      const seen=B.open.filter(([x0,x1,y0,y1])=>{box.makeEmpty();for(const x of [x0-PAD,x1+PAD])for(const y of [y0-PAD,y1+PAD])box.expandByPoint(world(x,B.y+y,B.front,p));return camF.intersectsBox(box)});
-      const open=seen.length>0;if(open)through(view,union(seen));
+      if(B.gaps){views=0;for(const g of B.gaps){box.makeEmpty();for(const [x,y,z] of g.q)box.expandByPoint(world(x,B.y+y,z,p));if(camF.intersectsBox(box))past(room4(view,views++),g)}}
+      const seen=B.gaps?[]:B.open.filter(([x0,x1,y0,y1])=>{box.makeEmpty();for(const x of [x0-PAD,x1+PAD])for(const y of [y0-PAD,y1+PAD])box.expandByPoint(world(x,B.y+y,B.front,p));return camF.intersectsBox(box)});
+      if(seen.length){through(view[0],union(seen));views=1}else if(!B.gaps)views=0;
+      const open=views>0;
       sift(scene,open);
       const pit=!open&&(B.o.top||B.o.def?.holes);   // a windowless room over or under a way down: no land shows in the hole
-      return {intersectsBox:b=>!pit&&camF.intersectsBox(b)&&(b.intersectsBox(room)||open&&view.intersectsBox(b))};
+      return {intersectsBox:b=>!pit&&camF.intersectsBox(b)&&(b.intersectsBox(room)||open&&meets(view,views,'intersectsBox',b))};
     },
     restore(){for(const o of hidden)o.visible=true;hidden.length=0},
   };
@@ -97,7 +114,8 @@ export function createIndoors({P,homes}){
     B=find(e);if(!B)return null;c=Math.cos(B.yaw);s=Math.sin(B.yaw);eye.copy(e);
     // the room itself: the footprint behind the front wall, as a box that stays clear of the neighbors
     room.makeEmpty();for(const x of [-B.w/2+0.6,B.w/2-0.6])for(const z of [B.front+0.6,B.d/2-0.6])for(const y of [B.o.def?.pools?-0.5:0.1,B.high??2.8])room.expandByPoint(world(x,B.y+y,z,p));
-    const u=union(B.open);if(u)through(all,u);else all.planes[0].set(p.set(0,1,0),-1e9);
+    if(B.gaps){alls=0;for(const g of B.gaps)past(room4(all,alls++),g);return gate}
+    alls=1;const u=union(B.open);if(u)through(all[0],u);else all[0].planes[0].set(p.set(0,1,0),-1e9);
     return gate;
   }};
 }

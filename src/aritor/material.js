@@ -239,7 +239,8 @@ vec3 roomLight(Cell C,vec3 p,vec3 n,vec3 gn,vec3 v,vec3 al,float ro,vec3 spec,fl
     if(through<0.02||day<0.05)continue;
     // the sun: back along its ray to the opening\'s plane
     float t=depth/through;if(t>0.0){vec3 h=d+uSunDir*t;float soft=0.045+0.035*t;
-      if(up){float m=smoothstep(k.z+soft,k.z-soft,length(h.xz));if(m>0.0)direct=max(direct,paneLight(pane,h.xz/(2.0*k.z)+0.5,soft,2.0*k.z)*m*exp(-t*0.02)*1.5);}
+      if(up&&pane<0){if(C.b>=0){vec2 r=uBldR[C.b].xy,e=abs(vec2(h.x*r.x-h.z*r.y,h.x*r.y+h.z*r.x));direct=max(direct,vec3(smoothstep(k.z+soft,k.z-soft,e.x)*smoothstep(k.w+soft,k.w-soft,e.y)));}}   // a roof left open: the sun\'s own rectangle
+      else if(up){float m=smoothstep(k.z+soft,k.z-soft,length(h.xz));if(m>0.0)direct=max(direct,paneLight(pane,h.xz/(2.0*k.z)+0.5,soft,2.0*k.z)*m*exp(-t*0.02)*1.5);}
       else{float lat=dot(h.xz,side),m=smoothstep(k.z+soft,k.z-soft,abs(lat))*smoothstep(k.w+soft,k.w-soft,abs(h.y));
         if(pane>=0){if(m>0.0)direct=max(direct,paneLight(pane,vec2(lat/(2.0*k.z),h.y/(2.0*k.w))+0.5,soft*0.8,2.0*k.z)*m*exp(-t*0.02)*1.5);}
         else{if(k.w<0.9)m*=smoothstep(0.012,0.012+soft,abs(lat))*smoothstep(0.015,0.015+soft,abs(h.y-k.w*0.25));direct=max(direct,vec3(m*exp(-t*0.05)));}}}
@@ -659,6 +660,7 @@ bool indoorSurface(inout Surf S,vec2 uv,float seed,int id,float par,Cell C){
     if(id==4){planks(S,q,seed,wear);return true;}
     if(id==1){flags(S,q,seed,wear,vC.r>vC.g*1.7);return true;}
     if(id==6){weave(S,uv,seed,true);return true;}
+    if(id==15&&par>0.5){float a=in2(q*1.7+seed*9.0),b=in2(q*21.0);S.al*=0.88+0.2*a;S.al*=1.0+(b-0.5)*0.16*det(0.05);S.ro=0.30+0.22*a;S.f0=0.045;return true;}   // little glazed stones (a mosaic)
     if(id==15){float a=in2(q*2.3+seed*9.0),b=in2(q*13.0);S.al*=0.72+0.56*a;S.al*=1.0+(b-0.5)*0.4*det(0.08);S.al=mix(S.al,S.al*1.45,wear);S.ro=0.95-0.25*wear;S.f0=0.02;
       // trodden earth: a few flat stones sunk in it, cracks where it dried, straw and crumbs
       {vec2 fc=q/vec2(0.74,0.62),fi=floor(fc),ff=fract(fc)-0.5;float fr=h2(fi.x+seed*31.0,fi.y);if(fr>0.60){vec2 sz=vec2(0.30,0.33)*(0.75+0.35*h2(fi.y,fi.x)),e=abs(ff+(in2(q*5.0+fi)-0.5)*0.10)-sz;float d=max(max(e.x,e.y),(e.x+e.y)*0.7+0.09)*0.66,m=1.0-smoothstep(-0.004,0.006+fw,d);
