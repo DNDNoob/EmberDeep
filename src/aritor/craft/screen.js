@@ -51,7 +51,9 @@ const CSS=sheet('craft')+`
 #craft .cr-out .r-Uncommon{color:#a9dc93}#craft .cr-out .r-Rare{color:#93c4f7}#craft .cr-out .r-Epic{color:#d3b1fa}#craft .cr-out .r-Legendary{color:#ffc56b}
 #craft .cr-out .bg-acts{flex-direction:row;justify-content:center;flex-wrap:wrap}
 @media(max-width:760px),(max-height:520px){#craft .bg-worn .cr-opt,#craft .cr-bill,#craft .cr-skill{grid-column:1/-1}#craft .cr-skill{margin-top:0}#craft .cr-work,#craft .cr-out{gap:11px}}
-@media(max-width:760px) and (min-height:521px){#craft .cr-work{min-height:60vh}}
+/* a phone held upright: what can be made comes straight after the order, what it takes and what you know after that */
+@media(max-width:760px) and (min-height:521px){#craft .cr-work{min-height:60vh}#craft header{position:relative;padding-right:48px}#craft header .bg-x{position:absolute;right:0;top:0}
+  #craft .bg-body{display:flex;flex-direction:column;gap:5px}#craft .bg-worn{display:contents}#craft .bg-main{order:1;margin-top:5px}#craft .cr-bill{order:2}#craft .cr-skill{order:3}}
 @media(max-height:520px) and (min-width:640px){#craft .cr-out{justify-content:flex-start}}
 `;
 
