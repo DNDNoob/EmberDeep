@@ -16,7 +16,11 @@ export default {
     const out=[];
     if(talks.ways.length){
       out.push(head('The way there'));
-      for(const w of talks.ways.slice().reverse())out.push('<div class="j-entry">'+sub(cap(w.to))+'<p>'+esc(quoted(w.text))+'</p>'+foot([w.from?'asked by '+w.from:'',w.where?(w.from?'in ':'asked in ')+w.where:''],['told by '+who(w),w.when])+'</div>');
+      for(const w of talks.ways.slice().reverse()){
+        // the words and the small print are two blocks: on a low screen the words still fit under the heading
+        out.push('<div class="j-way">'+sub(cap(w.to))+'<p>'+esc(quoted(w.text))+'</p></div>',
+          '<div class="j-entry j-told">'+foot([w.from?'asked by '+w.from:'',w.where?(w.from?'in ':'asked in ')+w.where:''],['told by '+who(w),w.when])+'</div>');
+      }
     }
     if(talks.talks.length){
       out.push(head('What was said'));

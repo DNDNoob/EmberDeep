@@ -12,7 +12,7 @@ const obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const str=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g,' ').replace(/\s+/g,' ').trim().slice(0,n):'';
 
 export const SAVE_KEY='ariTalks';
-export const LIMITS={talks:25,lines:14,ways:25,text:460,way:460};
+export const LIMITS={talks:25,lines:14,ways:12,text:460,way:460};
 const AGAIN=4*60e3,NOTES=3;   // the same person within four minutes: the same talk
 
 // words longer than there is room for end at a whole word

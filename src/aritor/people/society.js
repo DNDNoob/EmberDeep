@@ -293,7 +293,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
       const more=lead&&!child?' I cannot walk you there. Give a street child a coin or two, they know every corner.':!child&&f?.way&&f.len>350&&f.len<1200&&rng()<0.35?' Or give a street child a coin or two to take you.':'';
       const text=r.text+more,s=Math.min(16,4+text.length*0.055);
       answer(id,text,s,you);
-      if(f&&!f.here)said_.way({to:f.site.name&&!want.one&&f.site.store?f.site.name+', '+want.a:want.the,text:r.text,from:A.streets.mark(at.x,at.z,24)?.name||''},people[id],stamp(id));
+      if(f&&!f.here)said_.way({to:f.site.name&&!want.one&&f.site.store?f.site.name.split(',')[0]+', '+want.a:want.the,text:r.text,from:A.streets.mark(at.x,at.z,24)?.name||''},people[id],stamp(id));
       if(list.id===id)told={id,text:people[id].name+': "'+text+'"',s:Math.max(9,s),t};
       if(r.at&&life.show?.(o.id,r.at.x,r.at.z,3.5))showing=t+3.5;
     }});

@@ -42,7 +42,7 @@ What the player has heard of the city's doings (`news.js`, the save `ariNews`, `
 The last talks with the people of the city and the ways they told (`talks.js`, the save `ariTalks`, `src/aritor/people/talk-book.js`). "The way there" comes first, because that is what the book is opened for halfway down a street: where to, the words as told, where it was asked from, who told it and the day. "What was said" follows, newest first, a line for each thing said, by the player ("You:") or by them; what the player was only told about somebody is in italics.
 
 - `src/aritor/people/society.js` writes it down as it is said, whether the player picked a line, typed it or spoke it, and as they heard it (words in a language they lack stay as they sounded). A hello is kept only once the player has answered. The same person within four minutes is the same talk. Nothing is written while watching somebody else's visit.
-- `LIMITS`: 25 talks of up to 14 lines, and 25 ways; the oldest go first. The same place asked again from the same spot takes the old answer's place.
+- `LIMITS`: 25 talks of up to 14 lines, and 12 ways, so that the talks begin a few pages in; the oldest go first. The same place asked again from the same spot takes the old answer's place.
 - Of somebody passing by only the talk is kept, with a name and a trade. They have no entry under People and are otherwise forgotten (`passers.js`).
 - Everything in it is text: control characters go when it is written, and it is escaped when it is drawn.
 
