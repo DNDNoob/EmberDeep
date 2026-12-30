@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import {HEAD,rt} from '../../island/gpu.js';
 import {islandLit} from '../../island/standard.js';
 import {ROOM_GLSL} from '../material.js';
-import {sharedPersonModel,loadBody} from '../../assets/shared-person.js';
+import {sharedPersonModel,loadBody,releaseBody} from '../../assets/shared-person.js';
 import {TABLES,RING,WALLGLASS} from '../civic/arenalounge.js';
 import {SAND,TOWER_R,TOP,R_OUT,floorAt} from './shape.js';
 
@@ -74,7 +74,7 @@ export function createGado({P,W,materials=null,quality='high'}){
         m.traverse(q=>{if(q.isMesh)q.castShadow=false});m.visible=false;m.name='life';star.model=m;W.scene.add(m);const ready=()=>{if(gone)return;if(!m.userData.shared?.())return void setTimeout(ready,120);Promise.resolve(W.compile?.(m)).catch(()=>{}).then(()=>{star.ok=true})};ready()}).catch(()=>{})}
       if(!star.ok)return false;const m=star.model;m.visible=true;m.position.set(o.x,o.y,o.z);m.rotation.set(0,o.yaw+Math.PI,0);star.k+=((o.act?1:0)-star.k)*Math.min(1,dt*3);
       (m.userData.poseRaw||m.userData.pose)(t,0,o.talk||0,0,0,o.act||null,star.k,o.gaze||0);return true},
-    dispose(){gone=true;if(W.glass===glass)W.glass=null;group.removeFromParent();target?.dispose();for(const q of own)q.dispose();if(star?.model){star.model.removeFromParent();star.model.traverse(q=>{if(q.isMesh)q.material.dispose()})}},
+    dispose(){gone=true;if(W.glass===glass)W.glass=null;group.removeFromParent();target?.dispose();for(const q of own)q.dispose();if(star?.model){star.model.removeFromParent();star.model.userData.gone=true;star.model.traverse(q=>{if(q.isMesh)q.material.dispose()});releaseBody('aritea')}},
   };
   return api;
 }
