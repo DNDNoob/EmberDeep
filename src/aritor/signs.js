@@ -21,7 +21,8 @@ export const TAVERNS=[
 export const SHOPS={baker:['Baker','Orrin Brothers, Bakers'],butcher:['Butcher','Haddo & Sons, Butchers'],fish:['Fishmonger',"Sela's Daughters, Fish"],cloth:['Cloth','Dorvan & Daughters, Cloth'],
   potter:['Potter','The Vesh Family, Pots'],books:['Bookbinder','Amarel & Son, Bookbinders'],smith:['Smith','Brakka & Daughter, Smiths'],lanterns:['Lanterns','Iloro & Sons, Lanterns'],
   apothecary:['Apothecary',"Mother Quill's Remedies"],wine:['Vintner','Castavel & Daughters, Wine'],jewels:['Jeweler','Tamsin Sisters, Jewels'],armor:['Armorer','Korr & Sons, Armorers'],
-  rope:['Ropemaker','Nyland & Daughters, Rope'],barber:['Barber','Ilvane & Sons, Barbers'],secondhand:['Secondhand',"Old Pim's Odds and Ends"],flowers:['Flowers','The Liriel Sisters, Flowers']};
+  rope:['Ropemaker','Nyland & Daughters, Rope'],barber:['Barber','Ilvane & Sons, Barbers'],secondhand:['Secondhand',"Old Pim's Odds and Ends"],flowers:['Flowers','The Liriel Sisters, Flowers'],
+  general:['General Store','']};   // (no family has one yet)
 // key: [words, how it is made]. carved: cut into stone (only the letters are on the atlas); painted: a board; plate: enamel
 export const PLACE_SIGNS={
   library:['Library of Aritor','carved'],barbitseum:['Barbitseum','carved'],tega:['Tega School','carved'],westgate:['West Gate','carved'],square:['Public Square','carved'],
@@ -46,8 +47,8 @@ export const PLACE_SIGNS={
 const RECT=new Map(),cell=(key,i,cols,y0,w,h,o)=>RECT.set(key,{x:(i%cols)*w,y:y0+(i/cols|0)*h,w,h,...o});
 const TH=96,SH=80,PH=88;
 TAVERNS.forEach(([name,pic],i)=>cell('t'+i,i,4,0,512,TH,{kind:'tavern',text:name,pic}));
-const LATE=['barber'];   // trades added since: their boards go under everything else, so no other lettering moves on the atlas
-const boards=(t,i,y0)=>{const [word,family]=SHOPS[t];cell('s.'+t,i*2,5,y0,408,SH,{kind:'shop',text:word,trade:t});cell('f.'+t,i*2+1,5,y0,408,SH,{kind:'shop',text:family,trade:t,family:true})};
+const LATE=['barber','general'];   // trades added since: their boards go under everything else, so no other lettering moves on the atlas
+const boards=(t,i,y0)=>{const [word,family]=SHOPS[t];cell('s.'+t,i*2,5,y0,408,SH,{kind:'shop',text:word,trade:t});if(family)cell('f.'+t,i*2+1,5,y0,408,SH,{kind:'shop',text:family,trade:t,family:true})};
 Object.keys(SHOPS).filter(t=>!LATE.includes(t)).forEach((t,i)=>boards(t,i,9*TH));
 Object.entries(PLACE_SIGNS).forEach(([key,[text,form]],i)=>cell(key,i,4,9*TH+6*SH,512,PH,{kind:form,text}));
 LATE.forEach((t,i)=>boards(t,i,9*TH+6*SH+Math.ceil(Object.keys(PLACE_SIGNS).length/4)*PH));
@@ -78,6 +79,12 @@ export function nameStores(stores){
   for(const s of taverns){const k=NEAR[s.district]||s.district,i=free(t=>t[2]?.split(' ').includes(k));if(i>=0){used.add(i);s.sign='t'+i}}
   for(const s of taverns){if(s.sign)continue;let i=free(t=>!t[2]);if(i<0)i=free(()=>true);if(i>=0)used.add(i);s.sign='t'+Math.max(0,i)}
   for(const s of stores){if(s.kind==='tavern')continue;const fam=!family.has(s.trade)&&(s.seed*91.7)%1<0.4;if(fam)family.add(s.trade);s.sign=(fam?'f.':'s.')+s.trade}
+}
+
+// a tavern's sign that hangs nowhere yet, one of that quarter's names if any is left (for a house that opens after the city's: country/plan.js)
+export function spareTavern(stores,quarter){
+  const used=new Set(stores.map(s=>s.sign)),free=TAVERNS.map((t,i)=>['t'+i,t[2]]).filter(([k])=>!used.has(k));
+  return (free.find(([,q])=>q?.split(' ').includes(quarter))||free.find(([,q])=>!q)||free[0]||['t0'])[0];
 }
 
 /* ---------- the painting ---------- */

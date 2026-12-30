@@ -7,7 +7,7 @@
 import {mulberry32} from '../lib/rng.js';
 import {clamp} from '../lib/math.js';
 
-export const TRADES=['baker','butcher','fish','cloth','potter','books','smith','lanterns','apothecary','wine','jewels','armor','rope','secondhand','flowers','barber'];   // (barbers are made of other shops after the plan: barbers.js)
+export const TRADES=['baker','butcher','fish','cloth','potter','books','smith','lanterns','apothecary','wine','jewels','armor','rope','secondhand','flowers','barber','general'];   // (barbers are made of other shops after the plan: barbers.js; a general store stands only in the village: country/sites.js)
 export const WALL_T=0.24,STOREY=3.3;
 export const storeTop=s=>s.y+STOREY*(s.floorY-s.y>0.65?2:1);
 export const storeToWorld=(s,lx,lz)=>{const c=Math.cos(s.yaw),n=Math.sin(s.yaw);return [s.x+lx*c+lz*n,s.z-lx*n+lz*c]};
@@ -286,6 +286,7 @@ const WORK={
   armor:[['polisher',0.9,0.7,'far',{act:'mend',who:'smith'}],['stands',2.2,0.6,'back'],['anvil',0.8,0.5,'floor'],['weapons',1.6,0.4,'near']],
   rope:[['spinwheel',0.9,0.8,'far',{act:'mend',who:'townswoman'}],['ropewalk',2.8,0.45,'back'],['coils',1.0,0.8,'floor'],['coils',1.2,0.7,'near']],
   secondhand:[['heap',1.8,1.0,'back'],['heap',1.0,0.9,'floor',{act:'mend',who:'keeper'}],['heap',1.6,0.8,'far'],['shelf',1.6,0.42,'near']],
+  general:[['heap',1.8,1.0,'back'],['heap',1.0,0.9,'floor',{act:'mend',who:'keeper'}],['caskrack',1.8,0.75,'far'],['shelf',1.6,0.42,'near']],
   barber:[['washtub',1.1,0.8,'far',{act:'mend',who:'townswoman'}],['towelrail',1.0,0.36,'back'],['shelf',1.6,0.42,'near'],['washstand',0.66,0.46,'near']],
   flowers:[['potting',1.8,0.75,'back',{act:'mend',who:'townswoman'}],['buckets',1.6,0.7,'far'],['potting',1.0,0.65,'floor'],['herbrack',1.4,0.4,'near']],
 };

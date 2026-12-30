@@ -61,6 +61,7 @@ const MIX=Object.fromEntries(Object.entries({
   slum:{pauper:5,townswoman:2,porter:2,waterbearer:2,elder:1,carter:1},south:{pauper:3,townswoman:2,porter:2,farmhand:2,elder:1,carter:1},
   smith:{smith:5,porter:2,carter:2,townsman:2,townswoman:1},villa:{noble:2,servant:3,farmhand:2,townswoman:2,elder:1},
   arena:{townsman:3,townswoman:2,sailor:1,porter:2,vendor:1,bard:.3},
+  village:{sailor:4,townswoman:3,townsman:2,farmhand:2,elder:1,porter:1},   // (Setil's, by its cove)
 }).map(([k,v])=>[k,mixOf(v)]));
 // Who has a lifelike body, one line a kind: a kind named here is drawn by crowd-person.js, a kind left out as its old figure. bodies: which of
 // aritor-people.js's (listed twice, met twice as often); look: aritorLook's role (town unless said); carry: how many have which load; old: gray

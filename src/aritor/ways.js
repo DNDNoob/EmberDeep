@@ -1,5 +1,6 @@
 // A way on foot from anywhere in the city to anywhere else in it (docs/aritor.md "Asking the way"), for whoever tells the player how to get
 // somewhere (people/directions.js) and for the street child who runs ahead (guide.js). Pure: the plan and the walker's own rule, nothing else.
+//   villageWays(P) -> the same for the village out on the island (country/), or null
 //   createWays(P) -> {search(from,goals,{most}), tighten(way), snap(x,z,r)}
 //   search(from,goals) -> an iterator that works a little at a time and returns {pts:[{x,z,hw,main}],len,goal} or null: the way to
 //     whichever goal is nearest on foot. pts are a meter or so apart, each a step the walker allows from the one before; hw, main and road say what
@@ -11,7 +12,7 @@
 import {createWalk} from './walk.js';
 import {WORLD} from './config.js';
 
-const CELL=8,M=WORLD.size/CELL,JOIN=4.7,TAIL=9,GAP=60,WIDE=3.4,TRIES=9,
+const CELL=8,JOIN=4.7,TAIL=9,GAP=60,WIDE=3.4,TRIES=9,
   EASY=0.72;   // how much shorter a great road counts: people send others by the roads that are easy to find
 const D8=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,Math.SQRT2],[1,-1,Math.SQRT2],[-1,1,Math.SQRT2],[-1,-1,Math.SQRT2]];
 
@@ -25,14 +26,22 @@ function heap(){
   };
 }
 
-export function createWays(P,{walk}={}){
+// the streets of Setil's village, as P.lanes has the city's: a net of its own, since the two are a long road apart
+export function villageWays(P,o={}){
+  const V=P.country?.village,F=[];if(!V)return null;
+  for(const r of P.country.roads)if(r.id==='village')for(let i=1;i<r.pts.length;i++){const [a,b]=r.pts[i-1],[c,d]=r.pts[i],n=Math.max(1,Math.round(Math.hypot(c-a,d-b)/4));for(let k=0;k<n;k++)F.push(a+(c-a)*k/n,b+(d-b)*k/n,...(k+1<n?[a+(c-a)*(k+1)/n,b+(d-b)*(k+1)/n]:[c,d]),r.w/2,0)}
+  return createWays(P,{...o,lanes:F,box:{x0:V.x-384,z0:V.z-384,size:768}});
+}
+
+export function createWays(P,{walk,lanes=P.lanes,box=WORLD}={}){
+  const M=box.size/CELL;
   // what stands still is planned round; carts, horses and carriages move on
   const Q=Object.create(P);Q.herd=Q.coaches=Q.fauna=null;
   let W=walk||null,N=null;   // the points of the streets, made the first time anybody asks
 
   function streets(){
     if(N)return N;
-    const F=P.lanes,most=F.length/6*2,X=new Float32Array(most),Z=new Float32Array(most),H=new Float32Array(most),next=new Uint8Array(most),lane=new Int32Array(most);let n=0,l=-1;
+    const F=lanes,most=F.length/6*2,X=new Float32Array(most),Z=new Float32Array(most),H=new Float32Array(most),next=new Uint8Array(most),lane=new Int32Array(most);let n=0,l=-1;
     for(let i=0;i<F.length;i+=6){
       // (a stretch that starts where the last one ended goes on along the same street)
       if(!i||F[i]!==F[i-4]||F[i+1]!==F[i-3]){l++;X[n]=F[i];Z[n]=F[i+1];H[n]=F[i+4];lane[n++]=l}
@@ -41,9 +50,9 @@ export function createWays(P,{walk}={}){
     // which of them are the great roads: the plan lays those first, each from its own first point
     const roads=new Map();for(let k=0;k<n&&lane[k]<40;k++)if(!k||lane[k]!==lane[k-1])for(const r of P.roads||[])if(Math.hypot((r.pts[0]?.[0]??r.pts[0])-X[k],(r.pts[0]?.[1]??r.pts[1])-Z[k])<0.5)roads.set(lane[k],r.id);
     const head=new Int32Array(M*M).fill(-1),link=new Int32Array(n);
-    const cell=(x,z)=>{const i=Math.floor((x-WORLD.x0)/CELL),j=Math.floor((z-WORLD.z0)/CELL);return i<0||j<0||i>=M||j>=M?-1:j*M+i};
+    const cell=(x,z)=>{const i=Math.floor((x-box.x0)/CELL),j=Math.floor((z-box.z0)/CELL);return i<0||j<0||i>=M||j>=M?-1:j*M+i};
     for(let k=0;k<n;k++){const c=cell(X[k],Z[k]);if(c<0)continue;link[k]=head[c];head[c]=k}
-    const around=(x,z,r,f)=>{const i0=Math.max(0,Math.floor((x-r-WORLD.x0)/CELL)),i1=Math.min(M-1,Math.floor((x+r-WORLD.x0)/CELL)),j0=Math.max(0,Math.floor((z-r-WORLD.z0)/CELL)),j1=Math.min(M-1,Math.floor((z+r-WORLD.z0)/CELL));
+    const around=(x,z,r,f)=>{const i0=Math.max(0,Math.floor((x-r-box.x0)/CELL)),i1=Math.min(M-1,Math.floor((x+r-box.x0)/CELL)),j0=Math.max(0,Math.floor((z-r-box.z0)/CELL)),j1=Math.min(M-1,Math.floor((z+r-box.z0)/CELL));
       for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++)for(let k=head[j*M+i];k>=0;k=link[k]){const d=Math.hypot(X[k]-x,Z[k]-z);if(d<=r)f(k,d)}};
     return N={X,Z,H,roads,next,lane,n,around,g:new Float32Array(n),from:new Int32Array(n),seen:new Uint32Array(n),shut:new Set(),run:0,extra:null};
   }

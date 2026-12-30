@@ -10,7 +10,7 @@ const L=s=>s.split('|');
 const CHILD_=lay(EVERYDAY_CHILD,EVERYDAY.child),GUARD_=lay(EVERYDAY_GUARD,EVERYDAY.guard),PLAIN_=lay(EVERYDAY_PLAIN,EVERYDAY.plain);
 const DISTRICT={isle:'on the farm islands',old:'in the Old Town',market:'in the Market Quarter',college:'in the College Quarter',smith:'in the Smiths\' Quarter',harbor:'by the harbor',
   shipyard:'at the shipyards',arena:'in the Arena Quarter',noble:'in the Noble Quarter',villa:'among the villas',south:'on the Southside',slum:'in the Lower Quarter',
-  gate:'by the West Gate',palace:'at the palace',common:'in the back streets'};
+  gate:'by the West Gate',palace:'at the palace',common:'in the back streets',village:'in the village by the southwest cove'};
 // how they speak: plain words only (a small model takes a figure of speech much too far)
 const MANNER={
   child:'You are a child. You talk fast, in short simple sentences.',

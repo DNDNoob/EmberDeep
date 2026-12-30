@@ -416,6 +416,12 @@ author's map; roads, hills and sites are ours, and **nothing out there has a nam
   `P.heightAt`, `shoreAt`, `coverAt`, `roadAt` answer over the whole island. City cells are 4 m, country cells 16 m; they meet without a step.
 - **`sites.js`**: an estate, a farm and the village, each laid out in its own frame. Houses are ordinary lots (`P.lots` from `P.country.firstLot`), so
   they are drawn, lit, entered and lived in as the city's are. Chunks for them are numbered from `CITY_CHUNKS` (`chunkAt(x,z)`).
+- **The village's tavern and shops** (`K.stores`; chosen at the end of `layVillage`): five of its houses are stores like the city's, the tavern on the green
+  and, on the lane from the green to the water, `VILLAGE_SHOPS` (general store, baker, fishmonger, ropemaker). They are chosen after all else in the village
+  and appended to `P.stores`, `district:'village'`, `village:true`, `look` the quarter their colors come from. The tavern takes a name the city left
+  over (`spareTavern`), the shops their trade's word. The trade `general` is only here: six everyday goods (`goods.js`). Prices: `DISTRICT.village`.
+  Keepers come last in `people/book.js`, so no name in the city changed. `P.districtAt` says 'village' there; `ways.js` `villageWays` is a street net of its
+  own for asking the way, and the village's shops are lettered on the island's sheet (`journal/maps/setil.js`), not the city's.
 - **`growth.js`** (`P.growth`): near a million trees and all vines, hedges, walls and fences, worked out a 64 m square at a time, always the same.
   Drawing, walking (`near`) and flying (`crowns`, `low`) all ask here. Never keep the lot.
 - **`ground.js`**: a second clip grid with a lighter shader, left out where all is city or all is lake. `glsl.js` and `maps.js` hold the pictures.

@@ -172,7 +172,7 @@ export function mountMap(host,api,map){
     if(!sheet)return;const k=view.s*dpr,W=canvas.width,H=canvas.height,b=sheet.bounds,X=x=>(x-view.cx)*k+W/2,Z=z=>(z-view.cz)*k+H/2;
     g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,W,H);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
     // the shore is inked at once, before any paint has dried
-    if(!sheet.done){g.beginPath();sheet.bare.coast.forEach(([x,z],i)=>i?g.lineTo(X(x),Z(z)):g.moveTo(X(x),Z(z)));g.closePath();g.strokeStyle='rgba('+INK+',.85)';g.lineWidth=1.4*dpr;g.stroke()}
+    if(!sheet.done&&sheet.bare.coast){g.beginPath();sheet.bare.coast.forEach(([x,z],i)=>i?g.lineTo(X(x),Z(z)):g.moveTo(X(x),Z(z)));g.closePath();g.strokeStyle='rgba('+INK+',.85)';g.lineWidth=1.4*dpr;g.stroke()}
     const src=k<sheet.s*.6?sheet.mip:sheet.canvas,whole=()=>g.drawImage(src,X(b.x0),Z(b.z0),(b.x1-b.x0)*k,(b.z1-b.z0)*k);
     // nothing of the painting shows once the streets cover the view, so it is not drawn then
     // while they are not all in, a much stretched painting is washed out to a faint underdrawing

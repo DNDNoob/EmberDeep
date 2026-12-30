@@ -203,10 +203,10 @@ console.log('ok  decks');
   const stores=P.stores,spots=P.props.flat().filter(p=>p.kind==='spot'),trades=new Set(P.markets.map(m=>m.trade));
   assert.ok(P.markets.length>=10&&trades.size>=10,'markets '+P.markets.length);
   assert.ok(stores.filter(s=>s.kind==='shop').length>=60&&stores.filter(s=>s.kind==='tavern').length>=14,'stores '+stores.length);
-  assert.ok(new Set(stores.map(s=>s.district)).size===KIND_NAMES.length,'a district without a store');
+  assert.ok(new Set(stores.filter(s=>!s.village).map(s=>s.district)).size===KIND_NAMES.length,'a district without a store');
   for(const s of stores){
     const at=`store at ${s.x|0},${s.z|0}`,door=P.heightAt(...toWorld(s,0,-s.d/2-.4));
-    assert.ok(s.w>=7&&s.d>=8&&L[s.lot*LOT]===s.x&&s.floorY-door<.45&&s.floorY>door,at);
+    assert.ok(s.w>=7&&s.d>=8&&L[s.lot*LOT]===s.x&&s.floorY-door<(s.village?.51:.45)&&s.floorY>door,at);   // (the three steps before a door go down .51)
     for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)assert.ok(P.heightAt(...toWorld(s,a*s.w/4,b*s.d/4))<=s.floorY,at+' ground over the floor');
     assert.equal(P.storeAt(s.x,s.z),s);
   }
