@@ -1,11 +1,11 @@
 // Asking somebody in the street the way (docs/aritor.md "Asking the way"): who tells and who will not, and the asking itself, which thinks a
 // little each frame so that a long way through the city never holds a frame up. ./society.js runs it for the talk list and ./chat.js for what
 // is said or typed. The places are ./where.js, the words of the way ./directions.js. No THREE and no page.
-//   createAsking({P,person,context,feel,rng}) -> {find(text), want(key), menu(page), wont(id) -> why they will not ('' when they will),
+//   createAsking({P,person,context,feel,rng}) -> {find(text), want(key), menu(page,me), wont(id) -> why they will not ('' when they will),
 //     no(id,why) -> their words for it, start(id,want,{who,me,done(told)}), update(), cancel(), busy (whose id), last, streets (./directions.js),
 //     ways, places}
 //   told: {text,at,found}: what is said, what to point at, and where it is
-import {createWays} from '../ways.js';
+import {createWays,villageWays} from '../ways.js';
 import {createPlaces,asksWay} from './where.js';
 import {createDirections} from './directions.js';
 import {voiceOf,bandOf,gruff,fill} from './lines.js';
@@ -37,8 +37,8 @@ const NO={
   post:{royal:L('The King\'s Guard does not give directions. Ask the City Guard.|I am on duty. Ask in the street.|I am not a signpost. Move along.')},
 };
 
-export function createAsking({P,person,context=()=>({}),feel=()=>0,rng=Math.random,places=createPlaces(P),ways=createWays(P)}){
-  const D=createDirections(P,{places,ways});
+export function createAsking({P,person,context=()=>({}),feel=()=>0,rng=Math.random,places=createPlaces(P),ways=createWays(P),village=villageWays(P)}){
+  const D=createDirections(P,{places,ways,village});
   let job=null,last=null;
   const pick=l=>l[Math.floor(rng()*l.length)%l.length];
   function wont(id){

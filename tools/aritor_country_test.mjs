@@ -2,7 +2,10 @@
 // roads, what grows, walking and flying out there, and the journal's map of it. Pure node.   node tools/aritor_country_test.mjs [layout.ppm]
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {buildPlan,planQueries,toWorld,LOT} from '../src/aritor/plan.js';
+import {buildPlan,planQueries,toWorld,LOT,FLAG} from '../src/aritor/plan.js';
+import {storePlan,storeToWorld} from '../src/aritor/stores.js';
+import {VILLAGE_SHOPS} from '../src/aritor/country/sites.js';
+import {signName} from '../src/journal/maps/aritor-facts.js';
 import {WORLD,LAND,inCity,chunkAt,CITY_CHUNKS} from '../src/aritor/config.js';
 import {COAST,SUMMITS} from '../src/aritor/country/map.js';
 import {FIELD,CROP,fieldAt,fieldSpot,fieldKey} from '../src/aritor/country/plan.js';
@@ -45,7 +48,15 @@ const X1=WORLD.x0+WORLD.size,Z1=WORLD.z0+WORLD.size;
   for(let i=0;i<all.length;i++){for(let j=i+1;j<all.length;j++)if(Math.abs(all[i].x-all[j].x)<60&&Math.abs(all[i].z-all[j].z)<60)assert.ok(!box(all[i],all[j],-.05),`two buildings in one place at ${all[i].x|0},${all[i].z|0}`);
     for(const [u,v] of [[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5],[0,0]])assert.ok(beside(...toWorld(all[i],u*all[i].w,v*all[i].d))>0,`a building on a road at ${all[i].x|0},${all[i].z|0}`)}
   // the hours' people out there are nobody the people book has a page for
-  let folk=0;for(let c=CITY_CHUNKS;c<P.props.length;c++)for(const p of P.props[c])if(p.kind==='spot'){folk++;assert.ok(p.country&&!p.named&&!p.play,'a plain spot')}
+  let folk=0;for(let c=CITY_CHUNKS;c<P.props.length;c++)for(const p of P.props[c])if(p.kind==='spot'){folk++;assert.ok((p.country||p.store)&&!p.named&&!p.play,'a plain spot')}
+  // the village's tavern on the green and its shops, on the lane from the green down to the water
+  const S=K.stores;assert.deepEqual(S.map(s=>s.kind==='tavern'?s.kind:s.trade),['tavern',...VILLAGE_SHOPS],'a tavern and the shops');assert.ok(S.every(s=>P.stores.includes(s)&&s.village&&s.district==='village'),'they are stores like any other');
+  assert.equal(P.stores.findIndex(s=>s.village),P.stores.length-S.length,'after all the city\'s');assert.equal(new Set(P.stores.filter(s=>s.kind==='tavern').map(s=>s.sign)).size,P.stores.filter(s=>s.kind==='tavern').length,'no two taverns of one name');
+  for(const s of S){const at=s.trade+' in the village',p=storePlan(s),o=s.lot*LOT;assert.ok(L[o+11]&FLAG.store&&L[o]===s.x&&L[o+1]===s.z&&L[o+4]===s.d&&!P.lotSolid.has(s.lot),at+': its house');assert.ok(p.rooms.length>=2&&p.spots.some(q=>q.act==='keep'),at+': rooms and a keeper');
+    assert.ok(Math.hypot(s.x-V.x,s.z-V.z)<70,at+': near the green');assert.equal(P.districtAt(s.x,s.z),'village');
+    // out of its door into the lane on foot
+    const b={x:0,z:0},from={x:0,z:0},[x,z]=storeToWorld(s,p.doorX,-p.hd+1);b.x=from.x=x;b.z=from.z=z;const [u,v]=storeToWorld(s,p.doorX,-p.hd-2);for(let i=0;i<60;i++){const dx=u-b.x,dz=v-b.z,l=Math.hypot(dx,dz);if(l<.1)break;b.x+=dx/l*.1;b.z+=dz/l*.1;W.collide(b,from)}assert.ok(Math.hypot(b.x-u,b.z-v)<.3,at+': the way out')}
+  console.log(`ok  the village: ${signName(S[0].sign)}, and ${S.slice(1).map(s=>signName(s.sign)).join(', ')}`);
   console.log(`ok  16 estates, ${K.farms.length} farms, a village of ${houses.length} houses and ${V.piers} piers, ${all.length} buildings clear of each other, ${folk} spots for people`);
 }
 /* the roads: through the gate and along every one of them, on foot, both ways */

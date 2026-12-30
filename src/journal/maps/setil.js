@@ -9,7 +9,7 @@ import * as M from '../../aritor/map.js';
 import {hash2,valueNoise2} from '../../lib/rng.js';
 import {fitAspect} from './geom.js';
 import {tree,compass,cartouche} from './aritor-sprites.js';
-import {bearing} from './aritor-facts.js';
+import {bearing,signName,stores} from './aritor-facts.js';
 import {HAND,TITLE,loadFonts} from '../fonts.js';
 
 const INK='44,28,17',col=(c,a)=>'rgba('+c+','+a+')';
@@ -109,6 +109,7 @@ function*paintTile(g,m,{x0,z0,w,h,s}){
 export function locate(P,x,z){
   const K=P.country,G=M.GATE,V=K.village,d=(p,r)=>Math.hypot(p.x-x,p.z-z)<r,far=Math.hypot(x-G.x,z-G.z),km=(far/1000).toFixed(1)+' km '+bearing(x-G.x,z-G.z)+' of the West Gate',cv=P.coverAt(x,z),say=(where)=>({district:'',near:'',text:'You are '+where+', '+km+'.'});
   if(P.shoreAt(x,z)<0&&P.deckAt(x,z)===null)return say('out over Koran Lake');
+  const store=P.storeAt?.(x,z);if(store)return say('inside '+(store.kind==='tavern'?signName(store.sign):'the '+signName(store.sign).toLowerCase()+(/store$/i.test(signName(store.sign))?'':"'s")));
   if(d(V,240))return say('in the village by the cove');
   if(K.estates.some(e=>d(e,100)))return say('at an estate');if(K.farms.some(e=>d(e,46)))return say('at a farm');
   if(P.heightAt(x,z)>130)return say('up in the hills');if(cv[2]>.4)return say('in the woods');if(P.shoreAt(x,z)<45)return say('on the shore');
@@ -119,5 +120,7 @@ export default {
   plan:place=>place?.plan?Promise.resolve(place.plan):loadPlan(),
   bounds:aspect=>fitAspect(BOX,aspect),bare,prepare,paintTile,fonts:loadFonts,locate,
   labels(P,m){const K=P.country,V=K.village,out=[{kind:'palace',text:'Aritor',x:-300,z:200,rank:0,width:Infinity},{kind:'gate',text:'West Gate',x:M.GATE.x,z:M.GATE.z,under:240,rank:1,width:9000},{kind:'other',text:'Village',x:V.x,z:V.z,under:330,rank:1,width:Infinity},{kind:'other',text:'The hills',x:-11300,z:4500,under:0,rank:1.5,width:Infinity}];
+    // the village's tavern and shops, once the sheet is drawn close enough to tell its houses apart
+    for(const s of stores(P,true))out.push({kind:s.kind==='tavern'?'tavern':'trade',text:s.name,x:s.x,z:s.z,rank:s.kind==='tavern'?3:4,width:s.kind==='tavern'?1100:650});
     if(m.lake)out.push({kind:'lake',text:'Koran Lake',x:m.lake.x,z:m.lake.z,rank:1.5,wider:5000});return out},
 };
