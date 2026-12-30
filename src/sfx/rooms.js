@@ -193,6 +193,12 @@ export const ROOMS={
   aritorCoward:(p,o={})=>{const v=o.vol??1;for(let i=0;i<3;i++){p.tone(311,0.62,'sawtooth',0.075*v,i*0.72,-95);p.tone(208,0.62,'square',0.03*v,i*0.72,-64)}},
   aritorPulleys:(p,o={})=>{const v=o.vol??1;for(let i=0;i<9;i++){p.noise(0.06,0.11*v,1500+Math.random()*900,1.6,i*0.13);p.tone(150+Math.random()*40,0.08,'triangle',0.05*v,i*0.13,-40)}for(let i=0;i<7;i++){p.noise(0.05,0.16*v,2300+Math.random()*900,1.8,1.25+i*0.05);p.tone(520+Math.random()*200,0.12,'triangle',0.05*v,1.25+i*0.05,-180)}p.tone(330,0.9,'sawtooth',0.012*v,1.6,-120)},
   aritorStrike:(p,o={})=>{const v=o.vol??1;p.noise(0.07,0.20*v,520,0.9);p.tone(120,0.12,'triangle',0.14*v,0,-60);p.noise(0.05,0.07*v,2200,1.2,0.01);if(o.hard)p.tone(66,0.22,'sine',0.14*v,0.01,-24)},
+  // the Tega School: somebody's heart before a blow, wood through the air, a big man coming down, and the well while the arispring fills it
+  aritorHeart:(p,o={})=>{const v=o.vol??1;for(const [w,g] of [[0,1],[0.19,0.7]]){p.tone(58,0.16,'sine',0.34*g*v,w,-18);p.noise(0.05,0.06*g*v,140,0.8,w)}},
+  aritorWhoosh:(p,o={})=>{const v=o.vol??1;p.noise(0.22,0.16*v,1500,0.9);p.noise(0.14,0.08*v,700,0.8,0.05)},
+  aritorThud:(p,o={})=>{const v=o.vol??1;p.tone(62,0.30,'sine',0.30*v,0,-26);p.noise(0.18,0.20*v,260,0.7);p.noise(0.35,0.05*v,1100,0.6,0.06)},
+  aritorSkizat:(p,o={})=>{const v=o.vol??1;p.tone(190,0.5,'sawtooth',0.05*v,0,140);p.tone(330,0.7,'triangle',0.09*v,0.32,-190);p.noise(0.6,0.05*v,900,0.7,0.3)},
+  aritorWell:(p,o={})=>{const v=o.vol??1;p.noise(2.7,0.10*v,900,0.45);p.noise(2.7,0.06*v,2600,0.7);for(let i=0;i<8;i++)p.tone(520+Math.random()*700,0.07,'sine',0.012*v,Math.random()*2.4,180)},
   aritorSeats:(p,o={})=>{const v=o.vol??1;p.noise(4.2,0.10*v,520,0.45);p.noise(4.2,0.05*v,1150,0.6,0.2);for(let i=0;i<10*v;i++)p.tone(170+Math.random()*260,0.7+Math.random()*0.9,'sawtooth',0.006*v,Math.random()*3,(Math.random()-0.3)*80)},
   aritorHorn:(p,o={})=>{const v=o.vol??1,a=o.pan||0;for(const [f,g] of [[73,0.16],[110,0.1],[147,0.05]])p.tone(f,2.4,'sawtooth',g*v,0,4,a)},
   aritorRoar:(p,o={})=>{const v=o.vol??1,a=o.pan||0;for(let i=0;i<14;i++)p.tone(150+Math.random()*260,1.1+Math.random(),'sawtooth',0.012*v,Math.random()*0.7,(Math.random()-0.35)*90,a);p.noise(1.8,0.07*v,520,0.5)},

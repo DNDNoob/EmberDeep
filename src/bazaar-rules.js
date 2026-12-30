@@ -660,11 +660,12 @@ export function armorWorn(c){
   for(const id of Object.values(c?.gear||{})){const a=gearOf(c,id)?.armorData;if(!a)continue;reduction+=a.reduction|0;for(const t of a.resist||[])resist.add(t)}
   return {reduction,resist:[...resist]};
 }
-export function startBout(c,rng,{fight='gravel',ask=false}={}){
+// foe: an opponent of the caller's own, shaped as foeFor makes them (aritor/arena/school-script.js)
+export function startBout(c,rng,{fight='gravel',ask=false,foe=null}={}){
   cleanGear(c);
-  const plan=fightOf(fight)||{id:fight,name:mobOf(fight)?.name||'Gravel',foes:[mobOf(fight)?fight:'gravel']};
+  const plan=foe?{id:foe.id,name:foe.name,foes:[foe.id]}:fightOf(fight)||{id:fight,name:mobOf(fight)?.name||'Gravel',foes:[mobOf(fight)?fight:'gravel']};
   const you={hp:maxHp(c),max:maxHp(c),ac:armorClass(c),mana:maxMana(c),maxMana:maxMana(c),cond:[]};
-  const seen={},foes=plan.foes.map(id=>{const n=seen[id]=(seen[id]|0)+1,f=foeFor(c,id,n-1);if(plan.foes.filter(x=>x===id).length>1)f.name+=' '+n;return f});
+  const seen={},foes=plan.foes.map(id=>{const n=seen[id]=(seen[id]|0)+1,f=foe?structuredClone(foe):foeFor(c,id,n-1);if(plan.foes.filter(x=>x===id).length>1)f.name+=' '+n;return f});
   const mine=d20(rng,c,'DEX')+statMod(c,'DEX');
   const order=[{who:'you',init:mine},...foes.map((f,i)=>({who:i,init:roll(rng,20)+1+(f.attacks?Math.max(0,(f.attacks[0].hitBonus|0)-2):0)}))]
     .sort((a,b)=>b.init-a.init||(a.who==='you'?-1:b.who==='you'?1:0));

@@ -15,7 +15,8 @@ import {TRUNK} from '../padayipm.js';
 import {PELT,peltTint} from '../../assets/aritor-beasts.js';
 
 // how far off each sort of haunt wakes (m)
-export const WAKE={field:250,paddock:210,beach:270,pen:190,yard:120,village:120,street:95,wood:230,warren:75,roost:380,tree:75};
+export const WAKE={field:250,paddock:210,beach:270,pen:190,yard:120,village:120,street:95,wood:230,warren:75,roost:380,tree:75,stall:75};
+const STALLS=[[25.3,-6.3],[25.3,-9.6],[25.3,-3.1]];
 const BROAD=0,OAK=7,FARM_OF_SKOTTERS=0.075;
 const h1=(x,z,s)=>hash2(Math.round(x*4),Math.round(z*4),s);
 
@@ -59,6 +60,10 @@ export function createHaunts({P,free,kindAt=()=>'common'}){
   if(K?.village){const V=K.village,on=(id,x,z,r,beasts)=>{const [u,v]=toWorld(V,x,z);steads.push({id:'village-'+id,kind:'village',seed:h1(u,v,33),x:u,z:v,r,reach:WAKE.village,beasts:beasts(u,v)})};
     on('green',0,2,18,(u,v)=>[beast('dog',u,v,1),beast('dog',u,v,2),beast('donkey',u,v,3)]);
     on('goats',-62,-40,15,(u,v)=>herd('goat',5,u,v,1));on('cats',44,42,14,(u,v)=>herd('cat',3,u,v));on('pigs',-90,20,13,(u,v)=>herd('pig',5,u,v,2));on('dog',96,24,14,(u,v)=>[beast('dog',u,v,3)])}
+
+  // the skizats of the Tega School, each in its own pen (civic/tegaschool.js): the stable is theirs, and nobody walks off
+  const tega=P.civic?.find(b=>b.id==='tegaschool'&&b.world);
+  if(tega){const [x,z]=tega.world(STALLS[0][0],STALLS[0][1]);steads.push({id:'tega-stalls',kind:'stall',seed:0.5,x,z,y:tega.F+0.02,r:12,reach:WAKE.stall,beasts:STALLS.map(([u,v],i)=>{const [a,b]=tega.world(u,v);return {...beast('skizat',a,b,i),scale:[0.86,0.94,0.83][i],variant:i===1?1:0,stall:[a,b,tega.yaw+Math.PI/2]}})})}
 
   /* ---------- the shore: bands of horses that race along the beach ---------- */
   // stations along the coast, [x,z], and where the beach lies at `s` meters from the water there

@@ -260,8 +260,10 @@ export const PELTS=[
   {base:[0.190,0.100,0.050],points:[0.072,0.044,0.028],white:0.70},{base:[0.150,0.096,0.060],points:[0.058,0.040,0.029],white:0.62},
   {base:[0.250,0.225,0.205],points:[0.040,0.034,0.032],white:0.72},{base:[0.165,0.105,0.066],points:[0.034,0.025,0.021],white:0.72},{base:[0.400,0.355,0.300],points:[0.110,0.080,0.060],white:0.76},
   {base:[0.078,0.128,0.050],points:[0.030,0.062,0.034],white:0.50},{base:[0.215,0.060,0.032],points:[0.105,0.022,0.018],white:0.50},{base:[0.070,0.108,0.150],points:[0.028,0.044,0.080],white:0.50},{base:[0.040,0.036,0.044],points:[0.074,0.026,0.040],white:0.40},{base:[0.290,0.200,0.080],points:[0.160,0.078,0.032],white:0.55},{base:[0.110,0.064,0.122],points:[0.052,0.026,0.074],white:0.50},
+  // the skizats of the desert: dun, olive, rust, ash (points: the back and its bars)
+  {base:[0.330,0.225,0.115],points:[0.105,0.066,0.036],white:0.62},{base:[0.165,0.170,0.078],points:[0.048,0.060,0.034],white:0.60},{base:[0.255,0.110,0.052],points:[0.078,0.032,0.022],white:0.58},{base:[0.235,0.215,0.180],points:[0.070,0.062,0.056],white:0.60},
 ];
-export const PELT={goat:[0,4],dog:[4,4],cat:[8,4],pig:[12,4],rabbit:[16,3],deer:[19,2],donkey:[21,3],dragon:[24,6]};
+export const PELT={goat:[0,4],dog:[4,4],cat:[8,4],pig:[12,4],rabbit:[16,3],deer:[19,2],donkey:[21,3],dragon:[24,6],skizat:[30,4]};
 export const peltTint=(kind,u)=>{const [a,n]=PELT[kind];return (a+Math.min(n-1,Math.floor(u*n))+0.5)/PELTS.length};
 export const peltColor=(k,[pt,wh,sh])=>{const c=PELTS[k%PELTS.length],w=clamp((wh-(1-c.white))*6,0,1);return tone(mix(mix(c.base,c.points,pt),[0.62,0.58,0.52],w),sh*2)};
 export const PELT_GLSL=`vec3 beastPelt(vec3 m,float tint){int k=int(fract(tint)*${PELTS.length}.0);const vec3 cb[${PELTS.length}]=vec3[](${PELTS.map(c=>vec(c.base))}),cp[${PELTS.length}]=vec3[](${PELTS.map(c=>vec(c.points))});const float cw[${PELTS.length}]=float[](${PELTS.map(c=>f4(c.white))});
@@ -370,7 +372,7 @@ export const GAITS={
     trot:{stride:1.70,duty:0.43,at:{hindL:0,foreR:0,hindR:0.5,foreL:0.5},lift:0.11,bob:0.030,rock:0.008,roll:0.012,nod:0.02},
     canter:{stride:2.40,duty:0.31,at:{hindR:0,hindL:0.20,foreR:0.27,foreL:0.52},lift:0.14,bob:0.042,rock:0.072,roll:0.012,nod:0.10,tip:0.18}},
 };
-export const STRIDES=Object.fromEntries(Object.entries(GAITS).map(([k,G])=>[k,Object.fromEntries(Object.entries(G).map(([n,q])=>[n,q.stride]))]));
+export const STRIDES={skizat:{walk:2.0,trot:3.4,canter:6.0},...Object.fromEntries(Object.entries(GAITS).map(([k,G])=>[k,Object.fromEntries(Object.entries(G).map(([n,q])=>[n,q.stride]))]))};   // (skizat: SKIZAT_GAITS of aritor-skizat.js)
 export const BEAST_GAITS=['walk','trot','canter'];
 const turn=(a,y,z)=>{const c=Math.cos(a),s=Math.sin(a);return [y*c-z*s,y*s+z*c]},ang=(y,z)=>Math.atan2(z,y),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 // where a hoof is at u (0 = it lands): [back from its rest place, up, how far the heel is raised]. Planted it goes back just as fast as the ground

@@ -124,6 +124,8 @@ export function layoutCivic(P,defs=CIVIC_DEFS){
   const pal=openFront(P);if(pal)for(const def of Object.values(HALL_DEFS))if(def.at==='palace'){const [x,z]=toWorld(pal.p,0,-7.5);P.civic.push(lay(P,def,{x,z,yaw:pal.p.yaw,y:pal.F-RISE,w:def.size[0]+2,d:def.size[1]+1}))}
   // and those under the seats of the Barbitseum
   const ar=openArena(P);if(ar)for(const def of Object.values(HALL_DEFS))if(def.at==='barbitseum')P.civic.push(lay(P,def,{...ar.hall,w:def.size[0]+2,d:def.size[1]+1}));
+  // the school keeps the ground the plan gave it, walls and all
+  const tega=P.places.find(p=>p.id==='tega');if(tega)for(const def of Object.values(HALL_DEFS))if(def.at==='tega')P.civic.push(lay(P,def,tega));
   // what lies under a building: its own list of solids and floors, which only somebody down there meets (P.under)
   P.deep=[];for(const def of Object.values(DEEP_DEFS)){const top=P.civic.find(b=>b.id===def.at);if(!top)continue;const b=lay(P,def,{x:top.x,z:top.z,yaw:top.yaw,y:top.p.y-def.down,w:def.size[0]+2,d:def.size[1]+2});b.top=top;P.deep.push(b);P.civic.push(b)}
   // the floor under the ground at a point, for feet at `foot`: {b,y}, or null for whoever is above it

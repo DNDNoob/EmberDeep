@@ -10,9 +10,11 @@ import {createMinds,KINDS} from '../src/aritor/fauna/minds.js';
 import {createFauna} from '../src/aritor/fauna/index.js';
 import {PELT,PELTS} from '../src/assets/aritor-beasts.js';
 import {lifeParts,poseParts} from '../src/assets/aritor-life.js';
+import {layoutCivic} from '../src/aritor/civic/layout.js';
+import {storeQueries} from '../src/aritor/stores.js';
 import {mulberry32} from '../src/lib/rng.js';
 
-const P=planQueries(await buildPlan()),W=createWalk(P),r=mulberry32(5),DT=1/30,TAU=Math.PI*2;
+const P=planQueries(await buildPlan());if(!P.storeAt)storeQueries(P);layoutCivic(P);const W=createWalk(P),r=mulberry32(5),DT=1/30,TAU=Math.PI*2;
 const ground=(x,z)=>{const d=P.deckAt(x,z),h=P.heightAt(x,z);return d!==null&&d>h?d:h},free=(x,z,R)=>!W.blocked(x,z,R);
 const places=createHaunts({P,free,kindAt:(x,z)=>P.districtAt?P.districtAt(x,z):'common'}),out=[];
 const heard=[],minds=createMinds({ok:places.ok,ground,rand:mulberry32(3),call:n=>heard.push(n)});
@@ -25,8 +27,10 @@ const count={},homes={};
 {
   for(const H of all.values()){homes[H.kind]=(homes[H.kind]||0)+1;for(const b of H.beasts){count[b.kind]=(count[b.kind]||0)+1;assert.ok(KINDS[b.kind],'a mind for '+b.kind);
     if(PELT[b.kind]){const row=Math.floor(b.tint*PELTS.length),[a,n]=PELT[b.kind];assert.ok(row>=a&&row<a+n,`${b.kind} in its own coat: ${b.tint}`)}}}
-  for(const k of Object.keys(KINDS))assert.ok(count[k]>=8,`${k}: only ${count[k]||0}`);
+  for(const k of Object.keys(KINDS))assert.ok(k==='skizat'?count[k]===3:count[k]>=8,`${k}: only ${count[k]||0}`);
   assert.ok(!count.hen&&!count.lakebird&&P.props.every(l=>l.every(p=>p.kind!=='flock')),'no birds on Setil');
+  // the three of the Tega School stand in their pens and never leave them
+  {const H=all.get('tega-stalls'),L=minds.wake(H,true),was=L.beasts.map(a=>[a.x,a.z]);for(let i=0;i<3000;i++)minds.step(L,1/20,{x:H.x+3,y:H.y+1.6,z:H.z+3,pace:6,low:true,night:i>2000,halt:false});assert.ok(L.beasts.length===3&&L.beasts.every((a,i)=>a.on&&a.x===was[i][0]&&a.z===was[i][1]&&Number.isFinite(a.gait.f)),'skizats stay in their stalls')}
   console.log('ok  who there is (found on a coarse walk): '+Object.entries(count).map(([k,n])=>`${n} ${k}`).join(', '));
   console.log('ok  their homes: '+Object.entries(homes).map(([k,n])=>`${n} ${k}`).join(', '));
 }
