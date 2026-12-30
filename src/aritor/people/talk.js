@@ -133,6 +133,8 @@ export function createPersonas(book){
       return [names,line];
     });
 
+    // somebody with a sheet of their own (arena/school-script.js): from the novel, and nothing made up over it
+    if(p.sheet)return {id,name:p.name,short:p.short,role:p.role,opinions:'',knows:'',manner:'',story:'',talk:3,place:'the island city of Aritor, '+where,...p.sheet,aliases:[...new Set([...aliasesOf(p),...(p.sheet.aliases||[])])],everyday:{...everyday,...Object.fromEntries(Object.entries(p.sheet.everyday).map(([c,l])=>[c,Array.isArray(l)?l:[l]]))},about:p.sheet.about};
     if(p.about)about.unshift(...p.about);   // (rows [names, line], as above)
     return {
       id,name:p.name,short:p.short,role:p.role,

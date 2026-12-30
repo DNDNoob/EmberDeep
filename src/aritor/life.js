@@ -94,9 +94,10 @@ export const LIFELIKE={
   sercie:{bodies:['robe'],office:'sercie'},
   noble:{bodies:['robe','gown','gown'],office:'noble',look:'merchant'},
 };
-function folkOf(who,seed,as){   // as: a spot's own {role,people,body,dull}
+function folkOf(who,seed,as){   // as: a spot's own {role,people,body,dull,cloth}
   const L=LIFELIKE[CITIZEN_ROLES[who]];if(!L)return null;const n=Math.floor(seed*1e6),role=as?.role||L.office||L.look||'town',people=as?.people||'',body=as?.body||L.bodies[n%L.bodies.length],old=L.old||as?.old?1:0,dull=as?.dull??L.dull??1;
   const look=aritorLook(n,{role,people:people||undefined,body,old,dull});
+  if(as?.cloth){look.cloth=as.cloth.map(v=>v*(0.85+(n%7)*0.05));look.second=as.cloth}
   let roll=(seed*53.71)%1,carry=L.arms||null;for(const k in L.carry){if((roll-=L.carry[k])<0){carry=k;break}}
   // from: what makes this look again (journal/faces-data.js)
   return {look,from:[n,role,people,body,old,dull],carry,gait:L.gait,x:0,y:0,z:0,yaw:0,walk:0,talk:0,act:null,at:0,on:true};
@@ -195,7 +196,8 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   }
   const ground=(x,z)=>{const f=P.float?.at(x,z);if(f!==null&&f!==undefined)return f;const d=P.deckAt(x,z),h=P.heightAt(x,z);return d!==null&&d>h?d:h};
   // (passersby keep to the street: the rooms of a civic building have their own people)
-  const inRoom=(x,z)=>{const b=P.civicAt?.(x,z);if(!b)return false;const [u,v]=b.local(x,z);return b.def.rooms.some(r=>u>r.x0-0.7&&u<r.x1+0.7&&v>r.z0-0.7&&v<r.z1+0.7)};
+  const inRoom=(x,z)=>{const b=P.civicAt?.(x,z);if(!b)return false;const [u,v]=b.local(x,z);return b.def.closed||b.def.rooms.some(r=>u>r.x0-0.7&&u<r.x1+0.7&&v>r.z0-0.7&&v<r.z1+0.7)};
+  const shut=(x,z)=>!!P.civicAt?.(x,z)?.def.closed;   // (a place of its own, yard and all: no errand leads through it)
   const paved=(x,z)=>{const i=(x-WORLD.x0)/CELL|0,j=(z-WORLD.z0)/CELL|0;return i<0||j<0||i>=N||j>=N||inRoom(x,z)?0:P.cover[(j*N+i)*4]};
 
   // the main roads as short stations, filed by 64 m square
@@ -278,7 +280,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     return false;
   }
   // (only the start of the way is looked at: what is farther is slid round, or given up on)
-  function clear(ax,az,bx,bz,far){const d=Math.hypot(bx-ax,bz-az),n=Math.ceil(d/1.2);for(let i=1;i<n&&i*d/n<far;i++)if(!free(ax+(bx-ax)*i/n,az+(bz-az)*i/n,0.22))return false;return true}
+  function clear(ax,az,bx,bz,far){const d=Math.hypot(bx-ax,bz-az),n=Math.ceil(d/1.2);for(let i=1;i<n&&i*d/n<far;i++){const x=ax+(bx-ax)*i/n,z=az+(bz-az)*i/n;if(!free(x,z,0.22)||shut(x,z))return false}return !shut(bx,bz)}
   const TURNS=[0.45,-0.45,0.95,-0.95,1.6,-1.6,Math.PI];
   const ahead=(x,z,a,d)=>free(x-Math.sin(a)*d,z-Math.cos(a)*d,0.3)&&paved(x-Math.sin(a)*d,z-Math.cos(a)*d)>90;
   const turnTo=(w,want,k)=>{w.yaw+=Math.atan2(Math.sin(want-w.yaw),Math.cos(want-w.yaw))*Math.min(1,k)};
@@ -481,7 +483,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   // the kind alone does not say it; as: who they say they are, {name,short,role,work,details,about} (people/passers.js)
   const actors=new Set(),borrowed=new Set(),attended=new Map();
   // guests: people the room moves about itself (the players, room.js), drawn as the crowd is and otherwise nobody here: crowd-person.js's
-  // {on,x,y,z,yaw,look,walk,...}
+  // {on,x,y,z,yaw,look,walk,...}. One with an id and a person (an entry of the book) can be talked with, unless it is busy
   const guests=new Set();
   function actor({id,kind='townsman',seed=0.5,x=0,z=0,yaw=0,scale,person,dress,as}={}){
     const who=KIND[kind]??KIND.townsman,u=seed>=0&&seed<1?seed:Math.abs(Math.sin(seed*12.9898)*43758.5453)%1,folk=folkOf(who,u,dress);
@@ -519,7 +521,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     const out=[],see=o=>{const dx=o.x+(o.ox||0),dz=o.z+(o.oz||0);if(!o.id||Math.hypot(dx-x,dz-z)>r)return;const kind=o.kind&&typeof o.kind==='string'?o.kind:CITIZEN_ROLES[o.who],asleep=o.clip==='lie',person=o.person??api.personOf?.(o.id),sex=ARITOR_BODIES[o.folk?.look?.body]?.sex;
       // (body: who it is that has this id just now, since the ids of those walking by are used again)
       out.push({id:o.id,kind,x:dx,y:o.y,z:dz,yaw:o.yaw,body:String(o.folk?.from?.[0]??o.tint??''),...(asleep&&{asleep}),...(person&&{person}),...(o.as&&{as:o.as}),...(sex&&{sex}),...(kind==='guard'||kind==='lampguard'?{faction:'city'}:kind==='royal'?{faction:'royal'}:null)})};
-    for(const a of actors)if(a.on)see(a);for(const g of squadMen)if(g.on)see({...g,kind:null});for(const s of fixed)if(s.shown)see(s);for(const w of walkers)if(w.on)see(w);
+    for(const a of actors)if(a.on)see(a);for(const g of squadMen)if(g.on)see({...g,kind:null});for(const s of fixed)if(s.shown)see(s);for(const w of walkers)if(w.on)see(w);for(const g of guests)if(g.on&&g.person&&!g.busy&&Math.hypot(g.x-x,g.z-z)<=r)out.push({id:g.id,kind:'townsman',x:g.x,y:g.y,z:g.z,yaw:g.yaw,body:g.person,person:g.person,sex:g.sex||'m',...(g.act==='lie'&&{asleep:true})});
     return out;
   }
   const idAt=(x,z)=>`at${x.toFixed(1)},${z.toFixed(1)}`;
@@ -658,7 +660,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
 
   /* ---------- the Mob Archive: has the player really spotted one? ---------- */
   const SIGHT={tidewalker:[7,()=>tides,0.06],padayipm:[30,()=>padys,0.2],bruskav:[35,()=>[...herd.list.filter(o=>o.on&&o.kind==='bruskav'),...fauna.of('bruskav')],1.2],horse:[30,()=>[...herd.list.filter(o=>o.on&&o.kind==='horse'),...fauna.of('horse')],1.3],
-    ...Object.fromEntries([['goat',16,.5],['dog',14,.4],['cat',10,.2],['skotter',35,1],['pig',18,.4],['donkey',24,.8],['deer',40,.9],['rabbit',11,.12],['dragon',45,.3],['flomgogem',18,.3],['treeosk',18,.3],['vinebug',6,0]].map(([k,reach,h])=>[k,[reach,()=>fauna.of(k),h]]))},to=[0,0,0];
+    ...Object.fromEntries([['goat',16,.5],['dog',14,.4],['cat',10,.2],['skotter',35,1],['pig',18,.4],['donkey',24,.8],['deer',40,.9],['rabbit',11,.12],['dragon',45,.3],['flomgogem',18,.3],['treeosk',18,.3],['vinebug',6,0],['skizat',26,1.2]].map(([k,reach,h])=>[k,[reach,()=>fauna.of(k),h]]))},to=[0,0,0];
   const roofed=(x,y,z)=>{const c=chunkAt(x,z);if(c<0)return false;const L=P.solidsOf(c);
     for(let i=0;i<L.length;i++){const s=L[i],dx=x-s.x,dz=z-s.z;if(y>s.top)continue;
       if(s.r!==undefined){if(s.r>1&&dx*dx+dz*dz<s.r*s.r)return true;continue}

@@ -24,6 +24,7 @@ export const KINDS={
   cat:{clips:[...GAITS,loop('stand',80,0.09,'idle',8),loop('sit',128,0.09,'sit',8),loop('lie',96,0.1,'lie',8)],rest:0.09,at:[0.85,2.0],pace:[0.5,1.2,4.8],shy:[1.7,6,20],r:0.1,len:0.2,tall:0.35,spread:2,turn:[5,9],day:{lie:6,sit:5,walk:3},night:{sit:4,walk:6,stand:2}},
   pig:{clips:[...GAITS,loop('stand',72,0.12,'idle',8),loop('graze',80,0.11,'graze',8),loop('lie',64,0.15,'lie',8)],rest:0.12,at:[1.0,2.2],pace:[0.55,1.5,3.6],shy:[0.9,5,25],r:0.24,len:0.45,tall:0.7,spread:2.2,turn:[2.2,4],day:{graze:8,stand:1,walk:4,lie:3},night:{lie:9,stand:1},herds:true},
   donkey:{clips:[...GAITS,loop('stand',72,0.16,'idle',8),loop('graze',72,0.16,'graze',8),loop('lie',64,0.18,'lie',8)],rest:0.16,at:[1.6,3.6],pace:[0.95,2.3,5.2],shy:[0,6,35],r:0.32,len:0.75,tall:1.3,spread:4,turn:[1.6,2.6],day:{graze:6,stand:5,walk:2},night:{stand:7,lie:2,graze:1},herds:true},
+  skizat:{clips:[...GAITS,loop('stand',88,0.16,'idle',8),loop('graze',80,0.14,'graze',8),loop('lie',64,0.18,'lie',8),loop('call',24,0.14,'call',0)],rest:0.16,at:[2.2,5.0],pace:[1.3,3.6,8.5],shy:[0,7,40],r:0.38,len:1.0,tall:2.2,spread:5,turn:[1.6,2.8],day:{stand:6,graze:5,lie:1,call:0.5},night:{lie:7,stand:3},herds:true},
   deer:{clips:[...GAITS,loop('stand',80,0.14,'idle',8),loop('graze',80,0.14,'graze',8),loop('lie',64,0.18,'lie',8)],rest:0.14,at:[2.0,4.4],pace:[1.0,3.3,9.2],shy:[12,27,70],r:0.28,len:0.65,tall:1.3,spread:5,turn:[2.0,3.4],day:{graze:7,stand:4,walk:4,lie:1},night:{lie:5,graze:4,stand:2,walk:1},herds:true,flees:52},
   rabbit:{clips:[gait('walk',20),gait('canter',16),loop('stand',80,0.08,'idle',8),loop('graze',80,0.08,'graze',8),loop('sit',80,0.09,'sit',8),loop('lie',64,0.12,'lie',8)],rest:0.08,at:[1.2,1.2],pace:[0.38,0.38,5.8],shy:[4.5,11,40],r:0.08,len:0.13,tall:0.25,spread:1.6,turn:[5,8],day:{graze:8,sit:4,walk:5},night:{graze:5,sit:2,walk:3,lie:2},herds:true,bolts:true,flees:20},
   // air: how wide and how high it circles, how fast it goes, seconds to a beat of its wings, how long it stays up and down
@@ -48,11 +49,16 @@ export function createMinds({ok,ground,rand,call=()=>{}}){
   const clear=(ax,az,bx,bz,r)=>{const d=Math.hypot(bx-ax,bz-az),n=Math.ceil(d/1.3);for(let i=1;i<=n;i++)if(!ok(ax+(bx-ax)*i/n,az+(bz-az)*i/n,r))return false;return true};
   const settle=(a,L,act,sec)=>{a.act=act;a.left=sec;a.going=false};
 
+  // one that is kept in a stall never leaves its place
+  function stalled(a,L,dt,env){a.v=0;if((a.left-=dt)<0){const act=pick(env.night?KINDS[a.kind].night:KINDS[a.kind].day);settle(a,L,act==='walk'?'stand':act,act==='call'?3.2:act==='lie'?ra(40,120):ra(7,24));if(a.act==='call')call('aritorSkizat',a.x,a.z)}
+    if(a.y===0)foot(a);spend(a.gait,NOSTRIDE,FRAMES[a.kind],FRAMES[a.kind][a.act]?a.act:'stand',0,dt,KINDS[a.kind].rest)}
+
   function wake(H,first){
     const L={haunt:H,beasts:[],cx:H.x,cz:H.z,drift:ra(20,60),alarm:0,up:0,next:ra(15,60),t:rand()*50,race:null};
     for(const [i,B] of H.beasts.entries()){
       const K=KINDS[B.kind],a={...B,i,on:false,x:H.x,y:0,z:H.z,yaw:rand()*TAU,rise:0,v:0,act:'stand',left:0,going:false,tx:0,tz:0,pace:0,look:0,gait:Object.assign(fresh(),{seed:rand(),ph:rand()}),lead:null,mood:0,wary:0,stuck:0};
       if(H.tree){a.on=true;a.h=H.tree.h;a.h0=a.h;if(B.kind==='vinebug'){a.gait.clip=rand()<.6?'rest':'bask';a.k=0;perch(a,H)}else{a.gait.clip='sleep';grip(a,H)}L.beasts.push(a);continue}
+      if(B.stall){[a.x,a.z,a.yaw]=B.stall;a.y=H.y??0;a.on=true;settle(a,L,'stand',rand()*8);L.beasts.push(a);continue}
       for(let n=0;n<30&&!a.on;n++){const [x,z]=K.herds&&L.beasts.length&&n<22?beside(L.cx,L.cz,K.spread*Math.sqrt(H.beasts.length)*(.55+n*.03)):spot(H,n<18?.6:1);if(K.herds&&n<22&&!within(H,x,z))continue;if(ok(x,z,K.r+.1)&&!crowded(L,a,x,z,K.r*2+K.spread*(n<14?.5:.1))){a.x=x;a.z=z;a.on=true;if(!L.beasts.length&&K.herds){L.cx=x;L.cz=z}}}
       if(!a.on)continue;
       if(B.young)a.lead=L.beasts.find(b=>!b.young)||null;
@@ -205,6 +211,7 @@ export function createMinds({ok,ground,rand,call=()=>{}}){
     const H=L.haunt;if(!L.beasts.length)return;
     if(H.kind==='tree'){if(H.hive)bugs(L,dt,env);else for(const a of L.beasts)climber(a,L,dt,env);return}
     if(H.kind==='roost'){roost(L,dt,env);return}
+    if(H.kind==='stall'){for(const a of L.beasts)stalled(a,L,dt,env);return}
     if(L.alarm>0)L.alarm-=dt;
     if(H.path)race(L,dt,env);
     // the herd works its way about its ground

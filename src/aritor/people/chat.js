@@ -37,7 +37,7 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
   const voiced=new Map();
   const speaker=(id,drawn)=>{
     let s=voiced.get(id);
-    if(!s){const sex=has(TOLD,id)?TOLD[id]:drawn;voiced.set(id,s='aritor:'+(sex?sex+':':'')+id)}
+    if(!s){const sex=has(TOLD,id)?TOLD[id]:drawn;voiced.set(id,s='aritor:'+(sex?sex+':':'')+id.replace(/^tega-/,''))}
     return s;
   };
   const player=()=>({name:cleanName(name()),what:what()||'a visitor from outside the city'});

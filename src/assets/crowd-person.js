@@ -59,7 +59,7 @@ for(const [name,A] of Object.entries(PERSON_ACTS).sort((a,b)=>(a[1].only?9-a[1].
   else{CLIPS.push([name,A.n,A.span,0,0,name]);STILL[name]=name}
 }
 // (the arena's fighters do little else, so little else is baked for them)
-const FEW=new Set(['sit','lie','lean','watch','floor','clap','cheer','point','spear','sword','quarterstaff','armband','fall','drop','borne','bear','shielded','victor']),LIMITED={fighter:FEW,brute:FEW};
+const FEW=new Set(['sit','lie','lean','watch','floor','clap','cheer','drink','run','throw','crouch','draw','sulk','point','spear','sword','quarterstaff','armband','fall','drop','borne','bear','shielded','victor']),LIMITED={fighter:FEW,brute:FEW};
 const doneBy=(body,act)=>(!PERSON_ACTS[act]?.only||PERSON_ACTS[act].only.includes(body))&&(!act||!LIMITED[body]||LIMITED[body].has(act));
 const rowsOf=body=>{let n=0,all=0;for(const c of CLIPS){all+=c[1];if(doneBy(body,c[5]))n=all}return n};
 function bakeMotion(scene,body){
@@ -412,7 +412,7 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
       // what is in their hands: a tool while at work, else what they carry
       if(p.look.items?.length&&at.full<0.5&&!out){const W=wearOf(p.look.body);if(W){put(W,p,S,y,0,2,false);if(W.n)W.C.array[W.n*4-1]=bitsOf(p.look.items);W.show=W.n}}
       if(p.look.hairStyle==='long'&&!p.look.shaved&&!p.look.items?.includes('hood')&&at.full<0.5&&!out){const L=kinds.get(p.look.body).locks;put(L,p,S,y,0,2,false);if(L.n)L.C.array[L.n*4-1]=1;L.show=L.n}
-      const thing=(S.walk<0.5&&act&&PERSON_ACTS[p.act].hold&&(p.arm||PERSON_ACTS[p.act].hold))||(!act||S.walk>=0.5?p.arm||p.carry:null)||null,H=at.slot>=0?heroes[at.slot]:null;
+      const thing=(S.walk<0.5&&act&&PERSON_ACTS[p.act].hold&&(p.arm||PERSON_ACTS[p.act].hold))||(!act||S.walk>=0.5||p.act==='run'?p.arm||p.carry:null)||null,H=at.slot>=0?heroes[at.slot]:null;
       if(thing&&at.full<0.5&&!out){const K=kinds.get(p.look.body);put(K.held,p,S,y,0,2,false);if(K.held.n)K.held.C.array[K.held.n*4-1]=HELD_NAMES.indexOf(thing)+1;K.held.show=K.held.n}
       if(H){H.model.visible=at.full>0&&!out;if(!H.joined&&H.model.userData.shared())join(H,p.look.body);
         // past a few meters nobody sees teeth or lashes; teeth stay behind the lips of someone who is not talking

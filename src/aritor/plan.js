@@ -31,6 +31,8 @@ export const LOT=12;   // floats per lot: x,z,y,w,d,yaw,floors,style,seed,distri
 const BAY=[2.6,2.8,3.2,2.2,3,3,2.8,3.2];   // how wide each style's bays are (material.js STYLES)
 export const FLAG={shop:1,flat:2,store:8,stair:16,doorA:32,doorB:64,doorM:128};   // (doorA, doorB: the door in the first or the last bay, where the street falls away less; doorM: in the middle, on a court)
 export const TREE=6,TREE_KINDS=['broad','pine','cypress','olive','bush','poplar','spire','oak','umbrella','froughter','skideram','trestocur'];
+// the three schools near the arena besides Tega's own, each in its colors (aritor-landmarks.js); a school's gate has its name in front of it
+const SCHOOL_KEYS=['kalon','tomah','fraya'],SCHOOL_NAMES=['Kalon School','Tomah School','Fraya School'];
 const X0=WORLD.x0,Z0=WORLD.z0,END=WORLD.size;
 const OM=2*N,OC=2;     // the occupancy raster: 2 m
 const WET=1,ROAD=2,STREET=4,KEEP=8,STREAM=16,WOODS=32,OUT=64,PLAZA=128;
@@ -458,7 +460,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   const sq=site('square',pl.square,pl.square.w,pl.square.d,{},40);
   site('mosaic',pl.mosaic,pl.mosaic.r*2,pl.mosaic.r*2,{r:pl.mosaic.r},34,sq.y);
   site('tega',pl.tega,pl.tega.w,pl.tega.d);
-  for(const s of M.SCHOOLS)site('school',{...s,face:pl.barbitseum},60,40);
+  for(const [i,s] of M.SCHOOLS.entries())site('school',{...s,face:pl.barbitseum},60,40,{seed:i,name:SCHOOL_NAMES[i],key:SCHOOL_KEYS[i]});   // (Gado's own is not found on his map)
   site('oboras',{...pl.oboras,face:{x:pl.oboras.x+40,z:pl.oboras.z-18}},pl.oboras.w,pl.oboras.d,{floors:4},16);
   site('market',pl.gatemarket,pl.gatemarket.w,pl.gatemarket.d,{kind:'gate'});
   site('market',pl.fishmarket,pl.fishmarket.w,pl.fishmarket.d,{kind:'fish'});
@@ -686,7 +688,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   // the civic ground is left dead level, whatever ran past it
   for(const c of [...civic,...courts])nearRect(N,CELL,c,c.w,c.d,1.6,k=>{if(shore[k]>0){height[k]=c.y;heldCells[k]=1}});
   for(const c of courts)nearRect(N,CELL,c,c.w,c.d,3.4,k=>{if(shore[k]>0&&road[2*k]<120){height[k]=c.y;heldCells[k]=1}});
-  for(const p of P.places)if(p.id==='school')nearRect(N,CELL,p,p.w,p.d,4,(k,q)=>{if(shore[k]>0){height[k]=lerp(p.y,height[k],smoothstep(1.6,4,q));heldCells[k]=1}});
+  for(const p of P.places)if(p.id==='school'||p.id==='tega')nearRect(N,CELL,p,p.w,p.d,4,(k,q)=>{if(shore[k]>0){height[k]=lerp(p.y,height[k],smoothstep(1.6,4,q));heldCells[k]=1}});
 
   /* --- lots along every frontage --- */
   const HB=32,HW=512,hash=new Array(HW*HW),lots=[],boxes=[],roofRoom=5.5;
@@ -1349,7 +1351,7 @@ export function planQueries(P){
     else if(p.id==='barbitseum')file(byChunk,{x:p.x,z:p.z,r:p.r,top:y+22},p.r);
     else if(p.terrace){const [x,z]=toWorld(p,(ROOF.x0-p.w/2)/2,0),[u,v]=toWorld(p,(ROOF.x0+p.w/2)/2,0);box(x,z,p.yaw,ROOF.x0+p.w/2,p.d,y+p.floors*3.4+2);box(u,v,p.yaw,p.w/2-ROOF.x0,p.d,y+ROOF.y-.02)}
     else if(p.id==='college'||p.id==='oboras')box(p.x,p.z,p.yaw,p.w,p.d,y+(p.floors||4)*3.4+2);
-    else if(p.id==='tega'||p.id==='school')box(p.x,p.z,p.yaw,p.w,p.d,y+6);
+    else if(p.id==='school')box(p.x,p.z,p.yaw,p.w,p.d,y+6);
     else if(p.id==='belltower')box(p.x,p.z,p.yaw,6,6,y+30);
     else if(p.id==='wall')box(p.x,p.z,p.yaw,p.len,p.d,p.y1+p.h);
     else if(p.id==='walltower')file(byChunk,{x:p.x,z:p.z,r:p.r,top:y+p.h},p.r);

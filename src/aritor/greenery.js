@@ -84,6 +84,7 @@ export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
       const L=P.lotsIn(c);for(let i=0;i<L.length;i+=LOT)stamp(x0,z0,L[i],L[i+1],L[i+5],L[i+3]/2+0.25,L[i+4]/2+0.25);
       for(const p of P.props[c]||[])if(p.kind!=='spot'&&p.kind!=='flock'&&p.kind!=='laundry')stamp(x0,z0,p.x,p.z,0,p.kind==='stall'?1.8:0.7,0,true);yield}
     for(const d of P.decks)if(Math.abs(d.x-cx)<SPAN&&Math.abs(d.z-cz)<SPAN)stamp(x0,z0,d.x,d.z,d.yaw,d.w/2+0.2,d.d/2+0.2);
+    for(const b of P.civic||[])if(b.def.yard&&Math.abs(b.x-cx)<SPAN&&Math.abs(b.z-cz)<SPAN)for(const q of b.def.items)if(q.k==='dirt'){const [x,z]=b.world(q.x,q.z);stamp(x0,z0,x,z,b.yaw,q.w/2,q.d/2)}   // (trodden bare)
     for(const g of P.garden||[])if((g.kind==='flowerbed'||g.kind==='pool'||g.kind==='pavilion'||g.kind==='hedge')&&Math.abs(g.x-cx)<SPAN&&Math.abs(g.z-cz)<SPAN){const r=g.kind==='pavilion';stamp(x0,z0,g.x,g.z,g.yaw,r?(g.r||4.4)+0.5:g.w/2+0.15,g.d/2+0.15,r)}
     for(let i=0;i<nS;i++)if(Math.abs(S[i*4]-cx)<SPAN&&Math.abs(S[i*4+2]-cz)<SPAN)stamp(x0,z0,S[i*4],S[i*4+2],0,half(i),0,true);
     yield;
