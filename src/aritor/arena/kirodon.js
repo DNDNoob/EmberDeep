@@ -62,7 +62,7 @@ export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=flo
 
   /* ---------- the fighting ---------- */
   const start=(f,mv,late=0)=>{f.mv=mv;f.mt=late;f.bx=f.x;f.bz=f.z;f.ba=f.a};
-  const enemies=(f,g)=>g.school!==f.school||g.i===K.mark&&f.bold>0.55&&!f.name,onHill=f=>story&&K.tale===4&&['ezonai','teg','barna'].includes(f.name);
+  const enemies=(f,g)=>g.school!==f.school||g.i===K.mark&&f.bold>0.55&&!f.name,onHill=f=>story&&(K.tale===4&&['ezonai','teg','barna'].includes(f.name)||K.tale>3&&K.tale<4&&['ezonai','teg','rystaff'].includes(f.name));
   const busyWith=i=>{let n=0;for(const g of F)if(g.foe===i&&up(g)&&g.state==='fight')n++;return n};
   function choose(f){
     f.look=ra(0.7,1.5);if(f.want!==undefined&&up(F[f.want])){f.foe=f.want;return}
@@ -85,7 +85,7 @@ export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=flo
   }
   function hurt(g,f,n){
     f.hits++;f.idle=0;if(g.hero===null)g.idle=0;g.by=f.i;let hp=g.hp-n;
-    if(g.hold)hp=Math.max(g.max*0.22,hp);else if(K.tale>0&&K.tale<6&&K.standing<=left+1&&g.hero===null||g.hero===null&&spare?.())hp=Math.max(4,hp);
+    if(g.hold)hp=Math.max(g.max*0.22,hp);else if(K.tale>0&&K.tale<6&&K.standing<=left+(story?K.tale<4?4:2:1)&&g.hero===null||g.hero===null&&spare?.())hp=Math.max(4,hp);
     g.hp=hp;if(hp<=0)down(g,f);
   }
   function down(g,f){
@@ -156,8 +156,12 @@ export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=flo
       if(K.standing<=LEFT+10||K.t-K.taleAt>150){next(3);K.ev.push(['cry',10]);T.want=Y.i;B.want=Y.i;Y.want=E.i;E.want=Y.i;for(const i of K.hunters)if(F[i].want===E.i)F[i].want=undefined}}
     else if(K.tale===3){const h=HILLS[K.hill];E.flee=0;
       // Teg comes up behind the man who has him
-      if(dist(T,Y)<2.7&&sameLevel(T,Y)&&dist(E,Y)<4||K.t-K.taleAt>40){if(!T.mv||K.t-K.taleAt>42){if(dist(T,Y)>4){const c=Math.cos(h.yaw),s=Math.sin(h.yaw);T.x=h.x+c*1.6;T.z=h.z+s*1.6}T.a=toward(T,Y);start(T,'cutHigh');T.hitting=-1;K.fatal=K.t+HIT;next(3.5)}}}
-    else if(K.tale===3.5){if(K.t>=K.fatal){if(up(Y)){Y.hold=false;K.ev.push(['hit',Y.i,T.i],['crush',Y.i,T.i]);Y.hp=0;down(Y,T)}next(4);for(const f of [T,E,B]){f.want=undefined;f.mv=null;f.hitting=-1;f.foe=-1}for(const f of F)if(up(f)&&f.hero===null&&[T.i,E.i,B.i].includes(f.foe))f.foe=-1;
+      if(dist(T,Y)<4&&sameLevel(T,Y)&&dist(E,Y)<4||K.t-K.taleAt>40){const c=Math.cos(h.yaw),n=Math.sin(h.yaw);if(dist(T,Y)>5){T.x=h.x+c*2.6;T.z=h.z+n*2.6}if(dist(E,Y)>5){Y.x=h.x;Y.z=h.z}next(3.2);for(const f of [T,E,Y]){f.want=undefined;f.mv=null;f.mt=0;f.hitting=-1;f.foe=-1}}}
+    // the boy with his back to the edge, the man with the Rystaff before him, and Teg come up the ramp behind that one
+    else if(K.tale===3.2){alone(dt,[E,T,Y,B]);for(const f of [E,T,Y]){f.state='fight';f.idle=0}
+      const a=stand(E,-1.35,dt,E,T,Y),b=stand(Y,-0.1,dt,E,T,Y),c=stand(T,1.5,dt,E,T,Y);turn(E,toward(E,Y),dt,9);turn(Y,toward(Y,E),dt,9);turn(T,toward(T,Y),dt,9);
+      if(a&&b&&c&&K.t-K.taleAt>0.7||K.t-K.taleAt>5){start(Y,'over');Y.hitting=-1;K.fatal=K.t+HIT;next(3.5)}}
+    else if(K.tale===3.5){alone(dt,[E,T,Y,B]);Y.mt=Math.min(0.3,Y.mt+dt);for(const f of [E,T,Y]){f.v=0;f.idle=0}if(K.t>=K.fatal){if(up(Y)){Y.hold=false;K.ev.push(['hit',Y.i,T.i],['crush',Y.i,T.i]);Y.hp=0;down(Y,T)}next(4);for(const f of [T,E,B]){f.want=undefined;f.mv=null;f.hitting=-1;f.foe=-1}for(const f of F)if(up(f)&&f.hero===null&&[T.i,E.i,B.i].includes(f.foe))f.foe=-1;
         // (Barna is on his way up the ramp by now, wherever the fight had taken him)
         const h=HILLS[K.hill];if(dist(B,T)>12){B.x=h.fx;B.z=h.fz}}}
     else if(K.tale===4)hill(dt,E,T,B,next);
@@ -165,11 +169,16 @@ export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=flo
 
   /* ---------- on the hill ---------- */
   const slide=(f,x,z,v,dt)=>{const dx=x-f.x,dz=z-f.z,d=Math.hypot(dx,dz),q=Math.min(d,v*dt);if(d>1e-4){f.x+=dx/d*q;f.z+=dz/d*q}f.v=d>0.06?v:0;return d-q<0.06};
-  function hill(dt,E,T,B,next){
+  // to a place on the hill, along the way the ramp runs: round whoever is in between, not through them
+  const stand=(f,u,dt,...L)=>{const h=HILLS[K.hill],c=Math.cos(h.yaw),n=Math.sin(h.yaw),dx=f.x-h.x,dz=f.z-h.z,v=dx*c+dz*n,w=-dx*n+dz*c,in_=L.some(g=>{if(g===f)return false;const q=(g.x-h.x)*c+(g.z-h.z)*n;return q>Math.min(u,v)+0.05&&q<Math.max(u,v)-0.05});
+    const side=in_?(w<0?-1.5:1.5):0,far=in_&&Math.abs(w)<1.2?v:u;return slide(f,h.x+c*far-n*side,h.z+n*far+c*side,2.6,dt)&&!side};
+  // nobody else stays up there: they jump down
+  function alone(dt,L){const h=HILLS[K.hill];for(const f of F){if(!up(f)||f.hero!==null||L.includes(f))continue;const dx=f.x-h.x,dz=f.z-h.z,d=Math.hypot(dx,dz)||1;if(d<h.top+0.9){f.x+=dx/d*dt*3.4;f.z+=dz/d*dt*3.4;f.v=3;f.foe=-1}}}
+  function hill(dt,E,T,B,next){alone(dt,[E,T,B]);
     const s=K.t-K.taleAt,h=HILLS[K.hill],c=Math.cos(h.yaw),n=Math.sin(h.yaw),at=(u,w=0)=>[h.x+c*u-n*w,h.z+n*u+c*w],once=(k,t,fn)=>{if(s>=t&&!K['h_'+k]){K['h_'+k]=true;fn()}};
     for(const f of [E,T,B]){f.state='fight';f.idle=0;f.v=0}
-    slide(T,...at(0.95),1.6,dt);turn(T,s<HILL.barna-0.5||s>HILL.twist?h.yaw+Math.PI:h.yaw,dt,s<HILL.barna-0.5?9:5);
-    if(s<HILL.grab)slide(E,...at(-0.75),1.4,dt);else slide(E,...at(1.25,0.62),1.9,dt);turn(E,toward(E,T),dt,9);
+    slide(T,...at(0.95),1.6,dt);turn(T,s<HILL.barna-0.5?h.yaw+Math.PI:h.yaw,dt,s<HILL.barna-0.5?9:5);
+    if(s<HILL.grab)slide(E,...at(-0.75),1.4,dt);else slide(E,...at(-0.30,0.24),1.6,dt);turn(E,toward(E,T),dt,9);
     slide(B,...at(s<HILL.stuck?4.7:s<HILL.lock+0.3?2.55:3.0),s<HILL.throw?3.8:2.2,dt);turn(B,toward(B,T),dt,9);
     once('no',HILL.no,()=>say(E,'no'));once('snap',HILL.snap,()=>K.ev.push(['clang',E.i,T.i],['snap',E.i,T.i]));once('throw',HILL.throw+0.2,()=>K.ev.push(['swing',B.i]));
     once('stuck',HILL.stuck,()=>{K.ev.push(['hit',T.i,B.i],['stuck',T.i,B.i]);say(T,'howl')});once('lock',HILL.lock,()=>K.ev.push(['clang',T.i,B.i]));
@@ -189,13 +198,13 @@ export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=flo
   let onceStained=false;
   // how the three of them are drawn, by the second alone, so that whoever is told the second sees the same: {arm, sword:a move of it,t} or {arm,act,at}
   K.scene=q=>{
-    if(!story||K.hill===undefined||!['ezonai','teg','barna'].includes(q.name))return null;const out=K.tale===6&&K.over!==null,s=out?99:K.tale===4?K.t-K.taleAt:-1,u=out?K.t-K.over:-1;if(s<0)return null;
+    if(!story||K.hill===undefined||!['ezonai','teg','barna'].includes(q.name))return null;if(K.tale===3.5&&q.name!=='barna')return q.name==='teg'?{arm:'warhammer',sword:'cutHigh',t:K.t-K.taleAt}:{arm:'sword',sword:'parryHigh',t:0.2};const out=K.tale===6&&K.over!==null,s=out?99:K.tale===4?K.t-K.taleAt:-1,u=out?K.t-K.over:-1;if(s<0)return null;
     const guard={sword:'guard',t:K.t%2.4},mv=(m,t)=>({sword:m,t:Math.max(0,t)}),D=STYLES.sword.moves;
     if(q.name==='teg'){const arm=s<HILL.stuck||u>AFTER.rip?'warhammer':'spearedhammer';let p=guard;
       if(!out){if(s>=HILL.swing&&s<HILL.swing+D.cutHigh.dur)p=mv('cutHigh',s-HILL.swing);else if(s>=HILL.swing&&s<HILL.stuck)p=mv('cutHigh',0.3);else if(s>=HILL.stuck&&s<HILL.stuck+1.5)p=mv('hurt',s-HILL.stuck);else if(s>=HILL.barna&&s<HILL.barna+0.9)p=mv('parryHigh',s-HILL.barna);
         else if(s>=HILL.lift&&s<HILL.twist)p=mv('cutHigh',Math.min(0.3,s-HILL.lift));else if(s>=HILL.twist)p=mv('hurt',0.25+(s-HILL.twist)%1.0)}
       else if(u<AFTER.rip+0.8)p=mv('hurt',0.5+Math.min(1.1,Math.max(0,u-AFTER.rip)));else if(u>AFTER.go&&u<AFTER.go+0.6)p=mv('cutLow',u-AFTER.go);else p={act:null};return {arm,...p}}
-    if(q.name==='ezonai'){if(out)return {arm:null,act:'crouch'};if(s<HILL.no)return {arm:null,act:'crouch'};const arm=s<HILL.snap?'sword':'brokensword';if(s<HILL.swing+0.25)return {arm,...guard};if(s<HILL.snap+0.25)return {arm,...mv('parryHigh',s-HILL.swing-0.1)};if(s<HILL.grab)return {arm,act:'crouch'};return {arm:null,act:'bars'}}
+    if(q.name==='ezonai'){if(out)return {arm:null,act:'crouch'};const arm=s<HILL.snap?'sword':'brokensword';if(s<HILL.swing+0.25)return {arm,...guard};if(s<HILL.snap+0.25)return {arm,...mv('parryHigh',s-HILL.swing-0.1)};if(s<HILL.grab)return {arm,act:'crouch'};return {arm:null,act:'bars'}}
     if(out)return {arm:u>AFTER.watch+3?'battlespear':null,act:null};if(s<HILL.throw)return {arm:'battlespear',act:null};if(s<HILL.throw+1.3)return {arm:s<HILL.throw+0.4?'battlespear':null,act:'throw',at:0.35+(s-HILL.throw)};if(s<HILL.draw)return {arm:null,act:null};if(s<HILL.barna)return {arm:'sword',...guard};
     if(s<HILL.barna+1.0)return {arm:s<HILL.lock+0.25?'sword':null,...mv('cutHigh',s-HILL.barna)};return {arm:null,act:'crouch'}};
 
@@ -222,7 +231,7 @@ export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=flo
     if(K.standing<=left&&!(story&&K.tale<6)||t>420){K.over=t;K.mark=-1;K.ev.push(['horn',4]);for(const f of F)f.hitting=-1}
   };
   // bodies keep out of each other
-  function apart(){for(let i=0;i<F.length;i++){const f=F[i];if(!up(f)||f.hero!==null)continue;for(let j=0;j<F.length;j++){const g=F[j];if(g===f||!up(g))continue;const dx=f.x-g.x,dz=f.z-g.z,q=dx*dx+dz*dz;if(q<0.64&&q>1e-6){const l=Math.sqrt(q),k=(0.8-l)*(g.hero!==null?0.8:0.4),h=held(f,f.x+dx/l*k,f.z+dz/l*k);f.x=h[0];f.z=h[1];f.bx+=dx/l*k;f.bz+=dz/l*k}}}}
+  function apart(){for(let i=0;i<F.length;i++){const f=F[i];if(!up(f)||f.hero!==null)continue;for(let j=0;j<F.length;j++){const g=F[j];if(g===f||!up(g))continue;if(onHill(f)&&onHill(g))continue;const dx=f.x-g.x,dz=f.z-g.z,q=dx*dx+dz*dz;if(q<0.64&&q>1e-6){const l=Math.sqrt(q),k=(0.8-l)*(g.hero!==null?0.8:0.4),h=held(f,f.x+dx/l*k,f.z+dz/l*k);f.x=h[0];f.z=h[1];f.bx+=dx/l*k;f.bz+=dz/l*k}}}}
   K.fell=down;K.steps={go,held,turn,dist,toward,sameLevel};K.begin=start;
   K.place=(id,{x,z,a,guard=false,soak=1})=>{const f=K.hero(id);if(!f||!up(f))return;f.v=Math.hypot(x-f.x,z-f.z)>0.02?2:0;f.x=x;f.z=z;f.a=a;f.guard=guard;f.soak=soak;if(f.state==='file')f.state='wait'};
   // a crawler who is not on the sand (any more): one fewer, and nobody's point

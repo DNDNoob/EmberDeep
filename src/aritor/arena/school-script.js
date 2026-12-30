@@ -50,8 +50,8 @@ export const FEAST={at:9,
 const W_=(HALL.z1-HALL.z0)/7,mid=k=>{const [s,i]=CELLS[k];return [HALL.x+s*3.0,HALL.z0+W_*(i+0.5)]},[EX,EZ]=mid('ezonai'),[BX,BZ]=mid('barna'),TBED=bed('teg');
 const facing=(a,b)=>Math.atan2(a[0]-b[0],a[1]-b[1]),AT=(p,to,act=null,o={})=>({x:p[0],z:p[1],yaw:facing(p,to),act,in:true,...o});
 // the evening after the Kirodon, in the barracks: who is where before anybody comes in, and what is said
-const WALL=[EX+0.3,EZ-W_/2+0.38],BY=[EX-0.35,EZ+0.55],AISLE_=[HALL.x-0.1,EZ+0.1];
-export const EVENING={at:{ezonai:{x:WALL[0],z:WALL[1],yaw:PI,act:'lean',in:true},barna:AT([BX,BZ],[BX-2,BZ]),vandian:{x:-14.6,z:-5.2,yaw:1.2,act:null},chosk:{x:-14.4,z:-2.2,yaw:1.4,act:null},brosk:{x:-14.0,z:-3.4,yaw:1.8,act:null},teg:{x:-13.2,z:12.75,yaw:0,act:'sit',in:true}},
+const WALL=[EX-0.75,EZ+W_/2-0.38],BY=[EX+0.2,EZ-0.45],AISLE_=[HALL.x-0.25,EZ+0.75];
+export const EVENING={at:{ezonai:{x:WALL[0],z:WALL[1],yaw:0,act:'lean',in:true},barna:AT([BX,BZ],[BX-2,BZ]),vandian:{x:-14.6,z:-5.2,yaw:1.2,act:null},chosk:{x:-14.4,z:-2.2,yaw:1.4,act:null},brosk:{x:-14.0,z:-3.4,yaw:1.8,act:null},teg:{x:-13.2,z:12.75,yaw:0,act:'sit',in:true}},
   say:[{go:{barna:AT(BY,WALL)}},['barna','You should have taken advantage of the sauna while you had it. Your muscles need a chance to recover.'],{wait:0.8},['ezonai','Why?'],['barna','I already told you. You remind me of someone I once knew.'],
     ['ezonai','Who then? Whose memory could be so important you would risk your life for a stranger?'],['barna','Perhaps some other time.'],['ezonai','Well, thank you for saving me anyways.'],
     {send:{vandian:AT(AISLE_,WALL)}},['barna','No one deserves to be here. Not even the criminals among us. This is a fate far worse than death.'],{go:{vandian:AT(AISLE_,WALL)}},
@@ -77,7 +77,7 @@ export const WOKE=[['ezonai','Ouch.'],['barna','By Kalon\'s Fire, kid. First, yo
   ['barna','I applied a salve we have on hand which should help, but unfortunately, that\'s the extent of my medical knowledge.'],['ezonai','Well, thanks for saving my life, again, Barna.'],['barna','Ezonai, I\'d avoid being alone for the next couple days at least. Teg might still try something, but he probably won\'t try to train you, not after that.'],
   ['barna','How did you do it, anyways? I\'ve never seen someone with so little training move with that much intuition.'],['ezonai','I\'ll let you know when I find out.']];
 // the night of the feast: from the table, to Teg's cell with a plate, to the tree round the corner
-const BARS=[HALL.x-0.72,TBED.z-0.55],SAT=[TREE.x-1.5,TREE.z-1.3],BESIDE=[SAT[0]-1.35,SAT[1]+0.5],ROUND=[CORNER.x-3.6,CORNER.z-1.6];
+const BARS=[HALL.x-0.72,TBED.z-0.55],SAT=[TREE.x-1.5,TREE.z-1.3],BESIDE=[SAT[0]-1.85,SAT[1]+0.6],ROUND=[CORNER.x-3.6,CORNER.z-1.6];
 export const NIGHT={plate:[HALL.x-1.62,BARS[1]],say:[
   {send:{teg:TBED}},['sangi',"He's lost it. And good riddance to him too. I've met skotters nicer than him."],{wait:3},['barna','What are you doing?'],['ezonai',"I'm, I'm going to go check on him. Stoning idiot, I am."],['sangi',"Don't waste your time with him! What'd he ever do for you?"],
   ['ezonai',"What did I do to deserve being rescued by Barna? It's time we realize who the real enemy is. It isn't each other, it's them."],

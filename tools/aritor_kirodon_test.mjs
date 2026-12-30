@@ -24,7 +24,9 @@ const run=(o,play)=>{const K=createKirodon(o),log=[];for(let i=0;i<16000&&(K.ove
   assert.equal(CIRCLES.length,TOTAL);for(let k=0;k<5;k++)assert.equal(CIRCLES.filter(c=>c.school===k).length,20,'twenty of each school');
   const times=[];
   for(const story of [false,true])for(let seed=1;seed<=4;seed++){
-    const {K,log}=run({seed,story},K=>{if(K.t<0||K.F.length!==100)return;for(const f of K.F){assert.ok(Number.isFinite(f.x+f.z+f.a+f.hp),'numbers');if(K.up(f)){const r=Math.hypot(f.x,f.z);assert.ok(r<SAND-0.9&&r>TOWER_R+0.3,'on the sand: '+r.toFixed(1)+' '+f.state+' at '+K.t.toFixed(1))}}});
+    const {K,log}=run({seed,story},K=>{if(K.t<0||K.F.length!==100)return;for(const f of K.F){assert.ok(Number.isFinite(f.x+f.z+f.a+f.hp),'numbers');if(K.up(f)){const r=Math.hypot(f.x,f.z);assert.ok(r<SAND-0.9&&r>TOWER_R+0.3,'on the sand: '+r.toFixed(1)+' '+f.state+' at '+K.t.toFixed(1))}}
+      if(story&&K.tale===4&&K.t-K.taleAt>1.5&&K.t-K.taleAt<8){const h=HILLS[K.hill],u=n=>{const f=K.who(n);return (f.x-h.x)*Math.cos(h.yaw)+(f.z-h.z)*Math.sin(h.yaw)};if(K.t-K.taleAt<3)assert.ok(u('ezonai')<u('teg')-1&&u('teg')<u('barna')-1,'the boy, Teg, and Barna on the ramp behind him: '+[u('ezonai'),u('teg'),u('barna')].map(v=>v.toFixed(1)));
+        for(const f of K.F)if(K.up(f)&&!['ezonai','teg','barna'].includes(f.name))assert.ok(Math.hypot(f.x-h.x,f.z-h.z)>h.top-0.3,'nobody else is up there');assert.ok(K.standing>LEFT,'and it is not over')}});
     assert.equal(K.standing,LEFT,'it stops when forty-eight stand');assert.equal(K.F.filter(f=>K.up(f)).length,LEFT);times.push(K.over);
     assert.ok(K.over>100&&K.over<330,'two to five minutes: '+K.over);
     const downs=log.filter(e=>e[0]==='down');assert.equal(downs.length,TOTAL-LEFT);assert.equal(downs.reduce((n,e)=>n+e[3],0),K.F.reduce((n,f)=>n+f.got,0),'every point is somebody\'s');

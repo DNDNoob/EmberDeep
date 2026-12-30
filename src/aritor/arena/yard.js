@@ -6,6 +6,7 @@ import {Kit} from '../../assets/aritor-kit.js';
 import {arispringJets} from '../../assets/aritor-props.js';
 import {armModel} from '../../assets/held-things.js';
 import {islandLit} from '../../island/standard.js';
+import {ROOM_GLSL} from '../material.js';
 import {WELL} from '../civic/tegaschool.js';
 import {TAU} from '../../lib/math.js';
 
@@ -19,7 +20,7 @@ export function createYard({H,P,materials,light,scene}){
   const line=new THREE.InstancedMesh(seg,solid,SEG);own.push(line);line.frustumCulled=false;line.count=0;group.add(line);
   const ring=add((()=>{const k=new Kit();k.mat(6,{color:hemp});const p=[];for(let i=0;i<=28;i++){const a=i/28*TAU;p.push([Math.cos(a),0,Math.sin(a)])}k.tube(p,0.055,{seg:6});return k.build()})());
   // wooden swords on the ground
-  const wood=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.8,side:THREE.DoubleSide}),sg=armModel('woodsword');sg.rotateZ(Math.PI/2);own.push(wood);if(light)islandLit(wood,light.U,{taps:4});const swords=[0,1].map(i=>{const q=add(i?sg.clone():sg,wood);q.position.y=0.03;q.rotation.y=i*1.9+0.6;return q});
+  const wood=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.8,side:THREE.DoubleSide}),sg=armModel('woodsword');sg.rotateZ(Math.PI/2);own.push(wood);if(light)islandLit(wood,light.U,{taps:4,inside:materials.U&&{U:materials.U,glsl:ROOM_GLSL}});const swords=[0,1].map(i=>{const q=add(i?sg.clone():sg,wood);q.position.y=0.03;q.rotation.y=i*1.9+0.6;return q});
   const dish=add(armModel('platter'),wood);
   const water=add(arispringJets({lod:0}));water.scale.set(0.52,0.62,0.52);water.position.set(WELL.x,0.42,WELL.z);let on=0,want=0,t=0;
   const M=new THREE.Matrix4(),Q=new THREE.Quaternion(),A=new THREE.Vector3(),B=new THREE.Vector3(),D=new THREE.Vector3(),S=new THREE.Vector3(),Z=new THREE.Vector3(0,0,1);

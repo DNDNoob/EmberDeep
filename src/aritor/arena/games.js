@@ -75,7 +75,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       if(before&&f<WHEN.at&&signed!==day&&greeted!==day&&!watching&&Math.hypot(F.x-me.x,F.z-me.z)<4&&Math.abs(F.y-me.y)<2){greeted=day;talk('Fayodan',next('offer',kindOn(day)!=='kirodon'?WORDS[kindOn(day)].offer:story()?LINES.offer:LINES.plain),{at:{x:F.x,z:F.z}})}}
     const S=cast('sercie',near&&inHall(PEOPLE.sercie.spot.x,PEOPLE.sercie.spot.z,PEOPLE.sercie.spot.yaw));if(S?.on){face(S,2.6);talkers.push({k:'sercie',g:S})}
     // the morning of the first: a man dying in the last cell, and another at his bars who cannot fight
-    const R=cast('rallien',near&&story()&&(before||run)&&inHall(...SICK,Math.PI/2,0.02));if(R?.on)R.act='lie';
+    const R=cast('rallien',near&&story()&&(before||run)&&inHall(...SICK,Math.PI/2,0.02));if(R?.on){R.act='lie';if(rec.morning!==undefined&&(!dawn_||dawn_.clad))R.look=bare(R.look)}
     const Q=cast('bookkeeper',near&&story()&&before&&inHall(-2.95,7.0,-Math.PI/2));if(Q?.on){if(!dawn_)face(Q,3.4);Q.act='plead';talkers.push({k:'bookkeeper',g:Q})}
     for(const k of ['ezonai','barna','teg','vandian']){
       const c=near&&before&&told(kindOn(day))&&cellOf(k);let at=c?inHall(CELL[k][0]*3.4,H.local(c.x,c.z)[1]-0.2,CELL[k][0]*Math.PI/2):null;   // (by the bars, within a word's reach)
@@ -97,6 +97,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   }
   // the first morning, once: how Ezonai comes to be in that cell (script.js MORNING). It begins when the crawler walks in among the cells, and goes on
   // without them; whoever comes late finds him locked in. SICK: where Rallien lies
+  let bare_=null;const bare=L=>bare_??={...L,wear:[]};
   const SICK=[5.0,-0.35];let dawn_=null;
   function morning(on){
     if(!on||rec.morning!==undefined&&!dawn_){if(dawn_||folk.get('huska')?.on){dawn_=null;cast('huska',null)}return}
@@ -304,6 +305,8 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       if(far||q.state==='safe'||q.gone||q.state==='file'&&Math.hypot(q.x,q.z)>SAND+2.6){g.on=false;g.set=false;continue}
       if(!g.set){g.lx=q.x;g.lz=q.z;g.set=true}g.lx+=(q.x-g.lx)*k;g.lz+=(q.z-g.lz)*k;if(Math.hypot(q.x-g.lx,q.z-g.lz)>3){g.lx=q.x;g.lz=q.z}
       const [x,z]=A.at(g.lx,g.lz);const at0=run.show&&(q.state==='ride'||run.kind==='eclipse')?run.show.seat(q,K):null;Object.assign(g,at0?{on:true,...at0,walk:0,act:'saddle',at:undefined,arm:q.arm}:{on:true,x,y:A.y+(q.state==='file'&&Math.hypot(g.lx,g.lz)>SAND?0.09:(run.kind==='eclipse'?K.floor(g.lx,g.lz):A.floor(g.lx,g.lz)??0.08)+(q.lift||0)),z,yaw:A.face(q.a),walk:0,act:null,at:undefined,arm:q.arm});
+      // (whoever goes over the edge of a hill comes down through the air)
+      if(run.kind==='kirodon'){if(g.up_!==undefined&&g.y<g.up_-0.3)g.y=Math.max(g.y,g.up_-dt*7);g.up_=g.y}
       if(at0){if(run.kind==='eclipse')g.arm=null;continue}if(K.acts?.[q.i]&&K.up(q)&&!(q.v>0.25)){g.act=K.acts[q.i];g.arm=K.t>K.partAt&&['victor','point'].includes(g.act)?'sword':null;g.at=undefined;continue}const style=q.style==='staff'?'quarterstaff':'sword';
       {const w=K.scene?.(q);if(w){g.arm=w.arm||null;if(q.v>0.25){g.walk=q.v;continue}if(w.sword){g.act='sword';g.at=momentOf('sword',w.sword,w.t)}else{g.act=w.act||null;g.at=w.at}continue}}
       if(K.pose&&q.state!=='down'){const w=K.pose(q);g.carry=w.carry||null;if(w.arm!==undefined)g.arm=w.arm==='none'?null:w.arm;if(w.walk){g.walk=w.walk;continue}if(w.sword){g.arm='sword';g.act='sword';g.at=momentOf('sword',w.sword,w.t);continue}g.act=w.act||null;g.at=w.at;continue}
