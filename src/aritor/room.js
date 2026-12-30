@@ -384,7 +384,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   // the dragon, or one's own mount or a stall it is sold from, wants the press
   const mounting=()=>!!ride?.near(S.yaw)||toMount(),toMount=()=>{const a=mounts?.aimed(S.yaw);return !!a&&(!!a.ride||!society?.aimed)};
   const aloft=()=>below()||!!fly?.high(walker.b)||!!ride?.riding||!!ride?.roof||!!mounts?.riding;   // [fly] the door and the dial are out of reach from up there
-  const atDoor=()=>{const d=C.P.place('door');return !aloft()&&near(d,1.9)&&facing(d)},atDial=()=>{const d=C.P.place('dial');return !aloft()&&near(d,2.2)&&facing(d)};
+  const byMount=()=>!!mounts?.aimed(S.yaw)?.ride;   // (a mount called to the door is what the press is for)
+  const atDoor=()=>{const d=C.P.place('door');return !aloft()&&!byMount()&&near(d,1.9)&&facing(d)},atDial=()=>{const d=C.P.place('dial');return !aloft()&&!byMount()&&near(d,2.2)&&facing(d)};
   let curious=false;
   // the reply list beside somebody (people/replies.js): arrows and d-pad pick a row, number keys and T act, Q shuts it, a tap chooses
   // (a bout in the Tega School's ring has the same list, arena/bout.js)

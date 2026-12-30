@@ -157,17 +157,17 @@ export function createMounts({P,yards,walk,o,b,last,life,W=null,materials,scene,
   }
   function come(dt){
     const q=M.b,d=Math.hypot(b.x-q.x,b.z-q.z),h=Math.atan2(b.x-q.x,-(b.z-q.z));toward.left-=dt;
-    if(d<2.6+q.v*0.16||toward.left<0||barred(b.x,b.z,b.y)){M.step(dt,{go:q.v>0.8?-1:0,turn:0},h);if(q.v<0.8&&!q.air){
+    if(d<2.3+q.v*0.08+q.v*q.v/34||toward.left<0||barred(b.x,b.z,b.y)){M.step(dt,{go:q.v>0.8?-1:0,turn:0},h);if(q.v<0.8&&!q.air){
       // (held up somewhere: it is simply there, a little way off)
       if(d>7){const n=comingFrom(me.K,{walk,barred},b.x,b.z,b.y,-q.h,5);if(n&&!barred(b.x,b.z,b.y)){M.place(n);me.set=false}}
       st='stand';persist();tell();snd('aritorSnort',{vol:0.5})}return}
-    M.step(dt,{go:1,turn:0,run:d>9},h);if((heard+=dt)>0.4){heard=0;tell()}
+    M.step(dt,{go:1,turn:0,run:d>12},h);if((heard+=dt)>0.4){heard=0;tell()}
   }
 
   /* ---------- riding ---------- */
   function ride(dt,S,input,press){
     const B=M.b,mx=input.mx||0,my=input.my||0;ridden+=dt;
-    if(press&&!B.air)stopping=true;
+    if(press)stopping=true;   // (in the air: as soon as it is down)
     if(stopping&&!B.air&&Math.abs(B.v)<1.3){down();return}
     // the stick turns the way one looks, and the mount goes there
     const K=me.K,q=clamp(B.v/K.run,0,1);S.yaw+=mx*lerp(2.3,1.35,q)*dt;
@@ -211,8 +211,8 @@ export function createMounts({P,yards,walk,o,b,last,life,W=null,materials,scene,
   const cam=new THREE.PerspectiveCamera(),dir=new THREE.Vector3(),pivot=new THREE.Vector3();
   function camera(dt,S,main){
     if(st!=='ride'||saddle)return null;
-    const K=me.K,cp=Math.cos(S.pitch),q=clamp(M.b.v/26,0,1),far=4.7+K.nose*0.5+q*1.9;dir.set(Math.sin(S.yaw)*cp,Math.sin(S.pitch),-Math.cos(S.yaw)*cp);
-    pivot.set(me.g.x,me.g.y+K.tall+0.75,me.g.z);let free=far;
+    const K=me.K,cp=Math.cos(S.pitch),q=clamp(M.b.v/26,0,1),far=4.1+K.nose*0.5+q*1.9;dir.set(Math.sin(S.yaw)*cp,Math.sin(S.pitch),-Math.cos(S.yaw)*cp);
+    pivot.set(me.g.x,me.g.y+K.tall+0.62,me.g.z);let free=far;
     // no further back than there is room for it, among walls and under arches
     for(let s=0.9;s<=far+0.3;s+=0.3){const x=pivot.x-dir.x*s,z=pivot.z-dir.z*s,y=pivot.y-dir.y*s+0.45*s/far;if(walk.blocked(x,z,y-0.35,0.24)||walk.ground(x,z,y-0.3)>y-0.3){free=Math.max(1.3,s-0.55);break}}
     back=free<back?damp(back,free,22,dt):damp(back,free,2.6,dt);

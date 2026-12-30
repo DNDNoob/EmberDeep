@@ -4,7 +4,7 @@
 //   yardsOf(P) -> [{id,name,x,z,y,yaw,w,d,stalls:[{kind,x,z,y,heading}],dealer:{x,z,heading},sign:{x,z},out:{x,z,heading} (where a bought one is brought),front:{x,z}}]
 //   in a yard's own frame the street is at -z; heading is the way somebody looks (0: -z), as the player's yaw is
 import {chunkAt} from '../config.js';
-import {toWorld} from '../plan.js';
+import {toWorld,TREE} from '../plan.js';
 import {chunkIJ,CHUNK,WORLD} from '../config.js';
 
 export const STALL=2.3,DEEP=1.95;
@@ -27,6 +27,8 @@ function siteFor(P,[px,pz],n){
   const road=(x,z)=>{let best=1e9;for(const [ax,az,dx,dz,l,w] of roads){const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/l)),d=Math.hypot(x-ax-dx*t,z-az-dz*t)-w;if(d<best)best=d}return best};
   const beats=(P.beats||[]).map(b=>b.pts).filter(p=>{for(let i=0;i<p.length;i+=16)if(Math.hypot(p[i]-px,p[i+1]-pz)<260)return true;return false}),onBeat=(x,z)=>beats.some(p=>{for(let i=0;i<p.length;i+=2)if(Math.abs(p[i]-x)<5&&Math.abs(p[i+1]-z)<5)return true;return false});
   const spots=[];for(const L of P.props)for(const p of L)if(Math.hypot(p.x-px,p.z-pz)<150&&(p.kind==='spot'||p.kind==='stall'||p.kind==='chat'||p.kind==='sign'||p.kind==='cart'))spots.push(p);
+  for(let T=P.trees,i=0;i<T.length;i+=TREE)if(Math.hypot(T[i]-px,T[i+2]-pz)<160)spots.push({x:T[i],z:T[i+2]});   // (trees are solid, bushes are not)
+  for(const p of P.wayside||[])if(Math.hypot(p.x-px,p.z-pz)<160)spots.push(p);
   const market=(x,z)=>(P.markets||[]).some(m=>Math.hypot(x-m.x,z-m.z)<Math.max(m.w,m.d)*0.62);
   const fits=q=>{
     const y=P.heightAt(q.x,q.z);

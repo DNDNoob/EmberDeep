@@ -8,7 +8,7 @@ import {signFace} from '../aritor/signs.js';
 import {hayStack,trough} from './setil-buildings.js';
 import {lantern,LANTERN} from './aritor-props.js';
 import {TAU,lerp} from '../lib/math.js';
-import {mulberry32} from '../lib/rng.js';
+import {mulberry32,valueNoise2} from '../lib/rng.js';
 
 const {STONE,TILE,TIMBER,LEAVES,PAINT,CLOTH}=MAT;
 const OLD=[.21,.15,.095],DARK=[.085,.055,.034],WOOD=[.20,.12,.06],ROOF=[.4,.15,.075],HAY=[.4,.31,.155],IRON=[.05,.046,.043];
@@ -33,8 +33,10 @@ export function mountYard({n=4,stall=2.3,seed=1,lod=0,board=true}={}){
   if(!L)for(let i=0;i<n;i++){const x=at(i)+stall/2;
     k.mat(PAINT,{color:IRON});k.tube(Array.from({length:11},(_,j)=>[x+Math.cos(j/10*TAU)*.045,.96+Math.sin(j/10*TAU)*.045,S.rail-.16]),.008,{seg:4,caps:false});
     // hay in the rack behind, a blanket over the bar
-    k.mat(TIMBER,{color:OLD,seed:R()});for(let q=0;q<7;q++)k.tube([[x-.6+q*.2,1.15,S.back-.12],[x-.6+q*.2,1.75,S.back-.42]],.016,{seg:4});for(const [y,z] of [[1.15,-.12],[1.75,-.42]])k.tube([[x-.68,y,S.back+z],[x+.68,y,S.back+z]],.022,{seg:5});
-    k.mat(LEAVES,{color:tint(HAY,.85+R()*.3),y:0,seed:R()});k.sphere(x,1.52,S.back-.2,.62,.24,.17,{seg:9,rings:6});
+    const sd=R()*40,rough=(a,b,c)=>.86+.34*valueNoise2(a*3.1+sd,b*2.7+c*4+sd,5);
+    k.mat(LEAVES,{color:tint(HAY,.62+R()*.2),y:0,seed:R()});k.sphere(x-.2,1.42,S.back-.2,.44,.34,.15,{seg:12,rings:8,noise:rough});k.sphere(x+.22,1.36,S.back-.2,.42,.27,.15,{seg:12,rings:8,noise:rough});
+    for(let q=0;q<22;q++){const a=x+(R()-.5)*1.1,h=1.12+R()*.5,l=.12+R()*.2,d=(R()-.5)*.24;k.mat(LEAVES,{color:tint(HAY,.7+R()*.5),y:0,seed:R()});k.tube([[a,h,S.back-.26],[a+d,h-l*.4,S.back-.36-R()*.06],[a+d*1.7,h-l,S.back-.36-R()*.06]],.009,{seg:3,caps:false})}
+    k.mat(TIMBER,{color:tint(OLD,.7),seed:R()});for(let q=0;q<8;q++)k.tube([[x-.63+q*.18,.98,S.back-.1],[x-.63+q*.18,1.72,S.back-.46]],.017,{seg:4});for(const [y,z] of [[.98,-.1],[1.72,-.46]])k.tube([[x-.7,y,S.back+z],[x+.7,y,S.back+z]],.024,{seg:5});
     if(i&&R()<.8){k.mat(CLOTH,{color:[[.35,.05,.04],[.06,.1,.3],[.4,.27,.1],[.12,.2,.1]][(seed+i)%4],seed:R(),y:0});k.box(at(i)-.055,.72,1.7,at(i)+.055,1.1,2.35)}}
   // tiles, falling away to the back
   {const a=-W-.55,b=W+.55,z0=S.rail-.55,z1=S.back+.35,sl=(S.low-S.eave)/(S.back-.13-S.rail),y=z=>S.eave+.1+(z-S.rail)*sl,y0=y(z0),y1=y(z1),t=.11,len=Math.hypot(z1-z0,y1-y0);
