@@ -2,7 +2,7 @@
 // assets/aritor-arena.js and aritor-landmarks.js draw the same numbers.
 //   openArena(P) -> P.arena      takes the plan's one solid disc away and puts in walls, gates and hills (safe to call again)
 //     {p,x,y,z,yaw, world(r,a) -> [x,z], at(lx,lz) -> [x,z], local(x,z) -> [lx,lz], ground(x,z,foot) -> height or null (not the arena's to say),
-//      near(x,z,f), bars[k].shut(yes), holds(x,z) (within its walls), onSand(x,z,y), inStands(x,z,y), hall: where the cells' building stands}
+//      near(x,z,f), bars[k].shut(yes), holds(x,z) (within its walls), onSand(x,z,y), inStands(x,z,y), hall: where the cells' building stands, halls: that and the lounge, by id}
 //   CIRCLES [{a,r,school}] the hundred stone circles; HILLS; GATES, AISLES (angles); standAt(r) the seats' height at a distance from the middle
 // The arena's own frame: the middle at 0,0, the chief gate toward local -z, angles as cos a on x and sin a on z.
 import {toWorld} from '../plan.js';
@@ -20,6 +20,7 @@ export const TOWER_R=7.5;
 // the five mouths the schools come in by, and the five the beasts do: every other aisle
 export const MOUTHS=AISLES.map((a,i)=>({a,school:i%2?-1:(i/2)|0}));
 export const HALL_AT=AISLES[8],HALL_R=62;                       // Tega's cells lie behind the last of them, reached from their own gate (civic/arenacells.js)
+export const LOUNGE_AT=AISLES[2];                                  // and the nobles' lounge behind the third, reached from theirs (civic/arenalounge.js)
 // the schools of a Kirodon, by the gate each comes in at (the color over it is the gate's)
 export const SCHOOLS=['kalon','gado','tomah','fraya','tega'],TEGA=4;
 
@@ -83,7 +84,7 @@ export function openArena(P){
   // round the outside, bay by bay, but for the gates. The street's own people keep out of the doorways: only a crawler goes in (off: walk.js)
   const N=72,W=2*R_OUT*Math.tan(Math.PI/N)+0.06,city=o=>{P.addSolid(o);return o};
   for(let i=0;i<N;i++){const a=TAU*(i+0.5)/N-Math.PI/2,k=GATES.findIndex(g=>Math.abs(near(a,g))<0.075);if(k<0)wall(a,R_OUT-0.9,0,W,1.8,22,undefined,city)}
-  for(const g of GATES){for(const s of [-1,1]){wall(g,R_OUT-0.9,s*(PORCH.half+2.1),4.2,3,22,undefined,city);if(g===GATES[TEGA]&&s>0)for(const [a,b] of [[PORCH.from-0.3,79],[81.35,88.3]]){wall(g,(a+b)/2,PORCH.half+0.3,0.6,b-a,PORCH.h);wall(g,a<76?b-0.25:a+0.25,PORCH.half-0.3,1.1,0.5,3.3)}   // (the way to the cells, between two piers)
+  for(const g of GATES){for(const s of [-1,1]){wall(g,R_OUT-0.9,s*(PORCH.half+2.1),4.2,3,22,undefined,city);if((g===GATES[TEGA]||g===GATES[NOBLES.gate])&&s>0)for(const [a,b] of [[PORCH.from-0.3,79],[81.35,88.3]]){wall(g,(a+b)/2,PORCH.half+0.3,0.6,b-a,PORCH.h);wall(g,a<76?b-0.25:a+0.25,PORCH.half-0.3,1.1,0.5,3.3)}   // (the way to the cells, and to the lounge, between two piers)
       else wall(g,(PORCH.from+88)/2,s*(PORCH.half+0.3),0.6,88-PORCH.from+0.6,PORCH.h);
       wall(g,PORCH.from-0.3,s*(FLIGHT.half+PORCH.half+0.3)/2,PORCH.half-FLIGHT.half+0.3,0.6,PORCH.h);
       wall(g,(FLIGHT.to+PORCH.from)/2,s*(FLIGHT.half+0.2),0.4,PORCH.from-FLIGHT.to,9.4,-1);
@@ -103,8 +104,8 @@ export function openArena(P){
   wall(GATES[NOBLES.gate],PORCH.from-0.2,0,FLIGHT.half*2,0.4,1.2);
   // the Watch Tower's foot
   {const [x,z]=at(0,0);add({x,z,r:TOWER_R,top:p.y+40})}
-  const [hx,hz]=at(Math.cos(HALL_AT)*HALL_R,Math.sin(HALL_AT)*HALL_R);
-  const A={p,hall:{x:hx,z:hz,yaw:p.yaw+Math.PI/2-HALL_AT,y:p.y},x:p.x,y:p.y,z:p.z,yaw:p.yaw,at,local,world:(r,a)=>at(Math.cos(a)*r,Math.sin(a)*r),wall:(a,...r)=>wall(a,...r),bars,add,
+  const hallAt=a=>{const [x,z]=at(Math.cos(a)*HALL_R,Math.sin(a)*HALL_R);return {x,z,yaw:p.yaw+Math.PI/2-a,y:p.y}};
+  const A={p,hall:hallAt(HALL_AT),halls:{arenacells:hallAt(HALL_AT),arenalounge:hallAt(LOUNGE_AT)},x:p.x,y:p.y,z:p.z,yaw:p.yaw,at,local,world:(r,a)=>at(Math.cos(a)*r,Math.sin(a)*r),wall:(a,...r)=>wall(a,...r),bars,add,
     // yaw of somebody who looks along an angle of the arena's frame (people face -z at yaw 0)
     face:a=>p.yaw-a-Math.PI/2,
     ground(x,z,foot){if(Math.abs(x-p.x)>91||Math.abs(z-p.z)>91)return null;const [lx,lz]=local(x,z),y=floorAt(lx,lz,(foot??p.y)-p.y);return y===null?null:p.y+y},

@@ -23,6 +23,7 @@ import {isleOf} from './isles.js';
 import {createEvents} from './events/index.js';
 import {createTidewalk} from './tidewalk/tidewalk.js';   // Oboras's tide walk
 import {createBardShow} from './bardshow/show.js';   // the Bard's first appearance
+import {createGado} from './arena/gado.js';   // the mirrors in the lounge
 import {createGames} from './arena/games.js';   // the Kirodon in the Barbitseum
 import {createThings} from './arena/things.js';
 import {createValleyThings} from './arena/valley-things.js';
@@ -85,7 +86,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const S={yaw:SPAWN_YAW,pitch:SPAWN_PITCH,t:0,in:0,fade:1,blur:0,bloom:0,step:0,was:false,ambience:'aritor-shore',world:null};
   let fly=null;   // [fly]
   let seats=null,aimedSeat=null;   // sitting
-  let tide=null,tideStage=null,tideSaid=null,bard=null,bardStage=null,bardSaid=null,games=null,arenaThings=null,gamesSaid=null,school=null,schoolSaid=null;
+  let tide=null,tideStage=null,tideSaid=null,bard=null,bardStage=null,bardSaid=null,games=null,arenaThings=null,mirrors=null,gamesSaid=null,school=null,schoolSaid=null;
   let jobs=null,jobStage=null,sharedJobs=null,events=null,society=null,trade=null,curios=null,curioStage=null,wash=null,nature=null,zoom=1,sharedEv=null,sharedSalt=null,sharedBase=null;
   let bag=null,sellIn=0,sells=false;   // what the crawler wears and carries (bag/), and whether the keeper here would buy any of it
   let coach=null;   // the carriages on the ring (carriage-ride.js)
@@ -168,7 +169,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     // the Kirodon (arena/): its fighters, its crowd and all that is drawn round them
     if(P.arena){arenaThings=createThings({arena:P.arena,materials:C.materials,light:W.light,scene:W.scene,quality});
       const seated=createSeated({arena:P.arena,light:W.light,quality});W.scene.add(seated.group);
-      games=createGames({P,life:C.life,things:arenaThings,valleyThings:createValleyThings({arena:P.arena,solid:C.materials.solid,group:arenaThings.group}),letter:()=>(school?.record||o.load?.('ariTega',null))?.letter,seated,say:(t,s)=>o.say?.(t,s),voice:o.voice&&((t,q)=>o.voice(t,q)),snd,send:m=>o.roomEvent?.('games',m),watching:!!A.watching,
+      games=createGames({P,life:C.life,things:arenaThings,glass:mirrors=createGado({P,W,materials:C.materials,quality}),valleyThings:createValleyThings({arena:P.arena,solid:C.materials.solid,group:arenaThings.group}),letter:()=>(school?.record||o.load?.('ariTega',null))?.letter,seated,say:(t,s)=>o.say?.(t,s),voice:o.voice&&((t,q)=>o.voice(t,q)),snd,send:m=>o.roomEvent?.('games',m),watching:!!A.watching,
         load:k=>o.load?.(k,null),save:(k,v)=>{if(!A.watching)o.save?.(k,v)},purse:()=>trade,achieve:id=>o.achieve?.(id),news:id=>{const [x,z]=P.arena.world(118,-Math.PI/2);society?.news(id,x,z)},gore:()=>!!o.load?.(GORE_KEY,false),
         id:()=>o.roomMe?.()??'me',lead:()=>!o.party?.()||!!o.party().isLead,strength:()=>{const q=strengthOf(bag?.crawler||o.load?.(CRAWLER_KEY,null));q.dmg+=(school?.skill||0)*1.2;return q},terms:()=>school?.terms||{cut:0.4,healer:0},
         put:(x,z,yaw,y)=>{put(x,z,yaw,0);if(y!==undefined)walker.b.y=y},hurt:()=>o.hurtFx?.(),rumble:(...a)=>o.rumble?.(...a),
@@ -484,7 +485,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(leaving)return '';
     const key=id=>o.control?.(id)||'',press=t=>t&&key('press')+' '+t,label=ride.label||press(fitting?.label||tide?.label||bard?.label||games?.label||school?.label||events?.label||wash?.label||jobs?.label()||(aimedSeat?'sit':open?'':society?.offer))||(sells&&!open?'Sell in bulk: '+key('bag'):'');   // sitting
     const by=o.inputDevice?.(),keys=by==='touch'||by==='controller'&&o.archiving?.()?'':by==='controller'?`<b>${key('bag')}</b> bag <b>${key('pause')}</b> journal and map`:`<b>${key('bag')}</b> bag <b>${key('journal')}</b> journal <b>${key('journalMapKey')}</b> map`;
-    const G=games?.hud,bout=G?'<span class="ari-bout">'+(G.hp!==undefined?'<i class="ari-life'+(G.hurt>0.4?' hit':'')+'"><u style="width:'+Math.round(G.hp*100)+'%"></u></i>':'')+'<b>'+G.standing+'</b> standing'+(G.over||G.t<0?'':' · <b>'+Math.max(0,G.standing-G.left)+'</b> to go')+(G.points!==undefined?' · <b>'+G.points+'</b> '+(G.points===1?'point':'points'):'')+(G.hp!==undefined&&G.t>0&&!G.over?'<br><b>'+key('press')+'</b> strike · <b>'+key('alternate')+'</b> block':'')+(G.marked?'<br><em>The red light is on you</em>':'')+(G.goal?'<br><em class="ari-goal">'+G.goal+'</em>':'')+'</span>':'';
+    const G=games?.hud,bout=G?'<span class="ari-bout">'+(G.hp!==undefined?'<i class="ari-life'+(G.hurt>0.4?' hit':'')+'"><u style="width:'+Math.round(G.hp*100)+'%"></u></i>':'')+'<b>'+G.standing+'</b> standing'+(G.over||G.t<0?'':' · <b>'+Math.max(0,G.standing-G.left)+'</b> to go')+(G.points!==undefined?' · <b>'+G.points+'</b> '+(G.points===1?'point':'points'):'')+(G.hp!==undefined&&G.t>0&&!G.over&&!games.riding?'<br><b>'+key('press')+'</b> strike · <b>'+key('alternate')+'</b> block':'')+(G.marked?'<br><em>The red light is on you</em>':'')+(G.goal?'<br><em class="ari-goal">'+G.goal+'</em>':'')+'</span>':'';
     const tip=school?.hud?.hint;if(tip&&!G)return '<span class="ari-bout">'+tip+(school.training?'<br><b>'+key('press')+'</b> strike · <b>'+key('alternate')+'</b> guard · <b>'+key('crouch')+'</b> crouch':'')+'</span>'+(label&&!open?'<span class="ari-prompt">'+label+'</span>':'');
     if(G)return bout+(label&&!open?'<span class="ari-prompt">'+label+'</span>':'');
     return (label?open?'<small>'+label+'</small>':'<span class="ari-prompt">'+label+'</span>':'')+(keys?'<span class="ari-keys">'+keys+'</span>':'');
@@ -523,6 +524,6 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     ride?.poseAvatar(avatar,id)};
   S.apply=q=>{for(const k of ['x','z','y','a','p'])if(!Number.isFinite(q[k]))return;if(Math.abs(q.x)>24000||Math.abs(q.z)>24000)return;walker.watch(0.1,q.x,q.z,clamp(q.y,-3,700));S.yaw=q.a;S.pitch=clamp(q.p,-1.3,1.3);S.st=!!q.st;/* sitting */last.x=walker.b.x;last.z=walker.b.z;if(validTime(q.ct))follow(q.ct,q.h,true);else setStep(q.h,true);S.fb=ferry?.apply(q.fb)?q.fb:null;S.cb=coach?.apply(q.cb)?q.cb:null;ride?.apply(q.dr)};
   S.test={get fitting(){return fitting},get seats(){return seats},/* sitting */event:id=>events?.direct(sky.hour,id),get sky(){return sky},get tide(){return tide},get bard(){return bard},get games(){return games},get school(){return school},time:t=>{if(city_.set(t))leapt()},save,get events(){return events},get society(){return society},get jobs(){return jobs},get trade(){return trade},step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get air(){return air},get ride(){return ride},get ferry(){return ferry},get coach(){return coach},get ring(){return ring},met};
-  onClear(()=>{save();gone=true;rush=false;hush();fitting?.dispose();fitting=null;gate?.dispose();gate=null;freeBodies?.();freeBodies=null;events?.dispose();tide?.dispose();tideStage?.dispose();bard?.dispose();bardStage?.dispose();school?.dispose();games?.dispose();games=arenaThings=null;jobs?.dispose();jobStage?.dispose();jobs=jobStage=null;trade?.dispose();bag=null;society?.dispose();bodies?.dispose();bodies=null;curios?.dispose();wash?.dispose();wash=null;ride?.dispose();ride=sight3=ferry=coach=null;curioStage?.dispose();events=society=trade=curios=curioStage=tide=tideStage=bard=bardStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
+  onClear(()=>{save();gone=true;rush=false;hush();fitting?.dispose();fitting=null;gate?.dispose();gate=null;freeBodies?.();freeBodies=null;events?.dispose();tide?.dispose();tideStage?.dispose();bard?.dispose();bardStage?.dispose();school?.dispose();games?.dispose();mirrors?.dispose();games=arenaThings=mirrors=null;jobs?.dispose();jobStage?.dispose();jobs=jobStage=null;trade?.dispose();bag=null;society?.dispose();bodies?.dispose();bodies=null;curios?.dispose();wash?.dispose();wash=null;ride?.dispose();ride=sight3=ferry=coach=null;curioStage?.dispose();events=society=trade=curios=curioStage=tide=tideStage=bard=bardStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
   return S;
 }

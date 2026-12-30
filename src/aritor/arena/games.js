@@ -15,6 +15,7 @@ import {coinWords} from '../trade/coins.js';
 import {aritorLook} from '../../assets/aritor-people.js';
 import {PERSON_ACTS} from '../../assets/person-acts.js';
 import {momentOf,STYLES} from '../../assets/fight-moves.js';
+import {createLounge} from './lounge.js';
 import {readTime} from '../../conversation.js';
 import {clamp} from '../../lib/math.js';
 
@@ -28,12 +29,13 @@ const TELL=0.25,STEP=1/20,NEARBY=170,REACH=2.1,BEARERS=5;
 const END=n=>PERSON_ACTS[n].span*(PERSON_ACTS[n].n-1)/PERSON_ACTS[n].n;
 
 export function createGames({P,life,things=null,seated=null,say=()=>{},voice=null,snd=()=>{},send=()=>{},load=()=>null,save=()=>{},purse=()=>null,achieve=()=>{},news=()=>{},
-  peers=()=>[],id:mine=()=>'me',lead=()=>true,strength=()=>({hp:110,dmg:26,soak:0.85,arm:null}),put=()=>{},jump=()=>{},hurt=()=>{},gore=()=>false,terms=()=>({cut:CUT,healer:0}),letter=()=>undefined,valleyThings=null,rumble=()=>{},watching:spectator=false,rng=Math.random}){
+  peers=()=>[],id:mine=()=>'me',lead=()=>true,strength=()=>({hp:110,dmg:26,soak:0.85,arm:null}),put=()=>{},jump=()=>{},hurt=()=>{},gore=()=>false,terms=()=>({cut:CUT,healer:0}),letter=()=>undefined,valleyThings=null,glass=null,rumble=()=>{},watching:spectator=false,rng=Math.random}){
   const A=P.arena,H=P.civic?.find(b=>b.id==='arenacells'),kept=load(SAVE_KEY),rec=kept&&typeof kept==='object'&&kept.v===1?{...kept}:{v:1,fights:0,stood:0,best:0,debt:0};
   const keep=()=>{if(!spectator)save(SAVE_KEY,rec)};
   let run=null,done=-1,gone=false,me={x:0,y:0,z:0,fx:0,fz:-1},sky=null,day=0,f=0,label='',aimed=false,used=false,clock=0,watching=false,fade=0,early=null,signed=-1,arm=null,cheer=0,roll=false,said=0,speaking=0,said_='',clash=0,answer=null,quiet=0,again=3,greeted=-1;
   const sheets=new Map(),guards=new Map(),folk=new Map(),line=new Map();   // sheets: who has put their name down, {n,hp,dmg,soak,arm}
   const valley=createValley({arena:A||{},life,things:valleyThings,heard:(...q)=>heard(...q)});
+  let lounge=null;   // the company in the nobles' lounge, and its mirrors
   const me_={sw:-1,struck:false,block:0,wait:0,out:null,shown:0,walk:0,lx:0,lz:0},bearers=[];
   const off=(x,z)=>Math.hypot(x-A.x,z-A.z);
   const heard=(name,x,z,range,o={})=>{const d=Math.hypot(x-me.x,z-me.z),v=clamp(1-d/range,0,1);if(v>0)snd(name,{...o,vol:v*v*(o.vol??1)})};
@@ -74,10 +76,12 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     // the box over the sand
     const box=game&&kindOn(day)==='kirodon'&&run?.kind!=='vreh'&&f>WHEN.crowd&&(f<WHEN.at||run||done===day&&f<WHEN.at+0.13)&&off(me.x,me.z)<200;
     for(const [k,a] of NOBLE_SEATS){const r=57.7,[x,z]=A.world(r,a);cast(k,box&&{x,y:A.y+standAt(r),z,yaw:A.face(Math.PI+a)+(run?.K?gazeTo(x,z,A.face(Math.PI+a)):0),act:run?.K&&run.K.t>0?(cheer>0.75&&k!=='aritea'?'clap':'watch'):null,talk:said_===k&&speaking>0?1:0})}
+    // the company in the lounge below it
+    const by=off(me.x,me.z)<110;if(!box)lounge.update(dt_,{me,near:by,bout:run?.kind==='vreh'?run:null,early:before&&kindOn(day)==='vreh'&&f>0.40,speaking});else glass?.star(null);for(const q of lounge.talkers)talkers.push(q);
   }
   function gazeTo(x,z,base){const e=run.K.who?.('ezonai');if(!e||!run.K.up(e))return 0;const [wx,wz]=A.at(e.x,e.z),y=Math.atan2(x-wx,z-wz);return clamp(Math.atan2(Math.sin(y-base),Math.cos(y-base)),-0.6,0.6)}
   const face=(g,r)=>{const dx=me.x-g.x,dz=me.z-g.z;if(Math.hypot(dx,dz)<r&&Math.abs(me.y-g.y)<2){const y=Math.atan2(-dx,-dz);g.yaw=y}};
-  let dt_=0;const K_=()=>run?.K;
+  let dt_=0;const K_=()=>run?.K;lounge=createLounge({P,cast,talk,glass});
 
   /* ---------- the fight ---------- */
   const fighterLooks=[];
@@ -232,7 +236,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
         const t=nextGame(sky.t,rec.seen!==undefined),d=Math.floor(t)-day;
         if(answer!==k)return offer('ask when the next game is',()=>{answer=k;const what=GAMES[kindOn(Math.floor(t))].title;talk(n,'The next game is '+what+', '+(d<1?'today':d===1?'tomorrow':'in '+d+' days')+' at midday. Fighters go in by the Tega gate, with the black cloth.')});
         return offer('wait until that morning',()=>{answer=null;leap(t)})}
-      return offer('talk with '+(k==='sercie'?'the healer':n),()=>{const L=(before&&kindOn(day)==='vreh'&&VLINES.cells[k])||LINES.cells[k];talk(n,next(k,L),{at:{x:best.g.x,z:best.g.z}});best.g.act=null})}
+      return offer('talk with '+(k==='sercie'?'the healer':n),()=>{const L=best.lines||(before&&kindOn(day)==='vreh'&&VLINES.cells[k])||LINES.cells[k];talk(n,next(k,L),{at:{x:best.g.x,z:best.g.z}});if(!best.lines)best.g.act=null})}
     if(!H||!inside())return;const [lx,lz]=H.local(me.x,me.z);
     // the rack of arms, and one's own cell
     if(signed===day&&before&&kindOn(day)!=='vreh'){
@@ -262,6 +266,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       // (someone who said they would fight, and is nowhere near when the horn sounds)
       const my=mySelf();if(run?.fresh&&my){run.fresh=false;const s=sheets.get(String(mine()));my.dmg_=s?.dmg||26;things?.arm(my.arm);if(!inside()&&!A.onSand(me.x,me.z,me.y))say('The horn! They are waiting for you in the cells of the Tega School.',5);else say('The horn. The pulleys turn, and every lock in the hall drops open. Walk out to the light.',5)}
       if(run)fight(dt);away(dt);
+      if(glass){glass.near(near<110);const K=run?.K,c=K?.B?.at(-1);glass.update(dt,{on:near<95&&lounge.inside(me),K:K&&K.t>(K.start??-40)?K:null,cat:c&&c.st!=='under'&&c.st!=='dead'?c:null})}
       // the ways onto the sand: Tega's is open for its own while they file in, and for anybody shut in with nothing to fight
       const T=A.bars[TEGA*2],stuck=!run&&!me_.out&&A.onSand(me.x,me.z,me.y)&&!aloft,[mx,mz]=A.world(SAND,T.a),in_=!!my&&!!run&&run.K.t<0;T.shut(!(in_||stuck));if(!run)things?.bars(stuck&&Math.hypot(me.x-mx,me.z-mz)<16?1:0,TEGA*2);
       things?.plug(!(H&&Math.hypot(me.x-H.x,me.z-H.z)<52&&(A.onSand(me.x,me.z,me.y)||inside())));
@@ -298,7 +303,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     // what somebody in the fight is doing with their arms, for whoever draws them
     actOf(id){const q=run?.K.hero(id)||run?.K.hero(String(id));if(!q||run.K.t<run.at0||!run.K.up(q))return null;if(run.K.pose){const w=run.K.pose(q,clock);return {arm:w.arm==='none'?null:w.arm||q.arm,act:w.walk?null:w.act||null,at:w.at}}const style=q.style==='staff'?'quarterstaff':'sword';return q.mv?{arm:q.arm,act:style,at:momentOf(q.style,q.mv,q.mt)}:{arm:q.arm,act:run.K.t>0?style:null,at:run.K.t>0?momentOf(q.style,'guard',clock%2.4):undefined}},
     // the weapon in one's own hand, from inside: things.js hold()
-    get grip(){const q=mySelf();if(watching||!run||!q||me_.out?.moved||!run.K.up(q)&&me_.out?.k!=='stood'||run.K.t<run.at0)return null;return {swing:me_.sw,block:me_.block,t:clock}},
+    get grip(){const q=mySelf();if(watching||!run||!q||riding_||me_.out?.moved||!run.K.up(q)&&me_.out?.k!=='stood'||run.K.t<run.at0)return null;return {swing:me_.sw,block:me_.block,t:clock}},
     get hud(){const q=mySelf();if(!run||watching&&!q)return within()&&run?{standing:run.K.standing,left:run.G.left(run.K)}:null;if(!within())return null;const own=q&&!me_.out?.moved&&(run.K.up(q)||me_.out);return {standing:run.K.standing,left:run.G.left(run.K),goal:own&&run.kind==='vreh'?valley.goal(q,run.K):'',t:run.K.t,over:run.K.over!==null,...(own&&{hp:clamp(q.hp/q.max,0,1),points:run.K.points[mine()]||0,marked:run.K.mark===q.i,hurt:me_.shown})}},
     get fighting(){const q=mySelf();return !!q&&!!run&&run.K.t>run.at0&&run.K.up(q)&&!me_.out&&(!!riding_||A.onSand(me.x,me.z,me.y))},
     get aimed(){return aimed},get used(){return used},get label(){return label},get fade(){return fade},get speaking(){return speaking>0},

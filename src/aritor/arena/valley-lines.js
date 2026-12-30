@@ -11,4 +11,26 @@ export const LINES={
     teg:['We rotate right and come in on the outside of Kalon. Nobody breaks rank. Nobody.','If you step out of line I will cut you down myself.'],
     vandian:['Stay close to me. They aim at the pretty ones, and miss.','Teg has a plan. I am as grateful for it as a gribbert is on a warm day in winter.'],
   },
+  // the company at the mirror in the lounge (lounge.js)
+  lounge:{
+    before:[['dantin',"This is a reenactment of an old classic, called the Battle of Vreh's Valley. Most officers study it as an example of what not to do."],['yetan','The fight today should be a good one.'],
+      ['aritea','Dantin, about that radiatorie who looked too young to fight. Have you found any more information?'],['dantin','He belongs to Tega School, but unfortunately there was nothing more I could do.'],
+      ['aritea',"We are rather proficient at making killers, aren't we?"],['kalri',"Come now, cousin. We mustn't forget that Kosh has brought more peace to the Kraud Basin than there has ever been."]],
+    loop:[['dantin','Oh my. It appears as if Fraya School is looping around. See there, how they are positioning themselves?'],['kalri','Ah, yes. Good eye, Kais Dantin.']],
+    cat:[['aritea','What is that?'],['kalri','Ah! They are called Majan Panthers, and vicious beasts too. One can easily take down several men on its own.']],
+    again:[['vania',"Look! Isn't that the radiatorie they gave the coward's mark to from last time?"]],
+    mad:[['aritea','What is he doing? He is running straight for the Majan Panther!'],['kalri','Well, I am terribly sorry, but I must be off. I have a meeting I must attend to.']],
+    eaten:[['vania',"Oh no. They're going to get eaten by the panther, aren't they?"]],
+    done:[['dantin','Yes! That was splendidly done!']],
+    head:[['yetan',"Oh, what's that he's doing now? Doesn't he already know it's dead?"]],
+    same:[['aritea','Could that really be the same boy we saw running for his life just two weeks ago?'],['dantin','It is an enigma, Arisvan.'],['yetan',"Well, it seems we haven't seen the last of our strange warrior, then."]],
+    leaving:'Well, I am terribly sorry, but I must be off. I have a meeting I must attend to.',
+    cells:{
+      aritea:["It isn't my favorite place. But it is far better than sitting out there in the heat.",'They all lean over the mirror as if it were a well. I keep looking for the faces.'],
+      vania:['I always say I will not look, and then I look.','Keep your fingers out of the ring. The whole picture goes to water.'],
+      dantin:['A battle so disastrous that nobody could be called the winner. And we act it out again, for sport.','The scopes on the rim turn all through the game. Whoever turns them knows where to look.'],
+      yetan:['In Nandoora we have no such mirrors. I am writing all of it down.','Everyone here is certain who will win. No two of them agree.'],
+      kalri:['The froughter tree in the Palace Garden. Does it still bloom? We played there as children.','I have been away with my father, on the campaign. Aritor is louder than I remember.'],
+    },
+  },
 };

@@ -50,9 +50,10 @@ export const PEOPLE={
   chosk:{name:'Chosk',seed:97,body:'fighter',people:'reshavi',look:{beard:false,cloth:lin(0x2c2a2c),second:lin(0x3a2c22),wear:['Vest','Helm2','Guard'],scale:1.03}},
   rallien:{name:'Rallien',seed:82,body:'carter',look:{beard:false,smile:0,scale:0.96}},
   sercie:{name:'Sercie healer',seed:12,body:'sage',role:'sercie',spot:{x:-11.9,z:17.6,yaw:0.5}},
-  aritea:{name:'Aritea',seed:7,body:'gown',role:'noble',look:{hair:lin(0xd9b36a),cloth:lin(0x7a1420),over:lin(0x7a1420),second:lin(0xe8dcc0),iris:'#5c86b0',scale:0.95,smile:0.1,wear:['Jewels']},face:{heavy:-1,jaw:-0.8,brow:-0.7}},
+  aritea:{name:'Aritea',seed:7,body:'gown',role:'noble',look:{hair:lin(0xd9b36a),cloth:lin(0x7a1420),over:lin(0x7a1420),second:lin(0xe8dcc0),iris:'#8065a0',scale:0.95,smile:0.1,wear:['Jewels']},face:{heavy:-1,jaw:-0.8,brow:-0.7}},
   vania:{name:'Vania',seed:17,body:'gown',role:'noble',look:{hair:lin(0x1c130e),cloth:lin(0x1c4a6a),over:lin(0x1c4a6a),wear:['Jewels','Cloak'],smile:0.2}},
   dantin:{name:'Dantin',seed:27,body:'robe',role:'noble',look:{beard:true,wear:['Cloak','Sword'],smile:0.05}},
+  kalri:{name:'Kalri',seed:47,body:'robe',role:'noble',people:'koshan',look:{hair:lin(0x0c0a0b),beard:false,iris:'#a8622c',cloth:lin(0x2a1216),over:lin(0x2a1216),second:lin(0x8a6a2a),wear:['Cloak','Sword'],scale:1.02,smile:0.12},face:{bones:0.9,jaw:0.2,heavy:-0.6}},
   yetan:{name:'Yetan',seed:37,body:'robe',role:'noble',look:{beard:false,wear:['Jewels'],smile:0.3}},
 };
 export const NOBLE_SEATS=[['aritea',0.475],['vania',0.488],['dantin',0.501],['yetan',0.462]];

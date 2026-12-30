@@ -12,18 +12,18 @@ import {COL,stone,marble,gold,dark,paint,banner,archPanel} from './aritor-masonr
 import {adaptPose} from '../lib/anim.js';
 import {TAU} from '../lib/math.js';
 import {mulberry32} from '../lib/rng.js';
-import {SAND,WALL,PORCH,FLIGHT,GATES,AISLES,MOUTHS,HILLS,CIRCLES,TEGA,standAt,flightY,R_IN} from '../aritor/arena/shape.js';
+import {SAND,WALL,PORCH,FLIGHT,GATES,AISLES,MOUTHS,HILLS,CIRCLES,TEGA,NOBLES,standAt,flightY,R_IN} from '../aritor/arena/shape.js';
 
 const PLASTER=[0.36,0.30,0.22],DIM=[0.20,0.17,0.13],RAIL=0.95;
 export const ARENA_COLORS=[COL.red,COL.green,COL.purple,COL.cream,COL.black];
 
 /* ---------- the ways in ---------- */
 export function gateWay(k,color,g){
-  const H=PORCH.half,F=FLIGHT.half,a=-PORCH.from,b=-88.6,h=PORCH.h,tega=g===TEGA;
+  const H=PORCH.half,F=FLIGHT.half,a=-PORCH.from,b=-88.6,h=PORCH.h,tega=g===TEGA,inner=tega||g===NOBLES.gate;
   // the porch: floor, walls, ceiling, and over the doors the fixed boards of the arch
   k.mat(1,{color:PLASTER,ao:0.72});k.quad([-H,0.03,a],[H,0.03,a],[H,0.03,b-1.9],[-H,0.03,b-1.9]);
   k.mat(1,{color:PLASTER,ao:0.6});
-  if(tega){for(const [p,q] of [[a,-79],[-81.35,b]])k.wall(H,q,H,p,0,h);k.wall(H,-81.35,H,-79,3.05,h)}else k.wall(H,b,H,a,0,h);
+  if(inner){for(const [p,q] of [[a,-79],[-81.35,b]])k.wall(H,q,H,p,0,h);k.wall(H,-81.35,H,-79,3.05,h)}else k.wall(H,b,H,a,0,h);
   k.wall(-H,a,-H,b,0,h);
   for(const s of [-1,1])k.wall(s<0?-F:H,a,s<0?-H:F,a,0,h);k.wall(F,a,-F,a,h-0.25,h);
   k.mat(4,{color:[0.10,0.06,0.035],ao:0.5});k.quad([-H,h,b-0.6],[H,h,b-0.6],[H,h,a],[-H,h,a]);
@@ -33,11 +33,11 @@ export function gateWay(k,color,g){
   // the doors themselves, swung back against the walls
   for(const s of [-1,1]){k.mat(4,{color:COL.timber,ao:0.65});k.box(s*(H-0.02),0.05,b-1.2,s*(H-0.17),h-0.15,b+3);gold(k);for(const y of [1,3.4,5.8])k.box(s*(H-0.16),y,b-1.2,s*(H-0.21),y+0.16,b+3)}
   // lamps, and the school's cloth on either side
-  for(const s of [-1,1])for(const z of [a-2.4,a-9]){if(tega&&s>0&&z<a-8)continue;k.mat(15,{color:[0.05,0.047,0.045]});k.box(s*(H-0.02),2.7,z-0.05,s*(H-0.34),2.8,z+0.05);k.mat(8,{color:[1,0.45,0.12],y:0.7,seed:0.5});k.sphere(s*(H-0.36),2.62,z,0.13,0.19,0.13,{seg:8,rings:6})}
+  for(const s of [-1,1])for(const z of [a-2.4,a-9]){if(inner&&s>0&&z<a-8)continue;k.mat(15,{color:[0.05,0.047,0.045]});k.box(s*(H-0.02),2.7,z-0.05,s*(H-0.34),2.8,z+0.05);k.mat(8,{color:[1,0.45,0.12],y:0.7,seed:0.5});k.sphere(s*(H-0.36),2.62,z,0.13,0.19,0.13,{seg:8,rings:6})}
   for(const s of [-1,1]){paint(k,color);k.id=6;const x=s*(H-0.05),z=a-5.2;k.sheet([[[x,5.6,z-0.8],[x,5.6,z+0.8]],[[x,3.0,z-0.8],[x-s*0.05,3.0,z+0.8]]],{wind:0});gold(k);k.box(x-0.04,5.56,z-0.95,x+0.04,5.66,z+0.95)}
-  // the way to the cells: two piers and a lintel in the wall, a hammer cut over it
-  if(tega){stone(k,COL.stone,0.8);for(const z of [-79,-81.35])k.box(H-0.85,0,z-0.25,H+0.3,3.3,z+0.25);k.box(H-0.95,3.05,-81.8,H+0.3,3.75,-78.55);k.mat(1,{color:PLASTER,ao:0.4});for(const z of [-79.2,-81.15])k.box(H-0.1,0,z-0.05,H+0.75,3.05,z+0.05);
-    k.push({x:H-0.97,y:3.4,z:-80.2,yaw:Math.PI/2});gold(k);k.box(-0.28,0.08,-0.05,0.28,0.24,0.03);k.box(-0.035,-0.24,-0.04,0.035,0.1,0.02);k.pop()}
+  // the way to the cells: two piers and a lintel in the wall, a hammer cut over it; and to the lounge, with a mirror in its ring
+  if(inner){stone(k,COL.stone,0.8);for(const z of [-79,-81.35])k.box(H-0.85,0,z-0.25,H+0.3,3.3,z+0.25);k.box(H-0.95,3.05,-81.8,H+0.3,3.75,-78.55);k.mat(1,{color:PLASTER,ao:0.4});for(const z of [-79.2,-81.15])k.box(H-0.1,0,z-0.05,H+0.75,3.05,z+0.05);
+    k.push({x:H-0.97,y:3.4,z:-80.2,yaw:Math.PI/2});gold(k);if(tega){k.box(-0.28,0.08,-0.05,0.28,0.24,0.03);k.box(-0.035,-0.24,-0.04,0.035,0.1,0.02)}else{k.sphere(0,0,0,0.26,0.26,0.05,{seg:18,rings:6});k.mat(7,{color:[0.55,0.42,0.16]});k.sphere(0,0,-0.02,0.19,0.19,0.055,{seg:16,rings:6})}k.pop()}
   // the flight, between walls, under a ceiling that follows the seats
   const n=44,v0=FLIGHT.from,v1=FLIGHT.to;k.mat(1,{color:COL.stone,ao:0.7});
   for(let i=0;i<n;i++){const p=v0+(v1-v0)*i/n,q=v0+(v1-v0)*(i+1)/n,y0=flightY(p),y1=flightY(q);k.ao=p<FLIGHT.open+2?0.95:0.65;k.wall(F,-p,-F,-p,y0,y1);const K=k;K.quad([-F,y1,-q],[F,y1,-q],[F,y1,-p],[-F,y1,-p])}

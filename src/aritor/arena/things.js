@@ -80,7 +80,7 @@ export function createThings({arena,materials,light,scene,quality='high'}){
       else if(swing>=0){const back=ss(0,0.32,swing)*(1-ss(0.32,0.46,swing)),cut=ss(0.32,0.54,swing)*(1-ss(0.68,1,swing));pitch+=back*0.75-cut*1.35;yaw+=back*-0.35+cut*0.75;roll+=back*-0.25+cut*0.75;x+=back*0.08-cut*0.34;y+=back*0.16-cut*0.02;z-=cut*0.22}
       x+=(0.02-x)*b*0.8;y+=(-0.17-y)*b;z+=(-0.46-z)*b;pitch+=(0.42-pitch)*b;yaw+=((staff?1.35:1.12)-yaw)*b;roll+=(0-roll)*b;
       P.set(x,y,z).applyQuaternion(cam.quaternion);hand.position.copy(cam.position).add(P);hand.quaternion.copy(cam.quaternion).multiply(Q.setFromEuler(E.set(0,Math.PI,0)));turnG.rotation.set(-pitch,-yaw,-roll,'YXZ');
-      if(guard.visible){const out=swing>=0?ss(0.25,0.5,swing)*(1-ss(0.6,1,swing)):0;P.set(-0.36+0.26*b-0.06*out,-0.40+0.20*b-0.05*out+Math.abs(Math.sin(walk))*0.014+Math.sin(t*1.7+1)*0.005,-0.62+0.02*b).applyQuaternion(cam.quaternion);guard.position.copy(cam.position).add(P);guard.quaternion.copy(cam.quaternion).multiply(Q.setFromEuler(E.set(0.10-0.08*b,0.34-0.30*b+0.3*out,0.10,'YXZ')));guard.updateMatrixWorld(true)}
+      if(guard.visible){const out=swing>=0?ss(0.25,0.5,swing)*(1-ss(0.6,1,swing)):0;P.set(-0.44+0.34*b-0.06*out,-0.50+0.28*b-0.05*out+Math.abs(Math.sin(walk))*0.014+Math.sin(t*1.7+1)*0.005,-0.62+0.02*b).applyQuaternion(cam.quaternion);guard.position.copy(cam.position).add(P);guard.quaternion.copy(cam.quaternion).multiply(Q.setFromEuler(E.set(0.10-0.08*b,0.34-0.30*b+0.3*out,0.10,'YXZ')));guard.updateMatrixWorld(true)}
       // (the arm runs back to an elbow that stays where it is, below the eye)
       P.set(x-0.40,-0.66-y,z-0.16);fist.quaternion.setFromUnitVectors(S.set(0,0,-1),P.normalize());
       hand.updateMatrixWorld(true)},

@@ -587,7 +587,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     const share=W?.state?.crowd??CROWD_BY_HOUR[hour]??1,level=W?.tide??0;
     // people: the lifelike ones go to the crowd; of the rest, the near ones in full and the others from the far batches
     let near0=0,people=0,lit=smoothstep(0.5,0.85,W?.state?.lamp??(hour>0&&hour<4?1:0)),tries=first?CROWD*8:3,pools=0;hits.length=0;
-    const gate=W?.indoor;
+    const through=!!W?.glass?.on,gate=through?null:W?.indoor;   // (a Gado mirror shows people the eye itself does not see: arena/gado.js)
     const person=(o,x,y,z,yaw,clip,f,scale=o.scale)=>{if(people>=MAXP||gate&&!gate.person(x,y,z))return;
       if(o.who===KIND.lampguard&&pools<10&&lit>0.01){pool.setMatrixAt(pools++,PM.makeTranslation(x-Math.sin(yaw)*0.3,y+0.03,z-Math.cos(yaw)*0.3))}
       if(lifelike&&o.folk){const q=o.folk,walking=clip==='walk'||clip==='lookL'||clip==='lookR';
@@ -637,10 +637,10 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
       if(w.clip==='walk')w.f+=w.speed*dt*20/1.35;
       person(w,w.x+w.ox,w.y,w.z+w.oz,w.yaw,w.clip,w.clip==='walk'?w.f:workFrame(w.clip,w.tint,t))}
     spread();
-    if(lifelike){for(const g of guests)if(g.on)folk.push(g);crowd.update(dt,folk,eye,look,edge);near0+=crowd.stats.full+crowd.stats.mid}
+    if(lifelike){for(const g of guests)if(g.on)folk.push(g);crowd.update(dt,folk,eye,through?null:look,edge);near0+=crowd.stats.full+crowd.stats.mid}
     pool.material.color.setScalar(lit);pool.count=pools;pool.visible=pools>0;pool.instanceMatrix.needsUpdate=true;
     herd.update(dt,eye,{halt,dark:night()||hour===1,share,leapt,first,gate});
-    fauna.update(dt,eye,{look,night:night(),halt,leapt,first,gate});
+    fauna.update(dt,eye,{look:through?null:look,night:night(),halt,leapt,first,gate});
     // padayipms, out mostly after dark
     if(!halt)pady.update(dt,eye,{out:[6,8,9,6,5,5,5][hour]??5,leapt,first,day:!night()});
     for(const p of padys){if(!p.on||gate&&!gate.person(p.x,p.y,p.z))continue;const d=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z),lod=d<18&&batches.pady0.n<batches.pady0.cap?'pady0':'pady1';
