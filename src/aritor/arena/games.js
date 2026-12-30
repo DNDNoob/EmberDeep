@@ -100,7 +100,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   function visits(on){
     if(!on){if(visit){visit=null;cast('kalri',null)}return}const c=cellOf('ezonai');if(!c||rec.visit===day&&!visit)return;const [lx,lz]=H.local(c.x,c.z),s=CELL.ezonai[0],[mx,mz]=H.local(me.x,me.z);
     if(!visit){if(!inside()||Math.hypot(mx-s*2,mz-lz)>11||f<0.29)return;visit={at:0,i:0,s:'in',hurt:0,sword:-1};rec.visit=day;keep()}
-    const v=visit,L=SUFFER.visit,far=15,x=s*1.55,next=L[v.i];let d=0,yaw=s*Math.PI/2,walk=0,hand={};
+    const v=visit,L=SUFFER.visit,far=15,x=s*1.55,next=L[v.i];let d=0,yaw=-s*Math.PI/2,walk=0,hand={};
     const line=()=>{const [k,t]=L[v.i++],g=folk.get(k);v.t=0;talk(PEOPLE[k].name,t,{at:g?{x:g.x,z:g.z}:null});said_=k};v.t=(v.t||0)+dt_;
     if(v.sword>=0){v.sword+=dt_;hand={arm:'firesteel',act:'sword',at:v.sword<DRAWN?momentOf('sword','cutHigh',v.sword):momentOf('sword','guard',(v.sword-DRAWN)%2.4)}}
     if(v.s==='in'){v.at+=dt_*1.55;d=Math.max(0,far-v.at);yaw=Math.PI;walk=1.6;if(d<=0){v.s='talk';v.t=0}}
@@ -112,13 +112,13 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
         else if(what==='horn'&&!v.horn){v.horn=1;v.t=0;heard('aritorHorn',me.x,me.z,60,{vol:0.6})}else if(what==='horn'&&v.t<1.6){}
         else if(what==='turn'&&(v.back||0)<1.5){v.back=(v.back||0)+dt_*1.3;yaw=0;walk=1.3}
         else line()}
-      d=v.back||0;if(v.back&&!walk)yaw=s*Math.PI/2+s*0.9;
+      d=v.back||0;if(v.back&&!walk)yaw=-s*0.9;
       if(v.i>=L.findIndex(q=>q[2]==='laugh')&&v.sword>=0&&speaking<=0){v.sword=-1;hand={}}   // (put away again before he laughs)
     }else if(v.s==='out'){v.at+=dt_*1.7;d=v.at;yaw=0;walk=1.6;if(d>far+2){v.s='after';cast('kalri',null)}}
     if(v.s==='after'){if(speaking<=0){if(v.i<L.length&&inside())line();else visit=null}}
     else cast('kalri',{...inHall(s*0.35+(x-s*0.35)*Math.max(0,1-d/2.5),lz-d,yaw),walk,talk:said_==='kalri'&&speaking>0&&!hand.act?1:0,arm:null,...hand});
     // he has hold of the bars, and then of his fingers
-    const e=folk.get('ezonai');if(e?.on&&visit&&d<6){Object.assign(e,inHall(s*2.86,lz-0.2,-s*Math.PI/2));e.act=v.hurt?'armband':v.i>1?'bars':null;e.arm=null}
+    const e=folk.get('ezonai');if(e?.on&&visit&&d<6){Object.assign(e,inHall(s*2.86,lz-0.2,s*Math.PI/2));e.act=v.hurt?'armband':v.i>1?'bars':null;e.arm=null}
   }
   // outside, when it is over: two who do not know that anybody hears them
   function benches(){
@@ -226,7 +226,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     if(my&&!me_.out&&!watching&&K.t>run.at0){
       const W=ARMS[my.arm]||ARMS.sword;me_.wait-=dt;me_.block+=((me.guard&&me_.sw<0?1:0)-me_.block)*Math.min(1,dt*12);
       const g=me_.block>0.5;if(g!==!!me_.told){me_.told=g;send({op:'guard',n:run.n,g:g?1:0})}
-      const deed=run.show?.offer(my,K);if(deed){aimed=true;label=deed.label;if(me.press){used=true;if(boss){K[deed.op](mine());const L=K.ev.splice(0);run.evs.push(...L.filter(e=>e[0]!=='swing'));events(L)}else send({op:deed.op,n:run.n})}}
+      const deed=run.show?.offer(my,K,me);if(deed){aimed=true;label=deed.label;if(me.press){used=true;if(boss){K[deed.op](mine());const L=K.ev.splice(0);run.evs.push(...L.filter(e=>e[0]!=='swing'));events(L)}else send({op:deed.op,n:run.n})}}
       if(me.press&&!deed&&me_.wait<=0&&me_.sw<0&&!me.guard){me_.sw=0;me_.struck=false;me_.wait=W.wait;snd(my.arm==='bow'?'aritorBow':my.arm==='warhammer'?'swingHammer':'swingSteel',{});K.swing(mine());if(!boss)send({op:'swing',n:run.n})}
       if(me_.sw>=0){me_.sw+=dt/W.wait;if(!me_.struck&&me_.sw>0.44){me_.struck=true;const B={reach:W.reach,dmg:my.dmg_*W.dmg,wide:W.wide,pitch:+(me.pitch||0).toFixed(3)};if(boss){K.strike(mine(),B);const L=K.ev.splice(0);run.evs.push(...L.filter(e=>e[0]!=='swing'));events(L)}else send({op:'hit',n:run.n,...B})}if(me_.sw>=1)me_.sw=-1}
       if(K.t>2&&K.over===null&&!A.onSand(me.x,me.z,me.y)&&!boss){me_.gone=(me_.gone||0)+dt}
@@ -373,7 +373,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     actOf(id){const q=run?.K.hero(id)||run?.K.hero(String(id));if(!q||run.K.t<run.at0||!run.K.up(q))return null;if(run.K.pose){const w=run.K.pose(q,clock);return {arm:w.arm==='none'?null:w.arm||q.arm,act:w.walk?null:w.act||null,at:w.at}}const style=q.style==='staff'?'quarterstaff':'sword';return q.mv?{arm:q.arm,act:style,at:momentOf(q.style,q.mv,q.mt)}:{arm:q.arm,act:run.K.t>0?style:null,at:run.K.t>0?momentOf(q.style,'guard',clock%2.4):undefined}},
     // the weapon in one's own hand, from inside: things.js hold()
     get grip(){const q=mySelf();if(watching||!run||!q||riding_||me_.out?.moved||!run.K.up(q)&&me_.out?.k!=='stood'||run.K.t<run.at0)return null;return {swing:me_.sw,block:me_.block,t:clock}},
-    get hud(){const q=mySelf();if(!run||watching&&!q)return within()&&run?{standing:run.K.standing,left:run.G.left(run.K),head:run.show?.head?.(run.K)||''}:null;if(!within())return null;const own=q&&!me_.out?.moved&&(run.K.up(q)||me_.out);return {standing:run.K.standing,left:run.G.left(run.K),head:run.show?.head?.(run.K)||'',verbs:q?.arm==='bow'?['shoot wide','cover']:null,goal:own&&run.show?run.show.goal(q,run.K):'',t:run.K.t,over:run.K.over!==null,...(own&&{hp:clamp(q.hp/q.max,0,1),points:run.K.points[mine()]||0,marked:run.K.mark===q.i,hurt:me_.shown})}},
+    get hud(){const q=mySelf();if(!run||watching&&!q)return within()&&run?{standing:run.K.standing,left:run.G.left(run.K),head:run.show?.head?.(run.K)||''}:null;if(!within())return null;const own=q&&!me_.out?.moved&&(run.K.up(q)||me_.out);return {standing:run.K.standing,left:run.G.left(run.K),head:run.show?.head?.(run.K)||'',verbs:q?.arm==='bow'?['shoot','cover']:null,goal:own&&run.show?run.show.goal(q,run.K):'',t:run.K.t,over:run.K.over!==null,...(own&&{hp:clamp(q.hp/q.max,0,1),points:run.K.points[mine()]||0,marked:run.K.mark===q.i,hurt:me_.shown})}},
     get fighting(){const q=mySelf();return !!q&&!!run&&run.K.t>run.at0&&run.K.up(q)&&!me_.out&&(!!riding_||A.onSand(me.x,me.z,me.y))},
     get aimed(){return aimed},get used(){return used},get label(){return label},get fade(){return fade},get flood(){return flood},get gloom(){return gloom},get speaking(){return speaking>0||visit?.s==='talk'},
     get state(){return run?{n:run.n,t:run.K.t,standing:run.K.standing,over:run.K.over,story:run.story}:null},get record(){return rec},get signed(){return signed===day&&signed>=0},
