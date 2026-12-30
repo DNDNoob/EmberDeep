@@ -76,7 +76,7 @@ import * as AQ from './aritor-quest.js';
 import {fireShowModel} from './aritor-fireshow.js';
 import {metalDragon} from './metal-dragon.js';
 import {adaptPose} from '../lib/anim.js';
-import {storeModel} from './aritor-interiors.js';
+import {storeModel,barberModel} from './aritor-interiors.js';
 import {houseInside} from './aritor-homes.js';
 import {housewaresModel} from './aritor-housewares.js';
 
@@ -275,6 +275,7 @@ export const ASSETS = {
   'lifelike-head': {group:'character',build:(o={})=>LH.lifelikeHeadModel(o.face),note:'a realistic head and shoulders from Google\'s GNM model (models/lifelike/, docs/lifelike-head.md); userData.setFace(face) takes a face from src/player-face.js; empty until its files load; pose(t,{look})'},
   'shared-person': {group:'character',build:(o={})=>SP.sharedPersonModel(o),note:'the shared 3D NPC bodies (body: man, woman, aritea or ezonai; models/npc-*.glb, see docs/npc-base.md) dressed as market people; colors from a recipe; shows the market person until the file loads; hairStyle puts the lifelike head\'s locks on it (figure-hair.js); pose(t,{speed,talk,attack,armUp})'},
   'aritor-held': {group:'prop',build:({kind='basket'}={})=>heldModel(kind),note:'what a townsperson holds or shoulders: basket, sack, bread, stick, mug, broom, hammer, book, lute, bucket, net (HELD_NAMES); the crowd of crowd-person.js fits them to the hands; pose(t)'},
+  'aritor-wear': {group:'character',build:(o={})=>{const look=aritorLook(o.seed??1,o);return SP.sharedPersonModel({...personRecipe({...look,items:o.items||[o.item||'cloak']}),finish:stripes(look.stripe)})},note:'a figure of Ari in something tried on at a dressing room: item (or items) of hood, cloak, cap, hat, headscarf, scarf, jewels, satchel, underrobe (aritor-wear.js builds each to the body it is on), body, seed, people; pose(t,{speed,talk,attack,armUp})'},
   'aritor-person': {group:'character',build:(o={})=>{const look=aritorLook(o.seed??1,o);return SP.sharedPersonModel({...personRecipe(look),finish:stripes(look.stripe)})},note:'someone from the streets of Aritor in full detail: seed, people (koshan, attarian, reshavi, braskite, majan, spadillite, nandooran, yorida, grooda, geim, nefarian, maradell), body (carter, merchant, weaver, matron), role (town, merchant, slave); whole crowds that swap detail by distance come from crowd-person.js; pose(t,{speed,talk,attack,armUp})'},
   keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},
   // the hamlet door room (hamlet.js and hamlet-*.js): storybook village, villagers and the night thing
@@ -301,6 +302,7 @@ export const ASSETS = {
   'aritor-basodor':    creature(() => lifeModel('basodor'), 'armored lake beast, 5 m body and 14 m of rayed fins, harnessed; undulates'),
   'aritor-jecooth':    creature(() => lifeModel('jecooth'), 'lake fish 0.6 m long, deep in the shoulder, a mouth full of sharp teeth; swims, or state still'),
   'aritor-bruskav':    creature(() => lifeModel('bruskav'), 'docile shaggy draft beast, 1.9 m at the hump, with yoke; state walk/trot/canter/harnessed/idle/graze (aritor-beasts.js; moving ones take t as the share of a stride)'),
+  'aritor-barber':     {group: 'prop', build: ({piece='chair'} = {}) => adaptPose(barberModel({piece}), () => {}), note: "what an Aritor barber works with (aritor-barber.js): piece chair, mirror (wall glass with shelf, lamps and the slate beside it), pole (the striped staff), washstand or towels"},
   'aritor-horse':      creature(({coat} = {}) => lifeModel('horse', {coat}), 'saddle horse of Kosh, 1.55 m at the withers, with bridle and saddle; coat 0..5; state walk/trot/canter/idle/graze/tied/toss'),
   // the animals of Setil (aritor-fauna.js, aritor-fauna-wild.js; docs/aritor.md "The animals"). coat: a row of PELTS in aritor-beasts.js
   ...Object.fromEntries([['skotter','racing beast of the Attarians, 2.1 m at the back, thin plated legs; walk/trot/canter/idle/graze/lie'],['goat','horned goat, 0.75 m; walk/trot/canter/idle/graze/lie'],['dog','yard dog, 0.6 m; walk/trot/canter/idle/graze (sniffs)/sit/lie'],['cat','street cat; walk/trot/canter/idle/sit/lie'],

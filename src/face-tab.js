@@ -16,14 +16,15 @@ const PICTURE=[912,800];
 // getFace/saveFace: the player's face (src/player-face.js). clothes(): the color of what they wear. jacket: the jacket color setting.
 // Another screen (Aritor's threshold) may give its own title, note line, "Surprise me" face (random) and "Start over" face (fresh), and the size
 // of the picture and how it is framed (view, see face-studio.js) for a glass of another shape, and limit what a field offers: offers(key)
-// gives the allowed choice indexes, false to leave the row out, or nothing for everything.
-export function createFaceTab(group,{x,y,z,width,height},{renderer,getFace,saveFace,clothes,jacket,title:heading='LIFELIKE',note='Friends still see your Classic look',random=randomFace,fresh=defaultFace,picture=PICTURE,view=null,offers=()=>null},sfx){
+// gives the allowed choice indexes, false to leave the row out, or nothing for everything. pages: its own pages in place of FACE_PAGES
+// (Aritor's barbers open on hair).
+export function createFaceTab(group,{x,y,z,width,height},{renderer,getFace,saveFace,clothes,jacket,title:heading='LIFELIKE',note='Friends still see your Classic look',random=randomFace,fresh=defaultFace,picture=PICTURE,view=null,offers=()=>null,pages=FACE_PAGES},sfx){
   const mirror=new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({color:0xffffff}));
   mirror.name='Lifelike reflection';mirror.position.set(x,y,z);mirror.rotation.y=Math.PI;mirror.visible=false;group.add(mirror);
   let gone=false,page=0,state='idle',studio=null,shown='',cloth=-1,time=0,turn=0,wantTurn=0,side=0,near=false,wait=0,changed=()=>{};
   const face=()=>getFace();
   // the jacket keeps its own setting, shared with the Classic page: jacket is {field,get,set,worn}
-  const rows=()=>{const fields=FACE_PAGES[page].fields.filter(f=>offers(f.key)!==false);return page===FACE_PAGES.length-1&&jacket.worn()?[...fields,jacket.field]:fields};
+  const rows=()=>{const fields=pages[page].fields.filter(f=>offers(f.key)!==false);return page===pages.length-1&&jacket.worn()?[...fields,jacket.field]:fields};
 
   function load(){
     if(state!=='idle'&&state!=='failed')return;
@@ -51,7 +52,7 @@ export function createFaceTab(group,{x,y,z,width,height},{renderer,getFace,saveF
       lines.forEach((l,i)=>ctx.fillText(l,250,235+i*34));ctx.textAlign='left';ctx.textBaseline='alphabetic';return;
     }
     for(const [id,text,x0,w] of buttons)button(x0,16,w,40,text,hot?.id===id,16);
-    const f=face(),{title}=FACE_PAGES[page],fields=rows();
+    const f=face(),{title}=pages[page],fields=rows();
     fields.forEach((field,i)=>{
       const y0=TOP+i*ROW,mid=y0+21,value=field===jacket.field?jacket.get():f[field.key],on=d=>hot?.field===field&&hot.direction===d;
       ctx.fillStyle=i%2?'#1b2b2d':'#223335';ctx.fillRect(12,y0,476,ROW-3);
@@ -67,7 +68,7 @@ export function createFaceTab(group,{x,y,z,width,height},{renderer,getFace,saveF
       }
     });
     ctx.fillStyle='#233538';ctx.fillRect(12,PAGE,476,58);ctx.textAlign='center';
-    ctx.fillStyle='#f6e4bf';ctx.font='700 20px monospace';ctx.fillText(`${title}  ${page+1} / ${FACE_PAGES.length}`,250,PAGE+20);
+    ctx.fillStyle='#f6e4bf';ctx.font='700 20px monospace';ctx.fillText(`${title}  ${page+1} / ${pages.length}`,250,PAGE+20);
     ctx.fillStyle='#8fa9a3';ctx.font='14px monospace';ctx.fillText(note,250,PAGE+44);ctx.textAlign='left';
     button(25,PAGE+8,44,42,'‹',hot?.page===-1,21);button(431,PAGE+8,44,42,'›',hot?.page===1,21);
     ctx.textBaseline='alphabetic';
@@ -88,7 +89,7 @@ export function createFaceTab(group,{x,y,z,width,height},{renderer,getFace,saveF
   function use(h){
     const f=face();
     if(h.id==='retry'){load();sfx('pick')}
-    else if(h.id==='page'){page=(page+h.page+FACE_PAGES.length)%FACE_PAGES.length;sfx('pick');changed()}
+    else if(h.id==='page'){page=(page+h.page+pages.length)%pages.length;sfx('pick');changed()}
     else if(h.id==='random')set(random());
     else if(h.id==='reset')set(fresh());
     else if(h.id==='slide')set({...f,[h.field.key]:Math.round(h.value*STOPS)/STOPS});
@@ -104,6 +105,7 @@ export function createFaceTab(group,{x,y,z,width,height},{renderer,getFace,saveF
     load,draw,hit,use,
     reset(){saveFace(defaultFace())},
     onChange(fn){changed=fn},
+    turnTo(n){if(page!==n&&pages[n]){page=n;changed()}},
     look(hot,playerSide,close){if(hot?.field)wantTurn=VIEW[hot.field.key]||0;else if(!hot)wantTurn=0;side=playerSide;near=close},
     /** Draws the reflection; on is whether the Lifelike tab is the open one. */
     update(dt,on){

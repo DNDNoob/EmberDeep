@@ -8,6 +8,7 @@ const signed=n=>(n>0?'+':n<0?'\u2212':'')+Math.abs(n);
 // who they are in Ari (data.you.ari); the name is left out under a heading that already says it
 function identity(a,heading){
   const out=['<div class="j-facts">'+(a.name===heading?'':fact('Name',a.name))+fact('People',a.people)+fact('Home',sentence(a.home))+'</div>',para(a.history)];
+  if(a.wardrobe)out.push('<div class="j-facts">'+fact('Wardrobe',a.wardrobe.join(', '))+'</div>');
   for(const q of a.answers)out.push('<p><em>'+esc(q.label)+'.</em> '+esc(sentence(q.text))+'</p>');
   if(a.ties.length){out.push(sub('Ties'));for(const t of a.ties)out.push('<p class="j-entry"><b>'+esc(t.name)+'</b>, '+esc(t.who)+'. '+esc(t.note)+'</p>')}
   out.push(sub('A secret'),para(a.secret));

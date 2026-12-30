@@ -6,6 +6,7 @@ import {clamp,TAU} from '../lib/math.js';
 import {DISTRICT_SEEDS,PLACES,GATE,APEX} from './map.js';
 import {mapX,mapZ,chunkAt} from './config.js';
 import {nameStores,PLACE_SIGNS} from './signs.js';
+import {openBarbers} from './barbers.js';
 import {CIVIC} from './civic-sites.js';
 
 export function districtAt(seed,x,z){
@@ -150,6 +151,7 @@ export function chooseStores({seed,lots,LOT,KIND_NAMES,markets,heightAt,paved,fl
   take(main,'tavern',8,320);take(main,'shop',60,70);
   take(main.concat(cand),'shop',209-stores.length,40);
   nameStores(stores);
+  openBarbers(stores,markets);   // a few of them are barbers
   return stores;
 }
 

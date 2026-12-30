@@ -25,13 +25,19 @@ export function createBodies({life,self,send=()=>{},doing=()=>null}){
     tell(){const s=self();if(s)send({people:s.people,look:s.look})},
     learn(id,d){
       const q=safe(d),k=String(id),was=friends.get(k);if(!q)return;
-      if(was)was.g.look=guestLook(q);else{const g=guest();g.look=guestLook(q);life.guests.add(g);friends.set(k,{g,left:0,at:null,speed:0})}
+      if(was){
+        // (a new figure for the crowd, or the near model keeps the hair it was made with)
+        const look=guestLook(q);if(JSON.stringify(look)!==JSON.stringify(was.g.look)){life.guests.delete(was.g);was.g={...was.g,look,on:false,tip:new THREE.Quaternion(),lean:null};life.guests.add(was.g)}
+      }else{const g=guest();g.look=guestLook(q);life.guests.add(g);friends.set(k,{g,left:0,at:null,speed:0})}
     },
     has:id=>friends.has(String(id)),
     // the player this frame: b the walker's body, view {on,yaw,sit,crouch,lean(out)->bool,far,t}. True when this is what shows them
     mine(b,{on,yaw,speed,sit,crouch,lean,far,t}){
-      const s=self(),g=me.g;g.on=false;if(!on||!s||!ready())return false;
-      if(me.of!==s){me.of=s;g.look=guestLook(s)}
+      const s=self();me.g.on=false;if(!on||!s||!ready())return false;
+      if(me.of!==s){const look=guestLook(s);me.of=s;
+        if(me.g.look&&JSON.stringify(look)!==JSON.stringify(me.g.look)){life.guests.delete(me.g);me.g=guest();life.guests.add(me.g)}
+        me.g.look=look}
+      const g=me.g;
       Object.assign(g,{on:true,x:b.x,y:b.y,z:b.z,yaw:-yaw,near:far?0.3:1});g.lean=lean?.(g.tip)?g.tip:null;hold(g,{speed,sit,crouch,t});arms(g,'me');
       return true;
     },

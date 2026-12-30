@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import {Kit} from '../../assets/aritor-kit.js';
 import {priceSlate,SLATE,PRICE_BOARD,SHIP_BOARD} from '../../assets/aritor-trade.js';
-import {GOODS} from './goods.js';
+import {GOODS,goodsFor} from './goods.js';
 import {SIGN} from '../signs.js';
 import {tradeTitle} from './titles.js';
 import {storePlan,storeLocal,roomId} from '../stores.js';
@@ -68,7 +68,7 @@ export function slateSpots(P){
   const out=[],all=P.props.flat().filter(p=>p?.kind==='spot'),looking=all.filter(p=>p.act==='browse'||p.act==='watch');
   for(const q of all){
     if(q.act!=='keep')continue;
-    const store=q.store?P.storeAt?.(q.x,q.z):null,stall=store?null:stallOf(P,q),trade=store?.trade||stall?.trade;if(!trade)continue;
+    const store=q.store?P.storeAt?.(q.x,q.z):null,stall=store?null:stallOf(P,q),trade=store?.trade||stall?.trade;if(!trade||!goodsFor(trade).length)continue;   // (a barber sells no goods)
     const near=p=>Math.hypot(p.x-q.x,p.z-q.z)<5,stand=looking.filter(near);
     let o,lx,lz,y,room=0;
     if(store){

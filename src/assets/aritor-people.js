@@ -1,7 +1,7 @@
 // Who walks the streets of Aritor: the peoples of Ari, what they look like, and a person of any of them from a seed. Pure data, no three.js.
 //
 //   aritorLook(seed,{people,body,role}) -> a look: everything that tells one person from the next, the same at every distance
-//     {seed,people,body,eyes,skin,hair,cloth,second,over,trouser,sash,face,smile,beard,extra,scale}  colors are [r,g,b], linear; eyes a hex color; ears, shaved and hairStyle (a player's picked style, figure-hair.js) only where they apply
+//     {seed,people,body,eyes,skin,hair,cloth,second,over,trouser,sash,face,smile,beard,extra,scale}  colors are [r,g,b], linear; eyes a hex color; ears, shaved, hairStyle (a player's picked style, figure-hair.js) and items (a player's own things, aritor-wear.js) only where they apply
 //   personRecipe(look) -> the recipe sharedPersonModel (shared-person.js) dresses the full model from
 //
 // The looks follow Andrew's book and notes. To change how a people looks, change its row here: nothing else holds a skin or a hair color.
@@ -84,6 +84,7 @@ export const EXTRAS={carter:['Jerkin','Flaps','JerkinTrim','FlapTrim'],weaver:['
   boy:[],guard:[],royal:[],fighter:[],brute:[],robe:[],gown:[],sage:[],linguist:['Apron','ApronTrim'],bard:[]};
 // what a robe or a gown can have over it, and the dyes of those who are known by their colors
 export const PIECES=['Hood','Cloak','Cap','UnderRobe','Sword','Jewels','Vest','Helm2','Shield','Boss','Guard'];
+const UNDER=new Set(['robe','sage','bard']);   // the long robes
 const OUTFITS={
   priest:{cloth:0xd9a414,over:0xd9a414,stripe:1,wear:r=>['UnderRobe',r<0.6?'Hood':'Cap']},
   scholar:{cloth:0x2a6a3a,over:0x2a6a3a,stripe:2,wear:r=>['UnderRobe',...(r<0.35?['Cap']:[])]},
@@ -131,5 +132,6 @@ export function personRecipe(L){
     tint:{skin,handskin:skin,tunic:cloth,tail:cloth,linen2:cloth,gown:cloth,skirt:cloth,wool:cloth,apron:second,shawl:second,hair:stubble?stubble.map((v,i)=>(v+hair[i])/2):hair,cap:stubble||hair,...(L.body==='brute'?{tail:second}:{}),twist:hair,beard,bcap:beard,
       trousers2:L.trouser,...(coat?{coat:over(L.over,PAINT.cloth),flaps:over(L.over,PAINT.cloth),sash:over(L.sash,PAINT.cloth)}:{jerkin:L.over,flaps:L.over})},
     hide:[...(L.beard?[]:['Beard','BeardCap','Mustache']),...(L.extra?[]:EXTRAS[L.body]),...PIECES.filter(p=>!(L.body==='royal'&&(p==='Cloak'||p==='Sword')||L.body==='guard'&&p==='Sword'||L.wear?.includes(p))),
-      ...(L.shaved||L.wear?.includes('Hood')||L.wear?.includes('Helm2')?['Hair','HairCap','Twists']:L.hairStyle?['Hair','Twists','HairPin']:[]),...(L.mustache?['Beard','BeardCap']:[])],...(L.ears?{ears:L.ears}:{}),...(L.iris?{iris:L.iris}:{}),...(L.hairStyle&&!L.shaved&&!L.wear?.includes('Hood')&&!L.wear?.includes('Helm2')?{hairStyle:L.hairStyle}:{}),face:L.face,shape:{smile:L.smile},scale:L.scale};
+      ...(L.shaved||L.wear?.includes('Hood')||L.wear?.includes('Helm2')||L.items?.includes('hood')?['Hair',...(L.shaved||L.wear?.includes('Hood')||L.wear?.includes('Helm2')?['HairCap']:[]),'Twists',...(L.items?.includes('hood')?['HairPin']:[])]:L.hairStyle?['Hair','Twists','HairPin']:[]),...(L.mustache?['Beard','BeardCap']:[]),...(UNDER.has(L.body)&&L.wear?.includes('UnderRobe')?['Tail','Trousers']:[])],   // (under an under-robe the trousers and the tunic's skirt would come through it in a stride)
+    ...(L.shaved?{bare:true}:{}),...(L.ears?{ears:L.ears}:{}),...(L.iris?{iris:L.iris}:{}),...(L.hairStyle&&!L.shaved&&!L.wear?.includes('Hood')&&!L.wear?.includes('Helm2')&&!L.items?.includes('hood')?{hairStyle:L.hairStyle}:{}),...(L.items?.length?{items:L.items}:{}),face:L.face,shape:{smile:L.smile},scale:L.scale};
 }

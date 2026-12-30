@@ -6,15 +6,16 @@
 import * as THREE from 'three';
 import {aritorDoorParts,standingMirror,writingSlab,MIRROR,SLAB,DOOR} from '../../assets/aritor-props.js';
 import {catalogMesh} from '../../assets/aritor-kit.js';
-import {sharedPersonModel,loadBody,releaseBody} from '../../assets/shared-person.js';
+import {loadBody} from '../../assets/shared-person.js';
 import {HAIR_CUTS,loadFigureHair} from '../../assets/figure-hair.js';
-import {personRecipe} from '../../assets/aritor-people.js';
-import {lookOf,BODIES} from './look.js';
+import {BODIES} from './look.js';
+import {createPicture} from './picture.js';
 import {SLAB_SIZE} from './slab.js';
 
 // where things stand: the player arrives at the origin facing -z, the door behind
 export const DOOR_AT=1.7,MIRROR_AT=[0.66,-2.15],SLAB_AT=[-0.74,-2.15];
-const VIOLET=0x1a1030,PICTURE=[448,896];
+const VIOLET=0x1a1030;
+export {recipeOf} from './picture.js';
 const WATER_VERT='varying vec3 vAt;void main(){vec4 w=modelMatrix*vec4(position,1.);vAt=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}';
 const WATER_FRAG=`uniform float uTime;uniform vec3 uFar,uNear;varying vec3 vAt;
 void main(){
@@ -34,27 +35,6 @@ void main(){
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
-
-// a person's eyes in their own color: the painted iris is the dark of the eye
-const iris=hex=>(q)=>{
-  if(q.name!=='eye')return;const color={value:new THREE.Color(hex)};
-  q.onBeforeCompile=sh=>{sh.uniforms.uIris=color;sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uIris;')
-    .replace('#include <map_fragment>','#include <map_fragment>\n{ float l=dot(diffuseColor.rgb,vec3(.3,.6,.1)); diffuseColor.rgb=mix(uIris*(.35+l*5.),diffuseColor.rgb,smoothstep(.06,.2,l)); }')};
-  q.customProgramCacheKey=()=>'npc-iris';
-};
-/** What sharedPersonModel is given for this crawler. */
-export function recipeOf(self){
-  const L=lookOf(self),R=personRecipe(L);
-  return {...R,ears:L.ears,finish:iris(L.eyes)};
-}
-// Throws one person away: their own materials and geometry. The body's file, shared with everybody built on it, stays.
-function drop(person){
-  person?.parent?.remove(person);
-  person?.traverse(m=>{
-    if(m.isSkinnedMesh){m.material.dispose();m.skeleton.dispose();if(m.geometry.userData.own)m.geometry.dispose()}
-    else if(m.isMesh)m.geometry.dispose();
-  });
-}
 
 export function createPlace(renderer){
   const scene=new THREE.Scene(),own=[];const keep=v=>{own.push(v);return v};
@@ -88,47 +68,22 @@ export function createPlace(renderer){
   const face=new THREE.Mesh(keep(new THREE.PlaneGeometry(SLAB.w,SLAB.w*SLAB_SIZE[1]/SLAB_SIZE[0])),keep(new THREE.MeshBasicMaterial({map:texture,toneMapped:false})));
   face.position.set(0,SLAB.y,SLAB.face);face.rotation.y=Math.PI;slabGroup.add(face);
 
-  // the glass: the person in a little dim room of their own, drawn to a picture
-  const target=keep(new THREE.WebGLRenderTarget(...PICTURE,{type:THREE.HalfFloatType,samples:4}));
-  const room=new THREE.Scene(),eye=new THREE.PerspectiveCamera(23.5,PICTURE[0]/PICTURE[1],0.5,12);
-  eye.position.set(0,1.12,5);eye.lookAt(0,0.97,0);
-  const wall=(()=>{const c=document.createElement('canvas');c.width=8;c.height=64;const g=c.getContext('2d'),q=g.createLinearGradient(0,0,0,64);
-    for(const [at,col] of [[0,'#2b2238'],[0.62,'#453a58'],[0.86,'#2c2439'],[1,'#141019']])q.addColorStop(at,col);g.fillStyle=q;g.fillRect(0,0,8,64);
-    const t=keep(new THREE.CanvasTexture(c));t.colorSpace=THREE.SRGBColorSpace;return t})();
-  room.background=wall;
-  const key=new THREE.DirectionalLight(0xfff0de,1.6),rim=new THREE.DirectionalLight(0xc8b8ff,1.4);key.position.set(-1.4,2.4,2.6);rim.position.set(1.8,2,-1.6);
-  const turntable=new THREE.Group();room.add(new THREE.HemisphereLight(0xcabfe0,0x241c2c,0.9),key,rim,turntable);
-  const glass=new THREE.Mesh(keep(new THREE.PlaneGeometry(MIRROR.w,MIRROR.h)),keep(new THREE.MeshBasicMaterial({map:target.texture})));
+  // the glass: the person in a little dim room of their own, drawn to a picture (picture.js)
+  const picture=createPicture(renderer);
+  const glass=new THREE.Mesh(keep(new THREE.PlaneGeometry(MIRROR.w,MIRROR.h)),keep(new THREE.MeshBasicMaterial({map:picture.texture})));
   glass.position.set(0,MIRROR.y,MIRROR.face);glass.rotation.y=Math.PI;stand.add(glass);
 
-  let person=null,body='',shown='',spin=0,time=0,wait=0,dirty=true,was=false,gone=false;
-  const used=new Set();
-  function show(self){
-    const L=lookOf(self),k=JSON.stringify([L.body,L.skin,L.hair,L.cloth,L.second,L.over,L.face,L.beard,L.mustache,L.scale,L.eyes,L.ears,L.shaved,L.hairStyle,L.wear]);
-    if(k===shown)return;shown=k;body=L.body;used.add('aritor-'+L.body);
-    const next=sharedPersonModel(recipeOf(self));drop(person);person=next;turntable.add(person);dirty=true;
-  }
-  function draw(){
-    const old={target:renderer.getRenderTarget(),auto:renderer.autoClear};
-    renderer.autoClear=true;renderer.setRenderTarget(target);
-    try{renderer.render(room,eye)}finally{renderer.setRenderTarget(old.target);renderer.autoClear=old.auto}
-  }
+  let gone=false;
   /** Once a frame: the person breathes and turns slowly. on: the glass is being looked at (not behind the face page). */
-  function turn(dt,on){
-    uniforms.uTime.value+=dt;glass.visible=on;if(!on){was=false;return}
-    if(!was)spin=0;was=true;time+=dt;spin+=dt*0.33;wait-=dt;
-    if(wait>0&&!dirty)return;wait=1/30;dirty=false;
-    if(person){person.rotation.y=spin;person.userData.pose(time,{speed:0})}
-    draw();
-  }
-  return {scene,stand,slab:{group:slabGroup,canvas,texture,face},glass,door,show,turn,
-    get person(){return person},get body(){return body},
+  function turn(dt,on){uniforms.uTime.value+=dt;glass.visible=on;picture.turn(dt,on)}
+
+  return {scene,stand,slab:{group:slabGroup,canvas,texture,face},glass,door,show:picture.show,turn,
+    get person(){return picture.person},get body(){return picture.body},
     /** Compiles the threshold's shaders, against the screen and the glass, without holding up the game; the bodies' files follow. */
     async compile(cam){
       const was_=renderer.getRenderTarget(),jobs=[];
-      try{renderer.setRenderTarget(null);jobs.push(renderer.compileAsync(scene,cam));renderer.setRenderTarget(target);jobs.push(renderer.compileAsync(room,eye))}
-      finally{renderer.setRenderTarget(was_)}
-      await Promise.all(jobs);
+      try{renderer.setRenderTarget(null);jobs.push(renderer.compileAsync(scene,cam))}finally{renderer.setRenderTarget(was_)}
+      jobs.push(picture.compile());await Promise.all(jobs);
       for(const b of BODIES)if(!gone)loadBody('aritor-'+b.id)
       // and every hairstyle, one at a time, so a pick shows on the figure at once
       const idle=globalThis.requestIdleCallback||(fn=>setTimeout(fn,200)),rest=[...HAIR_CUTS],next=()=>{const s=rest.shift();if(s&&!gone)loadFigureHair(s).catch(()=>{}).then(()=>idle(next))};idle(next);
@@ -136,10 +91,8 @@ export function createPlace(renderer){
     /** keepBodies: the city that stays is drawn from these files too, so their place on the graphics card is kept until the returned
      *  release() is called (when the whole room is left). */
     dispose({keepBodies=false}={}){
-      gone=true;drop(person);person=null;
+      gone=true;const release=picture.dispose({keepBodies});
       for(const v of own){v.dispose?.()}
-      const release=()=>{for(const b of used)releaseBody(b);used.clear()};
-      if(!keepBodies)release();
       return release;
     }};
 }
