@@ -474,6 +474,35 @@ export function cart({seed=1,lod=0,load=null,wheels=true,box=false}={}){
   else if(kind===2){for(let i=0;i<9;i++)basket(k,-0.4+(i%3)*0.4,0.9,-0.6+(i/3|0)*0.66,FRUIT[(i/3|0)%4],r,lod)}
   return k.build();
 }
+// The village's cart: a carter's cart built long, for people. A plank bench down each side with a rail behind it, a board to drive from, straw
+// and a few sacks under the seats, two lanterns on stalks at the back. Its wheels are turned by whoever draws it (carriage-view.js)
+const STRAW=[0.42,0.30,0.11];
+export const WAIN_WHEEL=[1.0,0.86,0.42],WAIN={floor:0.98,bench:1.4,half:0.86,front:-0.92,back:1.9};
+export function villageCart({seed=1,lod=0,wheels=true}={}){
+  const k=kit(),r=rng(seed),{floor:F,bench:B,half:X,front:z0,back:z1}=WAIN,[wx,R,wz]=WAIN_WHEEL;
+  if(wheels)for(const s of [-1,1])wheel(k,s*wx,R,wz,R,lod);
+  k.mat(TIMBER,{color:DARKWOOD});k.tube([[-wx,R,wz],[wx,R,wz]],0.06,{seg:6});for(const s of [-1,1])k.box(s*0.5-0.05,F-0.2,z0,s*0.5+0.05,F-0.07,z1);
+  // the bed, plank by plank
+  const n=lod?1:6;for(let i=0;i<n;i++){const a=-X+i*2*X/n;k.mat(TIMBER,{color:tint(WOOD,0.8+r()*0.4),seed:r()});k.box(a+0.004,F-0.07,z0,a+2*X/n-0.004,F,z1)}
+  for(const s of [-1,1]){const out=s*X;
+    // stakes, the rails between them and the woven side below
+    k.mat(TIMBER,{color:DARKWOOD,seed:r()});const m=lod?2:5;for(let i=0;i<m;i++){const z=lerp(z0+0.05,z1-0.05,i/(m-1));k.tube([[out,F-0.12,z],[out+s*0.16,F+0.98,z]],0.032,{seg:lod?4:5})}
+    k.mat(TIMBER,{color:WOOD,seed:r()});for(const [y,w] of [[F+0.95,0.05],[F+0.72,0.03]])k.tube([[out+s*0.155*(y-F),y,z0-0.06],[out+s*0.155*(y-F)+s*0.015,y-0.012,(z0+z1)/2],[out+s*0.155*(y-F),y,z1+0.06]],w*0.8,{seg:lod?4:6});
+    k.mat(TIMBER,{color:STRAW,seed:r()});k.box(out-0.012,F,z0,out+s*0.05+0.012,F+0.36,z1);
+    if(!lod){k.mat(TIMBER,{color:tint(STRAW,0.6),seed:r()});for(let i=0;i<17;i++){const z=lerp(z0+0.08,z1-0.08,i/16);k.box(out+s*0.03-0.026,F,z-0.018,out+s*0.03+0.026,F+0.37,z+0.018)}}
+    // the bench, a strip of wool laid along it
+    k.mat(TIMBER,{color:tint(WOOD,1.15),seed:r()});k.box(s>0?X-0.44:-X,B-0.05,z0+0.1,s>0?X:-X+0.44,B,z1-0.06,{bevel:lod?0:0.012});k.mat(CLOTH,{color:s>0?[0.30,0.07,0.04]:[0.07,0.13,0.22],seed:r()});k.box(s>0?X-0.42:-X+0.06,B,z0+0.2,s>0?X-0.06:-X+0.42,B+0.022,z1-0.2);
+    k.mat(TIMBER,{color:DARKWOOD,seed:r()});for(const z of [z0+0.2,(z0+z1)/2,z1-0.2])k.box(s*(X-0.36)-0.035,F,z-0.035,s*(X-0.36)+0.035,B-0.05,z+0.035)}
+  // the step up at the back between two short boards
+  k.mat(TIMBER,{color:WOOD,seed:r()});for(const s of [-1,1])k.box(s*0.62-0.24,F,z1-0.03,s*0.62+0.24,F+0.42,z1+0.02);k.box(-0.36,0.48,z1+0.05,0.36,0.53,z1+0.33);k.mat(PAINT,{color:IRON});for(const s of [-1,1])k.box(s*0.33-0.012,0.5,z1+0.04,s*0.33+0.012,F-0.04,z1+0.07);
+  // the driver's board, a front board to keep their feet dry, the shafts
+  k.mat(TIMBER,{color:WOOD,seed:0.4});k.box(-0.72,1.46,z0-0.12,0.72,1.52,z0+0.26);k.box(-0.62,0.94,z0-0.52,0.62,0.99,z0-0.2);k.box(-0.62,0.94,z0-0.56,0.62,1.24,z0-0.51);k.mat(TIMBER,{color:DARKWOOD});for(const s of [-1,1]){k.box(s*0.56-0.035,F,z0-0.08,s*0.56+0.035,1.46,z0+0.02);k.box(s*0.5-0.03,0.9,z0-0.5,s*0.5+0.03,0.97,z0)}
+  for(const s of [-1,1])k.tube([[s*0.58,0.92,0.2],[s*0.62,0.94,-1.1],[s*0.70,1.13,-2.7],[s*0.66,1.17,-3.7]],t=>0.066-t*0.02,{seg:lod?4:6});k.tube([[-0.7,1.15,-3.0],[0.7,1.15,-3.0]],0.035,{seg:5});
+  if(!lod){sack(k,-0.2,F,1.45,0.24,r,lod);sack(k,0.24,F,-0.42,0.22,r,lod);
+    k.mat(TIMBER,{color:STRAW,seed:r()});for(let i=0;i<26;i++){const x=(r()-0.5)*1.0,z=lerp(z0+0.1,z1-0.1,r()),a=r()*TAU,l=0.1+r()*0.16;k.tube([[x,F+0.008,z],[x+Math.cos(a)*l,F+0.012+r()*0.02,z+Math.sin(a)*l]],0.006,{seg:3,caps:false})}}
+  k.mat(PAINT,{color:IRON});for(const s of [-1,1]){const x=s*(X+0.14);k.tube([[x,F+0.9,z1],[x,2.34,z1+0.02],[x,2.4,z1+0.12]],0.016,{seg:4});if(!lod)lamp(k,x,2.24,z1+0.14,{lod:1,seed:r()})}
+  return k.build();
+}
 // where its wheels are: [out from the middle, radius (and the axle's height), along]; aritorCarriageWheel is one of them at the origin
 export const CARRIAGE_WHEELS={back:[0.95,0.82,0.75],front:[0.92,0.56,-0.85]};
 // both wheels of one axle ('front' or 'back') where they belong
@@ -908,6 +937,9 @@ export function citySign({key='square',form='stele',seed=1,lod=0,w}={}){
     twoSided(k,key,2.805,2.62,0.45,0.045);
     // and its picture hung out from each post, for whoever comes along the other way
     if(hangKey(key))for(const q of [-1,1]){k.push({x:q*1.6,y:3.62,yaw:-q*Math.PI/2});k.mat(TIMBER,{color:DARKWOOD,seed:r()});k.box(-0.07,-0.3,-0.08,0.07,0.3,0.08);k.push({z:-0.08});hangingSign(k,hangKey(key),{w:0.88,gap:0.12,lean:(r()-0.5)*0.06,plain:lod>0});k.pop();k.pop()}}
+  // where the village's cart calls: a stout post by the road with its picture hung out over it, a lantern under the arm
+  else if(form==='stop'){k.mat(TIMBER,{color:DARKWOOD,seed:r()});signPost(k,0,0,3.5,0.1);k.box(-0.15,3.5,-0.15,0.15,3.6,0.15);k.push({y:3.05,z:-0.1});hangingSign(k,hangKey(key),{w:1.06,gap:0.14,lean:(r()-0.5)*0.05,lamp:true,plain:lod>0});k.pop();
+    k.mat(TIMBER,{color:WOOD,seed:r()});k.box(-0.62,0.42,0.16,0.62,0.48,0.52);for(const s of [-1,1])k.box(s*0.5-0.05,0,0.2,s*0.5+0.05,0.42,0.48)}
   else{k.mat(PAINT,{color:IRON});k.cyl(0,0,0,0.11,0.09,0.12,8);k.cyl(0,0,0,0.04,0.035,2.62,7);k.mat(GADINIUM,{color:HEM});k.sphere(0,3.07,0,0.05,0.06,0.05,{seg:7,rings:5});
     k.mat(PAINT,{color:[0.55,0.45,0.2]});k.box(-0.86,2.62,-0.025,0.86,3.0,0.025);twoSided(k,key,2.81,1.66,0.33,0.025);
     // where the carriages call, a painted carriage hangs beside the pole

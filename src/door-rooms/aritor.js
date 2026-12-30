@@ -6,6 +6,7 @@ import {validDragon} from '../aritor/dragon-ride.js';
 import {validMount} from '../aritor/mounts/kinds.js';
 import {validTime} from '../aritor/clock.js';
 import {validAboard} from '../aritor/ferry-ride.js';
+import {validRider} from '../aritor/carriage-ride.js';
 
 export default {
   id:'aritor',name:'a marble door carved with rings',look:'aritor',fadeIn:1.6,
@@ -95,7 +96,7 @@ export default {
     else if(m.kind==='mount'){if(!validMount(d))return}
     // who is at work at a bench (src/aritor/craft/): passed on, not kept
     else if(m.kind==='work'){if(d!==null&&d?.act!=='hammer'&&d?.act!=='mend')return}
-    else if(m.kind==='aboard'){if(d!==null&&!validAboard(d))return}
+    else if(m.kind==='aboard'){if(d!==null&&!validAboard(d)&&!validRider(d))return}   // (or which carriage or cart: carriage-ride.js)
     else return;
     // (handed to whoever walks in later)
     for(const to of room.members.keys())if(to!==id)io.publish('input',{i:m.i,id,kind:m.kind,data:d,all:true},to);

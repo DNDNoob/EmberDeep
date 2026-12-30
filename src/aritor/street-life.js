@@ -10,6 +10,7 @@
 // urchins.js runs with the packs.
 import {TAU,clamp} from '../lib/math.js';
 import {mulberry32} from '../lib/rng.js';
+import {inLanes} from './carriages.js';
 
 const toW=(o,lx,lz)=>{const c=Math.cos(o.yaw),s=Math.sin(o.yaw);return [o.x+lx*c+lz*s,o.z-lx*s+lz*c]};
 
@@ -46,18 +47,19 @@ export function* layStreetLife(P,ctx,out){
   const dry=(x,z)=>P.shoreAt(x,z)>3,flat=(x,z,r=1)=>Math.max(...[[r,0],[-r,0],[0,r],[0,-r]].map(([a,b])=>Math.abs(ground(x+a,z+b)-ground(x,z))))<0.22*r;
 
   // the watch rides the great road outside the carriages' lanes, one behind the other, and the avenues side by side; other riders keep to the same ways
+  // (and on the village cart's roads they keep to the edges, one behind the other)
   for(const [k,r] of roads.entries()){
     if(r.w<9&&!r.ring||r.id==='palace')continue;
     const parts=Math.max(1,Math.round(r.len/(r.ring?920:1300))),L=r.len/parts,half=Math.min(r.w,14)/2,lanes=[];
-    if(r.ring)for(let o=4.9;o<=half-0.35;o+=0.25)lanes.push(o);else{for(let o=half-2.6;o>=1.5;o-=0.25)lanes.push(o);}
+    if(r.ring)for(let o=4.9;o<=half-0.35;o+=0.25)lanes.push(o);else if(r.cart)for(let o=half-0.4;o>=4.6;o-=0.2)lanes.push(o);else for(let o=half-2.6;o>=1.5;o-=0.25)lanes.push(o);
     for(let i=0;i<parts;i++){const a=i*L+(r.ring?1:9),b=(i+1)*L-(r.ring?8:9);
-      for(const kind of ['guard','private']){const pair=kind==='guard'&&!r.ring,room=pair?[-0.95,0,0.95]:[0];
+      for(const kind of ['guard','private']){const pair=kind==='guard'&&!r.ring&&!r.cart,room=pair?[-0.95,0,0.95]:[0];
         let pts=yield*wayAlong(r,a,b,{free,along,lanes,room});const abreast=pair&&!!pts;if(!pts&&pair)pts=yield*wayAlong(r,a,b,{free,along,lanes,room:[0]});if(!pts)continue;
         rides.push(measured({ring:!!r.ring,id:kind[0]+k+'.'+i,n:rides.length,kind,pts,gap:kind==='guard'?620:760,two:kind==='guard'?2:1,abreast}))}}
   }
 
   /* ---------- hitching rails ---------- */
-  const inWay=(x,z)=>{const q=P.coach?.project(x,z);return q&&Math.abs(q.off)<8.2};
+  const inWay=(x,z)=>inLanes(P,x,z,8.2,2.2);
   const rail=(o,w,reach)=>{   // along the front of a building, or at either side of it
     const n=Math.round(w/2.2);
     for(const [lx,lz,turn] of [[0.5,0,0],[-0.5,0,0],[0.5,1,Math.PI/2],[-0.5,1,-Math.PI/2],[0.25,0,0],[-0.25,0,0],[0,0,0]])for(let out=1.2;out<reach;out+=0.8)for(const slide of [0,1.5,-1.5,3,-3]){

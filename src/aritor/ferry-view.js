@@ -1,9 +1,9 @@
-// Draws the lake ferries (ferry.js says where each is): six boats, the basodors that pull the nearest ones, their traces, gangplanks, wakes and
-// spray, the harbor's stage, whoever rides, the two Koshan patrol boats that go the same round, and the jecooth in the clear water round the
+// Draws the lake ferries (ferry.js and village-ferry.js say where each is): the boats, the basodors that pull the nearest ones, their traces, gangplanks, wakes and
+// spray, the stages at the harbor and in the village's cove, whoever rides, the two Koshan patrol boats that go the same round, and the jecooth in the clear water round the
 // farm islands. All of it follows P.float, so what one sees is what one stands on.
 //   createFerries({P,materials,quality}) -> {group,shadowGroup,addTo(W),update(dt,eye,W,frame,life),flush(),push(x,z,r),beasts,fish(),lamps,stats,dispose()}
 import * as THREE from 'three';
-import {FERRY,FERRYMAN,BENCHES,ferryAt,placeOn,fromBoat} from './ferry.js';
+import {FERRY,FERRYMAN,BENCHES,ferryAt,placeOn,fromBoat,lineOf} from './ferry.js';
 import {STAGE,DECK,isleOf} from './isles.js';
 import * as K from '../assets/aritor-isles.js';
 import {patrolBoat} from '../assets/aritor-boats.js';
@@ -17,7 +17,7 @@ import {hash2,mulberry32} from '../lib/rng.js';
 const FAR=5200,PULL=460,CLOSE=170,TEAM=[[13.2,-1.1],[20.6,1.2]],BEAST=1.2,WAKES=3,ROWS=30,ACROSS=8,FISH=12;
 
 export function createFerries({P,materials,quality='high'}){
-  const detail={low:0.6,medium:1,high:1.3}[quality]??1,F=P.float,LINE=P.ferry;if(!F||!LINE)return null;
+  const detail={low:0.6,medium:1,high:1.3}[quality]??1,F=P.float,LINE=P.ferry,N_BOATS=F?.boats.length;if(!F||!LINE)return null;
   const group=new THREE.Group(),shadowGroup=new THREE.Group(),wet=new THREE.Group(),own=[],keep=o=>(own.push(o),o),stats={near:0,riders:0,fish:0};group.name='ferries';
   const still=o=>{o.matrixAutoUpdate=false;return o},made=new Map(),geo=(key,make)=>{let g=made.get(key);if(!g)made.set(key,g=keep(make()));return g};
   const M4=new THREE.Matrix4(),q4=new THREE.Quaternion(),v3=new THREE.Vector3(),one=new THREE.Vector3(1,1,1),e3=new THREE.Euler(0,0,0,'YXZ'),scale=new THREE.Vector3();
@@ -32,10 +32,11 @@ export function createFerries({P,materials,quality='high'}){
   let yonder=null,away=0;   // the boats far off are one draw
   const patrols=[0.5,3.5].map(k=>({k,at:{y:0},...pair(),d:1e9,crew:[]}));
 
-  /* ---------- the harbor's stage, up and down with the tide ---------- */
-  const stage=still(new THREE.Group()),shade=still(new THREE.Group()),ramp=still(new THREE.Mesh(undefined,materials.solid)),S=LINE.stage;let built=0;group.add(stage);shadowGroup.add(shade);
-  function*harbor(){const g=geo('stage',()=>K.ferryStage({way:false}));for(const [to,mat] of [[stage,materials.solid],[shade,materials.shadow]])to.add(still(new THREE.Mesh(g,mat)));yield;
-    ramp.geometry=geo('ramp',()=>K.ferryRamp({}));group.add(ramp);yield;const sign=still(new THREE.Mesh(geo('sign',()=>citySign({key:'y.harbor',form:'painted'})),materials.solid));set(sign,2.3,DECK,STAGE.out-STAGE.d/2+0.5,0,0,0,scale.setScalar(1.1));stage.add(sign);
+  /* ---------- the stages at the piers' heads, up and down with the tide ---------- */
+  const stages=[{...LINE.stage,key:'y.harbor'},...P.cove?.stages||[]].map(S=>({S,stage:still(new THREE.Group()),shade:still(new THREE.Group()),ramp:still(new THREE.Mesh(undefined,materials.solid))}));for(const q of stages){group.add(q.stage);shadowGroup.add(q.shade)}
+  function*harbor(){const g=geo('stage',()=>K.ferryStage({way:false}));for(const {stage,shade} of stages)for(const [to,mat] of [[stage,materials.solid],[shade,materials.shadow]])to.add(still(new THREE.Mesh(g,mat)));yield;
+    const r=geo('ramp',()=>K.ferryRamp({}));for(const {ramp} of stages){ramp.geometry=r;group.add(ramp)}yield;
+    for(const {S,stage} of stages){const own=S.key==='y.harbor',sign=still(new THREE.Mesh(geo('sign'+S.key,()=>citySign({key:S.key,form:own?'painted':'stop'})),materials.solid));set(sign,2.3,DECK,STAGE.out-STAGE.d/2+0.5,own?0:Math.PI,0,0,scale.setScalar(own?1.1:1));stage.add(sign);yield}
     geo('plank',()=>K.ferryPlank({}));for(const o of boats)o.plank.geometry=made.get('plank')}
   const jobs=[harbor()];
 
@@ -44,18 +45,18 @@ export function createFerries({P,materials,quality='high'}){
   jobs.push((function*(){geo('pair',()=>K.ferryTraces({}));rope=still(new THREE.InstancedMesh(made.get('pair'),materials.solid,2));rope.frustumCulled=false;rope.count=0;group.add(rope);yield;
     parts=lifeParts('basodor',{seed:3});yield;for(const p of parts){const m=still(new THREE.InstancedMesh(p.geometry,materials.solid,herd));m.frustumCulled=false;m.count=0;group.add(m);bodies.push(m)}yield;
     // farther off one plain shape does
-    const low=lifeParts('basodor',{seed:3,lod:1}),rest=partMatrices(low,poseParts(low,1,{speed:0.6}));plainly=still(new THREE.InstancedMesh(geo('beast',()=>mergeGeometries(low.map((p,i)=>p.geometry.clone().applyMatrix4(rest[i])))),materials.solid,FERRY.boats*2));plainly.frustumCulled=false;plainly.count=0;group.add(plainly)})());
+    const low=lifeParts('basodor',{seed:3,lod:1}),rest=partMatrices(low,poseParts(low,1,{speed:0.6}));plainly=still(new THREE.InstancedMesh(geo('beast',()=>mergeGeometries(low.map((p,i)=>p.geometry.clone().applyMatrix4(rest[i])))),materials.solid,N_BOATS*2));plainly.frustumCulled=false;plainly.count=0;group.add(plainly)})());
   const spot={};
   // beast i of boat b: ahead of the bow along the line it follows, over to the lake's side where a stage is near
-  const beastAt=(b,i,t)=>{const [ahead,aside]=TEAM[i],near=b.at>=0?1:smoothstep(60,12,b.off),lag=b.at>=0?0.75:1;placeOn(LINE,b.s+ahead*lag+(1-lag)*8.3,spot);
+  const beastAt=(b,i,t)=>{const [ahead,aside]=TEAM[i],near=b.at>=0?1:smoothstep(60,12,b.off),lag=b.at>=0?0.75:1;placeOn(lineOf(P,b.k),b.s+ahead*lag+(1-lag)*8.3,spot);
     const o=aside*(1-near*0.6)-b.side*near*2.4+Math.sin(t*0.31+i*2+b.k)*0.35,c=Math.cos(spot.yaw),s=Math.sin(spot.yaw);spot.x+=c*o;spot.z-=s*o;spot.y=F.tide-1.62+Math.sin(t*0.8+i*2.1+b.k)*0.10;spot.yaw+=Math.sin(t*0.23+i*1.7+b.k)*0.05;return spot};
 
   /* ---------- wakes: ribbons of foam laid on the lake behind each hull and beast ---------- */
   const N=WAKES*ROWS*(ACROSS+1),wg=keep(new THREE.BufferGeometry()),wp=new THREE.BufferAttribute(new Float32Array(N*3),3),wd=new THREE.BufferAttribute(new Float32Array(N*4),4);
   {const idx=[];for(let w=0;w<WAKES;w++)for(let j=0;j<ROWS-1;j++)for(let i=0;i<ACROSS;i++){const a=w*ROWS*(ACROSS+1)+j*(ACROSS+1)+i,b=a+ACROSS+1;idx.push(a,b,a+1,a+1,b,b+1)}wg.setIndex(idx);wg.setAttribute('position',wp);wg.setAttribute('wake',wd);wp.setUsage(THREE.DynamicDrawUsage);wd.setUsage(THREE.DynamicDrawUsage)}
   let foam=null;
-  const lay=(w,b,speed)=>{const P_=wp.array,D=wd.array,V=clamp(speed/LINE.speed,0,1);
-    for(let j=0;j<ROWS;j++){const u=j/(ROWS-1),back=-8.6+Math.pow(u,1.5)*95;placeOn(LINE,b.s-back,spot);
+  const lay=(w,b,speed)=>{const P_=wp.array,D=wd.array,L=lineOf(P,b.k),V=clamp(speed/L.speed,0,1);
+    for(let j=0;j<ROWS;j++){const u=j/(ROWS-1),back=-8.6+Math.pow(u,1.5)*95;placeOn(L,b.s-back,spot);
       // (while it is off its line, as a patrol is, so is its wake)
       const off=b.lane||0,c=Math.cos(spot.yaw),s=Math.sin(spot.yaw),half=(back<-5?lerp(0.5,2.4,(back+8.6)/3.6):2.9)+Math.max(0,back)*0.17+0.9;
       for(let i=0;i<=ACROSS;i++){const v=i/ACROSS*2-1,o=v*half+off,k=(w*ROWS+j)*(ACROSS+1)+i;P_[k*3]=spot.x+c*o;P_[k*3+1]=F.tide;P_[k*3+2]=spot.z-s*o;D[k*4]=v;D[k*4+1]=back;D[k*4+2]=V*(1-u)*(1-u*0.3);D[k*4+3]=half}}};
@@ -81,7 +82,7 @@ void main(){if(vW.z<0.004||texture(uDepth,gl_FragCoord.xy/uRes).r<gl_FragCoord.z
     fragmentShader:`layout(location=0) out vec4 o;uniform vec3 uAir;in float vA;void main(){float r=length(gl_PointCoord-0.5)*2.0;if(r>1.0)discard;o=vec4(uAir,vA*(1.0-r*r));}`})),mist=still(new THREE.Points(sg,sm));mist.frustumCulled=false;mist.visible=false;group.add(mist);
   const splash=(dt,near,t)=>{let any=false;
     for(let i=0;i<drops.length;i++){const d=drops[i],o=near[i/DROPS|0];d.age+=dt;
-      if(d.age>d.life&&o&&o.b.speed>1.5&&o.d<160){const b=o.b,V=b.speed/LINE.speed,kind=i%5,s=rnd()<0.5?-1:1;d.age=rnd()*0.1;d.life=0.45+rnd()*0.6;
+      if(d.age>d.life&&o&&o.b.speed>1.5&&o.d<160){const b=o.b,V=b.speed/lineOf(P,b.k).speed,kind=i%5,s=rnd()<0.5?-1:1;d.age=rnd()*0.1;d.life=0.45+rnd()*0.6;
         if(kind<2||!parts){const [x,z]=fromBoat(b,s*(0.25+rnd()*1.3),-8.3+rnd()*2.2);d.x=x;d.z=z;d.y=F.tide+0.12;const [ox,oz]=fromBoat(b,s,0);d.vx=(ox-b.x)*(0.8+rnd()*1.8)-Math.sin(b.yaw)*b.speed*0.55;d.vz=(oz-b.z)*(0.8+rnd()*1.8)-Math.cos(b.yaw)*b.speed*0.55;d.vy=(0.9+rnd()*2.2)*V;d.s=0.05+rnd()*rnd()*0.34}
         else{const q=beastAt(b,kind&1,t),u=(kind<4?0.9:0.4)+rnd()*3.4,c=Math.cos(q.yaw),n=Math.sin(q.yaw),lz=-1.2+rnd()*1.6;d.x=q.x+c*s*u+n*lz;d.z=q.z-n*s*u+c*lz;d.y=F.tide+0.05;d.vx=c*s*0.7-n*b.speed*0.4;d.vz=-n*s*0.7-c*b.speed*0.4;d.vy=(0.5+rnd()*1.7)*V;d.s=0.05+rnd()*rnd()*0.28}}
       const live=d.age<d.life;if(live){d.vy-=6.5*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.z+=d.vz*dt;any=true}
@@ -90,10 +91,10 @@ void main(){if(vW.z<0.004||texture(uDepth,gl_FragCoord.xy/uRes).r<gl_FragCoord.z
 
   /* ---------- lanterns ---------- */
   const lamps=boats.flatMap(o=>K.FERRY_LAMPS.map(l=>Object.assign([0,-999,0,1.1],{moves:true,o,l})));
-  {const c=Math.cos(S.yaw),s=Math.sin(S.yaw);for(const x of [-1,1]){const lx=x*(STAGE.w/2-1.03),lz=STAGE.out-STAGE.d/2+0.4;lamps.push(Object.assign([S.x+lx*c+lz*s,3.14,S.z-lx*s+lz*c,1.1],{moves:true}))}}
+  for(const {S} of stages){const c=Math.cos(S.yaw),s=Math.sin(S.yaw);for(const x of [-1,1]){const lx=x*(STAGE.w/2-1.03),lz=STAGE.out-STAGE.d/2+0.4;lamps.push(Object.assign([S.x+lx*c+lz*s,3.14,S.z-lx*s+lz*c,1.1],{moves:true}))}}
 
   /* ---------- whoever rides: the same for everybody, by the boat and the leg of its round ---------- */
-  const board=(o,life,W)=>{const b=o.b,leg=b.at>=0?b.at:(b.next+LINE.legs.length-1)%LINE.legs.length,night=W?.state?.night??0;
+  const board=(o,life,W)=>{const b=o.b,n=lineOf(P,b.k).legs.length,leg=b.at>=0?b.at:(b.next+n-1)%n,night=W?.state?.night??0;
     if(!o.crew.length){const m=life.actor({id:'ferryman'+b.k,kind:'sailor',seed:0.13+b.k*0.071});m.seat=null;m.arms=null;o.crew.push(m)}
     if(leg!==o.leg||o.dark!==night>0.6){o.leg=leg;o.dark=night>0.6;while(o.crew.length>1)o.crew.pop().remove();
       for(const [i,s] of BENCHES.entries()){const u=hash2(b.k*17+leg,i*5+3,71);if(u>(o.dark?0.12:0.42))continue;const a=life.actor({id:`rider${b.k}.${leg}.${i}`,kind:u<0.10?'pauper':u<0.24?'farmhand':u<0.33?'townswoman':'porter',seed:(u*37.7+i*0.137)%1});a.seat=s;a.i=i;a.arms=null;a.bench=true;a.clip='sit';o.crew.push(a)}}
@@ -129,7 +130,7 @@ void main(){if(vW.z<0.004||texture(uDepth,gl_FragCoord.xy/uRes).r<gl_FragCoord.z
       near.length=0;const time=F.sec;
       for(const o of boats){const b=o.b,d=o.d=Math.hypot(b.x-eye.x,b.z-eye.z);if(d>FAR){o.m.visible=o.s.visible=o.plank.visible=false;if(o.crew.length)ashore(o);continue}
         wear(o,'ferry',d<62*detail?0:d<330*detail?1:2);const y=b.y-FERRY.deck;if(o.lod===2){
-          yonder??=(()=>{const m=still(new THREE.InstancedMesh(geo('ferry2',()=>levels.ferry(2)),materials.solid,FERRY.boats));m.frustumCulled=false;group.add(m);return m})();
+          yonder??=(()=>{const m=still(new THREE.InstancedMesh(geo('ferry2',()=>levels.ferry(2)),materials.solid,N_BOATS));m.frustumCulled=false;group.add(m);return m})();
           o.m.visible=false;yonder.setMatrixAt(away++,M4.compose(v3.set(b.x,y,b.z),q4.setFromEuler(e3.set(0,b.yaw,0)),scale.setScalar(1)))}
         else if(o.lod>=0){o.m.visible=true;set(o.m,b.x,y,b.z,b.yaw)}
         if(o.s.visible=d<150&&!!o.s.geometry.attributes.position)set(o.s,b.x,y,b.z,b.yaw);
@@ -145,8 +146,8 @@ void main(){if(vW.z<0.004||texture(uDepth,gl_FragCoord.xy/uRes).r<gl_FragCoord.z
       for(const q of beasts)q.g.visible=false;let n=0,m=0;
       if(parts&&bodies.length===parts.length){
         near.forEach((o,r)=>{const full=r<2&&o.d<CLOSE;for(let i=0;i<2;i++){const q=beastAt(o.b,i,time);M4.compose(v3.set(q.x,q.y,q.z),q4.setFromEuler(e3.set(0,q.yaw,0)),scale.setScalar(BEAST));
-            if(full){partMatrices(parts,poseParts(parts,time+i*2.7+o.b.k,{speed:0.12+0.75*o.b.speed/LINE.speed}),mats);bodies.forEach((g,j)=>g.setMatrixAt(n,mats[j].premultiply(M4)));const B=beasts[n];B.g.visible=true;B.g.matrix.copy(M4);n++}
-            else if(plainly&&m<FERRY.boats*2)plainly.setMatrixAt(m++,M4)}
+            if(full){partMatrices(parts,poseParts(parts,time+i*2.7+o.b.k,{speed:0.12+0.75*o.b.speed/lineOf(P,o.b.k).speed}),mats);bodies.forEach((g,j)=>g.setMatrixAt(n,mats[j].premultiply(M4)));const B=beasts[n];B.g.visible=true;B.g.matrix.copy(M4);n++}
+            else if(plainly&&m<N_BOATS*2)plainly.setMatrixAt(m++,M4)}
           // the traces run from the bow to the second beast's collar, and on to the first's
           if(full&&rope){const [x,z]=fromBoat(o.b,0,-8.3),q=beastAt(o.b,1,time),dx=q.x+Math.sin(q.yaw)*-1.3-x,dz=q.z-Math.cos(q.yaw)*1.3-z;M4.compose(v3.set(x,o.b.y-FERRY.deck,z),q4.setFromEuler(e3.set(0,Math.atan2(-dx,-dz),0)),scale.set(1,1,Math.hypot(dx,dz)));rope.setMatrixAt(r,M4)}});
         const ropes=near.filter((o,r)=>r<2&&o.d<CLOSE).length;for(const g of bodies){g.count=n;g.visible=n>0;g.instanceMatrix.needsUpdate=true}if(rope){rope.count=ropes;rope.visible=ropes>0;rope.instanceMatrix.needsUpdate=true}if(plainly){plainly.count=m;plainly.visible=m>0;plainly.instanceMatrix.needsUpdate=true}}
@@ -154,7 +155,7 @@ void main(){if(vW.z<0.004||texture(uDepth,gl_FragCoord.xy/uRes).r<gl_FragCoord.z
       const trail=[...near,...patrols.filter(o=>o.d<PULL).map(o=>({b:o.at,d:o.d}))].sort((a,b)=>a.d-b.d);let any=false;for(let w=0;w<WAKES;w++){const o=trail[w];if(o&&o.b.speed>0.3){lay(w,o.b,o.b.speed);any=true}else bare(w)}if(foam){foam.visible=any;if(any)wp.needsUpdate=wd.needsUpdate=true}
       const nt=W?.night??0;su.uAir.value.setRGB(0.78,0.83,0.88).multiplyScalar(1-0.97*nt);splash(Math.min(dt||0,0.05),near,time);
       // stage, ramp and lanterns
-      const top=S.top,low=DECK+F.tide,run=STAGE.out-STAGE.d/2;for(const g of [stage,shade]){set(g,S.x,F.tide,S.z,S.yaw)}if(ramp.parent){set(ramp,S.x,top,S.z,S.yaw,Math.atan2(top-low,run),0,scale.set(1,1,Math.hypot(run,top-low)))}
+      for(const {S,stage,shade,ramp} of stages){const top=S.top,low=DECK+F.tide,run=STAGE.out-STAGE.d/2,by=Math.hypot(S.x-eye.x,S.z-eye.z)<1400;stage.visible=shade.visible=ramp.visible=by;if(!by)continue;for(const g of [stage,shade]){set(g,S.x,F.tide,S.z,S.yaw)}if(ramp.parent){set(ramp,S.x,top,S.z,S.yaw,Math.atan2(top-low,run),0,scale.set(1,1,Math.hypot(run,top-low)))}}
       for(const l of lamps)if(l.o){const [x,z]=fromBoat(l.o.b,l.l[0],l.l[2]);l[0]=x;l[1]=l.o.b.y-FERRY.deck+l.l[1];l[2]=z}else l[1]=3.14+F.tide;
       swim(time,eye);
     },

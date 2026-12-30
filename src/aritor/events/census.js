@@ -6,6 +6,7 @@ import {censusPlan,TAKER,HELPER,ASIDES,PACE,KNOCK} from './census-script.js';
 import {homeOf,lotToWorld,doorstep} from '../homes.js';
 import {CHUNK,CHUNKS,WORLD} from '../config.js';
 import {LOT} from '../plan.js';
+import {inLanes} from '../carriages.js';
 
 const HOUR=[HOURS.midday,HOURS.late,HOURS.morning],QUARTERS=['common','old','slum'],MOST=5;
 const WHO={slum:['pauper','elder','townswoman','townsman'],common:['townswoman','elder','townsman','porter','servant'],old:['townswoman','elder','servant','townsman']};
@@ -13,7 +14,7 @@ let last=null;
 
 // before a door: where he knocks, where the helper waits, where the street is and where whoever opens stands (and comes from)
 const spots=h=>{const at=(x,out)=>lotToWorld(h,h.doorX+x,-h.d/2-out);return {knock:at(0,0.68),wait:at(1.15,1.35),street:at(0.2,2.3),sill:at(0,-0.12),back:at(0,-1.5)}};
-const clearWay=(ctx,a,b)=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.ceil(d/0.7);for(let i=0;i<=n;i++){const x=a[0]+(b[0]-a[0])*i/n,z=a[1]+(b[1]-a[1])*i/n;if(!ctx.free(x,z,0.4))return false;const q=ctx.P.coach?.project(x,z);if(q&&Math.abs(q.off)<5)return false}return true};
+const clearWay=(ctx,a,b)=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.ceil(d/0.7);for(let i=0;i<=n;i++){const x=a[0]+(b[0]-a[0])*i/n,z=a[1]+(b[1]-a[1])*i/n;if(!ctx.free(x,z,0.4))return false;if(inLanes(ctx.P,x,z,5))return false}return true};
 // can one call here: the threshold low enough to knock from the street, and room before it
 function calls(ctx,i){
   const h=homeOf(ctx.P,i);if(!h)return null;const [x,z]=lotToWorld(h,h.doorX,-h.d/2);if(!QUARTERS.includes(ctx.P.districtAt?.(x,z)))return null;

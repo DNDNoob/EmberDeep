@@ -6,6 +6,7 @@
 //   add = {lots,stores:[{lot,kind,trade}],props,solids,decks,places,garden,lanterns,lanes,yards,trees}   filled here
 import {clamp,lerp,TAU} from '../../lib/math.js';
 import {chunkAt} from '../config.js';
+import {JETTY} from '../village-ferry.js';
 
 const KIND={old:0,gate:1,harbor:2,shipyard:3,noble:4,college:5,arena:6,market:7,slum:8,smith:9,villa:10,south:11,common:12};
 // the trees of the plan (TREE_KINDS there) and, after them, the two the country grows for itself (trees.js here)
@@ -172,4 +173,10 @@ export function layVillage({o,add,rand,heightAt,shoreAt,offRoad}){
       let free=!boxes.some((q,k)=>k!==i&&overlap(q,big));for(let k=0;k<add.trees.length;k+=6)if(near(add.trees[k],add.trees[k+2]))free=false;for(const q of add.solids)if(near(q.x,q.z))free=false;
       if(free){Object.assign(b,big);L[0]=wx;L[1]=wz;L[4]=9;L[10]=chunkAt(wx,wz)}}
     open(i,'shop',VILLAGE_SHOPS[n])});
+  /* the ferry's jetty, out where the cove is deep enough for one (village-ferry.js), and the path to it from the end of the way along the water: laid
+     last, like the shops, so that nothing that stood here moves */
+  const J=JETTY,[jx,jz]=S.at(J.x,(J.z0+J.z1)/2),jetty={x:jx,z:jz,yaw:o.yaw,w:J.w,d:J.z1-J.z0},end=front.at(-1);
+  add.places.push({id:'quay',y:J.top,...jetty,pier:true,small:true,ferry:true});add.decks.push({...jetty,y0:J.top,y1:J.top,kind:'quay'});
+  add.lanes.push({id:'village',street:true,w:3.2,kind:0,pts:[S.at(...end),S.at((end[0]+J.x)/2,(end[1]+J.z0)/2+1.5),S.at(J.x,J.z0+1)]});
+  for(const [z,s] of [[J.z0+4,1],[J.z0+34,-1],[J.z0+62,1]])S.lamp(J.x+s*(J.w/2+0.5),z,s*Math.PI/2);
 }

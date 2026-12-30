@@ -1,10 +1,11 @@
 // A noble's carriage behind a bruskav, with an escort on foot; people make way and watch it pass.
 import {hash,face,openSpot,bestRoute,onRoute,along,routeLen} from './kit.js';
+import {inLanes} from '../carriages.js';
 
 export default {
   id:'carriage',weight:2,
   // (never on the great road itself: the carriage service has its sides, carriages.js)
-  where(ctx,eye,hour,rand){const p=openSpot(ctx,eye,rand,3);if(!p)return null;const way=bestRoute(ctx,p.x,p.z,70,0,1.25);return way.length>14&&!way.some(([x,z])=>{const q=ctx.P.coach?.project(x,z);return q&&Math.abs(q.off)<6})?p:null},
+  where(ctx,eye,hour,rand){const p=openSpot(ctx,eye,rand,3);if(!p)return null;const way=bestRoute(ctx,p.x,p.z,70,0,1.25);return way.length>14&&!way.some(([x,z])=>inLanes(ctx.P,x,z,6,3))?p:null},
   start(ctx,p){
     const E=ctx.E;E.p=bestRoute(ctx,p.x,p.z,70,0,1.25);const L=routeLen(E.p);
     E.team=ctx.team({x:p.x,z:p.z,yaw:0,v:0,cx:p.x,cz:p.z,cyaw:0,seed:hash(ctx.seed,1)});E.v=0;

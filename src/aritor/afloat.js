@@ -10,12 +10,13 @@ import {CHUNK,WORLD,DAY_MINUTES} from './config.js';
 import {isleOf,DECK,STAGE} from './isles.js';
 import {FARM} from './quest-ground.js';
 import {FERRY,DECK_SOLIDS,layoutFerry,ferryAt,toBoat,fromBoat,onDeck} from './ferry.js';
+import {COVE,layoutCove} from './village-ferry.js';
 
 export function floatQueries(P){
-  if(!P.isles?.length)return;const F=layoutFerry(P),TAU=Math.PI*2;
+  if(!P.isles?.length)return;const F=layoutFerry(P),V=layoutCove(P),TAU=Math.PI*2;
   const bins=new Map(),key=(i,j)=>i*4096+j,C=CHUNK*2;
   for(const I of P.isles){const r=I.r*1.05+14;for(let i=Math.floor((I.x-r-WORLD.x0)/C);i<=Math.floor((I.x+r-WORLD.x0)/C);i++)for(let j=Math.floor((I.z-r-WORLD.z0)/C);j<=Math.floor((I.z+r-WORLD.z0)/C);j++){const k=key(i,j);(bins.get(k)||bins.set(k,[]).get(k)).push(I)}}
-  let sec=0,tide=0,day=0;const boats=Array.from({length:FERRY.boats},(_,k)=>ferryAt(P,k,0,{y:FERRY.deck})),tilt=[0,0];
+  let sec=0,tide=0,day=0;const boats=Array.from({length:FERRY.boats+(V?COVE.boats:0)},(_,k)=>ferryAt(P,k,0,{y:FERRY.deck})),tilt=[0,0];
   const isleAt=(x,z)=>{const l=bins.get(key(Math.floor((x-WORLD.x0)/C),Math.floor((z-WORLD.z0)/C)));let best=null,gap=1e9;if(l)for(const I of l){const dx=x-I.x,dz=z-I.z,r=I.r*1.05+14;if(dx*dx+dz*dz<r*r){if(!farm||I!==farm&&I!==farm.farm.host)return I;const q=Math.hypot(dx,dz)-I.r;if(q<gap){gap=q;best=I}}}return best};
   // the small farm: heaped baskets press it down at the side away from its bridge (I.farm.state.load, quest-places.js). The bridge hangs between
   // the two jetties; a new island floats beside it when one has been grown
@@ -30,12 +31,11 @@ export function floatQueries(P){
   const between=(x,z)=>{if(!bridge)return null;{const dx=x-bridge.x,dz=z-bridge.z,c=Math.cos(bridge.yaw),s=Math.sin(bridge.yaw),u=dx*c-dz*s,v=dx*s+dz*c;if(Math.abs(u)<=bridge.w/2&&Math.abs(v)<=bridge.d/2+0.35){const [a,b]=ends,t=clamp(v/bridge.d+0.5,0,1);return lerp(rides(a.I,a.x,a.z,DECK),rides(b.I,b.x,b.z,DECK),t)-0.22*Math.sin(t*Math.PI)}}
     if(islet.on()){const dx=x-islet.x,dz=z-islet.z,d=Math.hypot(dx,dz);if(d<islet.r-0.9)return api.isletY();const c=Math.cos(islet.a),s=Math.sin(islet.a),u=(x-farm.x)*c+(z-farm.z)*s,v=(z-farm.z)*c-(x-farm.x)*s;if(Math.abs(v)<0.62&&u>islet.from&&u<islet.to){const t=(u-islet.from)/(islet.to-islet.from),p=[farm.x+c*islet.from,farm.z+s*islet.from];return lerp(rides(farm,p[0],p[1],(isleOf(farm).ground(p[0]-farm.x,p[1]-farm.z).h||DECK)+0.12),api.isletY()+0.08,t)}}
     return null};
-  // the harbor's stage in the pier's frame: a ramp down, then the float
-  const S=F.stage,sc=Math.cos(S.yaw),ss=Math.sin(S.yaw),ramp=STAGE.out-STAGE.d/2;
-  const stage=(x,z)=>{const dx=x-S.x,dz=z-S.z;if(dx*dx+dz*dz>400)return null;const lx=dx*sc-dz*ss,lz=dx*ss+dz*sc;if(lz<-0.4)return null;
-    if(lz<ramp)return Math.abs(lx)<1.7?lerp(S.top,DECK+tide,clamp(lz/ramp,0,1)):null;return lz<=STAGE.out+STAGE.d/2&&Math.abs(lx)<=STAGE.w/2?DECK+tide:null};
-  const posts=[-1,1].map(s=>({x:S.x+s*(STAGE.w/2-0.35)*sc+(ramp+0.4)*ss,z:S.z-s*(STAGE.w/2-0.35)*ss+(ramp+0.4)*sc,r:0.18,top:9}));
-  posts.push({x:S.x+2.3*sc+(ramp+0.5)*ss,z:S.z-2.3*ss+(ramp+0.5)*sc,r:0.22,top:9});
+  // the stages at the head of a pier, in its frame: a ramp down, then the float
+  const ramp=STAGE.out-STAGE.d/2,stages=[F.stage,...V?.stages||[]].map(S=>{const c=Math.cos(S.yaw),s=Math.sin(S.yaw),at=(lx,lz,r)=>({x:S.x+lx*c+lz*s,z:S.z-lx*s+lz*c,r,top:9});return {S,c,s,posts:[at(-(STAGE.w/2-0.35),ramp+0.4,0.18),at(STAGE.w/2-0.35,ramp+0.4,0.18),at(2.3,ramp+0.5,0.22)]}});
+  const stage=(x,z)=>{for(const {S,c,s} of stages){const dx=x-S.x,dz=z-S.z;if(dx*dx+dz*dz>400)continue;const lx=dx*c-dz*s,lz=dx*s+dz*c;if(lz<-0.4)return null;
+    if(lz<ramp)return Math.abs(lx)<1.7?lerp(S.top,DECK+tide,clamp(lz/ramp,0,1)):null;return lz<=STAGE.out+STAGE.d/2&&Math.abs(lx)<=STAGE.w/2?DECK+tide:null}
+    return null};
   // a boat: its deck, and the plank to the stage while it is down
   const boat=(b,x,z)=>{const dx=x-b.x,dz=z-b.z;if(dx*dx+dz*dz>144)return null;const [lx,lz]=toBoat(b,x,z);if(onDeck(lx,lz))return b.y;
     if(b.at>=0&&b.plank>0.35&&Math.abs(lz)<0.8&&lx*b.side>FERRY.w/2-0.7&&lx*b.side<FERRY.w/2+1.7)return lerp(b.y,DECK+tide,clamp((lx*b.side-FERRY.w/2)/1.1,0,1));return null};
@@ -53,7 +53,7 @@ export function floatQueries(P){
       for(const b of boats){const dx=x-b.x,dz=z-b.z;if(dx*dx+dz*dz>196)continue;for(const [i,s] of DECK_SOLIDS.entries()){const o=moving[i];[o.x,o.z]=fromBoat(b,s.lx,s.lz);o.yaw=b.yaw;f(o)}
         // the rail, open at the gate while the plank is down
         for(const s of [-1,1])for(const e of [-1,1]){const g=b.at>=0&&s===b.side&&b.plank>0.3?FERRY.gate*0.65:0,d=7-g;[rail.x,rail.z]=fromBoat(b,s*(FERRY.w/2-0.12),e*(g+d/2));rail.yaw=b.yaw;rail.d=d;f(rail)}}
-      const dx=x-S.x,dz=z-S.z;if(dx*dx+dz*dz<900)for(const p of posts)f(p);
+      for(const {S,posts} of stages){const dx=x-S.x,dz=z-S.z;if(dx*dx+dz*dz<900)for(const p of posts)f(p)}
       const I=isleAt(x,z);if(I){const l=isleOf(I).solidsNear(x-I.x,z-I.z);if(l)for(const s of l)f(worldOf(I,s));if(I===farm)for(const b of P.quest?.island?.baskets||[]){const dx=b.x-x,dz=b.z-z;if(dx*dx+dz*dz<9){pile.x=b.x;pile.z=b.z;pile.top=b.y+0.62;f(pile)}}}},
   };
 }

@@ -48,6 +48,7 @@ Round and beyond the square lies the rest of Setil Island (see "The country"): `
 | `hamlet.js` | The hamlet on the Old Island: huts, paths, gardens, gear and people, planned before the ground is |
 | `isles.js`, `isle-view.js` | The farm islands: where everything on them is (pure), and how they are drawn (see "The farm islands") |
 | `ferry.js`, `afloat.js`, `ferry-ride.js`, `ferry-view.js` | The lake ferries: line and timetable, standing on what floats, riding, drawing (see "The ferries") |
+| `village-cart.js`, `village-ferry.js`, `village-ride.js`, `wayline.js`, `carriage-looks.js` | The cart and the ferry to the village: their ways and timetables, the doze and the words on the screen (see "The way to the village") |
 | `carriages.js`, `carriage-ride.js`, `carriage-view.js`, `timetable.js`, `fare.js`, `aboard.js` | The carriage service on the ring (see "The carriages"); the last three are shared with the ferries |
 | `mounts/kinds.js`, `mounts/yards.js`, `mounts/move.js`, `mounts/mounts.js` | Animals to buy, ride and whistle for (see "Mounts"); the first three pure |
 | `merge.js` | Many small meshes into one, in slices |
@@ -127,6 +128,29 @@ carts keep to the middle of the ring, one way, the street event's carriage keeps
 `carriage-ride.js`: the use key by one that stands or goes slowly takes a seat (one setil a ride, the first free without a coin, `fare.js`);
 by one going faster it hails it. Moving or the use key asks to get down: it slows and the rider is set on clear pavement. The party hears
 `aboard {c,lx,lz}` (the ferries' message; an older client ignores it) and a snapshot carries `cb`. `node tools/aritor_carriage_test.mjs`.
+
+### The way to the village
+
+The village on the southwest cove (see "The country") is reached by an open bruskav cart and by a ferry, each about half an hour each way by the clock
+on the wall, one from each end every five minutes, day and night, for one setil. Both are what the carriages and the ferries are, on lines of their own:
+
+- **The cart** (`village-cart.js`, `layoutCart(P)` -> `P.cart`): twelve carts on one closed line of 45 km, out on the right-hand side and back on the
+  other: Harbor Road just off Gado's Thoroughfare, Gate Road, the West Gate, the country's west and south roads and round the green. `around` bends the
+  lanes round whatever stands in the street. The carts are the last twelve of `P.coaches.list` (`c.cart`, `c.line`), so `carriage-ride.js` and
+  `carriage-view.js` do for them what they do for the ring's carriages; `carriage-looks.js` says how the two differ (seats, lamps, who sits on the box).
+  They stand still in the dark hour as the carriages do. Harbor Road and Gate Road keep their sides free for them: street carts go down the middle one
+  way, riders single file at the edges, no noble's carriage (`CART_ROADS`, `inLanes`).
+- **The ferry** (`village-ferry.js`, `layoutCove(P)` -> `P.cove`): twelve boats between the pier at the foot of Harbor Road and a long jetty at the
+  end of the village's way along the water (`JETTY`, built at the end of `layVillage`). They are boats 6 to 17 of `P.float`; `lineOf(P,k)` is a boat's line.
+- **The stops** have the hanging signs (`v.city`, `v.green`, `y.cove`, `y.city` in `signs.js`): a cart or a boat below, a cottage or the city's tower above.
+  The village has no name, so they say Village Cart, City Cart, Village Ferry and City Ferry. They are on the journal's maps, which draw both ways dotted.
+- **The doze** (`village-ride.js`): aboard, the `alternate` control sleeps till shortly before the other end. The city's clock leaps, as the dial's
+  does, so in a party it can be had only while everybody in Aritor rides the same cart or boat; a place that is still being built stays dark until it stands.
+- **A mount** left standing in the road walks out of the way, and carts and carriages wait for it (`mounts.js` `giveWay`, `road`).
+- **From his books:** carters and the carts towed by bruskav with somebody directing them; a setil for "a ferry seat". **Ours:** both routes and
+  timetables, the benches and lanterns, the jetty, the village's ferry and everything the drivers say.
+
+`node tools/aritor_village_travel_test.mjs` rides both both ways.
 
 ### Mounts (`src/aritor/mounts/`)
 
