@@ -111,6 +111,7 @@ function blade(sheath){
 }
 // the same sword in firesteel, which never goes cold: only what is steel in it glows. And a knife
 const firesteel=()=>{const g=blade(),C=g.attributes.color;for(let i=0;i<C.count;i++)if(g.attributes.position.getZ(i)>0.06)C.setXYZ(i,1.8,0.10,0.025);return g};
+const snapped=()=>built([[box(0.007,0.042,0.20),0xc4cad2,0,0,0.145],[box(0.005,0.026,0.05),0xc4cad2,0,0.006,0.262],[box(0.022,0.19,0.018),0x7a7f86,0,0,0.045],[along(rod(0.0135,0.0125,0.11,8)),0x3c2618,0,0,-0.018],[ball(0.021),0x7a7f86,0,0,-0.085]]);
 const knife=()=>built([[box(0.005,0.030,0.15),0xb8bec6,0,0,0.115],[box(0.012,0.05,0.012),0x55585c,0,0,0.036],[along(rod(0.0125,0.012,0.10,8)),0x3c2618,0,0,-0.018]]);
 const shaft=()=>{const c=(STAFF.front-STAFF.back)/2-HANDS.r,l=STAFF.front+STAFF.back,L=[[along(rod(0.0165,0.0165,l,8)),0x7a5630,0,0,c]];
   for(const z of [c-l/2+0.05,c+l/2-0.05])L.push([along(rod(0.0195,0.0195,0.09,8)),0x55585c,0,0,z]);for(const h of [0,HANDS.l-HANDS.r])L.push([along(rod(0.0185,0.0185,0.15,8)),0x4a3220,0,0,h]);return built(L)};
@@ -213,6 +214,10 @@ export const HELD={
   sword:{make:()=>toFist(blade(),'sword'),bone:'hand_r',act:'sword'},
   quarterstaff:{make:()=>toFist(shaft(),'staff'),bone:'hand_r',act:'quarterstaff'},
   scimitar:{make:()=>toFist(curved(),'sword'),bone:'hand_r',act:'sword'},
+  // (broken off a hand's breadth above the guard; and the Tega hammer in the fist of one with a spear in the back of his shoulder)
+  brokensword:{make:()=>toFist(snapped(),'sword'),bone:'hand_r',act:'sword'},
+  spearedhammer:{make:()=>toFist(warhammer(),'sword'),bone:'hand_r',act:'sword',with:'stuckspear'},
+  stuckspear:{make:()=>levelspear(1.35,0.15).translate(0,0,-1.22).rotateX(-0.28),bone:'spine_03',at:['upperarm_r'],lift:0,act:'stand'},
   firesteel:{make:()=>firesteel().rotateZ(Math.PI/2),bone:'hand_r',act:'slap',t:0.42},
   knife:{make:()=>toFist(knife(),'sword'),bone:'hand_r',act:'sword'},
   axe:{make:()=>toFist(axe(),'sword'),bone:'hand_r',act:'sword'},
