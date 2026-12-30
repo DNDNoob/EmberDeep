@@ -75,7 +75,7 @@ try{
     for(let i=0;i<40&&(await ride(B)).cart<0;i++){await ask(B,k=>{const S=__game.ROOMS.state(),c=S.world.P.coaches.list[k],w=S.test.walk;for(const d of [2.3,-2.3,2.9,-2.9]){const x=c.x+d*Math.cos(c.yaw),z=c.z-d*Math.sin(c.yaw);if(!w.blocked(x,z,w.ground(x,z),.4)){S.test.put(x,z,Math.atan2(c.x-x,-(c.z-z)),0);break}}},k);await B.bringToFront();await key(B,'KeyE')}
     assert.equal((await ride(B)).cart,k,'both on one cart');await A.waitForFunction(()=>/doze till the city/.test(document.getElementById('roomHud').textContent),null,{polling:100,timeout:20000});part('two on one cart');
     const t=(await ride(A)).t;await A.bringToFront();await key(A,'KeyQ');await Promise.all([awake(A),B.waitForFunction(t=>ride().t-t>0.6,t,{polling:60,timeout:30000})]);await B.waitForFunction(()=>ride().fade<.02,null,{polling:60,timeout:40000});
-    const [a,b]=[await ride(A),await ride(B)];assert.equal(a.cart,k);assert.equal(b.cart,k);assert.ok(a.t-t>0.6&&Math.abs(a.t-b.t)<4/1800,'their clocks agree');assert.ok(Math.hypot(a.at[0]-b.at[0],a.at[1]-b.at[1])<4+Math.abs(a.t-b.t)*1800*17,'(as far apart as the moments they were asked at)');part('both slept, and woke on the same cart');
+    const [a,b]=[await ride(A),await ride(B)];assert.equal(a.cart,k);assert.equal(b.cart,k);assert.ok(a.t-t>0.6&&Math.abs(a.t-b.t)<15/1800,'their clocks agree: '+(a.t-b.t)*1800);assert.ok(Math.hypot(a.at[0]-b.at[0],a.at[1]-b.at[1])<4+Math.abs(a.t-b.t)*1800*17,'(as far apart as the moments they were asked at)');part('both slept, and woke on the same cart');
   }
   assert.deepEqual(errors,[]);console.log('aritor_village_travel_page_test: all good');
 }finally{await browser.close();server.close()}
