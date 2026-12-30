@@ -350,7 +350,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,
     const had=dom.rail.contains(document.activeElement);
     dom.rail.replaceChildren(...shown.map(t=>{
       const b=el('button','j-tab',{type:'button',role:'tab',id:'journal-tab-'+t.id,'aria-controls':'journalPages','aria-selected':String(t.id===tabId),tabindex:t.id===tabId?'0':'-1'});
-      b.style.setProperty('--tab',TAB_COLORS[t.id]||'#5d442f');b.style.setProperty('--markart','var(--mark-'+t.id+')');b.textContent=t.name;b.dataset.tab=t.id;
+      b.style.setProperty('--tab',TAB_COLORS[t.id]||'#5d442f');b.style.setProperty('--markart','var(--mark-'+t.id+')');b.textContent=t.mark||t.name;if(t.mark)b.setAttribute('aria-label',t.name);b.dataset.tab=t.id;
       b.addEventListener('click',()=>pick(t.id));
       return b;
     }));
