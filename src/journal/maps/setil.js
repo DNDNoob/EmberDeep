@@ -91,7 +91,8 @@ function*paintTile(g,m,{x0,z0,w,h,s}){
   for(const pass of [0,1])for(const r of [...K.roads,...(m.streets||(m.streets=P.roads.map(r=>({city:true,w:14,pts:r.pts.reduce((o,v,i)=>(i&1?o.at(-1).push(v):o.push([v]),o),[])}))))]){const wide=Math.max(r.w,px(r.kind===0&&!r.city?3.4:r.city?1.5:r.drive||r.id==='lane'?1:2.2)),small=r.drive||r.id==='lane'||r.city;
     for(const run of near(r.pts,x0-60,z0-60,x1+60,z1+60)){if(r.kind===2){if(!pass)line(g,run,px(1.5),col(INK,.75),[px(5),px(4)]);continue}if(!pass)line(g,run,wide+px(small?1:2),col(INK,small?.5:.8));else{g.globalCompositeOperation='destination-out';line(g,run,wide,'#000');g.globalCompositeOperation='source-over';line(g,run,wide,col('214,180,124',.35))}}}
   // the ferry's way round the cape, dotted on the water, and the carts' along the road
-  if(P.cove){m.lines||(m.lines=[P.cove,P.cart].filter(Boolean).map(L=>{const cart=L===P.cart,n=cart?Math.floor(L.stops[2].s/60):Math.floor((L.legs[0].d)/120),q=[0,0,0,0];return {cart,pts:Array.from({length:n+1},(_,i)=>{if(cart){L.at(L.stops[0].s+i*60,q);return [q[0],q[1]]}const k=Math.round((L.stops[0].s+i*120)/L.step)%L.n;return [L.pts[k*2],L.pts[k*2+1]]})}}));
+  if(P.cove){const J=P.cove.stages[1];if(hit(J.x,J.z-45,60))line(g,[[J.x,J.z-90],[J.x,J.z+4]],Math.max(5,px(2)),col('96,70,44',.95));
+    m.lines||(m.lines=[P.cove,P.cart].filter(Boolean).map(L=>{const cart=L===P.cart,n=cart?Math.floor(L.stops[2].s/60):Math.floor((L.legs[0].d)/120),q=[0,0,0,0];return {cart,pts:Array.from({length:n+1},(_,i)=>{if(cart){L.at(L.stops[0].s+i*60,q);return [q[0],q[1]]}const k=Math.round((L.stops[0].s+i*120)/L.step)%L.n;return [L.pts[k*2],L.pts[k*2+1]]})}}));
     for(const l of m.lines)for(const run of near(l.pts,x0-150,z0-150,x1+150,z1+150))line(g,run,px(l.cart?1.9:2.3),l.cart?col('128,44,28',.85):col('30,48,92',.9),l.cart?[px(3),px(4)]:[px(5),px(5)])}
   yield;
   // roofs: the city's as a mass, the country's one by one

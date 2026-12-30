@@ -20,7 +20,8 @@ await context.addInitScript(()=>{
   const room=()=>__game.ROOMS.state();
   // the city's time taken on until a cart (or a boat) has just drawn up at stop i, and the player set down beside it, looking at it
   window.toStop=(kind,i)=>{const S=room(),T=S.test,P=S.world.P,here=()=>kind==='cart'?P.coaches.list.find(c=>c.cart&&c.at===i):P.float.boats.find(b=>b.k>=P.cove.first&&b.at===i&&b.plank>=1);
-    const s=kind==='cart'?P.cart.stops[i]:P.cove.stages[i];T.put(s.x+3,s.z+3,0,0);const from=61.4;for(let n=0;n<400;n++){const t=from+n*1/1800;P.float.set(t,0);P.coaches.set(t,0,{eye:S.walker.b,jumps:-n-2});const q=here();if(!q)continue;
+    const s=kind==='cart'?P.cart.stops[i]:P.cove.stages[i];T.put(s.x+3,s.z+3,0,0);const from=Math.floor(P.coaches.t)+1.4;   // (on, never back: the party's clock is not taken back)
+for(let n=0;n<400;n++){const t=from+n*1/1800;P.float.set(t,0);P.coaches.set(t,0,{eye:S.walker.b,jumps:-n-2});const q=here();if(!q)continue;
       T.time(t);const w=T.walk;let to=null;for(const d of kind==='cart'?[2.3,-2.3,2.8,-2.8]:[q.side*4.7]){const c=Math.cos(q.yaw),v=Math.sin(q.yaw),x=q.x+d*c,z=q.z-d*v;if(!w.blocked(x,z,w.ground(x,z),.4)){to=[x,z];break}}
       T.put(to[0],to[1],Math.atan2(q.x-to[0],-(q.z-to[1])),0);return q.k}return -1};
   window.ride=()=>{const S=room(),T=S.test;return {cart:T.coach.riding,boat:T.ferry.aboard,fade:S.fade,setil:T.trade.account.setil,at:[S.walker.b.x,S.walker.b.z],t:S.world.P.coaches.t}};
