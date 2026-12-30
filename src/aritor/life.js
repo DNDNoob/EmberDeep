@@ -660,7 +660,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
 
   /* ---------- the Mob Archive: has the player really spotted one? ---------- */
   const SIGHT={tidewalker:[7,()=>tides,0.06],padayipm:[30,()=>padys,0.2],bruskav:[35,()=>[...herd.list.filter(o=>o.on&&o.kind==='bruskav'),...fauna.of('bruskav')],1.2],horse:[30,()=>[...herd.list.filter(o=>o.on&&o.kind==='horse'),...fauna.of('horse')],1.3],
-    ...Object.fromEntries([['goat',16,.5],['dog',14,.4],['cat',10,.2],['skotter',35,1],['pig',18,.4],['donkey',24,.8],['deer',40,.9],['rabbit',11,.12],['dragon',45,.3],['flomgogem',18,.3],['treeosk',18,.3],['vinebug',6,0],['skizat',26,1.2]].map(([k,reach,h])=>[k,[reach,()=>fauna.of(k),h]]))},to=[0,0,0];
+    ...Object.fromEntries([['goat',16,.5],['dog',14,.4],['cat',10,.2],['skotter',35,1],['pig',18,.4],['donkey',24,.8],['deer',40,.9],['rabbit',11,.12],['dragon',45,.3],['flomgogem',18,.3],['treeosk',18,.3],['vinebug',6,0],['skizat',26,1.2],['panther',40,1.0]].map(([k,reach,h])=>[k,[reach,()=>fauna.of(k),h]]))},to=[0,0,0];
   const roofed=(x,y,z)=>{const c=chunkAt(x,z);if(c<0)return false;const L=P.solidsOf(c);
     for(let i=0;i<L.length;i++){const s=L[i],dx=x-s.x,dz=z-s.z;if(y>s.top)continue;
       if(s.r!==undefined){if(s.r>1&&dx*dx+dz*dz<s.r*s.r)return true;continue}

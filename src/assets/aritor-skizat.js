@@ -2,7 +2,8 @@
 // a tail as long as the rest of it, thick plates down the neck, and the two yacaks, long thin feelers from the back of the skull that a rider holds
 // like reins. The bull is a hand taller, marked in blue and red, with two short horns over its eyes. A kind of aritor-life.js like the animals of
 // aritor-fauna-wild.js: lifeParts('skizat',{lod,coat,bull}); coat null leaves the color to each instance (PELTS, aritor-beasts.js).
-//   poses: 'walk' | 'trot' | 'canter' (t is then the stride, 0..1) | 'idle' | 'graze' | 'lie' | 'call'
+//   poses: 'walk' | 'trot' | 'canter' (t is then the stride, 0..1) | 'idle' | 'graze' | 'lie' | 'call' | 'dead' (down, its neck along the ground) |
+//   'headless' (the same, for the bull of Vreh's Valley)
 //   SKIZAT_GAITS: meters a stride, as GAITS there; SKIZAT_SEAT: where a rider sits, [up, back]
 // A foot is planted and the leg solved from it up: hock from the foot, then hip and knee.
 import {TAU,clamp,lerp,smoothstep as ss} from '../lib/math.js';
@@ -100,7 +101,7 @@ export function poseSkizat(P,t,speed,state){
       P['yac'+n]={r:[-out*0.25+0.05*Math.cos(a*2-1),s*0.05,0]};P['yad'+n]={r:[0.10*G.bob*10*Math.cos(a*2-1.8)+out*0.2,s*0.04*Math.sin(a),0]};P['lid'+n]={r:[0,0,0]}}
     return;
   }
-  const lie=state==='lie',down=state==='graze'?1:0,call=state==='call'?ss(0,0.12,(t*0.30)%1)*ss(0.70,0.50,(t*0.30)%1):0,br=Math.sin(t*(lie?1.0:1.6)),b={y:lie?-0.93:-0.02-0.10*down,z:lie?0.05:0,a:lie?0.02:-0.16*down+0.06*call},lk=sway(t,0.62,0.31)*(1-down)*(1-call)*(lie?0.5:1);
+  const dead=state==='dead'||state==='headless',lie=state==='lie'||dead,down=state==='graze'?1:0,call=state==='call'?ss(0,0.12,(t*0.30)%1)*ss(0.70,0.50,(t*0.30)%1):0,br=Math.sin(t*(lie?1.0:1.6)),b={y:lie?-0.93:-0.02-0.10*down,z:lie?0.05:0,a:lie?0.02:-0.16*down+0.06*call},lk=sway(t,0.62,0.31)*(1-down)*(1-call)*(lie?0.5:1);
   P.body={p:[0,b.y+0.004*br,b.z],r:[b.a,0,0],s:[1+0.011*br,1+0.006*br,1]};
   const reach=down*(1+0.035*Math.sin(t*3.1));P.neck1={r:[-0.98*reach+0.12*call-(lie?0.18:0)+0.012*br,lk*0.34,0]};P.neck2={r:[-0.98*reach+0.14*call+(lie?0.10:0),lk*0.34+down*sway(t,0.12,0.5),0]};P.head={r:[1.02*reach+0.34*call+(lie?0.05:0)+sway(t,0.05,0.8),lk*0.50,sway(t,0.12,0.45)*(1-down)]};
   P.jaw={r:[-(0.42*call+0.07*down*Math.max(0,Math.sin(t*6.5))+0.015),0,0]};
@@ -109,4 +110,6 @@ export function poseSkizat(P,t,speed,state){
     if(lie){P['thigh'+n]={r:[-0.62,0,s*0.10]};P['shin'+n]={r:[1.02,0,0]};P['cannon'+n]={r:[-1.28,0,0]};P['foot'+n]={r:[0.86,0,0]}}else leg(P,n,BALL[0],BALL[1]+0.07+s*0.11,0.02,0,{...b,y:b.y+shift*0.3});
     P['arm'+n]={r:[-0.10+0.03*br,0,0]};P['hand'+n]={r:[-0.15+0.10*sway(t,0.5,0.9,s),0,0]};P['yac'+n]={r:[0.05*Math.sin(t*0.9+s)-0.25*call,s*(0.06+0.05*Math.sin(t*0.6)),0]};P['yad'+n]={r:[0.10*Math.sin(t*1.1-0.9+s*0.5)-(down?0.5:0),s*0.08*Math.sin(t*0.7),0]};
     P['lid'+n]={r:[0,0,blink(t,0.22,0.35,0.06,0)?0:-s*1.15]}}
+  if(dead){P.body={p:[0,-0.98,0],r:[0,0,0.42]};P.neck1={r:[-0.92,0.10,-0.2]};P.neck2={r:[-0.30,0.16,0]};P.head=state==='headless'?{s:[0,0,0]}:{r:[0.86,0.2,0.5]};P.jaw={r:[-0.22,0,0]};for(let i=1;i<5;i++)P['tail'+i]={r:[0.05,0.16,0]};
+    for(const [n,s] of sides){P['thigh'+n]={r:[-0.40-0.3*(s>0?1:0),0,s*0.24]};P['shin'+n]={r:[0.80,0,0]};P['cannon'+n]={r:[-0.95,0,0]};P['foot'+n]={r:[0.55,0,0]};P['lid'+n]={r:[0,0,-s*0.3]};P['yac'+n]=state==='headless'?{s:[0,0,0]}:{r:[-0.5,s*0.4,0]};P['yad'+n]={r:[-0.3,0,0]};P['arm'+n]={r:[0.3,0,0]};P['hand'+n]={r:[-0.6,0,0]}}}
 }

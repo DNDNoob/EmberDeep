@@ -25,6 +25,7 @@ import {createTidewalk} from './tidewalk/tidewalk.js';   // Oboras's tide walk
 import {createBardShow} from './bardshow/show.js';   // the Bard's first appearance
 import {createGames} from './arena/games.js';   // the Kirodon in the Barbitseum
 import {createThings} from './arena/things.js';
+import {createValleyThings} from './arena/valley-things.js';
 import {createSeated} from './arena/crowd.js';
 import {strengthOf,GORE_KEY} from './arena/script.js';
 import {createSchool} from './arena/school.js';   // the Tega School
@@ -167,7 +168,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     // the Kirodon (arena/): its fighters, its crowd and all that is drawn round them
     if(P.arena){arenaThings=createThings({arena:P.arena,materials:C.materials,light:W.light,scene:W.scene,quality});
       const seated=createSeated({arena:P.arena,light:W.light,quality});W.scene.add(seated.group);
-      games=createGames({P,life:C.life,things:arenaThings,seated,say:(t,s)=>o.say?.(t,s),voice:o.voice&&((t,q)=>o.voice(t,q)),snd,send:m=>o.roomEvent?.('games',m),watching:!!A.watching,
+      games=createGames({P,life:C.life,things:arenaThings,valleyThings:createValleyThings({arena:P.arena,solid:C.materials.solid,group:arenaThings.group}),letter:()=>(school?.record||o.load?.('ariTega',null))?.letter,seated,say:(t,s)=>o.say?.(t,s),voice:o.voice&&((t,q)=>o.voice(t,q)),snd,send:m=>o.roomEvent?.('games',m),watching:!!A.watching,
         load:k=>o.load?.(k,null),save:(k,v)=>{if(!A.watching)o.save?.(k,v)},purse:()=>trade,achieve:id=>o.achieve?.(id),news:id=>{const [x,z]=P.arena.world(118,-Math.PI/2);society?.news(id,x,z)},gore:()=>!!o.load?.(GORE_KEY,false),
         id:()=>o.roomMe?.()??'me',lead:()=>!o.party?.()||!!o.party().isLead,strength:()=>{const q=strengthOf(bag?.crawler||o.load?.(CRAWLER_KEY,null));q.dmg+=(school?.skill||0)*1.2;return q},terms:()=>school?.terms||{cut:0.4,healer:0},
         put:(x,z,yaw,y)=>{put(x,z,yaw,0);if(y!==undefined)walker.b.y=y},hurt:()=>o.hurtFx?.(),rumble:(...a)=>o.rumble?.(...a),
@@ -347,7 +348,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if((laughAt-=dt)<0){laughAt=4+Math.random()*9;let v=0;for(const q of L.fixed)if(q.shown&&q.clip==='drink')v=Math.max(v,far(q,18));if(v)o.snd('aritorLaugh',{vol:v})}
     if((hawkAt-=dt)<0){hawkAt=5+Math.random()*8;if(!inside&&sky.night<0.6){let v=0;for(const m of P.markets||[])v=Math.max(v,far(m,45));if(v)o.snd('aritorHawker',{vol:v})}}
   };
-  const SEEN=['aritor-tidewalker','aritor-padayipm','aritor-bruskav','aritor-horse','aritor-skotter','aritor-goat','aritor-dog','aritor-cat','aritor-pig','aritor-donkey','aritor-deer','aritor-rabbit','aritor-dragon','aritor-flomgogem','aritor-treeosk','aritor-vinebug','aritor-skizat'];
+  const SEEN=['aritor-tidewalker','aritor-padayipm','aritor-bruskav','aritor-horse','aritor-skotter','aritor-goat','aritor-dog','aritor-cat','aritor-pig','aritor-donkey','aritor-deer','aritor-rabbit','aritor-dragon','aritor-flomgogem','aritor-treeosk','aritor-vinebug','aritor-skizat','aritor-panther'];
   // the Mob Archive keeps each kind the first time it is seen well
   const sight=()=>{
     if(below())return;
@@ -442,6 +443,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       if(!leaving){lookStep(S,dt,(input.lx||0)*zoom,(input.ly||0)*zoom,MOVE.roomPitch);
         // [fly] flying or falling takes the body over from the walker, which then must not snap back to where it was
         if(seats.seat){ride.update(dt,S,input,false,false);walker.pj=!!input.jump;walker.ev=null}   // sitting
+        else if(games?.carry(dt,b,S,input)){last.x=b.x;last.z=b.z;walker.pj=!!input.jump;walker.ev=null}   // on a skizat (arena/valley.js)
         else if(ride.update(dt,S,input,press&&!hold&&!atDoor()&&!atDial(),false)){pressed=false;walker.pj=!!input.jump;walker.ev=null}
         else if(!below()&&fly.step(dt,b,input,S.yaw,C.W.tide||0)){ride.roof=false;last.x=b.x;last.z=b.z;walker.pj=!!input.jump;walker.ev=null}else walker.step(dt,input,S.yaw)}
       if(press&&!leaving&&free&&!aimedSeat){const r=plank();if(r){ferry.step(r);society?.list.close();press=pressed=false}}
@@ -482,7 +484,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(leaving)return '';
     const key=id=>o.control?.(id)||'',press=t=>t&&key('press')+' '+t,label=ride.label||press(fitting?.label||tide?.label||bard?.label||games?.label||school?.label||events?.label||wash?.label||jobs?.label()||(aimedSeat?'sit':open?'':society?.offer))||(sells&&!open?'Sell in bulk: '+key('bag'):'');   // sitting
     const by=o.inputDevice?.(),keys=by==='touch'||by==='controller'&&o.archiving?.()?'':by==='controller'?`<b>${key('bag')}</b> bag <b>${key('pause')}</b> journal and map`:`<b>${key('bag')}</b> bag <b>${key('journal')}</b> journal <b>${key('journalMapKey')}</b> map`;
-    const G=games?.hud,bout=G?'<span class="ari-bout">'+(G.hp!==undefined?'<i class="ari-life'+(G.hurt>0.4?' hit':'')+'"><u style="width:'+Math.round(G.hp*100)+'%"></u></i>':'')+'<b>'+G.standing+'</b> standing'+(G.over||G.t<0?'':' · <b>'+Math.max(0,G.standing-G.left)+'</b> to go')+(G.points!==undefined?' · <b>'+G.points+'</b> '+(G.points===1?'point':'points'):'')+(G.hp!==undefined&&G.t>0&&!G.over?'<br><b>'+key('press')+'</b> strike · <b>'+key('alternate')+'</b> block':'')+(G.marked?'<br><em>The red light is on you</em>':'')+'</span>':'';
+    const G=games?.hud,bout=G?'<span class="ari-bout">'+(G.hp!==undefined?'<i class="ari-life'+(G.hurt>0.4?' hit':'')+'"><u style="width:'+Math.round(G.hp*100)+'%"></u></i>':'')+'<b>'+G.standing+'</b> standing'+(G.over||G.t<0?'':' · <b>'+Math.max(0,G.standing-G.left)+'</b> to go')+(G.points!==undefined?' · <b>'+G.points+'</b> '+(G.points===1?'point':'points'):'')+(G.hp!==undefined&&G.t>0&&!G.over?'<br><b>'+key('press')+'</b> strike · <b>'+key('alternate')+'</b> block':'')+(G.marked?'<br><em>The red light is on you</em>':'')+(G.goal?'<br><em class="ari-goal">'+G.goal+'</em>':'')+'</span>':'';
     const tip=school?.hud?.hint;if(tip&&!G)return '<span class="ari-bout">'+tip+(school.training?'<br><b>'+key('press')+'</b> strike · <b>'+key('alternate')+'</b> guard · <b>'+key('crouch')+'</b> crouch':'')+'</span>'+(label&&!open?'<span class="ari-prompt">'+label+'</span>':'');
     if(G)return bout+(label&&!open?'<span class="ari-prompt">'+label+'</span>':'');
     return (label?open?'<small>'+label+'</small>':'<span class="ari-prompt">'+label+'</span>':'')+(keys?'<span class="ari-keys">'+keys+'</span>':'');

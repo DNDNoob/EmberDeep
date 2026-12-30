@@ -57,7 +57,7 @@ export function createVreh({seed=1,crawlers=[]}={}){
   for(const school of [KALON,FRAYA,TEGA])for(let n=0;n<EACH;n++){
     const name=school===TEGA?named[n]||null:n===0?(school===FRAYA?'feather':'militia'):null,hero=school===TEGA&&heroes.has(n)?heroes.get(n):null,arm=name==='teg'?'warhammer':school===TEGA?'longspear':school===KALON?'shortspear':'bow',skill=ra(0.8,1.2),m=IN[school],[x,z]=at(SAND+3.5,m);
     const hp=HP*(HOLD[name]?2.4:0.62+0.6*R());
-    F.push({i:F.length,school,n,name,hero,arm,style:styleOf(arm),brute:name==='teg'||name==='barna'||!name&&R()<0.3,hold:!!HOLD[name],hp,max:hp,str:(school===KALON?0.94:school===FRAYA?0.9:1.08)*skill*(HOLD[name]?1.15:1),
+    F.push({i:F.length,school,n,name,hero,arm,style:styleOf(arm),brute:name==='teg'||name==='barna',hold:!!HOLD[name],hp,max:hp,str:(school===KALON?0.94:school===FRAYA?0.9:1.08)*skill*(HOLD[name]?1.15:1),
       quick:skill,parry:school===FRAYA?0.3:0.86,x,z,a:m+Math.PI,late:0.8+n*0.34+R()*0.1,way:null,state:'file',v:0,mv:null,mt:0,hitting:-1,foe:-1,look:R(),cool:ra(0.4,2),front:false,by:-1,dn:0,hits:0,got:0,guard:false,since:0,fan:R(),bx:0,bz:0,ba:0});
   }
   const {go,held,turn,dist,toward,sameLevel}=createSteps({F,up,free:f=>f.state==='file'});
@@ -307,6 +307,8 @@ export function createVreh({seed=1,crawlers=[]}={}){
   K.swing=id=>{const f=K.hero(id);if(f&&up(f)&&!f.mv){f.mv='thrust';f.mt=0.2}};
   const bonus=(f,n,what)=>{f.got+=n;K.points[f.hero]=(K.points[f.hero]||0)+n;K.ev.push(['bonus',f.i,n,what])};
   K.warn=id=>{const f=K.hero(id);if(!f||!up(f)||!is('pact')||K.told||K.warned!==null)return false;K.warned=id;bonus(f,POINTS.warn,'warn');return true};
+  // where they are looked for just now, for whoever wants to show it: their place in the wall, or beside the two
+  K.spot=id=>{const f=K.hero(id);if(!f||!up(f)||f.state==='ride')return null;if(K.tale<5&&!(is('push')&&since()>2.2)){if(stale)places();const s=order.get(f);return s?flat(spot(W,s.u,s.d)):null}return null};
   K.canMount=f=>{if(!f||!up(f)||f.state==='ride'||!(is('call')&&K.c1))return null;let b=null,d=3.1;for(const q of herd){if(q.by>=0||q.slot<2||q.st!=='come')continue;const e=Math.hypot(q.x-f.x,q.z-f.z);if(e<d){d=e;b=q}}return b};
   K.mount=id=>{const f=K.hero(id),b=K.canMount(f);if(!b)return false;f.state='ride';f.beast=b.i;b.by=f.i;bonus(f,POINTS.ride,'ride');K.ev.push(['ride',f.i,b.i]);return true};
   K.steer=(id,side)=>{const f=K.hero(id);if(f?.state==='ride')B[f.beast].side=clamp(+side||0,-2.4,2.4)};
@@ -319,6 +321,7 @@ export function createVreh({seed=1,crawlers=[]}={}){
     return out;
   };
 
+  K.durOf=mv=>moveOf(mv).dur;
   /* ---------- how they are drawn: {walk,act,at,carry,arm,y} ---------- */
   K.pose=(q,clock=K.t)=>{
     const st=q.style;if(q.state==='ride'){const b=B[q.beast];return {seat:q.beast,act:'saddle',at:undefined,walk:0,run:b?.v||0}}
