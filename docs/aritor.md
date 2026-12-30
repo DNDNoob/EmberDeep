@@ -571,6 +571,13 @@ evenings and is held back until this has been seen (`allow` of `createEvents`).
 - A party (`bard` room events): the first `start` of a day wins, the leader tells the second it stands at, and the cake goes to whoever takes it first.
 - `node tools/aritor_bard_test.mjs`.
 
+## The author's words
+Aritor is the world of Andrew's novel. His rule (Dec 30, his words): "don't soften anything from my books/notes without my express permission." So where a scene plays one of the book's:
+- What the book has people say is said word for word. Fix a plain typo, and tell him which. A line too long for one caption is cut into two, not shortened.
+- What the book has them do is done, as the book has it, down to a blow, a threat or a death. Names stay the book's.
+- If something cannot be shown, or you think it should not be, leave it out of the build, say so and ask him. Never put something milder in its place on your own.
+- What is added so that a crawler has a part in it is said to be an addition, here and to him.
+
 ## The Barbitseum (`src/aritor/arena/`)
 The arena is walked into, and on game days there is a fight in it. The first is a Kirodon: a hundred fighters of five schools until half are down. Everything is in the arena's own frame (`shape.js`): the middle at 0,0, the chief gate toward local -z, angles as cos a on x and sin a on z.
 - `shape.js` (pure): the numbers of the place, and `openArena(P)` -> `P.arena`, which takes the plan's one solid disc away and puts in walls, five gates with a flight each up into the seats, aisles, the nobles' box, the wall round the sand with ten mouths and their bars, four hills with one ramp each and the hundred stone circles. `walk.js` asks it first for ground and solids inside the outer wall. Townsfolk stay out (`off` boxes in the gateways).
@@ -580,9 +587,9 @@ The arena is walked into, and on game days there is a fight in it. The first is 
 - `crowd.js` (thousands of seated people in two draws; the seats nearest the eye go to the lifelike crowd), `things.js` (bars, flags, the red light, the rolls, dust, stretchers, the weapon in one's hand), models in `src/assets/aritor-arena.js`.
 - Points: one for each fighter put down, three for whoever the tower's red light is on, two if they are of one's own school. Whoever keeps out of the fighting for some twenty seconds is named by the tower. Press strikes, Alternate blocks (it stops nearly all of a blow from the front).
 - A crawler never dies here: they wake in the sick bay and Fayodan pays the healer from their purse, or writes it down (`debt`).
-- Blood is off unless the player turns on "Blood in fights" in Settings (save key `gore`): dust otherwise.
+- Blood is off unless the player turns on "Blood in fights" in Settings (save key `gore`): dust otherwise. The setting holds for every game in the arena.
 - A party: kind `games` in `door-rooms/aritor.js`. Only the leader may start it and say how it stands; the others send that they have put their name down, their guard and their blows. The leader's client finds everybody's place from their poses.
-- Two games are held by turns (`GAMES`, `kindOn(day)` in `games.js`): the Kirodon, and once the game masters' letter has come to Tega the Battle of Vreh's Valley. A new one is a pure module with the same face as `kirodon.js` (`F`, `ev`, `pack`, `place`, `strike`, `pose`), a line in `GAMES`, and its own lines.
+- Two games are held by turns (`GAMES`, `kindOn(day)` in `games.js`): the Kirodon, and once the game masters' letter has come to Tega the Battle of Vreh's Valley. Two more are held on days of their own (below). A new one is a pure module with the same face as `kirodon.js` (`F`, `ev`, `pack`, `place`, `strike`, `pose`), a line in `GAMES`, and its own lines.
 - `node tools/aritor_kirodon_test.mjs` walks the building, runs the fights, and plays a whole day alone, watching, and as two.
 
 ### The Battle of Vreh's Valley
@@ -592,6 +599,21 @@ Three schools of forty play an old battle over again: Kalon as the militia, Fray
 - `valley.js` draws it: beasts are `fauna.guests` (animals somebody else moves), fighters are acts of `person-acts.js` (`spearwall`, `wallwalk`, `archer`, `saddle`), `valley-things.js` has the hatch, arrows and feather. Lines in `valley-lines.js`.
 - The panther is `src/assets/aritor-panther.js`, fifteenth of the animals; it lives nowhere on Setil.
 - `node tools/aritor_vreh_test.mjs` plays it for several seeds, with a crawler, and packed and unpacked.
+
+### The game without a name (`suffer.js`)
+Held once, on the first game day after Vreh's Valley, two days later (`rec.suffer`). The master of the games wants one battle shown the way the masters tell it: 110 people of the mountains in a wooden valley, and three schools with bows above them. Its name is the book's, The Rape of the Maja Mountains (`SUFFER.name`). There are children among the 110, as in the book (Andrew's word, Dec 30): every eighth, by a grown-up of theirs (`f.child`, `f.by_`), treated as everybody there is and given no moment of their own. It is no fight, and the game never treats it as one: no points, no prize, and nobody has a word of praise for a hit. Blood goes by the setting, as in every other game there; whoever only lies still leaves none.
+- Parts (`TALE`): stand, up, bows, press, climb, eyes, flood, end, after. Fifty soldiers live, in every telling; it lasts about 104 seconds.
+- A crawler has a bow, and an arrow goes where they aim it (`K.strike(id,{pitch})`), at whoever stands there, with no exceptions (Andrew's word). Shooting wide is the crawler's own choice, as it is Vandian's. They must be seen to shoot now and then (the tower's red light; any arrow will do), and they can do two more things, both additions to the book: `still` (look down and call to somebody by the wall to lie down and lie still: those are carried in alive, `K.spared`) and `push` (send whoever climbs back down before Kalon's officers see them).
+- Of the fighters only Vandian, Barna, Sangi and Chosk shoot wide; the rest of Tega does not.
+- That morning Kalri visits Ezonai's cell (`visits()` in `games.js`; the third word of a line in `SUFFER.visit` is what is done as it is said: the flat of his firesteel sword on Ezonai's fingers, the horn, turning back once), Vania and Aritea are outside on the benches, and the lounge has its own talk. `flood` (0 to 1) is the moment Ezonai feels all of them at once; `room.js` dims the screen by it. At the school he sleeps through the next day and wakes when somebody comes to his cell after noon (`aftermath()` in `school.js`). The visit and the whole waking talk (`SUFFER.visit`, `SUFFER.wake`) are word for word the book's, by Andrew's wish: leave them so.
+
+### The Fourth Battle (`eclipse.js`)
+The day of the total eclipse has a game of its own, once the one above is over: `eclipseOn(day)` and `eclipseDay(t)` in `hours.js` say which (day 312 is the first). Fayodan offers to let the days go by until that morning.
+- It is a Kirodon (`createKirodon` with `cast`, `left`, `floor`, `think`, `spare`, `mark`) with a timber tower on the sand: whoever holds the tower at first light has won. Parts (`PART`): rush, hold, dark, loose, ring, calm, charge, fallen, flag, light, after. The dark lasts as long as the sky says; `games.gloom` is how little one sees at first.
+- Three skotters are let out in the dark. A crawler can hold the rope of the one Ezonai calms (`steady`), and shout to the people on the tower (`warn`) before it comes down. 3 points each, and 1 for every ten seconds on the tower while Tega holds it.
+- `node tools/aritor_later_test.mjs [suffer|eclipse|party]` plays both, for several seeds, with a crawler, packed and unpacked, and as a party of two.
+
+Both stand on something built for the day: `stage.js` (pure: decks, ramps and rails as numbers; `A.setStage(kind)`, `A.stage`, `A.floor(x,z)`) and `stage-things.js` (what it looks like, the tower's fall and the flag). `later.js` draws what is special to either, `later-lines.js` has all their words.
 
 ### The lounge
 Behind the nobles' gate (`GATES[1]`), under their seats: `civic/arenalounge.js`, dark and red (`light:2.24` in `material.js`), with dice, a bar, and Gado mirrors in the tables and on the wall.

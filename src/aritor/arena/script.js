@@ -16,8 +16,9 @@ export function nextGame(t,seen){let d=Math.floor(t);if(t-d>WHEN.at-0.02)d++;whi
 // reach in meters, dmg against a sword's, wait between blows in seconds, wide: how many a blow can meet
 export const ARMS={sword:{label:'a sword',reach:2.5,dmg:1.12,wait:0.72,wide:1,style:'sword'},scimitar:{label:'a scimitar',reach:2.4,dmg:0.9,wait:0.58,wide:1,style:'sword'},axe:{label:'an axe',reach:2.4,dmg:1.3,wait:0.95,wide:1,style:'sword'},
   warhammer:{label:'a warhammer',reach:2.4,dmg:1.7,wait:1.25,wide:2,style:'sword'},battlespear:{label:'a battle spear',reach:3.2,dmg:1.05,wait:0.95,wide:1,style:'staff'},
+  bow:{label:'a bow',reach:3.4,dmg:0.2,wait:1.5,wide:1,style:'bow'},
   longspear:{label:'a long spear and a small shield',reach:3.4,dmg:1.05,wait:0.9,wide:1,style:'staff',shield:true}};   // (handed out for Vreh's Valley, not on the wall)
-export const RACK=Object.keys(ARMS).filter(k=>k!=='longspear');
+export const RACK=Object.keys(ARMS).filter(k=>k!=='longspear'&&k!=='bow');
 // the arena's weapon nearest to one a crawler wears ({weaponData:{weaponType},name}), or null
 export function armFor(item){
   if(!item)return null;const s=((item.look||'')+' '+(item.weaponData?.weaponType||'')+' '+(item.name||'')).toLowerCase();
@@ -54,9 +55,11 @@ export const PEOPLE={
   vania:{name:'Vania',seed:17,body:'gown',role:'noble',look:{hair:lin(0x1c130e),cloth:lin(0x1c4a6a),over:lin(0x1c4a6a),wear:['Jewels','Cloak'],smile:0.2}},
   dantin:{name:'Dantin',seed:27,body:'robe',role:'noble',look:{beard:true,wear:['Cloak','Sword'],smile:0.05}},
   kalri:{name:'Kalri',seed:47,body:'robe',role:'noble',people:'koshan',look:{hair:lin(0x0c0a0b),beard:false,iris:'#a8622c',cloth:lin(0x2a1216),over:lin(0x2a1216),second:lin(0x8a6a2a),wear:['Cloak','Sword'],scale:1.02,smile:0.12},face:{bones:0.9,jaw:0.2,heavy:-0.6}},
+  lordA:{name:'A lord',seed:131,body:'robe',role:'noble',people:'koshan',look:{beard:true,wear:['Jewels'],smile:0.25}},
+  lordB:{name:'Another lord',seed:142,body:'robe',role:'noble',people:'koshan',look:{beard:false,wear:['Cloak'],smile:0.15}},
   yetan:{name:'Yetan',seed:37,body:'robe',role:'noble',look:{beard:false,wear:['Jewels'],smile:0.3}},
 };
-export const NOBLE_SEATS=[['aritea',0.475],['vania',0.488],['dantin',0.501],['yetan',0.462]];
+export const NOBLE_SEATS=[['aritea',0.475],['vania',0.488],['dantin',0.501],['yetan',0.462]],PROUD=['kalri',0.449];
 
 /* ---------- lines ---------- */
 export const LINES={

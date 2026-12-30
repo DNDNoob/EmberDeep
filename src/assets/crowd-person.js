@@ -59,7 +59,7 @@ for(const [name,A] of Object.entries(PERSON_ACTS).sort((a,b)=>(a[1].only?9-a[1].
   else{CLIPS.push([name,A.n,A.span,0,0,name]);STILL[name]=name}
 }
 // (the arena's fighters do little else, so little else is baked for them)
-const FEW=new Set(['sit','lie','lean','watch','floor','clap','cheer','drink','run','throw','crouch','draw','sulk','point','spear','sword','quarterstaff','armband','fall','drop','borne','bear','shielded','victor','spearwall','wallwalk','archer','saddle','callout','sick']),LIMITED={fighter:FEW,brute:FEW};
+const FEW=new Set(['sit','lie','lean','watch','floor','clap','cheer','drink','run','throw','crouch','draw','sulk','point','spear','sword','quarterstaff','armband','fall','drop','borne','bear','shielded','victor','spearwall','wallwalk','archer','saddle','callout','sick','clutch','bars']),LIMITED={fighter:FEW,brute:FEW};
 const doneBy=(body,act)=>(!PERSON_ACTS[act]?.only||PERSON_ACTS[act].only.includes(body))&&(!act||!LIMITED[body]||LIMITED[body].has(act));
 const rowsOf=body=>{let n=0,all=0;for(const c of CLIPS){all+=c[1];if(doneBy(body,c[5]))n=all}return n};
 function bakeMotion(scene,body){

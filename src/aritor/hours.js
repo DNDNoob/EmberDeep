@@ -122,6 +122,14 @@ function nextEclipse(t){
   }
   throw new Error('no eclipse found');
 }
+// the dark of an eclipse on one day {from,at,to} in Ari days, or null; and the day the next one falls on (arena/games.js holds a game under it)
+const darks=new Map(),nexts=new Map();
+export function eclipseOn(day){
+  let q=darks.get(day);if(q!==undefined)return q;q=null;const d=dateOf(day);
+  if(d.month&1&&d.day>=15&&d.day<=17){const at=deepest(day);if(at!==null){let a=at,b=at;const dark=t=>sky(t).eclipse>0.998;while(dark(a-0.001))a-=0.001;while(dark(b+0.001))b+=0.001;q={from:a,at,to:b}}}
+  darks.set(day,q);return q;
+}
+export function eclipseDay(t){const k=Math.floor(t);let q=nexts.get(k);if(q===undefined){q=Math.floor(nextEclipse(k).t);nexts.set(k,q)}return q}
 // when a named hour comes on one day (not the eclipse, which keeps its own calendar)
 const anchor=(hour,day)=>hour===HOUR.dusk?duskTime(day):day+FRAC[hour];
 // where the dial takes the clock from a moment: on to the next named hour, the dark hour being the next winter month's eclipse, and the noon
