@@ -79,7 +79,7 @@ export function createVisit({P,C,o,A,self=null,book,society=()=>null,trade=()=>n
     const id=r.good?null:made()?.prize(j),thing=id?made().name(id):'';if(id)made().seen([id]);
     const read=j.lang?tongues.read(j.paper,j.lang):null,step=taken?j.steps[jobs.state.active[j.id].i]:null;
     return {title:j.title,tier:j.tier,body:read?read.line:j.paper,note:read&&!read.understood?(j.note||'In a tongue you do not follow.'):step?'Now: '+step.text+'.':'',
-      foot:['Ask for '+giver,'Pays '+r.setil+' setil'+(thing?', and this:':''),...(thing?[thing]:[])],action:taken?(armed===j.id?'Use again to give it up':'Taken. Use to give it up'):'Use to take it'};
+      foot:['Ask for '+giver,'Pays '+r.setil+' setil'+(thing?', and this:':'')],prize:thing,action:taken?(armed===j.id?'Use again to give it up':'Taken. Use to give it up'):'Use to take it'};
   };
   function drawRows(){
     rows=jobs.offers().slice(0,SLOTS);

@@ -14,7 +14,7 @@ const {chromium}=createRequire(import.meta.url)('playwright');
 const arg=n=>process.argv.includes(n)?process.argv[process.argv.indexOf(n)+1]:'',shots=arg('--shots'),only=arg('--only'),does=n=>!only||only===n;
 const server=await serve(fileURLToPath(new URL('../',import.meta.url)));
 const browser=await chromium.launch({args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
-const crawler=newCrawler(mulberry32(3),{job:'rogue',name:'Hild'});crawler.made=true;crawler.gear={weapon:'shortsword',leftHand:'tinbuckler'};crawler.pack=['bronzecap'];
+const crawler=newCrawler(mulberry32(3),{job:'rogue',name:'Hild'});crawler.made=true;crawler.gear={weapon:'shortsword',leftHand:'tinbuckler'};
 const goods={v:1,setil:6400,visits:2,lots:[['bread',3,0,6]]};
 // a helper that names whatever it is asked about, or none at all
 const STORY='It hung in a kitchen by the harbor for years, and the whole street knew it by its rattle.';
@@ -57,6 +57,7 @@ const toKeeper=async(page,trade)=>{
     T.put(s.x-Math.sin(s.yaw)*1.35,s.z-Math.cos(s.yaw)*1.35,Math.atan2(Math.sin(s.yaw),-Math.cos(s.yaw)),-0.28);return s.key},trade);
   assert.ok(key,'a '+trade+' keeps a counter');await page.waitForFunction(t=>__game.ROOMS.state().bag?.keeper()?.trade===t,trade,{polling:100,timeout:60000});await frames(page,18);return key;
 };
+const use=async page=>{await page.keyboard.down('KeyE');await frames(page,3);await page.keyboard.up('KeyE');await frames(page,2)};
 const part=name=>console.log('ok   '+name);
 
 try{
@@ -109,14 +110,14 @@ try{
     assert.ok(job.prize&&job.n>=3,'some jobs pay with a thing: '+job.n+' of '+job.of);
     if(shots){await run(page,()=>{const S=__game.ROOMS.state(),b=S.test.jobs.board;S.test.time(Math.floor(S.time().t)+1.42);S.test.put(b.x-Math.sin(b.yaw)*1.9,b.z-Math.cos(b.yaw)*1.9,Math.atan2(Math.sin(b.yaw),-Math.cos(b.yaw)),0)});await frames(page,40);
       await run(page,id=>{const J=__game.ROOMS.state().test.jobs,b=J.board,i=J.rows.findIndex(j=>j.id===id);if(i<0)return;const c=i%6,r=Math.floor(i/6),u=(12+(c+0.5)*176)/1080,v=(70+(r+0.5)*172)/768;__game.ROOMS.state().yaw+=(u-0.5)*b.w/1.9;__game.ROOMS.state().pitch=Math.atan2(b.y+(0.5-v)*b.h-1.6-__game.ROOMS.state().walker.b.y,1.9)},job.id);
-      await frames(page,6);await page.keyboard.press('KeyE');await frames(page,8);await pic(page,'job-paper')}
+      await frames(page,6);await use(page);await page.waitForTimeout(9000);await pic(page,'job-paper')}
     // (that finishing a job hands it over is in aritor_jobs_test; here, that it lands in the bag and is saved)
     const name=await run(page,id=>{const S=__game.ROOMS.state();return S.bag.award(S.test.made.prize(S.test.jobs.engine.job(id)))},job.id);assert.ok(name);
     assert.ok((await saved(page,'crawler')).pack.includes(job.prize));
     // the beach: walk up, look, press
     const find=await run(page,()=>{const S=__game.ROOMS.state(),d=S.test.at('door'),q=[...S.test.finds.list].sort((a,b)=>Math.hypot(a.x-d.x,a.z-d.z)-Math.hypot(b.x-d.x,b.z-d.z))[0];S.test.put(q.x+1.5,q.z,-Math.PI/2,-0.5);return {key:q.key,id:q.id,n:S.test.finds.list.length}});
     await frames(page,30);assert.match(await hud(page),/open/);await pic(page,'crate-on-the-beach');
-    await page.keyboard.press('KeyE');await frames(page,8);assert.ok((await saved(page,'crawler')).pack.includes(find.id),'in the bag');assert.ok((await saved(page,'ariMade')).gone.includes(find.key));await pic(page,'crate-opened');
+    await use(page);await frames(page,8);assert.ok((await saved(page,'crawler')).pack.includes(find.id),'in the bag');assert.ok((await saved(page,'ariMade')).gone.includes(find.key));await pic(page,'crate-opened');
     await frames(page,30);assert.equal(await run(page,()=>__game.ROOMS.state().test.finds.list.length),find.n-1);
     part('a job\'s pay and the beach');assert.deepEqual(errors,[]);await context.close();
   }
@@ -151,7 +152,8 @@ try{
     await B.waitForFunction(()=>__game.doorVisit?.members.size===2,null,{polling:200});console.log('  both in the city');
     await B.waitForFunction(()=>__game.ROOMS.state().test.trade.day!==null,null,{polling:200});
     const list=p=>run(p,()=>{const T=__game.ROOMS.state().test;return [T.trade.salt,T.trade.day,T.finds.list.map(q=>q.id),T.trade.slates.spots.filter(s=>s.trade==='armor'&&s.store).map(s=>T.made.at(s).map(q=>q.id))]});
-    await B.waitForFunction(salt=>__game.ROOMS.state().test.trade.salt===salt,(await list(A))[0],{polling:200});await frames(B,20);
+    // (one who joins wakes on their own next morning, until the leader's time reaches them)
+    await B.waitForFunction(([salt,day])=>{const t=__game.ROOMS.state().test.trade;return t.salt===salt&&t.day===day},(await list(A)).slice(0,2),{polling:200});await frames(B,20);
     assert.deepEqual(await list(B),await list(A),'the same day, the same things');
     await A.bringToFront();const key=await toKeeper(A,'armor');await A.waitForFunction(()=>__game.ROOMS.state().bag.wares().some(r=>/^Grandmother/.test(r.name)),null,{polling:200});
     const named=await run(A,()=>__game.ROOMS.state().bag.wares().filter(r=>/^Grandmother/.test(r.name)).map(r=>r.id));

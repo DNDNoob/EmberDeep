@@ -209,7 +209,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     jobs=createVisit({P,C,o,A,self:S.self,book,stage:jobStage,made:()=>bag&&made&&{prize:made.prize,seen:made.seen,name:id=>bag.gear.item(id)?.name||'',award:bag.award},society:()=>society,trade:()=>trade,skills:()=>trade?.skills,
       clock:()=>{const day=Math.floor(city_.t),d=dateOf(city_.t);return {hour:sky.hour,day,quarter:d.quarter,year:d.year}}});
     if(made)namedSaid.splice(0).forEach(made.recv);
-    if(made)finds=createFinds({P,places:jobs.places,stage:jobStage,snd});
+    if(made)finds=createFinds({P,places:jobs.engine.places,stage:jobStage,snd});
     if(sharedJobs)jobs.recv(sharedJobs);o.roomEvent?.('market',{salt:trade.salt,day:trade.base})
     nature=createNature({P,trees:C.trees,green:C.trees.green,life:C.life,places:C.places,ferries:C.ferries,load:()=>o.load?.(NATURE_KEY,null),
       save:v=>{if(!A.watching)o.save?.(NATURE_KEY,v)},say:t=>o.say?.(t,3),snd})}
@@ -476,7 +476,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const words=open=>{
     if(A.watching)return '<small>'+(A.label||'')+'</small>';
     if(leaving)return '';
-    const key=id=>o.control?.(id)||'',press=t=>t&&key('press')+' '+t,label=ride.label||press(fitting?.label||tide?.label||bard?.label||games?.label||events?.label||wash?.label||(finds?.aimed?'open':'')||jobs?.label()||(aimedSeat?'sit':open?'':society?.offer))||(sells&&!open?sells+key('bag'):'');   // sitting
+    const key=id=>o.control?.(id)||'',press=t=>t&&key('press')+' '+t,deal=sells&&!open?sells+key('bag'):'',first=ride.label||press(fitting?.label||tide?.label||bard?.label||games?.label||events?.label||wash?.label||(finds?.aimed?'open':'')||jobs?.label()||(aimedSeat?'sit':open?'':society?.offer));   // sitting
+    const label=[first,ride.riding?'':deal].filter(Boolean).join(' · ');
     const by=o.inputDevice?.(),keys=by==='touch'||by==='controller'&&o.archiving?.()?'':by==='controller'?`<b>${key('bag')}</b> bag <b>${key('pause')}</b> journal and map`:`<b>${key('bag')}</b> bag <b>${key('journal')}</b> journal <b>${key('journalMapKey')}</b> map`;
     const G=games?.hud,bout=G?'<span class="ari-bout">'+(G.hp!==undefined?'<i class="ari-life'+(G.hurt>0.4?' hit':'')+'"><u style="width:'+Math.round(G.hp*100)+'%"></u></i>':'')+'<b>'+G.standing+'</b> standing'+(G.over||G.t<0?'':' · <b>'+Math.max(0,G.standing-G.left)+'</b> to go')+(G.points!==undefined?' · <b>'+G.points+'</b> '+(G.points===1?'point':'points'):'')+(G.hp!==undefined&&G.t>0&&!G.over?'<br><b>'+key('press')+'</b> strike · <b>'+key('alternate')+'</b> block':'')+(G.marked?'<br><em>The red light is on you</em>':'')+'</span>':'';
     if(G)return bout+(label&&!open?'<span class="ari-prompt">'+label+'</span>':'');
@@ -486,7 +487,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   // older client only knows the dial's count.
   S.partyInput=(kind,data,id)=>{
     if(kind==='hour'&&validStep(data))setStep(data);
-    else if(kind==='time'&&validTime(data?.t))follow(data.t,data.step,data.jump===true);
+    else if(kind==='time'&&validTime(data?.t)){follow(data.t,data.step,data.jump===true||!city_.joined);city_.joined=true}   // (two who walk in together: the first word of the leader's time is gone to outright, as a late comer's is)
     else if(kind==='ev')events?.recv(data);else if(kind==='tide'){if(tide)tide.recv(data);else if(data?.op==='state')tideSaid=data}else if(kind==='bard'){if(bard)bard.recv(data);else if(data?.op==='state')bardSaid=data}else if(kind==='games'){if(games)games.recv(data,id);else if(data?.op==='state')gamesSaid=data}else if(kind==='dragon')ride?.recv(data,id);else if(kind==='market')salted(data?.salt,data?.day);else if(kind==='jobs'){if(jobs)jobs.recv(data);else sharedJobs=data}else if(kind==='quest')jobs?.recvPlaces(id,data);else if(kind==='named'){if(made)made.recv(data);else namedSaid.push(data)}else if(kind==='self')known_(id,data);else if(kind==='seat')seats?.remote(id,data)/* sitting */;else if(kind==='aboard'){ferry?.recv(id,data);coach?.recv(id,data)}};
   // somebody aboard a ferry is where the ferry is, not where they were when they last said
   S.peerPlace=id=>{const p=!gate&&(ferry?.peer(id)||coach?.peer(id));return p?{x:p.x,y:p.y,z:p.z,step:p.moving,crouch:seats?.takenBy(p.x,p.z)?1:0}:null};

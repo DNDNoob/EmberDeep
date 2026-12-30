@@ -518,6 +518,7 @@ never writes.
 - **Parties:** the leader sends `kind:'time'` `{t,step}` every two seconds and whoever turns the dial sends `{t,step,jump:true}` after the old
   `'hour'` message; the host keeps `room.shared.t`, never an earlier one. A joiner takes it as it stands; after that a client behind hurries and
   one ahead dawdles, and only a gap of over 3 seconds is leapt. Poses carry `ct`. Older clients send and read only the dial's count.
+  The first word of the leader's time after coming in is gone to outright (two who walk in together have no kept time to join by).
 
 `node tools/aritor_clock_test.mjs`.
 

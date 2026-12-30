@@ -25,6 +25,7 @@ const FOR={hit:['weapon'],dice:['weapon'],type:['weapon'],ar:['head','chest','le
 // Points by rarity. A plain weapon or piece of armor does its own thing for nothing; a plain ring or coat has one stat, which counts.
 const POINTS=[0,1,2,3,4],WORN=[1,2,2,3,4];
 const PRICE=[1,1.35,2.4,5,10];
+const FINE=[0,12,55,170,400];   // what being fine is worth by itself, so that a splendid belt does not go for the price of a plain helmet
 
 // may this shape be made of this stuff, at this rarity
 export function fits(form,stuff,r){
@@ -147,7 +148,7 @@ function build(id){
   const name=nameOf(q,R),about=aboutOf(q,R);
   const it={id,name:said?.name||name,rarity:RARITIES[r],lootTier:'none',equipSlot:f.s,description:said?.about||about,made:true,kind:f.k,
     tags:[...new Set([f.k,...(['metal','leather','cloth'].includes(m.g)&&f.s?[m.g]:[]),...marks.map(([k])=>MARKS[k].tag),STATES[state].tag].filter(Boolean))],
-    trades:f.t.slice(),value:Math.max(2,Math.round(f.p*m.x*(f.s?PRICE[r]:PRICE[r]*0.9)*STATES[state].x*(0.9+0.2*R())))};
+    trades:f.t.slice(),value:Math.max(2,Math.round((f.p*m.x*(f.s?PRICE[r]:PRICE[r]*0.9)+(f.s?FINE[r]:0))*STATES[state].x*(0.9+0.2*R())))};
   const st={},add=(k,n)=>{st[k]=(st[k]||0)+n},ar={rating:f.ar||0,reduction:0,resist:[]};
   if(f.w){const [sides,weaponType,look,far]=f.w;it.look=look;it.weaponData={damageDice:[{count:1,sides}],damageType:'Basic',weaponType,isRanged:!!far}}
   if(f.st&&plain)add(f.st,1);
