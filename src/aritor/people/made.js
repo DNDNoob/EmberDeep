@@ -29,7 +29,7 @@ export function writePerson(book,{n,kind,seed,x,z,district}){
   const facts=[...FACTS].sort(()=>R()-0.5).slice(0,3).map(fill);
   let near=null,d=1e9;for(const [id,p] of Object.entries(book.people)){if(p.made)continue;const q=(p.x-x)**2+(p.z-z)**2;if(q<d){d=q;near=id}}
   return {id:'made'+n,kind,seed,x:Math.round(x*10)/10,z:Math.round(z*10)/10,district,name,short:first,role:trade+' '+(WHERE[district]||WHERE.common),
-    details:[fill(pick(R,FAMILY)),...facts],secret:fill(pick(R,SECRETS)),near,traits:{talk:2+Math.floor(R()*4),tight:1+Math.floor(R()*4),memory:3,wits:3,charm:3}};
+    details:[fill(pick(R,FAMILY)),...facts],secret:fill(pick(R,SECRETS)),near,traits:{talk:2+Math.floor(R()*4),tight:1+Math.floor(R()*4),memory:3,wits:3,charm:1+((R()+R())*2.5|0)}};
 }
 // the AI's telling laid over the ready one; whatever does not hold together stays as it was
 export async function retell(rec,book,{ask=null}={}){

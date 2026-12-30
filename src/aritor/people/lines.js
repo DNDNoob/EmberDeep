@@ -7,11 +7,20 @@
 //   met: how many times this person has been met, counting this one (0 or 1 is a first meeting)
 // Lines are spoken, short and never a hint about the game: no keys, no places to find things.
 
+import {hashStr} from '../../lib/rng.js';
+import * as oaths from './oaths.js';
+
 // voices: child, guard, royal, tavern, noble, low, priest, scholar, sercie (hellos of their own, the scholars' lines otherwise), plain
 // (workers too)
 export const voiceOf=p=>p?.kind==='child'?'child':p?.kind==='guard'?'guard':p?.kind==='royal'?'royal':
   p?.kind==='priest'?'priest':p?.kind==='scholar'?'scholar':p?.kind==='sercie'?'sercie':p?.kind==='worker'?'plain':
   p?.kind==='keeper'&&/tavern/.test(p.role||'')?'tavern':p?.faction==='noble'?'noble':p?.faction==='low'?'low':'plain';
+// short with strangers, by their nature and their name: about one in six grown people. Hosts are not: turning people away is bad for trade
+export function gruff(p){
+  if(!p||p.sheet||p.kind==='child'||p.kind==='priest'||voiceOf(p)==='tavern')return false;
+  const t=p.traits||{},c=t.charm??3;
+  return c<=1||c===2&&((t.talk??3)<=2||hashStr('gruff:'+p.name)%3===0);
+}
 // how they take the player: enemy, wanted, hated, cold, watched, plain, warm, dear
 export function bandOf({score=0,tier,level=0}={}){
   if(level>=3)return 'enemy';
@@ -26,7 +35,7 @@ const L=s=>s.split('|');
 // those with a bowl or a hand held out: what they say as somebody comes by, and once they have been given something
 export const ASKING={
   beggar:L('A coin, if you can spare one.|Gado keep you. Anything helps.|I hauled nets until my back went. Anything you can spare.|I laid half the stones in this street. A coin for an old mason?|Good day to you. That is free. The rest is up to you.|Even a kind word. A coin is better, mind.'),
-  urchin:L('Got a coin? I\'ll watch your boots for you.|Please? We only had the one loaf, and there\'s all of us.|You look rich. Are you rich?|One coin! I know a song. It\'s a good one.|My sister\'s hungry. She won\'t say, but she is.'),
+  urchin:L('Lost? I know every street. A coin or two and I will take you.|Got a coin? I\'ll watch your boots for you.|Please? We only had the one loaf, and there\'s all of us.|You look rich. Are you rich?|One coin! I know a song. It\'s a good one.|My sister\'s hungry. She won\'t say, but she is.'),
 };
 export const THANKS={
   beggar:L('"Bless your door."|"That is supper. Thank you."|"You are kinder than most."|"May your road be short."|"I will remember your face, and not for anything bad."|"Thank you. I mean that."'),
@@ -37,7 +46,7 @@ const own=(table,v)=>table[v]||(v==='sercie'?table.scholar:undefined);
 const pick=(list,ctx)=>list[Math.min(list.length-1,Math.max(0,((ctx?.rng?ctx.rng():Math.random())*list.length)|0))]||'';
 // {n}: the player's name, or a word that fits when they have none; {me}: the speaker; {role}: what they are. Whatever lands at the
 // start of a sentence gets its capital ("I'm Emwen. A food seller, ...")
-const fill=(line,p,ctx)=>{
+export const fill=(line,p,ctx)=>{
   const name=ctx?.name&&!/^the delver$/i.test(ctx.name)?String(ctx.name).slice(0,40):'';
   return line.replaceAll('{n}',name||(voiceOf(p)==='noble'||voiceOf(p)==='royal'?'traveler':'friend')).replaceAll('{me}',p?.short||p?.name||'me').replaceAll('{role}',p?.role||'a neighbor').replace(/(^|[.!?]["']?\s+)([a-z])/g,(m,a,c)=>a+c.toUpperCase());
 };
@@ -58,7 +67,7 @@ const INTRO={
   worker:L('Good day. I\'m {me}, {role}.|{me}, {role}. Mind where you step.|Haven\'t seen you before. I\'m {me}.|I\'m {me}. {role}, most days.'),
   plain:L('Good day. I\'m {me}, {role}.|I\'m {me}. {role}, if you need one.|Haven\'t seen you before. I\'m {me}.|{me}\'s my name. Looking or buying?'),
 };
-const HELLO={
+const HELLO=oaths.lay({
   child:{plain:L('You again!|Hello. I\'m busy.|Did you want something?'),warm:L('{n}! Watch this!|It\'s {n}! I told them you\'d come back.|Hi {n}! Guess what I found!'),
     dear:L('{n}! {n}! Over here!|Everybody, it\'s {n}!|You\'re my favorite grown-up. Don\'t tell.'),watched:L('Are you in trouble? You look like you\'re in trouble.|The guards were looking at you.'),
     cold:L('I\'m not supposed to talk to you.|Go away. You\'re mean.'),hated:L('No! Leave us alone!|I\'m telling! I\'m telling on you!'),
@@ -92,7 +101,7 @@ const HELLO={
     dear:L('{n}! You do a heart good.|Whatever you need, {n}. I mean that.|The best customer the street ever had!'),watched:L('People are saying things, {n}.|I\'ll keep my eye on the counter, if you don\'t mind.'),
     cold:L('What do you want?|I\'m busy. Very busy.'),hated:L('I\'ve nothing for you.|Get away from here.'),wanted:L('Don\'t hurt me. I haven\'t seen a thing.|Your face is up on the boards. Please go.'),
     enemy:L('Help! It\'s them!|Stay away from me!')},
-};
+},oaths.HELLO);
 export function greeting(p,ctx={}){
   const first=ctx.met!==true&&!(+ctx.met>1),band=bandOf(ctx);
   // somebody they have never spoken to but have every reason to fear or turn away does not introduce themselves
@@ -100,11 +109,13 @@ export function greeting(p,ctx={}){
     const intro=fill(pick(INTRO[p?.kind==='worker'?'worker':voiceOf(p)],ctx),p,ctx);
     return band==='dear'&&ctx.name?intro+' I\'ve heard good things.':intro;
   }
+  // (a gruff one is no gladder the second time)
+  if(band==='plain'&&gruff(p)){const v=voiceOf(p);return fill(pick(oaths.GRUFF[v]||oaths.GRUFF.plain,ctx),p,ctx)}
   return from(HELLO,p,ctx);
 }
 
 /* ---------- in passing ---------- */
-const PASSING={
+const PASSING=oaths.lay({
   child:{plain:L('Bet you can\'t catch me.|I\'m not allowed past the corner.|My foot\'s asleep.|Have you seen a ball?|I found a button!'),warm:L('Hi {n}!|{n}! Look, no hands!|I\'m going to be like {n}. Or a lamplighter.'),
     dear:L('It\'s {n}! Hooray!|{n}! Walk with me!|I drew you on a wall!'),watched:L('Ooh, you did something.|Somebody\'s in trouble, somebody\'s in trouble!'),cold:L('Don\'t talk to that one.|Mam says hide your things.'),
     hated:L('Boo! Go home!|Thief, thief, big fat thief!'),wanted:L('It\'s the poster person!|Is there a reward? Can I have it?'),enemy:L('Hide! Hide!|Mam! It\'s them!')},
@@ -128,22 +139,22 @@ const PASSING={
     warm:L('Morning, {n}!|Saved you a good one, {n}.|Nice to see you about.'),dear:L('There\'s {n}! Bless your boots!|I was just saying how kind you are.|{n}! Take the shade, sit a while!'),
     watched:L('Count the stock after that one goes by.|I\'m watching the counter.'),cold:L('Keep your hands to yourself.|Not that one again.'),hated:L('Shame on you.|Cover the goods!'),
     wanted:L('Oh no. It\'s the face on the board.|Look away. Look away.'),enemy:L('Run for the watch!')},
-};
+},oaths.PASSING);
 export const remark=(p,ctx={})=>from(PASSING,p,ctx);
 
 /* ---------- not talking ---------- */
-const NO={
+const NO=oaths.lay({
   child:L('I\'m not talking to you.|No. Mam said.|You can\'t make me.'),guard:L('I don\'t chat with wanted folk.|Save it for the sergeant.|Nothing to say to you.'),
   royal:L('You will not be heard.|Leave the palace ground.'),tavern:L('No cup, no talk. Out.|I\'m closed. To you.|You\'ll get nothing across my counter.'),
   noble:L('I have nothing whatever to say to you.|Remove yourself.'),
   priest:L('Make your amends first.|I will not speak with you today.'),scholar:L('I have nothing to say to you.|Please go. I am occupied.'),low:L('Get lost.|I don\'t know you and I don\'t want to.'),
   plain:L('I won\'t serve you.|Not to you. Not today.|Please leave.|I\'ve nothing to say.'),
-};
+},oaths.NO);
 export const refusal=(p,ctx={})=>fill(pick(own(NO,voiceOf(p))||NO.plain,ctx),p,ctx);
 
 /* ---------- something just done, to them or before their eyes ---------- */
 const SORT={steal:'theft',rob:'theft',hurt:'violence',kill:'violence',threaten:'violence',lie:'slight',rude:'slight',kind:'nice',play:'play',help:'help',return:'return',quest:'help',charity:'charity',amends:'amends'};
-const REACT={
+const REACT=oaths.lay({
   child:{theft:L('Hey! That\'s not yours!|Thief! Give it back!|I saw that! I saw!'),violence:L('Stop it! Stop it!|Help! Somebody!'),slight:L('That\'s rude.|You\'re horrible.'),nice:L('You\'re all right.|Hee. Thanks.'),
     play:L('Again! Do it again!|You play good for a grown-up!|Pass it here!'),help:L('Thanks!|You did it!'),return:L('You brought it back!|Hooray! It\'s ours again!'),charity:L('For me? Really?|I\'ll save half.'),amends:L('All right. Friends again.')},
   guard:{theft:L('Thief! Stop right there!|I saw that. Put it back.|Hands off!'),violence:L('Enough! Back away!|Lay one more hand on anyone and see.'),slight:L('Mind your tongue.|Watch your manners on my round.'),
@@ -157,7 +168,7 @@ const REACT={
   scholar:{theft:L('I saw that! I was looking straight at it!|Thief! Over here!'),violence:L('Stop! Somebody, stop this!|This is barbarous.'),slight:L('That was neither clever nor kind.|I beg your pardon?'),
     nice:L('How pleasant. Thank you.|Oh. That is kind.'),play:L('A lively game. Mind my notes.|I used to be quite good at that.'),help:L('Much obliged. I would have been here all day.'),return:L('You brought it back. Remarkable.'),charity:L('A decent act. I shall note it.'),amends:L('Very well. We begin again.')},
   low:{theft:L('Oi! We\'ve little enough!|Thieving off us? Us?'),violence:L('Leave off! Leave them be!'),slight:L('Say that again. Go on.'),nice:L('Huh. Nice to hear.'),help:L('Ta. Won\'t forget it.'),charity:L('You\'re a good one. Don\'t let it get about.')},
-};
+},oaths.REACT);
 export function reaction(p,kind,ctx={}){
   const sort=SORT[kind];if(!sort)return '';
   const v=voiceOf(p),table=v==='royal'?REACT.guard:v==='tavern'?REACT.plain:own(REACT,v)||REACT.plain;

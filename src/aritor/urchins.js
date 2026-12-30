@@ -2,7 +2,8 @@
 // a loose gang, stand and look at a stall, duck behind barrels when the watch comes by, crouch in a ring over a game, and now and then come up
 // to the player with their hands out. They are life.js actors with ids 'urchin<pack>.<n>', so they are drawn, met and gone round like anybody.
 //   createUrchins({P,actor,streets,free,ground,ra,rand,R,inView,goals,watch,cap}) ->
-//     {update(dt,eye,{dark,halt,leapt,first}),asks(id),attend(id,x,z,s),glad(id),list,reset(),dispose()}
+//     {update(dt,eye,{dark,halt,leapt,first}),asks(id),attend(id,x,z,s,act),glad(id),hire(id),release(id),list,reset(),dispose()}
+//   hire(id) -> the child's actor, taken out of its pack for somebody else to move about (people/guide.js), or null; release(id): it is gone
 //   goals: life.js's places to walk to (a stall's front has clip 'browse'); watch(): the guards on their beats; cap: children out at once
 import {TAU,clamp} from '../lib/math.js';
 import {hash2} from '../lib/rng.js';
@@ -12,7 +13,7 @@ const RUN=2.5,WALK=1.05,NEAR=3.6,GUARD=7;
 const turn=(k,want,q)=>{k.yaw+=Math.atan2(Math.sin(want-k.yaw),Math.cos(want-k.yaw))*Math.min(1,q)};
 
 export function createUrchins({P,actor,streets,free,ground,ra,rand,R,inView,goals,watch,cap}){
-  const packs=new Map(),list=[];
+  const packs=new Map(),list=[],hired=new Set();
   // a clear way for a child from a to b
   const open=(ax,az,bx,bz)=>{const d=Math.hypot(bx-ax,bz-az),n=Math.ceil(d/0.9);for(let i=1;i<=n;i++)if(!free(ax+(bx-ax)*i/n,az+(bz-az)*i/n,0.3))return false;return true};
   function step(k,dt){
@@ -42,9 +43,9 @@ export function createUrchins({P,actor,streets,free,ground,ra,rand,R,inView,goal
   function spawn(q,p,n,first){
     let x=p.x,z=p.z;for(let i=0;i<10;i++){const a=rand()*TAU,d=Math.sqrt(rand())*p.r*0.7,px=p.x+Math.sin(a)*d,pz=p.z+Math.cos(a)*d;if(free(px,pz,0.6)&&(first||!inView(px,pz))){x=px;z=pz;break}}
     if(!first&&inView(x,z))return false;
-    for(let i=0;i<n;i++){const a=i/n*TAU,px=x+Math.sin(a)*0.8,pz=z+Math.cos(a)*0.8,ok=free(px,pz,0.22),id=`urchin${q.n}.${i}`,b=actor({id,kind:'urchin',seed:hash2(q.n*13+i,7,91),x:ok?px:x,z:ok?pz:z,yaw:a});
+    for(let i=0;i<n;i++){const a=i/n*TAU,px=x+Math.sin(a)*0.8,pz=z+Math.cos(a)*0.8,ok=free(px,pz,0.22),id=`urchin${q.n}.${i}`;if(hired.has(id))continue;const b=actor({id,kind:'urchin',seed:hash2(q.n*13+i,7,91),x:ok?px:x,z:ok?pz:z,yaw:a});
       const k={a:b,id,tx:b.x,tz:b.z,v:0,want:0,going:false,do:null,lag:0,next:null,stuck:0,hold:0,face:null,seed:hash2(i,q.n,17)};q.kids.push(k);list.push(k)}
-    q.mode='game';q.left=ra(1,5);q.at={x,z};return true;
+    q.mode='game';q.left=ra(1,5);q.at={x,z};return q.kids.length>0;
   }
   const drop=q=>{for(const k of q.kids){k.a.remove();const i=list.indexOf(k);if(i>=0)list.splice(i,1)}q.kids.length=0;packs.delete(q.n)};
   const at=(k,x,z)=>Math.atan2(k.a.x-x,k.a.z-z);
@@ -91,9 +92,11 @@ export function createUrchins({P,actor,streets,free,ground,ra,rand,R,inView,goal
     // is this one holding out a hand just now?
     asks:id=>{const k=of(id);return !!k&&k.a.clip==='plead'},
     // spoken to: they stop and look up
-    attend(id,x,z,s=4){const k=of(id);if(!k)return false;k.hold=s;k.face=[x,z];k.do=k.a.clip==='plead'?'plead':'stand';k.going=false;return true},
+    attend(id,x,z,s=4,act=''){const k=of(id);if(!k)return false;k.hold=s;k.face=[x,z];k.do=act||(k.a.clip==='plead'?'plead':'stand');k.going=false;return true},
     glad(id){const k=of(id);if(!k)return;const q=[...packs.values()].find(q=>q.kids.includes(k));for(const o of q.kids)o.hold=0;q.asked=120;q.mode='run';q.left=6;
       for(let i=0;i<16;i++){const a=rand()*TAU,d=ra(7,13),x=k.a.x+Math.sin(a)*d,z=k.a.z+Math.cos(a)*d;if(open(k.a.x,k.a.z,x,z)){for(const o of q.kids){o.next=[x,z];o.lag=o===k?0.5:rand()*0.4;o.going=false;o.do=null}k.hold=0.9;k.do='cheer';k.face=[k.a.x-Math.sin(k.a.yaw),k.a.z-Math.cos(k.a.yaw)];break}}},
+    hire(id){const k=of(id);if(!k)return null;const q=[...packs.values()].find(q=>q.kids.includes(k));q.kids.splice(q.kids.indexOf(k),1);list.splice(list.indexOf(k),1);hired.add(id);if(!q.kids.length)drop(q);return k.a},
+    release(id){hired.delete(id)},
     reset(){for(const q of [...packs.values()])drop(q)},
     dispose(){for(const q of [...packs.values()])drop(q)},
   };

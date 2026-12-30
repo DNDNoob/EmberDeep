@@ -3,7 +3,7 @@
 //   createReplies({suggest(id,line) -> [sentence], topics(id) -> [{key,label}], say(sentence), type(text), topic(key), speakRow() -> {label,off}|null,
 //     listen(), closed()}) -> {id, person, typing,
 //     open(person,{o,name,sub,line}), close(), take(id,line,you,sub) -> true when the panel shows that line, you(words), thinking(id),
-//     choices(id,list), move(d), choose(i), pick(), key(e) -> used, draw(room,prefix) -> drawn, rows(), html(hint)}
+//     choices(id,list), menu(rows) (the topics of a list within the list, with a way back; [] goes back), move(d), choose(i), pick(), key(e) -> used, draw(room,prefix) -> drawn, rows(), html(hint)}
 import {mergeChoices,cleanWords,WORDS_MAX} from '../../conversation.js';
 import {talkListHtml,createTypingHud} from '../../talk-list.js';
 import {actionPressed,actionIndex,controlLabel} from '../../input.js';
@@ -14,14 +14,15 @@ export function createReplies({suggest,topics,say,type,topic,speakRow=()=>null,l
   let S=null,hud=null,room=null,focus=false;
   const rows=()=>{
     if(!S)return [];
+    if(S.menu)return [...S.menu.map(t=>({kind:'topic',...t})),{kind:'back',label:'Never mind'}];
     const sp=speakRow();
     return [...S.replies.map(label=>({kind:'reply',label,wide:true})),...S.topics.map(t=>({kind:'topic',...t})),
       ...(sp?[{kind:'speak',label:sp.label,dim:sp.off}]:[]),{kind:'type',label:'Say something…'},{kind:'bye',label:'Goodbye'}];
   };
   // a new line: new replies and topics; a selection resting on a topic or a button stays on it
   function refresh(){
-    const was=S.replies.length?rows()[S.sel]:null;
-    S.replies=suggest(S.id,S.line);S.topics=topics(S.id);S.moved=false;
+    const was=S.replies.length&&!S.menu?rows()[S.sel]:null;
+    S.menu=null;S.replies=suggest(S.id,S.line);S.topics=topics(S.id);S.moved=false;
     if(was&&was.kind!=='reply'){const at=rows().findIndex(r=>r.kind===was.kind&&r.key===was.key);if(at>=0)S.sel=at}
     S.sel=Math.min(S.sel,rows().length-1);
   }
@@ -34,6 +35,7 @@ export function createReplies({suggest,topics,say,type,topic,speakRow=()=>null,l
     S.sel=i;
     if(row.kind==='reply'){S.typing=false;say(row.label)}
     else if(row.kind==='topic'){S.typing=false;topic(row.key)}
+    else if(row.kind==='back')api.menu([]);
     else if(row.kind==='speak')listen();
     else if(row.kind==='type'){S.typing=true;focus=true}
     else close();
@@ -53,7 +55,7 @@ export function createReplies({suggest,topics,say,type,topic,speakRow=()=>null,l
     get line(){return S?.line??''},
     get sel(){return S?S.sel:-1},
     open(id,{o,name,sub='',line=''}){
-      S={id,o,name,sub,line,you:'',thinking:false,sel:0,moved:false,typing:false,replies:[],topics:[]};refresh();
+      S={id,o,name,sub,line,you:'',thinking:false,sel:0,moved:false,typing:false,replies:[],topics:[],menu:null};refresh();
     },
     close,
     take(id,line,you='',sub){
@@ -65,8 +67,11 @@ export function createReplies({suggest,topics,say,type,topic,speakRow=()=>null,l
     thinking(id){if(S)S.thinking=S.id===id},
     choices(id,list){
       if(S?.id!==id)return;
+      if(S.menu)return;
       S.replies=mergeChoices(S.replies,list,{keep:S.moved&&S.sel<S.replies.length?S.sel:-1});
     },
+    menu(list){if(!S)return;S.menu=list.length?list:null;S.typing=false;S.sel=0;S.moved=false},
+    get inMenu(){return !!S?.menu},
     move(d){if(!S||S.typing)return;const n=rows().length;S.sel=(S.sel+d+n)%n;S.moved=true},
     choose,
     pick(){return !!S&&!S.typing&&choose(S.sel)},

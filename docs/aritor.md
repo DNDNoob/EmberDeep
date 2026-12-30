@@ -56,6 +56,10 @@ Round and beyond the square lies the rest of Setil Island (see "The country"): `
 | `people/book.js`, `people/lines.js` | Who the townspeople are (names, ties, factions, habits) and what they say. Pure |
 | `people/society.js` | Gossip and reputation at work: talk, remarks, alms, stall theft, event news, the law's notices. No THREE |
 | `people/talk.js`, `people/chat.js`, `people/everyday.js` | Open talk: personas, who hears the player, memories, everyday lines. Pure |
+| `ways.js` | A way on foot from anywhere in the city to a door, over the plan's street stretches and the walker's own rule. Pure |
+| `people/where.js`, `people/directions.js`, `people/asking.js` | What one can ask the way to, how it is told, and who tells or will not. Pure |
+| `people/guide.js` | A street child who leads the player somewhere for a coin. No THREE |
+| `people/oaths.js` | The curses and sayings of the books, laid over what everybody says. Pure |
 | `people/passers.js` | A name, a trade and a nature for whoever has no entry in the book, so anybody can be talked to. Pure |
 | `people/watch.js`, `people/posters.js` | The guards' minds (recognize, chase, catch) and the WANTED posters on the notice boards |
 | `room.js` | The visit: walking, door, dial, date, sounds, Mob Archive |
@@ -747,7 +751,8 @@ Person ids are spot ids and stay; a save made earlier keeps its old names in its
   hidden from anything that lists `book.people`, and nothing of theirs is saved or put in the journal. `node tools/aritor_passers_test.mjs`.
 - **Remarks:** now and then someone close says something: more often a piece of the day's news, which counts as heard, else something about
   the player from what they have heard and how the player stands.
-- **Alms:** use on a pauper, a beggar or a street child with a hand out gives one gem, once a person a visit; after that, or with an empty purse, one talks with them.
+- **Alms:** use on a pauper or a beggar gives one gem, once a person a visit; after that, or with an empty purse, one talks with them. A street
+  child is talked with: with a hand out, "Give them a gem" is the list's first row.
 - **Stalls:** crouch at the customer's side of a stall and use it: something small, worth a gem, once a stall a visit. The keeper and
   whoever is near may see (not if turned away; night and a tight crowd help). Unseen, it is a crime with no name until someone works it out.
 - **Witnesses:** an unnamed City Guard counts as the nearest post sergeant, an unnamed King's Guard as the royal captain, and passers-by
@@ -764,6 +769,41 @@ Person ids are spot ids and stay; a save made earlier keeps its old names in its
 **Parties:** each player has their own reputation, saved on their own machine, and only the player being chased sees the chase; to the
 others the guard stays where they stood. Spectators have none.
 
+### Asking the way (`where.js`, `directions.js`, `asking.js`, `guide.js`, `ways.js`)
+
+Anybody in the city can be asked where something is: "Where can I find…?" in the reply list (a list within the list, `replies.js` `menu`), or any
+sentence spoken or typed that asks the way ("where is the nearest barber?", "how do I get to the Temple of Kalon?"). It needs no AI: `chat.js`
+`answerWay` takes such a sentence before the exchange does, when it names something `where.js` knows. Anything else is ordinary talk.
+
+- **What there is** (`where.js` `createPlaces(P)`): every trade, the taverns and family shops by the name on their sign, the markets, the seven
+  temples, restrooms, bathhouse, healer, inn, guardhouses, carriage stops, the ferry, wells, the great buildings, the schools and the quarters.
+  Names come from the signs and from what the journal's map may show, so nobody tells of anything hidden. A new kind of place is a row there.
+- **The way** (`ways.js`): over `P.lanes`, the points of the streets joined where streets meet, great roads counted shorter because they are easy to
+  find; then walked in half meters with `createWalk`'s own rule, round what stands in it, striking out a stretch that cannot be walked. It
+  keeps to the side of the great roads. The network is made the first time anybody asks (about a quarter of a second, in slices), an answer then
+  takes some 40 ms, and `asking.js` gives it 4 ms a frame.
+- **The words** (`directions.js`): of the three nearest as the crow flies, the one nearest on foot. The way becomes a few straight stretches; each
+  is told by the side it starts on, the compass, what stands at the corner (or paces, 0.8 m each) and the turn; at the end which side it is on and
+  what is next to it. After three turns, or over 1300 m, they tell the first part, where it lies and to ask again, and a carriage where one
+  calls near both ends. They point the way (`life.js` `show`), and the words stay up for a while when the player walks off.
+- **Who will not** (`asking.js` `wont`): somebody the player was rude to (their own feeling below 0), anybody when the city thinks badly of the
+  player (disliked or worse, or wanted; a guard already at level 1), the King's Guard on duty, and the **gruff** (`lines.js` `gruff`: about one
+  grown person in six, by their nature; never a tavern's host, a priest or a child). The last two help somebody they like, the gruff in as few words as
+  possible. Gruff people also greet gruffly and their persona says so.
+- **A street child leads there** (`guide.js`): "Take me somewhere, for a coin" on any of them. 2 setil up to 300 m, 3 up to 700 m, 5 up to 1500 m, and no
+  farther; half when they shake on it, half at the door. The child leaves its pack (`urchins.js` `hire`), runs ahead at the player's pace, waits,
+  calls, says a word about what they pass, and holds out a hand at the end: use pays. Walk off without paying and it is shouted down the
+  street: a `lie` deed, seen by whoever is near. Lose them on the way and they go home with the first half. Friends in a party see the child stay
+  with its pack.
+
+`node tools/aritor_directions_test.mjs` asks for everything, walks the ways and follows a child there.
+
+### Curses and sayings (`oaths.js`)
+
+What people of Ari say in the books when something falls on their foot, laid over the hellos, remarks, reactions and everyday lines
+(`lay(table,more)`), about one line in three. "Stones!" and "Kalon's fire!" are anybody's (children keep to "Stones!"), "mucking" is rough company's, and
+priests say "Praise Gado" and never curse. Personas are told how they swear, so the AI does too. Only what the books say goes in here.
+
 ### Open talk (`chat.js`, `talk.js`, `everyday.js`)
 
 Everybody can be talked with, through `src/conversation.js` (`docs/conversations.md`).
@@ -776,7 +816,8 @@ Everybody can be talked with, through `src/conversation.js` (`docs/conversations
   and it goes in the journal. When nobody will talk (hated, or an enemy of the state), whoever was spoken to says so. Children are captions only.
 - **The talk button** (`replies.js`): they greet (the first time with their name and role; someone talked with on an earlier visit greets from
   what they remember) and a reply list opens low on the screen: three replies (`docs/conversations.md`), then the topics that still have
-  something behind them ("Heard any news?": a story first, then the town's talk; "Tell me about yourself"; "Who do you know around here?"),
+  something behind them ("Heard any news?": a story first, then the town's talk; "Tell me about yourself"; "Who do you know around here?") and
+  "Where can I find…?" (above),
   Speak, Say something… and Goodbye. The player keeps looking and walking: number keys, or arrows / d-pad and Use, or a tap; T types. Use picks a row only while the player is turned to whoever the list is open on; turned to anything else, it shuts the list and does that. It
   shuts on Goodbye, Q / B (Esc too when the page gets it: with the mouse captured it pauses instead), walking off, a press toward something else, a chase or taking flight. The panel shows their latest line, so it
   is not captioned too; others chiming in are. Nobody who refuses to talk gets a list. Remarks in passing wait while anybody is talking.
@@ -786,7 +827,7 @@ Everybody can be talked with, through `src/conversation.js` (`docs/conversations
 `node tools/aritor_talk_test.mjs` checks the personas and a talk headless.
 
 `life.js` gives this `near(x,z,r)` (with `person` and `yaw`), `borrow(id)` / `giveBack()` (a guard taken out of the drawing and given back),
-`attend(id,x,z,seconds)` (turn to whoever is talking) and `personOf`. `node tools/aritor_society_test.mjs` lives a visit headless.
+`attend(id,x,z,seconds)` (turn to whoever is talking), `show(id,x,z,seconds)` (point somewhere) and `personOf`. `node tools/aritor_society_test.mjs` lives a visit headless.
 
 ## Jobs (`src/aritor/jobs/`)
 Work for a visitor, apart from the desert market's quests (nothing calls `useQuests`; of the desert crawler only the gear is shared, see
