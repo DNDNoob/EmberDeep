@@ -3,6 +3,7 @@
 // sees the others as the people they made of themselves.
 import {aritorRoom,warmCity,validStep} from '../aritor/room.js';
 import {validDragon} from '../aritor/dragon-ride.js';
+import {validMount} from '../aritor/mounts/kinds.js';
 import {validTime} from '../aritor/clock.js';
 import {validAboard} from '../aritor/ferry-ride.js';
 
@@ -90,6 +91,8 @@ export default {
     else if(m.kind==='quest'){if(!d||!Array.isArray(d.c)||d.c.length!==6||JSON.stringify(d).length>200)return}
     // who sits where, and who rides which ferry and where on its deck (sit.js, ferry-ride.js): passed on, not kept, as each is told again and again
     else if(m.kind==='seat'){if(d!==null&&(!d||!Number.isFinite(d.x)||!Number.isFinite(d.z)||d.fb!==undefined&&!(Array.isArray(d.fb)&&d.fb.length===2&&d.fb.every(Number.isInteger))))return}
+    // whose mount is where, and who is in the saddle (src/aritor/mounts/): passed on, not kept, as it is told again and again
+    else if(m.kind==='mount'){if(!validMount(d))return}
     // who is at work at a bench (src/aritor/craft/): passed on, not kept
     else if(m.kind==='work'){if(d!==null&&d?.act!=='hammer'&&d?.act!=='mend')return}
     else if(m.kind==='aboard'){if(d!==null&&!validAboard(d))return}
@@ -99,7 +102,7 @@ export default {
   },
   mobs:['aritor-tidewalker','aritor-padayipm','aritor-basodor','aritor-bruskav','aritor-jecooth','aritor-horse',
     'aritor-skotter','aritor-goat','aritor-dog','aritor-cat','aritor-pig','aritor-donkey','aritor-deer','aritor-rabbit','aritor-dragon','aritor-flomgogem','aritor-treeosk','aritor-vinebug','aritor-skizat','aritor-panther'],
-  achievements:[{id:'aritorRing',title:"Gado's Thoroughfare",desc:'Walk the whole ring road around Aritor in one visit'},
+  achievements:[{id:'aritorRider',title:'Four legs, or two',desc:'Ride a mount of your own in Aritor'},{id:'aritorRing',title:"Gado's Thoroughfare",desc:'Walk the whole ring road around Aritor in one visit'},
     {id:'aritorTideWalk',title:"The tide that shouldn't grow",desc:'Hear a scholar out at the edge of the lake'},
     {id:'aritorKirodon',title:'Black ring',desc:'Fight in a Kirodon'},{id:'aritorStanding',title:'One of forty-eight',desc:'Be on your feet when the last horn of a Kirodon sounds'},
     {id:'aritorVreh',title:'An example of what not to do',desc:"Fight in the Battle of Vreh's Valley"},{id:'aritorStampede',title:'Hold the yacaks',desc:'Be on the back of something fast when the last horn sounds'},

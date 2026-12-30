@@ -3,7 +3,7 @@
 import {ACTIONS,PAD,held,padHeld,controlLabel} from './input.js';
 
 // list: a reply list is open (src/talk-list.js): up and down pick a row, so the d-pad does not crouch or ride meanwhile
-export function roomActions(keys,buttons,{mode,list=false,mouse=false,touchPress=false,touchJump=false,touchCrouch=false,keyboardSprint=!!(keys.ShiftLeft||keys.ShiftRight)}){
+export function roomActions(keys,buttons,{mode,list=false,mouse=false,touchPress=false,touchJump=false,touchCrouch=false,touchMount=false,keyboardSprint=!!(keys.ShiftLeft||keys.ShiftRight)}){
   const action=name=>held(name,keys)||padHeld(name,buttons);
   const free=list?Array.from(buttons,(v,i)=>i===PAD.UP||i===PAD.DOWN?false:v):buttons,move=name=>held(name,keys)||padHeld(name,free);
   const table=mode==='table',choice=mode==='choice';
@@ -19,6 +19,7 @@ export function roomActions(keys,buttons,{mode,list=false,mouse=false,touchPress
     navLeft:(table||choice)&&action('navLeft'),navRight:(table||choice)&&action('navRight'),
     sprint:!!(keyboardSprint||padHeld('sprintHold',buttons)||padHeld('sprintLatch',buttons)),
     ride:move('shipRide')||move('ride'),
+    mount:!table&&!choice&&(move('mount')||touchMount),   // call one's own mount (src/aritor/mounts/)
     fly:!table&&!choice&&action('fly'),   // temporary: src/aritor/fly.js
   };
 }
