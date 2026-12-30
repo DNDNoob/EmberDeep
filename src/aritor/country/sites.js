@@ -44,7 +44,7 @@ function barnWalls(S,x,z,yaw,w,d,h){const c=Math.cos(yaw),s=Math.sin(yaw),q=(lx,
 /* ---------- an estate: a great house on its court, wings, a garden behind, stables and an orchard to the sides ---------- */
 export function layEstate({o,add,rand,heightAt}){
   const S=tools({o,add,rand,heightAt,y:o.y}),{ra}=S,style=[['villa',5],['noble',2],['villa',5],['common',1]][rand()*4|0],flip=rand()<.5?-1:1;
-  o.style=style[0];
+  o.style=style[0];o.flip=flip;
   const W=ra(24,30),D=ra(14,16.5),floors=rand()<.45?3:2;
   S.lot(0,4,W,D,0,floors,style[1],style[0]);
   const wing=ra(15,19),wx=W/2+6.4;for(const s of [-1,1])S.lot(s*wx,-13,wing,9,s<0?-Math.PI/2:Math.PI/2,Math.max(2,floors-1),style[1],style[0]);
@@ -80,7 +80,7 @@ export function layEstate({o,add,rand,heightAt}){
 /* ---------- a farm: the house, a barn one can walk into, stacks, a pen, a kitchen garden ---------- */
 export function layFarm({o,add,rand,heightAt}){
   const S=tools({o,add,rand,heightAt,y:o.y}),{ra}=S,f=rand()<.5?-1:1,look=[['south',5],['south',0],['common',1],['villa',5],['south',1]][rand()*5|0];
-  const w=ra(9.4,12.6),d=ra(7.8,9.2);S.lot(-f*13,-5,w,d,ra(-.06,.06),2,look[1],look[0]);
+  o.f=f;const w=ra(9.4,12.6),d=ra(7.8,9.2);S.lot(-f*13,-5,w,d,ra(-.06,.06),2,look[1],look[0]);
   const bw=ra(9.6,11.4),bd=ra(14,18),yaw=f*Math.PI/2,bx=f*18,bz=5;S.work('barn',bx,bz,yaw,bw,bd,4.4);barnWalls(S,bx,bz,yaw,bw,bd,7);
   S.yard(f*2,-6,30,34,{pave:100,soft:9});S.yard(0,-24,7,12,{pave:100,soft:5});
   if(rand()<.62){S.work('shed',f*23,-15,f*Math.PI/2,6.4,4.6,2.8);S.box(f*23,-15,6.4,4.6,3,f*Math.PI/2)}

@@ -27,7 +27,7 @@ import {LIGHT,NOISE,BODY_DEFS} from '../island/light.js';
 import {WORLD,PALETTE} from './config.js';
 import {signCanvas} from './signs.js';
 import {FUR_GLSL} from '../lib/glsl.js';
-import {COAT_GLSL} from '../assets/aritor-beasts.js';
+import {COAT_GLSL,PELT_GLSL} from '../assets/aritor-beasts.js';
 import {paintGlass,paintMurals,paneRect,PANES,PANE_MEAN,paneTint} from './sacred.js';
 
 export const FLOOR=3.3;
@@ -99,11 +99,12 @@ in vec4 iA,iB;in float iC;in vec4 aRig;uniform highp sampler2D uAnim;uniform flo
 // (aRig: part, variant, and for a soft skin its other bone and the share of the first; without them that is 0, 1)
 vec4 animRow(float frame,int k){vec4 a=texelFetch(uAnim,ivec2(int(aRig.x+0.5)*3+k,int(frame)),0);return aRig.w>0.999?a:mix(texelFetch(uAnim,ivec2(int(aRig.z+0.5)*3+k,int(frame)),0),a,aRig.w);}
 ${COAT_GLSL}
+${PELT_GLSL}
 #endif
 ${WIND}
 void main(){
   vec4 q=vec4(position,1.0);vec3 n=normal;float seed=mt.z;
-  if(mt.x>14.5&&mt.y<0.0){float sh=uShutter;   // the lanterns' pull-down shades
+  if(mt.x>14.5&&mt.x<18.5&&mt.y<0.0){float sh=uShutter;   // the lanterns' pull-down shades (not the beasts' hides)
 #if INST==2
     for(int i=0;i<6;i++)if(abs(iA.x-uDown[i].x)+abs(iA.z-uDown[i].y)<0.5)sh=max(sh,uDown[i].z);   // the ones a lamplighter has yet to lift
 #endif
@@ -119,11 +120,12 @@ void main(){
   // (iC: the tint, and in whole 512ths how the ground rises behind)
   q.y+=q.z*floor(iC)/512.0;
   float c=cos(iA.w),s=sin(iA.w);q.xyz*=iB.w;q.xz=vec2(c*q.x+s*q.z,c*q.z-s*q.x);n.xz=vec2(c*n.x+s*n.z,c*n.z-s*n.x);q.xyz+=iA.xyz;
-  if(int(mt.x+0.5)==19)c0=abs(mt.y)>1.5?beastCoat(c0,iC):c0*mix(vec3(0.70,0.68,0.70),vec3(1.22,1.14,1.02),fract(iC*5.17));
+  if(int(mt.x+0.5)==19)c0=abs(mt.y)>2.5?beastPelt(c0,iC):abs(mt.y)>1.5?beastCoat(c0,iC):c0*mix(vec3(0.70,0.68,0.70),vec3(1.22,1.14,1.02),fract(iC*5.17));
   // cloth takes a dye of its own; a far batch holds every kind of person and each one shows only its own
   if(int(mt.x+0.5)==6&&mt.y>-0.001)c0*=0.72+0.56*fract(iC*vec3(7.31,13.7,23.9));
   // each person's own skin and hair (mt.y 1 and 2)
-  if(int(mt.x+0.5)==14&&mt.y>0.5)c0*=mt.y<1.5?mix(vec3(1.10,1.07,1.05),vec3(0.68,0.62,0.58),fract(iC*31.7)):mix(vec3(1.25,1.2,1.15),vec3(0.5,0.48,0.5),fract(iC*47.3));
+  if(int(mt.x+0.5)==14&&mt.y>2.5)c0=beastPelt(c0,iC);
+  else if(int(mt.x+0.5)==14&&mt.y>0.5)c0*=mt.y<1.5?mix(vec3(1.10,1.07,1.05),vec3(0.68,0.62,0.58),fract(iC*31.7)):mix(vec3(1.25,1.2,1.15),vec3(0.5,0.48,0.5),fract(iC*47.3));
   if(abs(floor(iB.x/uClips)-aRig.y)>0.5)q=vec4(0.0,-1.0e5,0.0,1.0);}
 #elif INST==2
   {float c=cos(iB.x),s=sin(iB.x);q.xyz*=iA.w;q.xz=vec2(c*q.x+s*q.z,c*q.z-s*q.x);n.xz=vec2(c*n.x+s*n.z,c*n.z-s*n.x);q.xyz+=iA.xyz;seed=fract(seed+iB.y);}

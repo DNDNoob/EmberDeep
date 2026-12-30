@@ -55,6 +55,18 @@ export const ROOM_MOBS={
   'aritor-bruskav':{name:'Bruskav',room:'aritor'},
   'aritor-jecooth':{name:'Jecooth',room:'aritor'},
   'aritor-horse':{name:'Koshan Horse',room:'aritor'},
+  'aritor-skotter':{name:'Skotter',room:'aritor'},
+  'aritor-goat':{name:'Setil Goat',room:'aritor'},
+  'aritor-dog':{name:'City Dog',room:'aritor'},
+  'aritor-cat':{name:'City Cat',room:'aritor'},
+  'aritor-pig':{name:'Farm Pig',room:'aritor'},
+  'aritor-donkey':{name:'Donkey',room:'aritor'},
+  'aritor-deer':{name:'Koshan Deer',room:'aritor'},
+  'aritor-rabbit':{name:'Meadow Rabbit',room:'aritor'},
+  'aritor-dragon':{name:'Wild Dragon',room:'aritor'},
+  'aritor-flomgogem':{name:'Flomgogem',room:'aritor'},
+  'aritor-treeosk':{name:'Tree Osk',room:'aritor'},
+  'aritor-vinebug':{name:'Vine Bug',room:'aritor'},
 };
 
 // Same cone the maze uses: in front of the look direction and within maxDist.

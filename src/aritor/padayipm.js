@@ -18,7 +18,8 @@ const T0=TAU/11,C0=TAU/8;
 export const PADY_CLIPS=[['sit',48,k=>k*0.3,0,'sit',6],['glide',16,k=>k*TAU/7/16,1,'glide'],['walk',16,k=>k/16*T0,1,'walk'],['run',16,k=>k/16,1,'run'],['climb',16,k=>k/16*C0,1,'climb'],['down',16,k=>k/16*C0,1,'down'],
   ['cling',32,k=>k*0.2,0,'climb',6],['clingdown',32,k=>k*0.2,0,'down',6],['groom',48,k=>k*0.1,0,'groom',6],['eat',32,k=>k*0.1,0,'eat',5],['hang',40,k=>k*0.12,0,'hang',6],['squab',32,k=>k*0.08,0,'squab',5],['snatch',12,k=>k/11,0,'snatch'],['leap',8,k=>k/7,0,'leap']];
 const RATE={sit:3.33,glide:18,cling:5,clingdown:5,groom:10,eat:10,hang:8.33,squab:12.5},N=Object.fromEntries(PADY_CLIPS.map(c=>[c[0],c[1]]));
-const FOOD=/^(food|veg|fish)$/,REACH=60,TRUNK={oak:[0.70,4.2,()=>[0.05,0]],poplar:[0.33,2.5,y=>[0.012*y,0]],broad:[0.26,2.9,y=>[0.03*y,0.045*y*Math.max(0,y-0.4)*0.9]]};
+const FOOD=/^(food|veg|fish)$/,REACH=60;
+export const TRUNK={oak:[0.70,4.2,()=>[0.05,0]],poplar:[0.33,2.5,y=>[0.012*y,0]],broad:[0.26,2.9,y=>[0.03*y,0.045*y*Math.max(0,y-0.4)*0.9]]};
 
 export function createPadayipm({P,ground,free,rand,inView,count=10,onTheft=()=>{}}){
   const ra=(a,b)=>a+(b-a)*rand();

@@ -363,7 +363,7 @@ ok(!jd(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab'
   const {SPECIES,speciesById}=await load('src/journal/nature-species.js'),{cleanNature,NATURE_KEY}=await load('src/journal/nature-data.js');
   const {ASSETS}=await load('src/assets/index.js');
   ok(new Set(SPECIES.map(s=>s.id)).size===SPECIES.length&&SPECIES.every(s=>s.name&&s.note&&ASSETS[s.asset]&&(s.kind==='plant'||s.kind==='animal')),'nature: every species has a note and a catalog model');
-  ok(!/agravosk|dragon|curio/i.test(JSON.stringify(SPECIES))&&!speciesById('nothing'),'nature: neither the dragon nor any curio is a species');
+  ok(!/agravosk|dragon|curio/i.test(JSON.stringify(SPECIES.filter(s=>s.id!=='dragon')))&&!speciesById('nothing'),'nature: neither the metal dragon nor any curio is a species');
   for(const bad of [null,7,'x',[],{},{v:2,seen:{pine:{}}},{v:1},{v:1,seen:[1]},{v:1,seen:'pine'}])ok(!Object.keys(cleanNature(bad).seen).length,'nature save: '+JSON.stringify(bad));
   const dirty={v:1,seen:{pine:{where:'x\u0001'+'y'.repeat(400),at:'soon'},nothing:{where:'z',at:1},olive:'yes',fern:{}},extra:1},keptDirty=JSON.stringify(dirty),clean=cleanNature(dirty);
   ok(JSON.stringify(dirty)===keptDirty&&Object.keys(clean.seen).join()==='pine,fern'&&clean.seen.pine.where.length<=160&&!/\u0001/.test(clean.seen.pine.where)&&clean.seen.pine.at===0&&!('extra' in clean),'nature save: tidied without touching it: '+JSON.stringify(clean));
@@ -409,7 +409,7 @@ ok(!jd(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab'
   {let out=null;const early=F.createNature({P:{...P,...world},trees:{records:[0,0,9,1,99,0],under:[]},green:{placed:k=>k==='rose'?[[0,0,5,1,0,0,1,0]]:undefined},life:{roofed:()=>false,lists:{padys:[],tides:[],beasts:[]}},places:{planting:[],beasts:[]},
     load:()=>null,save:v=>out=v,say:()=>{},snd:()=>{}});for(let i=0;i<20;i++)early.check(0.25,0,0,0,0,0,1);
     ok(speciesById('rose')?!!out?.seen.rose:!out,'finding: what has no row is not recorded')}
-  const secretName=/agravosk|dragon|aritea|guard|\bcourt\b|\bden\b|trail|poster|wanted/i;
+  const secretName=/agravosk|(?<!wild )dragon|metal|aritea|guard|\bcourt\b|\bden\b|trail|poster|wanted/i;
   ok(!secretName.test(SPECIES.map(s=>s.name+' '+s.note).join(' ')),'nature: no secret is named');
 }
 

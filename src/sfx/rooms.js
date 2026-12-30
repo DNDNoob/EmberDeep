@@ -39,6 +39,17 @@ export const ROOMS={
   // a shod horse: a sharper knock than the bruskav's, two beats close together at the trot
   aritorTrot:(p,o={})=>{const v=o.vol??1;for(const w of o.fast?[0,0.31]:[0,0.24]){p.noise(0.03,0.06*v,1150+Math.random()*350,3,w);p.tone(420+Math.random()*60,0.045,'triangle',0.016*v,w,-120)}},
   aritorChirp:(p,o={})=>{const v=o.vol??1,f=1900+Math.random()*700;for(let i=0;i<2+(Math.random()*3|0);i++)p.tone(f*(1+0.08*i),0.07,'triangle',0.028*v,i*0.1,500)},
+  // the animals of Setil (src/aritor/fauna/)
+  aritorBleat:(p,o={})=>{const v=o.vol??1,f=430+Math.random()*170;for(let i=0;i<5;i++)p.tone(f*(1-0.02*i),0.09,'sawtooth',0.016*v,i*0.075,i&1?-26:22)},
+  aritorGrunt:(p,o={})=>{const v=o.vol??1;for(let i=0;i<1+(Math.random()*3|0);i++){p.tone(105+Math.random()*30,0.10,'sawtooth',0.030*v,i*0.17,-28);p.noise(0.09,0.030*v,420,1.4,i*0.17)}},
+  aritorSnort:(p,o={})=>{const v=o.vol??1;p.noise(0.34,0.06*v,620+Math.random()*200,0.8);p.noise(0.22,0.03*v,1700,1.2,0.05)},
+  aritorBray:(p,o={})=>{const v=o.vol??1;for(let i=0;i<4;i++){p.tone(620-i*30,0.26,'sawtooth',0.018*v,i*0.62,-90);p.tone(240-i*12,0.30,'sawtooth',0.026*v,0.28+i*0.62,-50)}},
+  aritorBark:(p,o={})=>{const v=o.vol??1,f=330+Math.random()*110;for(let i=0;i<1+(Math.random()*3|0);i++){p.tone(f*1.2,0.10,'sawtooth',0.030*v,i*0.26,-f*0.5);p.noise(0.07,0.035*v,900,1.2,i*0.26)}},
+  // a flomgogem's or a tree osk's long call through the woods
+  aritorHowl:(p,o={})=>{const v=o.vol??1,f=190+Math.random()*40;p.tone(f,0.7,'triangle',0.045*v,0,90);p.tone(f*1.45,1.5,'triangle',0.050*v,0.6,-60);p.tone(f*2.9,1.3,'sine',0.010*v,0.65,-110)},
+  aritorFlutter:(p,o={})=>{const v=o.vol??1;for(let i=0;i<7;i++)p.noise(0.045,0.020*v,2600+Math.random()*1400,1.6,i*0.055)},
+  // a small wild dragon: a rising rasp and a click of the throat
+  aritorDragon:(p,o={})=>{const v=o.vol??1,f=560+Math.random()*180;p.tone(f,0.32,'sawtooth',0.022*v,0,260);p.tone(f*1.6,0.42,'triangle',0.020*v,0.22,-320);p.noise(0.5,0.030*v,1900,1.1,0.08);for(let i=0;i<3;i++)p.noise(0.02,0.030*v,1300,3,0.62+i*0.07)},
   monolithVoice:({tone},{pitch,formant,upper,pan})=>{tone(pitch,.23,'triangle',.074,0,-16,pan);tone(formant,.15,'sine',.025,.018,-formant*.28,pan);tone(upper,.17,'sine',.013,.028,-upper*.13,pan)},
   neonCutout:({noise,tone},{astro})=>{noise(0.08,0.25,1800,1.5);tone(astro?140:520,0.12,astro?'sawtooth':'triangle',0.07,0,astro?-60:200)},
   theaterCry:({tone},{i})=>{tone(360+i*30,0.9,'sawtooth',0.07,i*0.05,-120);tone(420+i*25,0.7,'triangle',0.08,0.5+i*0.06,-100)},
