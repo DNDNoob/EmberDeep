@@ -101,6 +101,7 @@ export default {
     {id:'aritorTideWalk',title:"The tide that shouldn't grow",desc:'Hear a scholar out at the edge of the lake'},
     {id:'aritorKirodon',title:'Black ring',desc:'Fight in a Kirodon'},{id:'aritorStanding',title:'One of forty-eight',desc:'Be on your feet when the last horn of a Kirodon sounds'},
     {id:'aritorVreh',title:'An example of what not to do',desc:"Fight in the Battle of Vreh's Valley"},{id:'aritorStampede',title:'Hold the yacaks',desc:'Be on the back of something fast when the last horn sounds'},
+    {id:'aritorStill',title:'Written down as dead',desc:'Get somebody out of the Barbitseum alive who was not meant to leave it'},{id:'aritorOverheard',title:'Nobody is to know',desc:'Be in earshot of a secret outside the Barbitseum'},{id:'aritorEclipse',title:'First light',desc:'Fight in the Fourth Battle'},
     {id:'aritorTega',title:'The black cloth',desc:'Sign on with the Tega School'},{id:'aritorLesson',title:'Swinging begins with standing',desc:'Take a sword lesson at dawn'},
     {id:'aritorKeda',title:'A poor excuse for a warrior',desc:'Be in the courtyard when Teg trains the new boy'},{id:'aritorSpar',title:'Wood only',desc:'Win a bout in the sparring ring'},{id:'aritorYard',title:'First in the yard',desc:'Beat everybody there is to beat at the Tega School'}],
   build:c=>aritorRoom({group:c.group,scene:c.scene,cam:c.cam,renderer:c.renderer,o:c.o,A:c.A,finish:c.finish,onClear:c.onClear}),

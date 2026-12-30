@@ -74,15 +74,16 @@ export function createThings({arena,materials,light,scene,quality='high'}){
     stretcher(i,q){const o=litters[i];o.visible=!!q;if(q){o.position.set(q.x,q.y,q.z);o.rotation.y=q.yaw}},
     arm(name){if(name===heldName)return;heldName=name;if(held)turnG.remove(held);held=null;if(!name)return;let q=arms.get(name);if(!q){const g=armModel(name);own.push(g);q=new THREE.Mesh(g,armMat);arms.set(name,q)}turnG.add(held=q);if(ARMS[name]?.shield&&!plate){const g=armModel('roundshield');g.rotateY(Math.PI);own.push(g);guard.add(plate=new THREE.Mesh(g,armMat))}},
     // in front of the camera: swing 0..1 through a blow (or -1), block 0..1, walk a stride
-    hold(cam,{on,swing=-1,block=0,walk=0,t=0}){hand.visible=!!on&&!!held;guard.visible=hand.visible&&!!ARMS[heldName]?.shield;if(!hand.visible)return;const staff=ARMS[heldName]?.style==='staff',b=ss(0,1,block);
+    hold(cam,{on,swing=-1,block=0,walk=0,t=0}){hand.visible=!!on&&!!held;guard.visible=hand.visible&&!!ARMS[heldName]?.shield;if(!hand.visible)return;const bow=ARMS[heldName]?.style==='bow',staff=ARMS[heldName]?.style==='staff',b=ss(0,1,block);
       let x=0.27,y=-0.30,z=-0.50,pitch=0.95,yaw=0.12,roll=-0.12;y+=Math.sin(t*1.7)*0.006+Math.abs(Math.sin(walk))*0.018;x+=Math.cos(walk)*0.010;
-      if(staff){pitch=0.22;yaw=0.06;y=-0.32;if(swing>=0){const back=ss(0,0.3,swing)*(1-ss(0.3,0.5,swing)),out=ss(0.3,0.5,swing)*(1-ss(0.6,1,swing));z+=back*0.22-out*0.62;pitch-=out*0.12;x-=out*0.10}}
+      if(bow){x=-0.20;y=-0.13+Math.sin(t*1.7)*0.005+Math.abs(Math.sin(walk))*0.014;z=-0.62;pitch=0;yaw=0;roll=0.30;if(swing>=0){const draw=ss(0,0.40,swing)*(1-ss(0.42,0.48,swing)),up=ss(0,0.2,swing)*(1-ss(0.7,1,swing));x+=0.06*up;y+=0.06*up;z-=0.03*draw-0.05*ss(0.42,0.5,swing)*(1-ss(0.5,0.75,swing));roll-=0.22*up}}
+      else if(staff){pitch=0.22;yaw=0.06;y=-0.32;if(swing>=0){const back=ss(0,0.3,swing)*(1-ss(0.3,0.5,swing)),out=ss(0.3,0.5,swing)*(1-ss(0.6,1,swing));z+=back*0.22-out*0.62;pitch-=out*0.12;x-=out*0.10}}
       else if(swing>=0){const back=ss(0,0.32,swing)*(1-ss(0.32,0.46,swing)),cut=ss(0.32,0.54,swing)*(1-ss(0.68,1,swing));pitch+=back*0.75-cut*1.35;yaw+=back*-0.35+cut*0.75;roll+=back*-0.25+cut*0.75;x+=back*0.08-cut*0.34;y+=back*0.16-cut*0.02;z-=cut*0.22}
-      x+=(0.02-x)*b*0.8;y+=(-0.17-y)*b;z+=(-0.46-z)*b;pitch+=(0.42-pitch)*b;yaw+=((staff?1.35:1.12)-yaw)*b;roll+=(0-roll)*b;
+      x+=(0.02-x)*b*0.8;y+=(-0.17-y)*b;z+=(-0.46-z)*b;pitch+=(0.42-pitch)*b;yaw+=((bow?0.5:staff?1.35:1.12)-yaw)*b;roll+=(0-roll)*b;
       P.set(x,y,z).applyQuaternion(cam.quaternion);hand.position.copy(cam.position).add(P);hand.quaternion.copy(cam.quaternion).multiply(Q.setFromEuler(E.set(0,Math.PI,0)));turnG.rotation.set(-pitch,-yaw,-roll,'YXZ');
       if(guard.visible){const out=swing>=0?ss(0.25,0.5,swing)*(1-ss(0.6,1,swing)):0;P.set(-0.44+0.34*b-0.06*out,-0.50+0.28*b-0.05*out+Math.abs(Math.sin(walk))*0.014+Math.sin(t*1.7+1)*0.005,-0.62+0.02*b).applyQuaternion(cam.quaternion);guard.position.copy(cam.position).add(P);guard.quaternion.copy(cam.quaternion).multiply(Q.setFromEuler(E.set(0.10-0.08*b,0.34-0.30*b+0.3*out,0.10,'YXZ')));guard.updateMatrixWorld(true)}
       // (the arm runs back to an elbow that stays where it is, below the eye)
-      P.set(x-0.40,-0.66-y,z-0.16);fist.quaternion.setFromUnitVectors(S.set(0,0,-1),P.normalize());
+      P.set(bow?x+0.62:x-0.40,-0.66-y,z-0.16);fist.quaternion.setFromUnitVectors(S.set(0,0,-1),P.normalize());
       hand.updateMatrixWorld(true)},
     update(dt,eye){
       const d=Math.hypot(eye.x-A.x,eye.z-A.z),up=eye.y-A.y>12;group.visible=d<(up?900:170);if(!group.visible)return;

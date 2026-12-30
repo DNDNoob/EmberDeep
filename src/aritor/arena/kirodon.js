@@ -25,11 +25,13 @@ const MOVES={sword:Object.keys(STYLES.sword.moves),staff:Object.keys(STYLES.staf
 // the book's own five, where they stand and what they are like. hold: they do not go down while the story needs them
 export const NAMED={ezonai:{arm:'sword',parry:0.80,str:1.0,hp:1.25,shy:true,hold:true},barna:{arm:'battlespear',parry:0.86,str:1.1,hp:1.5,hold:true},teg:{arm:'warhammer',parry:0.7,str:1.7,hp:2,hold:true,brute:true},vandian:{arm:'sword',parry:0.8,str:1.1,hp:1.3,hold:true},rystaff:{arm:'rystaff',parry:0.75,str:1.2,hp:1.6,hold:true,brute:true}};
 
-export function createKirodon({seed=1,story=false,crawlers=[]}={}){
+// cast: the book's own people are in it, but not its tale. left: how many it stops at; floor(x,z): the ground, where something is built on it;
+// spare(): nobody else is to go down just now; think(f,dt): somebody else's idea of what one of them does now (true: that is all he does); mark: whether the tower names cowards (eclipse.js)
+export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=floorAt,think=null,spare=null,mark=true,crawlers=[]}={}){
   const R=mulberry32(seed*2654435+17),ra=(a,b)=>a+(b-a)*R(),F=[],K={F,seed,story,t:-(FILE_IN+CEREMONY),standing:TOTAL,mark:-1,over:null,ev:[],points:{},horns:0,cries:0,tale:0,taleAt:0};
   /* ---------- who stands where ---------- */
   const tega=CIRCLES.filter(c=>c.school===TEGA).map(c=>c.i),named=new Map(),taken=new Set();
-  if(story){
+  if(cast){
     // Ezonai's stone is the Tega one nearest a hill; the others of the story a few places off, the crawlers beside him
     const hillOf=i=>{const c=CIRCLES[i],x=Math.cos(c.a)*c.r,z=Math.sin(c.a)*c.r;return Math.min(...HILLS.map(h=>Math.hypot(h.fx-x,h.fz-z)))};
     const e=[...tega].sort((a,b)=>hillOf(a)-hillOf(b))[0],by=[...tega].sort((a,b)=>Math.abs(near(CIRCLES[a].a,CIRCLES[e].a))-Math.abs(near(CIRCLES[b].a,CIRCLES[e].a)));
@@ -37,7 +39,7 @@ export function createKirodon({seed=1,story=false,crawlers=[]}={}){
     const other=CIRCLES.filter(c=>c.school!==TEGA).sort((a,b)=>Math.abs(near(a.a,CIRCLES[e].a))-Math.abs(near(b.a,CIRCLES[e].a)));named.set(other[9].i,'rystaff');
     K.home=e;
   }
-  const free=tega.filter(i=>!named.has(i));if(story)free.sort((a,b)=>Math.abs(near(CIRCLES[a].a,CIRCLES[K.home].a))-Math.abs(near(CIRCLES[b].a,CIRCLES[K.home].a)));
+  const free=tega.filter(i=>!named.has(i));if(cast)free.sort((a,b)=>Math.abs(near(CIRCLES[a].a,CIRCLES[K.home].a))-Math.abs(near(CIRCLES[b].a,CIRCLES[K.home].a)));
   crawlers.slice(0,8).forEach((id,n)=>{taken.add(free[n*2]);named.set(free[n*2],{hero:id})});
   const order=[0,0,0,0,0];
   for(const c of CIRCLES){
@@ -53,7 +55,7 @@ export function createKirodon({seed=1,story=false,crawlers=[]}={}){
   const say=(f,key)=>f&&K.ev.push(['say',f.i,key]),who=name=>F.find(f=>f.name===name),up=f=>f&&f.state!=='down'&&f.state!=='safe';
   K.heroes=()=>F.filter(f=>f.hero!==null);K.hero=id=>F.find(f=>f.hero===id)||null;K.who=who;K.up=up;
 
-  const {go,held,turn,dist,toward,sameLevel}=createSteps({F,up,free:f=>f.state==='file'});
+  const {go,held,turn,dist,toward,sameLevel}=createSteps({F,up,free:f=>f.state==='file',floor});
 
   /* ---------- the fighting ---------- */
   const start=(f,mv,late=0)=>{f.mv=mv;f.mt=late;f.bx=f.x;f.bz=f.z;f.ba=f.a};
@@ -80,7 +82,7 @@ export function createKirodon({seed=1,story=false,crawlers=[]}={}){
   }
   function hurt(g,f,n){
     f.hits++;f.idle=0;if(g.hero===null)g.idle=0;g.by=f.i;let hp=g.hp-n;
-    if(g.hold)hp=Math.max(g.max*0.22,hp);else if(K.tale>0&&K.tale<6&&K.standing<=LEFT+1&&g.hero===null)hp=Math.max(4,hp);
+    if(g.hold)hp=Math.max(g.max*0.22,hp);else if(K.tale>0&&K.tale<6&&K.standing<=left+1&&g.hero===null||g.hero===null&&spare?.())hp=Math.max(4,hp);
     g.hp=hp;if(hp<=0)down(g,f);
   }
   function down(g,f){
@@ -89,6 +91,7 @@ export function createKirodon({seed=1,story=false,crawlers=[]}={}){
     K.ev.push(['down',g.i,f?f.i:-1,pts]);if(g.i===K.mark){K.mark=-1}
   }
   function fight(f,dt){
+    if(think&&!f.mv&&think(f,dt))return;
     if(f.rush){const r=Math.hypot(f.x,f.z);let close=r<=f.rush||K.t>7;for(const g of F)if(g!==f&&up(g)&&g.school!==f.school&&dist(f,g)<3.2){close=true;break}if(close)f.rush=0;else{f.state='move';go(f,f.x*0.2,f.z*0.2,3.9,dt);return}}
     const g=f.foe>=0?F[f.foe]:null;f.look-=dt;f.cool-=dt;f.idle+=dt;
     if(f.mv){
@@ -125,6 +128,7 @@ export function createKirodon({seed=1,story=false,crawlers=[]}={}){
 
   /* ---------- the tower ---------- */
   function tower(dt){
+    if(!mark)return;
     if(K.mark>=0){const f=F[K.mark];K.since+=dt;if(!up(f))K.mark=-1;else if(!(story&&f.name==='ezonai')&&(f.hits-K.markHits>=3||K.since>45)){K.ev.push(['clear',f.i]);K.mark=-1;for(const i of K.after||[])if(F[i].want===f.i)F[i].want=undefined;f.idle=0}return}
     if(K.t<18||K.standing<LEFT+6||(K.next??0)>K.t)return;
     let best=story&&K.tale<2?26:21,who=null;for(const f of F)if(up(f)&&f.idle>best&&!f.hold){best=f.idle;who=f}
@@ -172,11 +176,12 @@ export function createKirodon({seed=1,story=false,crawlers=[]}={}){
     if(K.over!==null){for(const f of F)if(up(f)&&f.hero===null){f.v=0;if(f.mv){f.mt+=dt;if(f.mt>=STYLES[f.style].moves[f.mv].dur)f.mv=null}else f.state='salute'}return}
     for(const f of F){if(!up(f))continue;if(f.hero!==null){f.idle+=dt;if(f.mv&&(f.mt+=dt)>STYLES[f.style].moves[f.mv].dur*0.8)f.mv=null;continue}fight(f,dt)}
     apart();tower(dt);tale(dt);
-    const cry=[75,60][K.cries];if(cry&&K.standing<=cry){K.cries++;K.ev.push(['cry',K.standing-LEFT])}
-    if(K.standing<=LEFT&&!(story&&K.tale<6)||t>420){K.over=t;K.mark=-1;K.ev.push(['horn',4]);for(const f of F)f.hitting=-1}
+    const cry=[75,60][K.cries];if(cry&&mark&&K.standing<=cry){K.cries++;K.ev.push(['cry',K.standing-LEFT])}
+    if(K.standing<=left&&!(story&&K.tale<6)||t>420){K.over=t;K.mark=-1;K.ev.push(['horn',4]);for(const f of F)f.hitting=-1}
   };
   // bodies keep out of each other
   function apart(){for(let i=0;i<F.length;i++){const f=F[i];if(!up(f)||f.hero!==null)continue;for(let j=0;j<F.length;j++){const g=F[j];if(g===f||!up(g))continue;const dx=f.x-g.x,dz=f.z-g.z,q=dx*dx+dz*dz;if(q<0.64&&q>1e-6){const l=Math.sqrt(q),k=(0.8-l)*(g.hero!==null?0.8:0.4),h=held(f,f.x+dx/l*k,f.z+dz/l*k);f.x=h[0];f.z=h[1];f.bx+=dx/l*k;f.bz+=dz/l*k}}}}
+  K.fell=down;K.steps={go,held,turn,dist,toward,sameLevel};K.begin=start;
   K.place=(id,{x,z,a,guard=false,soak=1})=>{const f=K.hero(id);if(!f||!up(f))return;f.v=Math.hypot(x-f.x,z-f.z)>0.02?2:0;f.x=x;f.z=z;f.a=a;f.guard=guard;f.soak=soak;if(f.state==='file')f.state='wait'};
   // a crawler who is not on the sand (any more): one fewer, and nobody's point
   K.absent=id=>{const f=K.hero(id);if(!f||!up(f))return;f.state='safe';f.v=0;K.standing--;if(K.mark===f.i)K.mark=-1};

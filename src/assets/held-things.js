@@ -229,7 +229,7 @@ export const HELD={
 };
 export const HELD_NAMES=Object.keys(HELD);
 // a weapon as it is modeled, before a hand has turned it: the grip at the origin, z ahead, y up (a view of one's own, aritor/arena/things.js)
-export const armModel=name=>({sword:blade,scimitar:curved,axe,warhammer,battlespear,quarterstaff:shaft,rystaff,woodsword,longspear:()=>levelspear(1.75,0.75),roundshield}[name]||blade)();
+export const armModel=name=>({sword:blade,scimitar:curved,axe,warhammer,battlespear,quarterstaff:shaft,rystaff,woodsword,longspear:()=>levelspear(1.75,0.75),roundshield,bow}[name]||blade)();
 
 export function heldThing(name){
   const H=HELD[name];if(H?.make)return {at:y=>H.make(y),bone:H.bone,holds:H.at||[H.bone],lift:H.lift||0,act:H.act,t:0,with:H.with,along:H.along,worn:false,dispose(){}};
