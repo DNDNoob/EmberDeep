@@ -1184,7 +1184,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     S.can=makeCan(canQ);S.can.scale.setScalar(0.95);S.can.position.set(SX,SH+0.125,SZ);S.can.spin.rotation.y=Math.atan2(SX,SZ-0.1)+0.2;group.add(S.can);
     S.canC=[SX,SH+0.14,SZ];Object.defineProperty(S,'canAim',{get:()=>{const dx=SX-S.px,dy=S.canC[1]-S.eyeY,dz=SZ-S.pz;return{yaw:Math.atan2(dx,-dz),pitch:Math.asin(dy/Math.hypot(dx,dy,dz))}}});
     S.hand=new THREE.Group();S.hand.visible=false;group.add(S.hand);
-    {const h=handOn({pose:'cup',scale:1.3,at:[0,-0.01,0],dir:[0,1,0],along:[-0.75,0,0.5],length:0.5,me:o.avatarColors?.()}),m=lit(0xffffff,{rim:0.5,rc:[0.8,0.5,0.4],wrap:0.5,vc:1});h.traverse(q=>{if(q.isMesh)q.material=m});
+    {const h=handOn({pose:'cup',scale:1.6,at:[0,-0.03,0],dir:[0,1,0],along:[-0.75,0,0.5],length:0.5,me:o.avatarColors?.()}),m=lit(0xffffff,{rim:0.5,rc:[0.8,0.5,0.4],wrap:0.5,vc:1});h.traverse(q=>{if(q.isMesh)q.material=m});
       S.handCan=makeCan();S.handCan.add(h);S.handCan.position.set(0.2,-0.2,-0.58);S.hand.add(S.handCan)}
     S.hand.userData.cam=true;
     // lights
