@@ -232,7 +232,9 @@ await pg.keyboard.press('j');
 await stand([q.doorX,-q.hd-3.2],[q.doorX,-q.hd-9],-0.08,60);await pg.waitForTimeout(3000);await frames(60);
 assert.ok(await R(S=>S.ownBody),'seen from outside as the crawler');
 // (the crowd joins a person's meshes of one stuff into one draw, so the cloak may be drawn under the hat's name)
-const worn=await R(S=>{let n=0;S.world.W.scene.traverse(o=>{if(/^Wear/.test(o.name)&&o.visible)n+=o.geometry.attributes.position.count});return n});
+// (a body and its clothes are built and compiled in slices, by the clock: a slow machine needs a few more frames than a fast one)
+const wornNow=()=>R(S=>{let n=0;S.world.W.scene.traverse(o=>{if(/^Wear/.test(o.name)&&o.visible)n+=o.geometry.attributes.position.count});return n});
+let worn=0;for(let i=0;i<12&&!(worn=await wornNow());i++){await pg.waitForTimeout(400);await frames(15)}
 assert.ok(worn>500,'in the bought clothes: '+worn);
 await picture('5-outside-behind');
 // (the view after that: whatever the key gives next)

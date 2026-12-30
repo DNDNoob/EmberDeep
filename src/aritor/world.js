@@ -335,7 +335,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
 
   const invVP=new THREE.Matrix4(),VP=new THREE.Matrix4(),prev=new THREE.Matrix4(),jVP=new THREE.Matrix4(),jInv=new THREE.Matrix4(),prj=new THREE.Matrix4(),jit=new THREE.Vector2(),look=V(),eye=V();
   W.wind={v:U.uWindV.value,gust:0.5};
-  W.updaters=[];W.beforeShadow=[];W.beforeView=[];
+  W.updaters=[];W.beforeShadow=[];W.beforeView=[];W.glass=null;
   W.render=(cam,dt,width,height,target=null)=>{
     begin();const w=Math.max(8,Math.round(width*Q.scale)),h=Math.max(8,Math.round(height*Q.scale));const fresh=post.resize(w,h);
     W.time+=dt;W.frame++;const t=W.time;U.uTime.value=t;U.uFrame.value=W.frame;
@@ -357,6 +357,10 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
       renderer.setRenderTarget(light.target);renderer.clear(false,true,false);for(const f of W.beforeShadow)f(i,c,light);renderer.render(shadowScene,c);
     }
     light.target.scissorTest=false;
+    // a picture of the same moment from somewhere else, for whoever stands before a mirror that shows it (arena/gado.js): W.glass is
+    // {on,due,cam,target}; while it is on, people are gathered as for an eye out of doors (life.js)
+    if(W.glass?.on&&W.glass.due){const g=W.glass,c=g.cam;g.due=false;c.layers.mask=cam.layers.mask;c.updateMatrixWorld();sight(c);land.cull(frustum,eye.x,eye.z);fields.cull(frustum,eye.x,eye.z);
+      jInv.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse).invert();U.uCamPos.value.setFromMatrixPosition(c.matrixWorld);renderer.setRenderTarget(g.target);renderer.clear(true,true,false);sky.draw(g.target,jInv,U.uCamPos.value);renderer.setRenderTarget(g.target);renderer.render(scene,c);U.uCamPos.value.copy(eye)}
     // jitter the lens by part of a pixel; the temporal pass gathers the samples
     cam.projectionMatrix.elements[8]+=jit.x*2/w;cam.projectionMatrix.elements[9]+=jit.y*2/h;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     jVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);jInv.copy(jVP).invert();

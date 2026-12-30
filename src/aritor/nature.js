@@ -13,14 +13,14 @@ import {TREE,TREE_KINDS,toWorld} from './plan.js';
 
 export const DWELL=1,GAP=5,CHECK_RAYS=16;
 // the animals out on the island and about the city (fauna/): how high each is looked at and how big it is
-const WILD=[['bruskav',1.1,1.4],['horse',1.2,1.1],['skotter',1.2,1],['goat',.5,.5],['pig',.4,.5],['donkey',.8,.7],['deer',.8,.7],['rabbit',.12,.18],['dog',.4,.4],['cat',.2,.2],['dragon',.3,.6],['flomgogem',.3,.35],['treeosk',.3,.35],['vinebug',0,.08],['skizat',1.4,1.1]];
+const WILD=[['bruskav',1.1,1.4],['horse',1.2,1.1],['skotter',1.2,1],['goat',.5,.5],['pig',.4,.5],['donkey',.8,.7],['deer',.8,.7],['rabbit',.12,.18],['dog',.4,.4],['cat',.2,.2],['dragon',.3,.6],['flomgogem',.3,.35],['treeosk',.3,.35],['vinebug',0,.08],['skizat',1.4,1.1],['panther',1.0,1.1]];
 const AT=Object.fromEntries(SPECIES.map((s,i)=>[s.id,i]));
 // how far off each can be made out (m): a few for a flower, tens for a tree or a beast
 export const REACH={froughter:32,broadleaf:30,pine:35,cypress:30,olive:24,palm:45,skideram:45,trestocur:150,ordus:30,tomalt:40,ivy:14,
   poplar:45,spire:45,oak:45,box:7,rose:10,oleander:14,lavender:7,lilac:16,juniper:12,laurel:14,berry:10,broom:10,pampas:14,
   hibiscus:11,bougainvillea:12,fern:8,taro:10,reeds:10,wildflowers:6,'bed-daisies':7,'flower-spikes':7,waterlily:10,
   tidewalker:6,padayipm:20,bruskav:28,basodor:45,jecooth:11,horse:26,
-  skotter:32,goat:16,pig:16,donkey:22,deer:40,rabbit:11,dog:14,cat:9,dragon:45,flomgogem:20,treeosk:20,vinebug:6,skizat:26};
+  skotter:32,goat:16,pig:16,donkey:22,deer:40,rabbit:11,dog:14,cat:9,dragon:45,flomgogem:20,treeosk:20,vinebug:6,skizat:26,panther:40};
 // is a thing of this radius near enough, and roughly on screen? -> its distance, or -1. (fx,fy,fz) the way the player looks, unit length
 const WIDE=0.3,COS=Math.cos(WIDE),SIN=Math.sin(WIDE),LEAST=0.55;
 export function inSight(ex,ey,ez,fx,fy,fz,x,y,z,radius,reach){

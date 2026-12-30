@@ -7,7 +7,8 @@ import {storeQueries} from '../src/aritor/stores.js';
 import {layoutCivic} from '../src/aritor/civic/layout.js';
 import {createWalk} from '../src/aritor/walk.js';
 import {createLife} from '../src/aritor/life.js';
-import {createKirodon,TOTAL,LEFT,POINTS,FILE_IN,CEREMONY,hillAt} from '../src/aritor/arena/kirodon.js';
+import {createKirodon,TOTAL,LEFT,POINTS,FILE_IN,CEREMONY} from '../src/aritor/arena/kirodon.js';
+import {hillAt} from '../src/aritor/arena/steps.js';
 import {CIRCLES,HILLS,GATES,AISLES,MOUTHS,SAND,TOWER_R,TEGA,seatList} from '../src/aritor/arena/shape.js';
 import {createGames} from '../src/aritor/arena/games.js';
 import {createGear} from '../src/aritor/bag/gear.js';
@@ -42,7 +43,7 @@ const run=(o,play)=>{const K=createKirodon(o),log=[];for(let i=0;i<16000&&(K.ove
   const Q=createKirodon({seed:3,crawlers:['me','you']});Q.sheet('me',{hp:120,arm:'warhammer'});while(Q.t<1)Q.step(1/20);Q.ev.length=0;
   const g=Q.F.find(f=>f.school===0);const h=Q.hero('me');let blows=0;while(Q.up(g)&&blows<60){g.mv=null;g.x=20;g.z=2;h.x=18;h.z=2;Q.place('me',{x:18,z:2,a:0});Q.strike('me',{reach:2.5,dmg:26});blows++}
   assert.ok(blows>=2&&blows<20,'blows to fell one: '+blows);assert.equal(Q.points.me,1);const n=Q.standing;Q.absent('you');assert.equal(Q.standing,n-1);assert.equal(Q.F.reduce((s,f)=>s+f.got,0),Q.ev.filter(e=>e[0]==='down').reduce((s,e)=>s+e[3],0));
-  const hurtBy=guard=>{const q=createKirodon({seed:5,crawlers:['me']});q.sheet('me',{hp:1e6});while(q.t<40&&q.over===null){const f=q.F.filter(o=>q.up(o)&&o.hero===null&&o.school!==TEGA).sort((a,b)=>Math.hypot(a.x-34,a.z-3)-Math.hypot(b.x-34,b.z-3))[0];q.place('me',{x:34,z:3,a:Math.atan2(f.z-3,f.x-34),guard});q.step(1/20);q.ev.length=0}return 1e6-q.hero('me').hp};
+  const hurtBy=guard=>[5,6,7].reduce((n,seed)=>n+hurtIn(seed,guard),0),hurtIn=(seed,guard)=>{const q=createKirodon({seed,crawlers:['me']});q.sheet('me',{hp:1e6});while(q.t<40&&q.over===null){const f=q.F.filter(o=>q.up(o)&&o.hero===null&&o.school!==TEGA).sort((a,b)=>Math.hypot(a.x-34,a.z-3)-Math.hypot(b.x-34,b.z-3))[0];q.place('me',{x:34,z:3,a:Math.atan2(f.z-3,f.x-34),guard});q.step(1/20);q.ev.length=0}return 1e6-q.hero('me').hp};
   const [bare,behind]=[hurtBy(false),hurtBy(true)];assert.ok(bare>20&&behind<bare*0.6,`a raised guard helps: ${bare.toFixed(0)} against ${behind.toFixed(0)}`);
   // sent and unpacked, it is the same fight
   const T=createKirodon({seed:3,crawlers:['me','you']}),p=JSON.parse(JSON.stringify(Q.pack()));assert.ok(JSON.stringify(p).length<1600);assert.ok(T.unpack(p));for(const [i,f] of Q.F.entries()){assert.ok(Math.hypot(f.x-T.F[i].x,f.z-T.F[i].z)<0.01);assert.equal(f.state,T.F[i].state);assert.equal(f.mv,T.F[i].mv)}assert.ok(!T.unpack({h:[1],b:'x'}));
@@ -71,6 +72,7 @@ const P=planQueries(await buildPlan(7));if(!P.storeAt)storeQueries(P);layoutCivi
   const been=(x,z,y,r=0.8)=>{const [lx,lz]=A.local(x,z),i=Math.round(lx/S+N/2),j=Math.round(lz/S+N/2),n=Math.ceil(r/S);for(let a=-n;a<=n;a++)for(let b=-n;b<=n;b++)if((seen.get((j+b)*N+i+a)||[]).some(h=>Math.abs(h-y)<1.2))return true;return false};
   for(const a of GATES)assert.ok(been(...A.world(80,a),A.y),'the porch at '+a.toFixed(2));for(const a of AISLES)if(Math.abs(a)>0.6)assert.ok(been(...A.world(60,a),A.y+9.5,1.2),'the aisle at '+a.toFixed(2));
   for(const [x,z,what] of [[0,-12,'the cells'],[0,16,'the trainer'],[-10,16.8,'the sick bay'],[-4.5,-8.6,'a cell']])assert.ok(been(...H.world(x,z),H.F,1),what);
+  {const L=P.civic.find(b=>b.id==='arenalounge');for(const [x,z,what] of [[5,15.4,'the lounge'],[-2.6,1.9,'its middle table'],[-9.3,3.2,'its far side'],[-7,14,'the bar'],[-2.4,-3.6,'the great mirror']])assert.ok(been(...L.world(x,z),L.F,1),what)}
   assert.ok(!been(...A.world(20,0.3),A.y,3),'nobody walks onto the sand while the bars are down');assert.ok(seatList().length>3000);
   console.log('ok  in at five gates, up into the seats, and round to the cells ('+seen.size+' places)');
 }
@@ -117,7 +119,7 @@ const brawl=o=>{const K=o.G.test.K,h=K.hero(o.id);if(!h||!K.up(h)||K.t<=0)return
   // only watching, up in the seats by the box; the next one waited for at the gate
   const o=player('me'),[x,z]=A.world(57,0.62);o.at(x,z,A.y+9.4);o.t=FIRST_DAY+WHEN.at-0.001;for(let i=0;i<9000&&!(o.G.state?.over>0&&o.G.record.seen);i++)o.tick();assert.equal(o.G.record.seen,FIRST_DAY,'seen');const talk=o.said.join('|');for(const who of ['Yetan','Vania','Aritea','Herald'])assert.ok(talk.includes(who+': "'),who+' in '+talk.slice(0,900));assert.ok(!o.G.fighting);
   for(let i=0;i<200;i++)o.tick();assert.match(o.said.join('|'),/which school that boy fought for/);while(o.G.state)o.tick();
-  const g=o.G.test.folk.get('keeper0'),[gx,gz]=A.world(81,GATES[0]);o.at(gx,gz,A.y);o.tick();const K=o.G.test.folk.get('keeper0');void g;const [kx,kz]=A.world(79.8,GATES[0]);o.at(kx,kz,A.y);o.at(K.x-(K.x-A.x)*0.012,K.z-(K.z-A.z)*0.012,A.y);o.look(K.x,K.z);o.use(/when the next Kirodon/);o.use(/wait until that morning/);assert.equal(Math.floor(o.jumps.at(-1)),FIRST_DAY+2);o.G.dispose();
+  const g=o.G.test.folk.get('keeper0'),[gx,gz]=A.world(81,GATES[0]);o.at(gx,gz,A.y);o.tick();const K=o.G.test.folk.get('keeper0');void g;const [kx,kz]=A.world(79.8,GATES[0]);o.at(kx,kz,A.y);o.at(K.x-(K.x-A.x)*0.012,K.z-(K.z-A.z)*0.012,A.y);o.look(K.x,K.z);o.use(/when the next game/);o.use(/wait until that morning/);assert.equal(Math.floor(o.jumps.at(-1)),FIRST_DAY+2);o.G.dispose();
   console.log('ok  carried out and billed; watched, overheard, and waited for');
 }
 {

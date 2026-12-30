@@ -164,7 +164,7 @@ function islandCase(id){
   return root;
 }
 // how each of Setil's animals stands in its case: size, turn, what it does there, how high
-const CASED={skotter:[0.31,2.2,['idle','graze','idle'],0.32],goat:[0.80,2.2,['idle','graze']],dog:[0.98,2.3,['idle','sit','graze'],0.12],cat:[1.6,2.3,['sit','idle'],0.24],pig:[0.72,2.2,['idle','graze'],0.30],donkey:[0.50,2.2,['idle','graze']],skizat:[0.24,2.2,['idle','graze','idle','call'],0.24],deer:[0.50,2.2,['idle','graze']],rabbit:[2.3,2.3,['idle','sit','graze'],0.20],
+const CASED={skotter:[0.31,2.2,['idle','graze','idle'],0.32],goat:[0.80,2.2,['idle','graze']],dog:[0.98,2.3,['idle','sit','graze'],0.12],cat:[1.6,2.3,['sit','idle'],0.24],pig:[0.72,2.2,['idle','graze'],0.30],donkey:[0.50,2.2,['idle','graze']],panther:[0.36,2.25,['idle','roar','idle','stalk'],0.22],skizat:[0.24,2.2,['idle','graze','idle','call'],0.24],deer:[0.50,2.2,['idle','graze']],rabbit:[2.3,2.3,['idle','sit','graze'],0.20],
   dragon:[0.92,2.3,['perch','preen','perch','call'],0.20],flomgogem:[0.85,2.6,['cling','call'],0.35,0.16],treeosk:[0.95,2.6,['cling','cling','call'],0.35,0.16],vinebug:[3.2,2.4,['bask'],0.66]};
 // Aritor's animals on a stand of their own ground; the big ones are scaled down to fit the case
 function aritorCase(id){

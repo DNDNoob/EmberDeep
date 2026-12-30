@@ -225,8 +225,8 @@ vec3 roomLight(Cell C,vec3 p,vec3 n,vec3 gn,vec3 v,vec3 al,float ro,vec3 spec,fl
   // ---- the day
   // a room lit by its glass (front 2) keeps the plain day out
   float still=C.front>2.25?0.0:C.front>1.5?0.16:1.0;bool moss=C.front>2.75;
-  // the lamps of two halls are not of oil: cold and blue where front is 2.1, violet at 2.2
-  float hue=C.front<2.05||C.front>2.25?0.0:C.front<2.15?1.0:2.0;vec3 oil=hue<0.5?OIL:hue<1.5?vec3(0.46,0.74,1.0):vec3(0.80,0.67,1.0),spill=hue<0.5?vec3(1.0,0.66,0.40):oil;
+  // the lamps of two halls are not of oil: cold and blue where front is 2.1, violet at 2.2, and red at 2.24
+  float hue=C.front<2.05||C.front>2.25?0.0:C.front<2.15?1.0:C.front<2.22?2.0:3.0;vec3 oil=hue<0.5?OIL:hue<1.5?vec3(0.46,0.74,1.0):hue<2.5?vec3(0.80,0.67,1.0):vec3(1.0,0.20,0.085),spill=hue<0.5?vec3(1.0,0.66,0.40):oil;
   vec3 sky=skyLight(vec3(0.0,1.0,0.0)),sunC=uSunCol,light=sky*still*open*(0.46+0.20*max(n.y,0.0)+0.16*abs(n.z)+0.06*n.x);
   light+=(sunC*vec3(0.110,0.090,0.066)+sky*0.16)*day*still*open*(front?1.0:0.6)*(1.0+0.35*max(-n.y,0.0));
   vec3 direct=vec3(0.0),fill=vec3(0.0),shaft=vec3(0.0);

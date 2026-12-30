@@ -193,6 +193,11 @@ export const ROOMS={
   aritorCoward:(p,o={})=>{const v=o.vol??1;for(let i=0;i<3;i++){p.tone(311,0.62,'sawtooth',0.075*v,i*0.72,-95);p.tone(208,0.62,'square',0.03*v,i*0.72,-64)}},
   aritorPulleys:(p,o={})=>{const v=o.vol??1;for(let i=0;i<9;i++){p.noise(0.06,0.11*v,1500+Math.random()*900,1.6,i*0.13);p.tone(150+Math.random()*40,0.08,'triangle',0.05*v,i*0.13,-40)}for(let i=0;i<7;i++){p.noise(0.05,0.16*v,2300+Math.random()*900,1.8,1.25+i*0.05);p.tone(520+Math.random()*200,0.12,'triangle',0.05*v,1.25+i*0.05,-180)}p.tone(330,0.9,'sawtooth',0.012*v,1.6,-120)},
   aritorStrike:(p,o={})=>{const v=o.vol??1;p.noise(0.07,0.20*v,520,0.9);p.tone(120,0.12,'triangle',0.14*v,0,-60);p.noise(0.05,0.07*v,2200,1.2,0.01);if(o.hard)p.tone(66,0.22,'sine',0.14*v,0.01,-24)},
+  // Vreh's Valley: a bow let go, an arrow in the sand, the hatch flung open, and the panther (o.low: only a growl)
+  aritorBow:(p,o={})=>{const v=o.vol??1;p.tone(210,0.12,'triangle',0.10*v,0,-90);p.noise(0.10,0.10*v,1900,1.4,0.01)},
+  aritorArrow:(p,o={})=>{const v=o.vol??1;p.noise(0.05,0.14*v,900,1);p.tone(300,0.09,'triangle',0.05*v,0,-120)},
+  aritorHatch:(p,o={})=>{const v=o.vol??1;p.noise(0.25,0.26*v,300,0.6);p.tone(74,0.4,'sine',0.26*v,0,-30);p.noise(0.9,0.09*v,1500,0.5,0.12);p.noise(0.18,0.18*v,420,0.8,0.42);p.tone(90,0.3,'triangle',0.12*v,0.42,-30)},
+  aritorPanther:(p,o={})=>{const v=o.vol??1,L=o.low?1.1:1.5;for(const [f,g] of [[68,0.13],[91,0.10],[139,0.05]])p.tone(f*(0.97+Math.random()*0.06),L,'sawtooth',g*v*(o.low?0.7:1),0,o.low?-14:-32);p.noise(L,0.12*v,420,0.6);for(let i=0;i<(o.low?16:9);i++)p.noise(0.05,0.07*v,260,0.9,i*L/(o.low?17:10));if(!o.low)p.noise(0.8,0.10*v,1300,0.6,0.12)},
   // the Tega School: somebody's heart before a blow, wood through the air, a big man coming down, and the well while the arispring fills it
   aritorHeart:(p,o={})=>{const v=o.vol??1;for(const [w,g] of [[0,1],[0.19,0.7]]){p.tone(58,0.16,'sine',0.34*g*v,w,-18);p.noise(0.05,0.06*g*v,140,0.8,w)}},
   aritorWhoosh:(p,o={})=>{const v=o.vol??1;p.noise(0.22,0.16*v,1500,0.9);p.noise(0.14,0.08*v,700,0.8,0.05)},

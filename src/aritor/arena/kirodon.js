@@ -10,6 +10,7 @@
 //   ev: ['hit',i,by] ['clang',i,by] ['blocked',i,by] ['swing',i] ['down',i,by,points] ['mark',i] ['clear',i] ['horn',n] ['say',i,key] ['cry',n]
 import {STYLES,PAIRS,rootOf} from '../../assets/fight-moves.js';
 import {CIRCLES,MOUTHS,HILLS,SAND,SAND_Y,TOWER_R,TEGA,floorAt} from './shape.js';
+import {createSteps,hillAt,near} from './steps.js';
 import {mulberry32} from '../../lib/rng.js';
 import {TAU,clamp} from '../../lib/math.js';
 
@@ -21,12 +22,8 @@ const WAY=[{str:1.08,quick:1.05,parry:0.50,hp:0.95},{str:0.94,quick:1.05,parry:0
 export const styleOf=arm=>arm==='battlespear'||arm==='quarterstaff'||arm==='rystaff'?'staff':'sword';
 export const STATES=['wait','file','stand','fight','move','down','safe','salute'];
 const MOVES={sword:Object.keys(STYLES.sword.moves),staff:Object.keys(STYLES.staff.moves)};
-const near=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 // the book's own five, where they stand and what they are like. hold: they do not go down while the story needs them
 export const NAMED={ezonai:{arm:'sword',parry:0.80,str:1.0,hp:1.25,shy:true,hold:true},barna:{arm:'battlespear',parry:0.86,str:1.1,hp:1.5,hold:true},teg:{arm:'warhammer',parry:0.7,str:1.7,hp:2,hold:true,brute:true},vandian:{arm:'sword',parry:0.8,str:1.1,hp:1.3,hold:true},rystaff:{arm:'rystaff',parry:0.75,str:1.2,hp:1.6,hold:true,brute:true}};
-
-// which hill, if any, somebody is on (the ramp counts)
-export function hillAt(x,z){for(const [i,h] of HILLS.entries()){const dx=x-h.x,dz=z-h.z,d=Math.hypot(dx,dz);if(d>h.top+h.ramp+0.3)continue;if(d<h.top)return i;const c=Math.cos(h.yaw),s=Math.sin(h.yaw),v=dx*c+dz*s,u=dx*s-dz*c;if(v>0&&Math.abs(u)<h.w+0.05&&v<h.top+h.ramp-0.2)return i}return -1}
 
 export function createKirodon({seed=1,story=false,crawlers=[]}={}){
   const R=mulberry32(seed*2654435+17),ra=(a,b)=>a+(b-a)*R(),F=[],K={F,seed,story,t:-(FILE_IN+CEREMONY),standing:TOTAL,mark:-1,over:null,ev:[],points:{},horns:0,cries:0,tale:0,taleAt:0};
@@ -56,29 +53,7 @@ export function createKirodon({seed=1,story=false,crawlers=[]}={}){
   const say=(f,key)=>f&&K.ev.push(['say',f.i,key]),who=name=>F.find(f=>f.name===name),up=f=>f&&f.state!=='down'&&f.state!=='safe';
   K.heroes=()=>F.filter(f=>f.hero!==null);K.hero=id=>F.find(f=>f.hero===id)||null;K.who=who;K.up=up;
 
-  /* ---------- getting about ---------- */
-  // step toward (tx,tz): round the tower, round the hills or up their one ramp, and never into the wall or anybody
-  function go(f,tx,tz,v,dt,{into=0}={}){
-    const mine=hillAt(f.x,f.z),there=hillAt(tx,tz);let x=tx,z=tz;
-    if(mine>=0&&there!==mine){const h=HILLS[mine];x=h.fx;z=h.fz}
-    else if(there>=0&&mine!==there){const h=HILLS[there];if(Math.hypot(h.fx-f.x,h.fz-f.z)>1.1){x=h.fx;z=h.fz}else{x=h.x;z=h.z}}
-    let dx=x-f.x,dz=z-f.z,d=Math.hypot(dx,dz);if(d<0.03){f.v=0;return true}dx/=d;dz/=d;
-    // what stands in the way is gone round on the shorter side
-    if(mine<0)for(const [ox,oz,or] of [[0,0,TOWER_R+1.1],...HILLS.map((h,i)=>[h.x,h.z,i===there?0:h.top+1.5])]){if(!or)continue;const ex=ox-f.x,ez=oz-f.z,along=ex*dx+ez*dz,off=ex*dz-ez*dx,q=Math.hypot(ex,ez);
-      if(along>0&&along<or+5&&Math.abs(off)<or&&along<d+or){const s=off>0?1:-1,k=clamp(1.5-(q-or)/3,0,1.6),px=-ez/q*s,pz=ex/q*s;dx=dx*(1-Math.min(1,k)*0.6)+px*k;dz=dz*(1-Math.min(1,k)*0.6)+pz*k;const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l}}
-    for(const g of F){if(g===f||!up(g))continue;const ex=f.x-g.x,ez=f.z-g.z,q=ex*ex+ez*ez;if(q<1.44&&q>1e-6){const l=Math.sqrt(q),k=(1.2-l)*0.9;dx+=ex/l*k;dz+=ez/l*k}}
-    const l=Math.hypot(dx,dz)||1,step=Math.min(v*dt,Math.max(0,d-into));let nx=f.x+dx/l*step,nz=f.z+dz/l*step;
-    [nx,nz]=held(f,nx,nz);
-    f.v=Math.hypot(nx-f.x,nz-f.z)/Math.max(1e-3,dt);if(f.v>0.05)turn(f,Math.atan2(nz-f.z,nx-f.x),dt,8);f.x=nx;f.z=nz;return d<=into+0.05;
-  }
-  // nobody goes through the wall, the tower or the side of a hill
-  function held(f,nx,nz){
-    const r=Math.hypot(nx,nz);if(r>SAND-1.1&&f.state!=='file'){nx*=(SAND-1.1)/r;nz*=(SAND-1.1)/r}if(r<TOWER_R+0.6){const k=(TOWER_R+0.6)/(r||1);nx*=k;nz*=k}
-    if(Math.abs(floorAt(nx,nz)-floorAt(f.x,f.z))>0.42)return Math.abs(floorAt(nx,f.z)-floorAt(f.x,f.z))<0.42?[nx,f.z]:Math.abs(floorAt(f.x,nz)-floorAt(f.x,f.z))<0.42?[f.x,nz]:[f.x,f.z];
-    return [nx,nz];
-  }
-  const turn=(f,to,dt,k)=>{f.a+=near(to,f.a)*Math.min(1,dt*k)};
-  const dist=(f,g)=>Math.hypot(f.x-g.x,f.z-g.z),toward=(f,g)=>Math.atan2(g.z-f.z,g.x-f.x),sameLevel=(f,g)=>Math.abs(floorAt(f.x,f.z)-floorAt(g.x,g.z))<0.9;
+  const {go,held,turn,dist,toward,sameLevel}=createSteps({F,up,free:f=>f.state==='file'});
 
   /* ---------- the fighting ---------- */
   const start=(f,mv,late=0)=>{f.mv=mv;f.mt=late;f.bx=f.x;f.bz=f.z;f.ba=f.a};

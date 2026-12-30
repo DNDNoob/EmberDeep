@@ -17,7 +17,7 @@ export const NAMED=['fayodan','barna','ezonai','teg','vandian','chosk','brosk','
 /* ---------- where they are ---------- */
 // [x,z,yaw,act] in the school's frame, by the part of the day; `in` for a floor indoors. act: null stands
 const bed=k=>{const [s,i]=CELLS[k==='chosk'||k==='brosk'?'twins':k],w=(HALL.z1-HALL.z0)/7,z=HALL.z0+w*(i+0.5);return k==='brosk'?{x:HALL.x+s*3.3,z:z-w/2+0.45,yaw:PI/2,act:'lie',in:true,low:true}:{x:HALL.x+s*4.05,z:z+w/2-0.62,yaw:PI/2,act:'lie',in:true}};
-const seat=(i,act='sit')=>({x:PLACES[i][0],z:PLACES[i][1],yaw:0,act,in:true});
+export const seat=(i,act='sit')=>({x:PLACES[i][0],z:PLACES[i][1],yaw:0,act,in:true});
 const RINGED=[[RING.x-0.9,RING.z+0.55],[RING.x+0.9,RING.z-0.55]],toward=(a,b)=>Math.atan2(-(b[0]-a[0]),-(b[1]-a[1]));
 export const PARTS=[[0.235,'dawn'],[0.285,'breakfast'],[0.345,'train'],[0.475,'meal'],[0.555,'train'],[0.735,'rest'],[0.785,'meal'],[0.86,'night']];
 export const partOf=f=>{let p='night';for(const [t,n] of PARTS)if(f>=t)p=n;return p};
@@ -35,6 +35,14 @@ export function placeFor(k,part,{after=false,late=false}={}){
 }
 
 
+// what is said at the feast that evening (school.js feast): a toast, tall tales, Teg in the doorway, and what comes after
+export const FEAST={at:9,
+  toast:[['sangi',"That was stonin' brilliant what you did today!"],['chosk',"I'll second that! To Ezonai! Panther-slayer, chief strategist, and bull rider!"],['vandian',"Careful there, that looked dangerously close to a smile. Wouldn't want to step out of character, would we?"],
+    ['barna',"You deserve this, kid. Look around at all of them. They're all here because of you."],['ezonai',"And you. I couldn't have done that without your help. As well as everyone, really."]],
+  rode:[['vandian','And here is the other one who came in on a skizat. Somebody find them a mug.']],
+  tales:[['sangi',"Well, you haven't seen nothing till you've witnessed a whole field of faddras stalks ignite during an eclipse."],['chosk',"Ha, that's nothing. I'd like to see you stand on the western shores of the Dumac Ocean when a wallwave comes racing toward you at high tide!"],['brosk',"Chosk, you've never done that."],['chosk',"Well, course I have. You just weren't there."]],
+  teg:[['teg','I don know how you dith ith. I ha ith unther conthrol, thill you came anth screwthd ith up! Bah!']],
+  after:[['sangi',"He's lost it. And good riddance to him too. I've met skotters nicer than him."],['ezonai',"I'm going to go check on him. Stoning idiot, I am."],['barna','Go on, then. Take him a plate.']]};
 /* ---------- who they are, talked with ---------- */
 const everyday=(work,home,food,howareyou,help,weather,family)=>({work,home,food,howareyou,help,weather,...(family&&{family})});
 export const SHEETS={
@@ -123,7 +131,7 @@ export const LINES={
   sign:'Good. The third cell on the left, past the door. The key is yours. No blood inside these walls.',
   signed:['Work your way up that ring and I will keep less of what you win. That is how it goes here.','Third in the league. Do not cost me that.'],
   rank:n=>['You have beaten nobody yet. Start with Sangi.','You are fifth in the yard. The twins next.','Fourth. Vandian will not make it easy. He will make it annoying.','Third. Barna is waiting for you.','Second. There is only Teg.','First in the yard. I keep a fifth of what you win now, and I pay your healer. Do not tell the others.'][n],
-  game:(d)=>'The next Kirodon is '+(d<1?'today':d===1?'tomorrow':'in '+d+' days')+', at midday. Be in the cells under the arena that morning.',
+  game:(d,vreh=false)=>'The next game is '+(vreh?"the Battle of Vreh's Valley, ":'the Kirodon, ')+(d<1?'today':d===1?'tomorrow':'in '+d+' days')+', at midday. Be in the cells under the arena that morning.',
   // the letter, read to the table
   letter:['Radiatories. Good work in the last game. We pushed out Kalon School, and we are now ranked number three in the league!','As for the next game, I have the instructions from the game masters. It will be a reenactment of the Battle of Vreh\'s Valley: us, Kalon School and Fraya School. We fight as Attarian rebels, in a shield wall shaped like a V.','Teg, as the most senior radiatorie in the school, will command. We train until the day is set.'],
   table:[['chosk','Ezonai, that was mucking incredible, what you did!'],['sangi','Yeah, no one\'s ever stood up to Teg like that before! The name\'s Sangi.'],['brosk','You\'d better watch yourself around him. I\'m starting to think he doesn\'t like you.'],['ezonai','Yeah, I had no idea.']],

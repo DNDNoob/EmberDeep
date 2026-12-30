@@ -61,5 +61,6 @@ export const SPECIES=[
   animal('treeosk','Tree osk','aritor-treeosk','A round-eared climber with enormous eyes. It holds on to its trunk by day and looks about at night.',{},{turn:2.6,tilt:0.12}),
   animal('vinebug','Vine bug','aritor-vinebug','A finger-long bug with clear wings that builds hives like knotted vines in the woods. They come out in a cloud if you go too near.',{},{turn:2.2,tilt:0.35}),
   animal('skizat','Skizat','aritor-skizat','A two-legged, scaly runner from the dry plains of Reshav, with a long, thick tail. One holds on by the two feelers on its head and never pulls them. The bulls are blue and red.',{},{turn:2.0,tilt:0.12}),
+  animal('panther','Majan panther','aritor-panther','A black cat from the mountains of Maja, as tall as a man at the ear, with two long teeth that stand out below its jaw. One can take down several men on its own.',{},{turn:2.1,tilt:0.12}),
 ];
 export const speciesById=id=>SPECIES.find(s=>s.id===id)||null;

@@ -9,7 +9,7 @@ import {POLES,RING,ROPE,CORNER,HALL,CELLS} from '../src/aritor/civic/tegaschool.
 import {createDuel,BEATS} from '../src/aritor/arena/duel.js';
 import {createBout} from '../src/aritor/arena/bout.js';
 import {createSchool} from '../src/aritor/arena/school.js';
-import {NAMED,PARTS,placeFor,partOf,LADDER,TERMS,SHEETS,LINES,DUEL_LINES,RING_LINES,FOLK,foeOf,join} from '../src/aritor/arena/school-script.js';
+import {NAMED,PARTS,placeFor,partOf,LADDER,TERMS,SHEETS,LINES,DUEL_LINES,RING_LINES,FEAST,FOLK,foeOf,join} from '../src/aritor/arena/school-script.js';
 import {isGameDay,settle,FIRST_DAY} from '../src/aritor/arena/script.js';
 import {PERSON_ACTS} from '../src/assets/person-acts.js';
 import {newCrawler,maxHp} from '../src/bazaar-rules.js';
@@ -19,7 +19,7 @@ import {skyAtTime} from '../src/aritor/hours.js';
 /* ---- on paper ---- */
 {
   const lines=o=>typeof o==='string'?[o]:typeof o==='function'?[0,1,2,3,4,5].map(o):Array.isArray(o)?o.flatMap(lines):Object.values(o).flatMap(lines);
-  for(const l of [LINES,DUEL_LINES,RING_LINES].flatMap(lines))assert.ok(l&&!/[—–]/.test(l),'a dash: '+l);
+  for(const l of [LINES,DUEL_LINES,RING_LINES,FEAST.toast.map(q=>q[1]),FEAST.tales.map(q=>q[1]),FEAST.after.map(q=>q[1])].flatMap(lines))assert.ok(l&&!/[—–]/.test(l),'a dash: '+l);
   for(const k of NAMED){assert.ok(FOLK[k]&&SHEETS[k],k);for(const [,p] of PARTS)for(const after of [false,true]){const w=placeFor(k,p,{after});assert.ok(w&&Number.isFinite(w.x+w.z+w.yaw),k+' at '+p);if(w.act&&!['forms','pair','pell'].includes(w.act))assert.ok(PERSON_ACTS[w.act],w.act)}}
   for(let i=1;i<TERMS.length;i++)assert.ok(TERMS[i].cut<=TERMS[i-1].cut&&TERMS[i].healer>=TERMS[i-1].healer);
   assert.ok(settle(10,true,TERMS[5].cut).yours>settle(10,true).yours);
@@ -70,7 +70,7 @@ const learn=o=>{
   o.me.guard=false;return n/20};
 {
   // the lesson at dawn, then the duel begins of itself; every help given
-  const o=player();const s=learn(o);assert.equal(o.S.record.lessons,1);assert.ok(s>25&&s<120,'a lesson of '+s+' s');assert.ok(o.won.includes('aritorLesson'));assert.equal(o.armed,'');assert.equal(o.S.skill,1);assert.ok(o.hurt>=1,'swept off his feet');
+  const kiro={seen},o=player({kiro});const s=learn(o);assert.equal(o.S.record.lessons,1);assert.ok(s>25&&s<120,'a lesson of '+s+' s');assert.ok(o.won.includes('aritorLesson'));assert.equal(o.armed,'');assert.equal(o.S.skill,1);assert.ok(o.hurt>=1,'swept off his feet');
   assert.equal(o.S.pick('tega-barna','lesson').line,LINES.lesson.done);
   let n=0;while(!o.S.test.D&&n++<1200)o.tick();assert.ok(o.S.test.D,'Teg calls him out');assert.ok(o.life.guests.size>NAMED.length+6,'they stand round');
   let pressed=0;while(o.S.test.D&&n++<6000){const D=o.S.test.D,a=D.ask;if(a?.k==='rope')o.at(ROPE[0]+1,ROPE[1]+1);else if(a?.k==='behind')o.at(D.ez.x+0.8,D.ez.z+0.8);else o.at(2.5,1.5);if(o.S.aimed&&a){o.me.press=true;pressed++}o.tick()}
@@ -87,6 +87,9 @@ const learn=o=>{
   for(const q of LADDER){for(let tries=0;tries<30&&LADDER.indexOf(q)===(o.S.record.rank||0);tries++){do D++;while(isGameDay(D,true));o.t=D+0.60;o.at(RING.x,RING.z+4);o.run(1);assert.ok(o.S.topics('tega-'+q.k).some(t=>t.key==='spar'),q.k);assert.equal(o.S.pick('tega-'+q.k,'spar'),null);o.run(0.3);assert.ok(o.S.bout,'a bout with '+q.k);
       assert.match(o.S.pick('tega-teg','spar')?.line||'x',/./);let n=0;while(o.S.busy&&n++<20*400){const b=o.S.bout;if(b&&b.rows()[0]?.k)b.choose(b.B.turn==='react'?0:0);o.tick()}assert.ok(!o.S.busy,'it ends');assert.match(o.S.pick('tega-'+q.k,'spar').line,/Once a day/)}
     if(q.k==='sangi')assert.match(o.S.pick('tega-teg','spar').line,/nobody left/)}
+  // the evening after Vreh's Valley: a feast, and Teg in the doorway of it
+  {o.S.record.duel??=day;const was=kiro.vrehAt;while(!isGameDay(D,true))D++;kiro.vrehAt=D;kiro.rode=D;o.t=D+0.79;o.at(-3,12.6);o.said.length=0;let door=false;for(let i=0;i<20*110;i++){o.tick();const g=o.g('teg');if(Math.hypot(g.lx-2.6,g.lz-12)<0.4)door=true}
+    for(const [k,text] of [...FEAST.toast,...FEAST.rode,...FEAST.tales,...FEAST.teg,...FEAST.after])assert.ok(o.said.includes(FOLK[k].name+': "'+text+'"'),'at the feast: '+text);assert.ok(door,'Teg comes to the door');assert.ok(['barna','ezonai','chosk','sangi'].every(k=>o.g(k).lz>13),'they sit at the table');assert.equal(o.S.record.feast,D);kiro.vrehAt=was}
   assert.equal(o.S.record.rank,LADDER.length);assert.equal(o.S.terms,TERMS[5]);assert.ok(o.won.includes('aritorYard'));assert.equal(o.crawler.hp,newCrawler(mulberry32(9),{name:'Pim',job:'brawler'}).hp,'training costs nothing');
   console.log(`ok  the lesson (${s.toFixed(0)} s), the duel (${pressed} helps), the cell, the letter, the table, and up the ladder in ${o.S.record.bouts} bouts`);o.S.dispose();
   // what is kept comes back

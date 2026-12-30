@@ -68,6 +68,7 @@ export const ROOM_MOBS={
   'aritor-treeosk':{name:'Tree Osk',room:'aritor'},
   'aritor-vinebug':{name:'Vine Bug',room:'aritor'},
   'aritor-skizat':{name:'Skizat',room:'aritor'},
+  'aritor-panther':{name:'Majan Panther',room:'aritor'},
 };
 
 // Same cone the maze uses: in front of the look direction and within maxDist.
