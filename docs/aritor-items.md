@@ -4,7 +4,7 @@ Weapons, armor, clothing, rings, lamps, charms and keepsakes without end. There 
 
 | File | What it does |
 | --- | --- |
-| `parts.js` | The parts and the words: 65 shapes, 47 stuffs, 39 marks, 16 origins, quirks, tales, names. Pure data |
+| `parts.js` | The parts and the words: 65 shapes, 52 stuffs, 39 marks, 16 origins, quirks, tales, names. Pure data |
 | `make.js` | Rolls one (`roll`), reads one (`madeOf`), and holds the rules for how strong one may be. Pure |
 | `stock.js` | Where they turn up: at keepers, with a job's pay, on the beach. Pure |
 | `words.js` | The AI's part: a name and a story for the finer ones, checked. The save `ariMade` |
@@ -28,13 +28,30 @@ The game sets every number; no AI does.
 - **Caps** (`STATS_AT`, `ARMOR_AT`): +2 of a stat at most, each stat on three of the eight slots only; armor 2 on the head, 3 on the chest, 1 on legs and feet, 2 on a shield; 1 off each hit, on the chest or a shield.
 - Measured against the desert market's own things with its own yardstick (`itemScore`), a rarity is worth about the same in both. A crawler dressed at random in Rare things from head to foot has armor 17.5, in Legendary ones 18.6; in the best of the desert market 20. In the Barbitseum that is 32 to 35 a blow (33 for the desert's best).
 
+## Ari's own metals
+
+Iron, copper and bronze make the plain things. From Uncommon on, a weapon or a piece of armor is as often of one of Ari's own metals (`ari:1` in `STUFF`, `ARI` in `make.js`), and each does something of its own, for one point of the rarity:
+
+| Metal (key) | On | What it does | From the books | Made up here |
+| --- | --- | --- | --- | --- |
+| Trostium (`tt`) | axes, maces, hammers, mauls, spears, broadswords, greaves | +1d4 damage; greaves +1 STR | Tega's metal, gray, durable, shatters easily; "it punches harder than it should", so it is used for warhammers | the STR on greaves; its use on spears, axes and broadswords |
+| Festra (`fe`) | knives, daggers, short swords, scimitars, spears | +1 DEX | an alloy of frolt and aluminum; metal dragons are aluminum and frolt | weapons of it, and that they are quick in the hand |
+| Firesteel (`fs`) | any metal weapon, from Rare | Fire damage | faddras, tonac and iron; always hot, glows dull red, very costly | nothing |
+| Tomatite (`tk`) | mail, scale vests, breastplates, shields, helmets, caps | 1 off each hit; on the head +1 armor | Tomah's metal, the "shield-metal", gray with a hint of purple; takes up vibration and lessens a blow; tomatite mail | the armor on the head |
+| Wiver-bound (`wb`) | shields, helmets, caps, breastplates | half harm from Fire | Ari's metal, soft and blue; draws water in on one side and drives it off on the other | armor bound with it, and that fire minds it |
+| Gadinium-sighted (`gs`) | bows and crossbows, from Rare | +1d4 to hit | Gado's metal, pale gold; makes far things look near | a sight on a bow |
+
+- `by` says what a metal does by slot, and it is used for no other slot; `for` lists its shapes; `say` is the line told of it.
+- **A change to what a metal does needs a new key.** `ts` and `tm` are the first trostium and tomatite: `kept`, so none is made any more, but what people own of them stays exactly as it was. The test holds six of the old ids to that. At the workbench (`docs/aritor-craft.md`) the new ones are what one works in, and `craftOne` falls back on the old one for a shape or a rarity the new one is not for, so a plain trostium knife can still be made.
+- Frolt, faddras, gadinium, wiver and silver by themselves are for jewelry, lamps and keepsakes. The books give no properties for tonac.
+
 No powerstones, and none of the metals the story keeps back (hoviler, gastil).
 
 ## Where they turn up
 
 All of it follows from the market's salt and day, so a party sees the same things; each player buys and opens their own.
 
-- **Keepers** (`PIECES`): arms, armor, smith, cloth, jewels, second-hand, books, lanterns and tools have one to six pieces out a day. Rich streets have finer ones (`STREET`). The best is Epic; Legendary is never for sale. Prices follow the shape, stuff, rarity and what the city thinks of the crawler; a keeper gives 40% back (`SELL`), whoever they are.
+- **Keepers** (`PIECES`): nine trades have made things out each day. A smith has 6 to 8, an armorer 7 to 9, a seller of arms 5 to 6, always both weapons and armor (`BOTH`) and, where it can be helped, no shape twice; the first weapon and the first piece of armor are of Ari's own metals. The rest have one to six. A bigger counter is no surer way to the finest things: only the first three or four (`FINEST`) are drawn like anybody's, the others are plain good work (`ODDS.more`). Rich streets have finer ones (`STREET`). The best is Epic; Legendary is never for sale. Prices follow the shape, stuff, rarity and what the city thinks of the crawler; a keeper gives 40% back (`SELL`), whoever they are.
 - **Jobs** (`CHANCE`, `prizeFor`): a job may pay with a thing besides its coin, named on its paper before it is taken. It is settled by the job's id. Gold work always has one, now and then a Legendary.
 - **The beach** (`finds.js`): eight small crates a market day along the shore, three of them near the door.
 - **Anything else that wants to give one** (a fight, a guild): `S.bag.award(id)` with an id from `roll(rng,{rarity,kind,trade,forms})` puts it in the bag and says its name.
