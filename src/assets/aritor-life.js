@@ -18,6 +18,7 @@ import {bruskav,horse,poseBruskav,poseHorse} from './aritor-beasts.js';   // (wh
 import {FAUNA,FAUNA_POSE} from './aritor-fauna.js';   // (as do the animals of the country and the back streets)
 import {WILD,WILD_POSE} from './aritor-fauna-wild.js';
 import {skizat,poseSkizat} from './aritor-skizat.js';
+import {panther,posePanther} from './aritor-panther.js';
 
 /* ---------- mesh building ---------- */
 const rgb=h=>{const c=new THREE.Color(h);return [c.r,c.g,c.b]};
@@ -534,7 +535,7 @@ function jecooth(p,r,lod){
 
 const MAKE={tidewalker,padayipm,basodor,bruskav,jecooth,horse};
 export const LIFE_KINDS=Object.keys(MAKE);
-const make=kind=>MAKE[kind]||FAUNA[kind]||WILD[kind]||(kind==='skizat'?skizat:undefined);   // (asked for late: the two files take from each other)
+const make=kind=>MAKE[kind]||FAUNA[kind]||WILD[kind]||(kind==='skizat'?skizat:kind==='panther'?panther:undefined);   // (asked for late: the two files take from each other)
 const CACHE=new Map();
 const cached=(key,f)=>{let v=CACHE.get(key);if(!v){v=f();CACHE.set(key,v)}return v};
 const kindName=k=>k.replace(/^aritor-/,'');
@@ -696,7 +697,7 @@ const POSE={
 };
 export function poseParts(parts,t,{speed=0,state}={}){
   const P={},sp=state==='walk'&&!speed?0.6:state==='idle'||state==='sit'?0:clamp(speed,0,1);
-  (POSE[parts.kind]||FAUNA_POSE[parts.kind]||WILD_POSE[parts.kind]||poseSkizat)(P,t,sp,state,parts.info);return P;
+  (POSE[parts.kind]||FAUNA_POSE[parts.kind]||WILD_POSE[parts.kind]||(parts.kind==='panther'?posePanther:poseSkizat))(P,t,sp,state,parts.info);return P;
 }
 const _e=new THREE.Euler(),_q=new THREE.Quaternion(),_v=new THREE.Vector3(),_s=new THREE.Vector3(),ZERO=[0,0,0],ONE=[1,1,1];
 const local=(q,base,m)=>{const p=q?.p||ZERO,r=q?.r||ZERO,s=q?.s||ONE;_q.setFromEuler(_e.set(r[0],r[1],r[2]));return m.compose(_v.set(base[0]+p[0],base[1]+p[1],base[2]+p[2]),_q,_s.set(s[0],s[1],s[2]))};
