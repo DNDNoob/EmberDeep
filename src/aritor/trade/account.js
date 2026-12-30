@@ -150,6 +150,13 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
     for(let i=0;i<n;i++){sum+=M.sellPrice(id,today,{...t,pressure:p-unit-1e-9});p=clamp(p-unit,-MARK_MAX,MARK_MAX)}
     return sum;
   }
+  // what n of a thing would cost, one after another: each one bought makes the next dearer
+  function costOf(id,n,district){
+    if(!isGood(id)||!M)return 0;
+    const t=terms(id,district),unit=unitShare(id);let sum=0,p=t.pressure;
+    for(let i=0;i<n;i++){sum+=M.price(id,today,{...t,pressure:p});p=clamp(p+unit,-MARK_MAX,MARK_MAX)}
+    return sum;
+  }
   // one taken out of the pack to be worn: the freshest-bought, so that what is left to sell is the oldest
   const take=id=>{const held=a.lots.filter(l=>l[0]===id);if(!held.length)return false;out(held[held.length-1]);return true};
   // so many setil for something that is not goods (a ferry's fare)
@@ -194,6 +201,6 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
   return {
     setWorld,get world(){return a.world&&{...a.world}},
     get setil(){return a.setil},get visits(){return a.visits},get day(){return today},get gemsLeft(){return GEMS_A_VISIT-gemsOut},spoiledOnEntry,
-    goods,count,room,quote,buy,sell,saleOf,take,deals:district=>!!M&&willTrade(district),gift,pay,earn,change,setDay,see,seeRegions,setMarket:m=>{M=m},data:()=>JSON.parse(JSON.stringify(a))
+    goods,count,room,quote,buy,sell,saleOf,costOf,take,deals:district=>!!M&&willTrade(district),gift,pay,earn,change,setDay,see,seeRegions,setMarket:m=>{M=m},data:()=>JSON.parse(JSON.stringify(a))
   };
 }
