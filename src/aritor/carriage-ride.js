@@ -95,7 +95,7 @@ export function createCarriageRide({P,walk,b,last,seats,watching=()=>false,purse
     snap:()=>k<0?undefined:[k,seat.i],
     apply(cb){const c=R.list[cb?.[0]],s=c&&lookOf(c).seats[cb?.[1]];if(!c||!s||!Number.isInteger(cb[0])||!Number.isInteger(cb[1]))return null;return {...local(c,s[0],s[1]),y:c.y+lookOf(c).floor}},
     recv(id,q){party.recv(id,q);if(q&&validRider(q)){const c=R.list[q.c];c.on=true}},
-    peer:party.peer,
+    peer:party.peer,mates:party.list,   // (who else rides what, by what they told: village-ride.js)
   };
   return api;
 }

@@ -22,6 +22,7 @@ import {QUALITY,CROWD_BY_HOUR,WORLD,CELL,N,chunkAt,chunkIJ} from './config.js';
 import {DISTRICT_SEEDS} from './map.js';
 import {FLOOR,roofHeight,ROOM_GLSL} from './material.js';
 import {LOT,toWorld} from './plan.js';
+import {CART_ROADS} from './village-cart.js';
 import {storePlan,storeToWorld} from './stores.js';
 import {TAU,clamp,lerp,smoothstep} from '../lib/math.js';
 import {mulberry32} from '../lib/rng.js';
@@ -202,7 +203,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   const paved=(x,z)=>{const i=(x-WORLD.x0)/CELL|0,j=(z-WORLD.z0)/CELL|0;return i<0||j<0||i>=N||j>=N||inRoom(x,z)?0:P.cover[(j*N+i)*4]};
 
   // the main roads as short stations, filed by 64 m square
-  const roads=P.roads.map(r=>{const pts=r.pts,s=[0];for(let i=2;i<pts.length;i+=2)s.push(s[s.length-1]+Math.hypot(pts[i]-pts[i-2],pts[i+1]-pts[i-1]));return {id:r.id,w:r.w,pts,s,len:s[s.length-1],ring:r.id==='ring'}});
+  const roads=P.roads.map(r=>{const pts=r.pts,s=[0];for(let i=2;i<pts.length;i+=2)s.push(s[s.length-1]+Math.hypot(pts[i]-pts[i-2],pts[i+1]-pts[i-1]));return {id:r.id,w:r.w,pts,s,len:s[s.length-1],ring:r.id==='ring',cart:!!P.cart&&CART_ROADS.includes(r.id)}});
   const bins=new Map(),BIN=64,key=(i,j)=>i*4096+j;
   roads.forEach((r,n)=>{for(let d=4;d<r.len;d+=8){const o=along(r,d);const k=key(Math.floor(o[0]/BIN),Math.floor(o[1]/BIN));(bins.get(k)||bins.set(k,[]).get(k)).push([n,d,o[0],o[1]])}});
   function along(r,d,out=[0,0,0,0]){

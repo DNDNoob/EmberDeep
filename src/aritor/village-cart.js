@@ -19,6 +19,8 @@ const TOWN=0.56;
 const GREEN=[[34,-42.5],[24,-41],[19.5,-36],[18,-29],[20,-22.5],[25.5,-19.5],[31,-21.5],[35,-27],[39,-34],[46,-38.2]];
 
 const pairs=p=>Array.isArray(p[0])?p.map(q=>[q[0],q[1]]):Array.from({length:p.length/2},(_,i)=>[p[i*2],p[i*2+1]]);
+// the city's roads that it goes by
+export const CART_ROADS=['harbor','gate','west'];
 export function cartRoad(roads){
   const way=id=>pairs(roads.find(r=>r.id===id).pts),harbor=way('harbor').reverse(),gate=way('gate').reverse();
   let best=1e9,a=0,b=0;harbor.forEach((p,i)=>gate.forEach((q,j)=>{const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d<best){best=d;a=i;b=j}}));
@@ -75,7 +77,7 @@ function signs(P){
     return !P.props[chunkAt(x,z)].some(p=>p.kind!=='spot'&&Math.hypot(p.x-x,p.z-z)<1.6)&&P.deckAt(x,z)===null};
   for(const [i,s] of C.stops.entries()){
     find:for(const o of [3.4,3.9,4.5,5.2,6,7])for(const u of [-1,-2.5,1,-4,2.5,4,-6,6]){const x=s.x-s.tz*o+s.tx*u,z=s.z+s.tx*o+s.tz*u;if(!clear(x,z))continue;
-      const p={kind:'sign',form:'stop',key:i<2?'v.city':'v.green',x,z,y:P.heightAt(x,z),yaw:Math.atan2(-s.tz,s.tx),seed:0.3+i*0.1};P.props[chunkAt(x,z)].push(p);P.addSolid({x,z,r:0.16,top:p.y+3});C.signs.push(p);break find}}
+      const p={kind:'sign',form:'stop',key:i<2?'v.city':'v.green',x,z,y:P.heightAt(x,z),yaw:Math.atan2(-s.tz,s.tx),seed:0.3+i*0.1,stop:i};P.props[chunkAt(x,z)].push(p);P.addSolid({x,z,r:0.16,top:p.y+3});C.signs.push(p);break find}}
 }
 const _leg={},_clock={t:0,pulled:0},turn=(t,k)=>(((t/CART.period+k/CART.carts)%1)+1)%1;
 export function cartAt(P,k,t,out={}){

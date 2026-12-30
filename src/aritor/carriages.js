@@ -108,10 +108,10 @@ export function createCarriages(P){
   };
   const api={
     list,line:C,village:V,get t(){return t0},get sec(){return sec},
-    // eye: where the player is; people: [{x,z}...] to stop for (the player too); jumps: the city's count of leaps of the clock
+    // eye: where the player is; people: [{x,z,more: how far it reaches behind}...] to stop for (the player too); jumps: the city's count of leaps of the clock
     set(t,dt=0,{eye=null,people:who=null,jumps:j=jumps}={}){
       const leap=j!==jumps||!Number.isFinite(t0)||Math.abs(t-t0)>0.02;jumps=j;t0=t;sec+=dt;dt=Math.min(dt,0.25);
-      people.length=carters.length=0;if(who)for(const p of who){const q=C.project(p.x,p.z),r=V?.project(p.x,p.z);if(q&&Math.abs(q.off)<6)people.push(q);if(r)carters.push(r)}
+      people.length=carters.length=0;if(who)for(const p of who){const q=C.project(p.x,p.z),r=V?.project(p.x,p.z);if(q&&Math.abs(q.off)<6){q.more=p.more||0;people.push(q)}if(r){r.more=p.more||0;carters.push(r)}}
       for(const c of list){
         const L=c.line.length,cart=c.cart,vmax=cart?CART.vmax:COACH.vmax;if(cart)cartAt(P,c.k-COACHES,t,G);else coachAt(P,c.k,t,G);const far=eye?Math.hypot(c.x-eye.x,c.z-eye.z):1e9;
         const want=cart||inService(c.k,t);if(c.fresh||leap)c.on=want||c.rider;else if(want!==c.on&&!c.rider&&!(c.wait>0)&&(far>190||!eye))c.on=want;
@@ -123,7 +123,7 @@ export function createCarriages(P){
         // how far it may go before it must stand: someone in its way, or somewhere it has been asked to stop
         let room=1e9;
         if(c.on&&far<220){
-          for(const p of cart?carters:people){const d=wrap(p.s-c.s,L)*c.dir;if(d<1.4||d>COACH.nose+(cart?34:16)||Math.abs(p.off*c.dir-c.off)>COACH.half)continue;room=Math.min(room,Math.max(0,d-COACH.nose-0.5))}
+          for(const p of cart?carters:people){const d=wrap(p.s-c.s,L)*c.dir-p.more;if(d<1.4||d>COACH.nose+(cart?34:16)||Math.abs(p.off*c.dir-c.off)>COACH.half+(p.more?0.4:0))continue;room=Math.min(room,Math.max(0,d-COACH.nose-0.5))}
           for(const o of list)if(o!==c&&o.on&&o.line===c.line&&o.dir===c.dir){const d=wrap(o.s-c.s,L)*c.dir;if(d>0&&d<30)room=Math.min(room,Math.max(0,d-COACH.nose-2.6))}
         }
         if(c.wait>0){room=Math.min(room,Math.max(0,c.brake));if(c.brake<=0.05&&c.v<0.05)c.wait-=dt}
@@ -153,15 +153,19 @@ export function createCarriages(P){
         f({x:c.bx+bx*0.9,z:c.bz+bz*0.9,r:0.65,top:c.by+2});f({x:c.bx-bx*0.5,z:c.bz-bz*0.5,r:0.7,top:c.by+2});
         f(c.cart?{x:c.x-c.fx*0.5,z:c.z-c.fz*0.5,yaw:c.yaw,w:2.2,d:3.0,top:c.y+2}:{x:c.x-c.fx*0.3,z:c.z-c.fz*0.3,yaw:c.yaw,w:2.1,d:2.3,top:c.y+2.6});f({x:c.x+c.fx*1.05,z:c.z+c.fz*1.05,r:0.6,top:c.y+1.4})}
     },
-    // somebody on foot at (x,z) on the road ahead of one: which way, and how far, to get out of it (or null)
-    aside(x,z){
-      for(const c of list){if(!c.near||c.v<0.2)continue;const dx=x-c.x,dz=z-c.z;if(dx>20||dx<-20||dz>20||dz<-20)continue;
-        const f=dx*c.fx+dz*c.fz,l=dz*c.fx-dx*c.fz;if(f<-2.5||f>16||Math.abs(l)>1.9)continue;const k=(l<0?-1:1)*(1.9-Math.abs(l));side[0]=-c.fz*k;side[1]=c.fx*k;return side}
+    // somebody on foot at (x,z) on the road ahead of one: which way, and how far, to get out of it (or null). wide: how far to its side is far
+    // enough; held: also of one that stands and waits for them (a mount left in the road, which nobody is there to lead away)
+    aside(x,z,wide=1.9,held=false){
+      for(const c of list){if(!c.near||c.v<0.2&&!(held&&c.held))continue;const dx=x-c.x,dz=z-c.z;if(dx>20||dx<-20||dz>20||dz<-20)continue;
+        const f=dx*c.fx+dz*c.fz,l=dz*c.fx-dx*c.fz;if(f<-2.5||f>16||Math.abs(l)>wide)continue;const k=(l<0?-1:1)*(wide-Math.abs(l));side[0]=-c.fz*k;side[1]=c.fx*k;return side}
       return null;
     },
   };
   return api;
 }
+
+// is (x,z) in the way of what keeps to a timetable: within `ring` meters of the great road's middle, or `cart` of one of the village cart's lanes
+export function inLanes(P,x,z,ring,cart=1.8){const q=P.coach?.project(x,z),v=P.cart?.project(x,z);return !!(q&&Math.abs(q.off)<ring||v&&Math.abs(v.off)<cart)}
 
 // nothing left standing about in the lanes (the plan, before its signs and curiosities are placed)
 export function clearLanes(P,props){

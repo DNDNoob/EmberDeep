@@ -70,7 +70,7 @@ export function createFerryRide({P,walk,b,last,seats=null,watching=()=>false,pur
     drop(){k=-1;paid=-1},
     snap:()=>k<0?undefined:[k,+lx.toFixed(2),+lz.toFixed(2),+(b.y-F.boats[k].y).toFixed(2)],
     apply(fb){if(!validAboard({k:fb?.[0],lx:fb?.[1],lz:fb?.[2],y:fb?.[3]}))return null;const q=F.boats[fb[0]],[x,z]=fromBoat(q,fb[1],fb[2]);return {x,z,y:q.y+fb[3]}},
-    recv:party.recv,peer:party.peer,
+    recv:party.recv,peer:party.peer,mates:party.list,
   };
   return api;
 }

@@ -75,10 +75,10 @@ export function createHerd({P,quality,R,put,batches,ground,free,roads,along,stat
     let s=null;for(let k=0;k<6;k++){s=near[rand()*near.length|0];if(roads[s[0]].ring)break}   // mostly on the ring
     const r=roads[s[0]];if(r.w<5)return;const d=Math.hypot(s[2]-eye.x,s[3]-eye.z);if(d<(first?14:BR*0.55))return;
     for(const o of beasts)if(o.on&&Math.hypot(o.x-s[2],o.z-s[3])<12)return;
-    b.road=s[0];b.d=s[1];b.dir=r.ring?1:rand()<0.5?1:-1;b.off=b.dir*ra(1.8,Math.max(2,Math.min(r.w/2-1.4,4)));b.carriage=rand()<0.28;
-    // (on the great road the sides are the carriage service's: carriers' carts go down the middle, all one way)
-    if(r.ring){b.off=0;b.carriage=false}
-    leave(b);b.on=true;b.tint=rand();b.led=!b.carriage&&!r.ring&&rand()<0.55;b.v=0.85;b.yaw=NaN;b.odo=rand()*20;b.gait=fresh();b.gait.ph=rand();drive(b,0,eye);
+    b.road=s[0];b.d=s[1];b.dir=r.ring||r.cart?1:rand()<0.5?1:-1;b.off=b.dir*ra(1.8,Math.max(2,Math.min(r.w/2-1.4,4)));b.carriage=rand()<0.28;
+    // (on the great road the sides are the carriage service's, and on Harbor Road and Gate Road the village cart's: carriers' carts go down the middle, all one way)
+    if(r.ring||r.cart){b.off=0;b.carriage=false}
+    leave(b);b.on=true;b.tint=rand();b.led=!b.carriage&&b.off!==0&&rand()<0.55;b.v=0.85;b.yaw=NaN;b.odo=rand()*20;b.gait=fresh();b.gait.ph=rand();drive(b,0,eye);
   }
   function drive(b,dt,eye){
     const r=roads[b.road],fx=-Math.sin(b.yaw),fz=-Math.cos(b.yaw),ex=eye.x-b.x,ez=eye.z-b.z,front=ex*fx+ez*fz,side=Math.abs(ex*fz-ez*fx);
