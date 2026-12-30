@@ -147,10 +147,10 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       if(k==='hit'||k==='clang'||k==='blocked'){
         const own=!!my&&(q===my||K.F[by]===my);if(q===my&&k==='hit'){hurt();rumble(0.5,160);me_.shown=1}
         if(clock>clash||own){clash=clock+0.075;const staff=q?.style==='staff';if(k==='hit')heard('aritorStrike',...w,own?200:46,{hard:own});else heard(staff?'aritorStaves':'aritorBlades',...w,own?200:60,{hard:k==='blocked',vol:own?1:0.8})}
-        if(k==='hit'&&Math.hypot(w[0]-me.x,w[1]-me.z)<70&&!(q&&q===my))things?.hit(w[0],A.y+(q?A.floor(q.x,q.z)+1.1:1.0),w[1],gore()&&!calm,gore()&&!calm?6:3);
+        if(k==='hit'&&Math.hypot(w[0]-me.x,w[1]-me.z)<70&&!(q&&q===my))things?.hit(w[0],A.y+(q?A.floor(q.x,q.z)+1.1:1.0),w[1],gore(),gore()?6:3);
       }else if(k==='down'){
         run.downs.push({i,t:K.t,taken:false});if(!calm||K.F[i]?.i%9===0)cheer=Math.max(cheer,K.F[by]===my||Math.hypot(w[0]-me.x,w[1]-me.z)<20?1:0.6);if(clock>said){said=clock+1.6;heard('aritorRoar',A.x,A.z,240,{vol:0.55})}
-        things?.hit(w[0],A.y+A.floor(q.x,q.z)+0.4,w[1],false,calm?2:6);if(calm){if(q===my)fell();continue}if(gore()&&A.floor(q.x,q.z)<0.5)things?.stain(w[0],w[1],1.2);
+        things?.hit(w[0],A.y+A.floor(q.x,q.z)+0.4,w[1],false,calm?2:6);if(gore()&&A.floor(q.x,q.z)<0.5)things?.stain(w[0],w[1],1.2);if(calm){if(q===my)fell();continue}
         if(K.F[by]===my&&my)say(pts>1?'The one in the red light. '+pts+' points!':'One down. '+(K.points[id]||0)+(K.points[id]===1?' point':' points')+'.',2.2);
         else if(q===my)fell();
       }else if(k==='bonus'){if(q===my)say(WORDS[run.kind].bonus?.[pts]?.replace('#',by)||'',2.6);

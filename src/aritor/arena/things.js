@@ -13,7 +13,7 @@ import {SAND,SAND_Y,WALL,MOUTHS,TEGA} from './shape.js';
 import {ARMS} from './script.js';
 import {TAU,smoothstep as ss} from '../../lib/math.js';
 
-const PUFFS=48,STAINS=90,FLAGS=60;
+const PUFFS=48,STAINS=120,FLAGS=60;
 export function createThings({arena,materials,light,scene,quality='high'}){
   const A=arena,group=new THREE.Group(),own=[],solid=materials.solid;group.name='arena-things';scene?.add(group);
   const mesh=(g,m=solid)=>{own.push(g);const q=new THREE.Mesh(g,m);group.add(q);return q},many=(g,n)=>{own.push(g);const q=new THREE.InstancedMesh(g,solid,n);own.push(q);q.count=0;q.frustumCulled=false;group.add(q);return q};

@@ -34,7 +34,10 @@ export const SUFFER={
   // two days on, in the barracks
   wake:[['ezonai','How long?'],['barna','You fell asleep just after blashkana yesterday. A day and a half.'],['ezonai','I felt them, Barna. All of them. Every one of them who was down there.'],
     ['ezonai','I am the fourth son of the Tamak Maja, the head of our village. My brothers went to the war, and I stayed. One day fifty of them came up the valley, with him in front. I cannot speak of the rest.'],
-    ['vandian','Then do not. But do not let them win, Ezonai. Do not let them have the last word.']],
+    // (from here on word for word as in the book, by Andrew's wish: what Vandian says is an answer to it)
+    ['ezonai','You want to know what happened? I\'ll tell you what happened. He killed my dad, butchered half my village, and—and it\'s all my fault.'],
+    ['ezonai','What\'s the point of this existence? I don\'t want to go on anymore, Barna.'],
+    ['vandian','Then don\'t. Don\'t go on anymore, Ezonai. Don\'t let them win. Don\'t let them have the last word, the last say.']],
 };
 export const ECLIPSE={
   title:'the Fourth Battle',

@@ -11,9 +11,13 @@ import {layoutCivic} from '../src/aritor/civic/layout.js';
 import {createGames} from '../src/aritor/arena/games.js';
 import {eclipseOn,skyAtTime} from '../src/aritor/hours.js';
 import {SAND} from '../src/aritor/arena/shape.js';
+import {SUFFER} from '../src/aritor/arena/later-lines.js';
 import aritor from '../src/door-rooms/aritor.js';
 const DT=1/20,what=process.argv[2]||'all',wants=k=>what==='all'||what===k,json=v=>JSON.parse(JSON.stringify(v));
 const sane=K=>{for(const f of K.F)assert(Number.isFinite(f.x+f.z+f.a)&&Math.hypot(f.x,f.z)<SAND+14,'a place for '+f.i+': '+f.x+','+f.z)};
+
+// what Vandian says at the end of the waking talk is an answer: what he answers stays before it
+{const W=SUFFER.wake,i=W.findIndex(([k,t])=>k==='ezonai'&&/go on anymore, Barna/.test(t));assert(i>0&&W[i+1][0]==='vandian'&&/^Then don't\. /.test(W[i+1][1])&&i+2===W.length,'the waking talk is whole')}
 
 if(wants('suffer'))for(const seed of [1,2,7])for(const crawlers of [[],['me']]){
   const K=createSuffer({seed,crawlers}),C=createSuffer({seed,crawlers}),said=[],tale=new Set(),me=K.hero('me');let n=0,big=0,shot=0;
@@ -43,10 +47,10 @@ if(wants('eclipse'))for(const seed of [1,2,7])for(const crawlers of [[],['me']])
 if(wants('party')){
   const ecl=(()=>{let d=100;while(!eclipseOn(d))d++;return d})(),P=planQueries(await buildPlan(7));if(!P.storeAt)storeQueries(P);layoutCivic(P);const A=P.arena,H=P.civic.find(b=>b.id==='arenacells');
   for(const [day,kind,rec] of [[121,'suffer',{}],[ecl,'eclipse',{suffer:121}]]){
-    const all={},room={shared:{step:0},members:new Map([['a',1],['b',1]])},io={leader:()=>'a',publish:(op,m,to)=>all[to]?.G.recv(json(m.data),m.id)};let big=0;
+    const red={a:[0,0,0],b:[0,0,0]},all={},room={shared:{step:0},members:new Map([['a',1],['b',1]])},io={leader:()=>'a',publish:(op,m,to)=>all[to]?.G.recv(json(m.data),m.id)};let big=0;
     const send=(id,data)=>{big=Math.max(big,JSON.stringify(data).length);aritor.hostEvent({kind:'games',data:json(data),i:1},id,room,io)};
     for(const id of ['a','b']){const o=all[id]={id,said:[],won:[],store:{},t:day+0.45,me:{x:0,y:A.y+0.08,z:0,yaw:0,fx:0,fz:-1,press:false,guard:false},life:{guests:new Set(),fauna:{guests:new Set(),ask(){}}}};
-      o.G=createGames({P,life:o.life,say:t=>o.said.push(t),send:m=>send(id,m),load:()=>({v:1,fights:1,stood:1,best:0,debt:0,seen:117,vreh:119,vrehAt:119,...rec}),save:(k,v)=>o.store[k]=json(v),letter:()=>118,id:()=>id,lead:()=>id==='a',achieve:a=>o.won.push(a),
+      o.G=createGames({P,life:o.life,gore:()=>id==='a',things:new Proxy({},{get:(_,k)=>k==='hit'?(x,y,z,r)=>red[id][r?0:1]++:k==='stain'?()=>red[id][2]++:()=>{}}),say:t=>o.said.push(t),send:m=>send(id,m),load:()=>({v:1,fights:1,stood:1,best:0,debt:0,seen:117,vreh:119,vrehAt:119,...rec}),save:(k,v)=>o.store[k]=json(v),letter:()=>118,id:()=>id,lead:()=>id==='a',achieve:a=>o.won.push(a),
         peers:()=>Object.values(all).filter(q=>q!==o).map(q=>({id:q.id,x:q.me.x,y:q.me.y,z:q.me.z,yaw:q.me.yaw})),put:(x,z,yaw,y)=>Object.assign(o.me,{x,z,y})});
       o.tick=(dt=DT)=>{o.t+=dt/1800;o.G.update(dt,o.me,skyAtTime(o.t));o.me.press=false}}
     const {a,b}=all,both=()=>{a.tick();b.tick()};both();for(const o of [a,b]){const [x,z]=H.world(0,2);Object.assign(o.me,{x,z,y:H.F});o.G.test.sign()}both();a.t=b.t=day+0.4679;for(let i=0;i<80&&!b.G.state;i++)both();
@@ -56,8 +60,9 @@ if(wants('party')){
         const [X,Z]=A.at(x,z);Object.assign(o.me,{x:X,z:Z,y:A.y+0.1+A.floor(x,z)});if(o===b&&o.G.label&&i%16===0){did.add(o.G.label);o.me.press=true}else if(kind==='suffer'&&i%60===0)o.me.press=true}
       both();out=Math.max(out,Math.abs(a.G.test.K.standing-b.G.test.K.standing))}
     const Ka=a.G.test.K,Kb=b.G.test.K;assert(out<=4,'both see the same: '+out);assert(did.size>=(kind==='suffer'?1:2),'the friend had a part in it: '+[...did]);if(kind==='suffer')assert(Ka.spared>=5&&Kb.spared===Ka.spared,'spared '+Ka.spared);
+    assert(red.a[0]>20&&red.a[2]>20,'blood for the one who has it on: '+red.a);assert(red.b[0]===0&&red.b[2]===0&&red.b[1]>20,'and dust for the one who has not: '+red.b);if(kind==='suffer')assert(red.a[2]<=PEOPLE_-Ka.spared+1,'and none under those who only lie still');
     for(let i=0;i<20*16;i++)both();assert.equal(b.store.ariKirodon[kind],day);assert(b.won.includes(kind==='suffer'?'aritorStill':'aritorEclipse'),b.won.join());assert(big<4000,'small enough to send: '+big);
     for(let i=0;i<20*60&&(a.G.state||b.G.state);i++)both();a.t=b.t=day+0.9;for(let i=0;i<40;i++)both();assert.equal(A.stage,null,'and cleared away by the evening');for(const o of [a,b]){o.G.dispose();assert.equal(o.life.guests.size,0);assert.equal(o.life.fauna.guests.size,0)}
-    console.log('a party of two:',kind,{did:[...did],big,spared:Ka.spared,points:Ka.points});}
+    console.log('a party of two:',kind,{did:[...did],big,spared:Ka.spared,points:Ka.points,blood:red.a.join(),dust:red.b.join()});}
 }
 console.log('the later games: '+what+' passed');
