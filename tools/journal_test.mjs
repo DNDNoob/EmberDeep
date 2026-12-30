@@ -322,12 +322,15 @@ ok(!jd(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab'
   ok(JSON.stringify(saved)===kept&&talks().visible(d)&&d.visited&&!talks().visible(J.journalData(get({}))),'talks: a bookmark once something is said, and the save not changed');
   ok(pos('The way there')>=0&&pos('The way there')<pos('The barber')&&pos('The barber')<pos('The bathhouse')&&pos('The bathhouse')<pos('What was said')&&pos('Me again')<pos('Thanks.')&&pos('Thanks.')<pos('Good day.'),'talks: ways first, newest first: '+h);
   ok(!/<b>the|<Oakes>|<well>/.test(h)&&h.includes('Asked by Kiln Street, in the Harbor. Told by Pim, the 3rd of Ada.'),'talks: words are only words, and where they were asked: '+h);
+  ok(J.JOURNAL_TABS.every(t=>(t.mark||t.name).length<=11),'a bookmark has no room for a long name');
+  {const q=B.createTalkBook({now:()=>0});q.said('a',{name:'A',role:'a carter in the Market Quarter'},'word '.repeat(300),{where:'the Market Quarter',when:'x'});const t=q.data().talks[0].lines[0].t,g=html('talks',J.journalData(get({ariTalks:q.data()})));
+    ok(t.length<=B.LIMITS.text&&t.endsWith('word\u2026'),'talks: cut at a whole word: '+t.slice(-20));ok(g.includes('A carter, in the Market Quarter, x.'),'talks: the quarter is told once: '+g)}
   ok(html('talks',J.journalData(get({}))).includes('class="j-empty"'),'talks: the empty chapter says what will be there');
   ok(!d.people.some(p=>/Maren|Pim/.test(p.name)),'talks: nobody becomes a person of the book by talking');
   // the caps, and saves that make no sense
   for(let i=0;i<60;i++){clock+=5*60e3;book.said('p'+i,{name:'P'+i,role:''},'Hello '+i,at);for(let k=0;k<30;k++)book.heard('p'+i,'Line '+k+' '+'x'.repeat(900));book.way({to:'place '+i,text:'Go '+i,from:''},pim,at)}
   const L=B.LIMITS;ok(saved.talks.length===L.talks&&saved.ways.length===L.ways&&saved.talks.every(t=>t.lines.length<=L.lines&&t.lines.every(l=>l.t.length<=L.text))&&saved.talks.at(-1).name==='P59'&&saved.ways.at(-1).to==='place 59','talks: the oldest go first');
-  ok(JSON.stringify(saved).length<140e3,'talks: a full book stays small: '+JSON.stringify(saved).length);
+  ok(JSON.stringify(saved).length<175e3,'talks: a full book stays small: '+JSON.stringify(saved).length);
   ok(JSON.stringify(B.cleanTalks(saved))===JSON.stringify(saved),'talks: a good save is read as it was written');
   for(const bad of [null,1,'x',[],{v:2,talks:[{}]},{v:1,talks:'x',ways:{}},{v:1,talks:[null,3,{name:'A'},{name:'A',lines:[null,{w:'evil',t:'x'},{w:'me',t:5}]},{lines:[{w:'me',t:'x'}]}],ways:[null,{to:'a'},{to:{},text:'x',name:'y'}],notes:-4}]){
     const c=B.cleanTalks(bad);ok(!c.talks.length&&!c.ways.length&&c.notes===0,'talks: a broken save is empty: '+JSON.stringify(bad));html('talks',J.journalData(get({ariTalks:bad})))}

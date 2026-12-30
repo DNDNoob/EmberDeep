@@ -259,7 +259,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       more:{topics:id=>school?.topics(id)||[],pick:(id,key)=>school?.pick(id,key)},
       // the day's news as it is told (the market keeps it)
       word:{ask:id=>trade?.word.ask(id)??null,told:(s,id,via)=>trade?.word.told(s,id,via)??'',town:(text,id)=>trade?.word.town(text,id)},saved:o.load?.(SAVE_KEY,null),save:v=>{if(!A.watching)o.save?.(SAVE_KEY,v)},
-      talks:o.load?.(TALKS_KEY,null),saveTalks:v=>{if(!A.watching)o.save?.(TALKS_KEY,v)},date:()=>sky.title||'',
+      talks:o.load?.(TALKS_KEY,null),saveTalks:v=>{if(!A.watching)o.save?.(TALKS_KEY,v)},date:()=>(sky.title||'').split(',')[0],
       faces:o.load?.(FACES_KEY,null),saveFaces:v=>{if(!A.watching)o.save?.(FACES_KEY,v)},
       say:(text,s)=>o.say?.(text,s),snd,pay:n=>!!trade?.pay(n),purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),name:()=>who,self:S.self,
       // a crawler who has said who they are is drawn on a poster with the face they gave

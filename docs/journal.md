@@ -52,7 +52,7 @@ Drawn from `data.trade` (`city-trade.js`, the saves `aritorTrade` and `ariSkills
 
 ## Adding a tab
 
-1. Add `src/journal/<id>.js` exporting `{id, name, order, visible(data), blocks(data)}`, and `mount(el, api)` only if it needs fields or buttons.
+1. Add `src/journal/<id>.js` exporting `{id, name, order, visible(data), blocks(data)}` (and `mark`, a shorter word for the bookmark, where the name is longer than "Discoveries"), and `mount(el, api)` only if it needs fields or buttons.
 2. Append it to `JOURNAL_TABS` in `index.js`, and give its bookmark a color in `TAB_COLORS` and a stitched mark in `MARKS` (both in `ornament.js`; `journal_test` fails a tab without them).
 3. Read anything new in `data.js`, from a save, inside `safe(...)`.
 4. Give it a painting under its id in `PLATES` (`plates.js`); without one the chapter opens on its title alone.

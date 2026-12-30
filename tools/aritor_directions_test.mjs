@@ -97,7 +97,7 @@ function world({gems=0,setil=9}={}){
   assert.match(V.S.list.line,/paces|right|left/);assert.equal(V.shown.length,1,'they point');
   // and the journal has it: the way for looking up, and the talk with their hello before it
   {const t=V.talks.talks.at(-1),w=V.talks.ways.at(-1),me=book.people[plain[0]];assert.equal(V.talks.talks.length,1);assert.equal(V.talks.ways.length,1);assert.equal(t.name,me.name);assert.deepEqual(t.lines.map(l=>l.w),['them','me','them']);assert.equal(t.lines[1].t,'Where can I find a barber?');
-    assert.match(w.to,/barber/);assert.match(w.text,/paces|right|left/);assert.equal(w.name,me.name);assert.match(w.where,/^the /);assert.equal(w.when,'the 3rd of Ada')}
+    assert.match(w.to,/barber/);assert.ok(!/\(/.test(w.to));assert.match(w.text,/paces|right|left/);assert.equal(w.name,me.name);assert.match(w.where,/^the /);assert.equal(w.when,'the 3rd of Ada')}
   assert.ok(V.S.list.rows().some(r=>r.kind==='bye'));
   // walking off: the words stay with the player
   V.says.length=0;V.me.x-=6;V.step(2);assert.equal(V.S.list.id,'');assert.ok(V.says.some(s=>/paces|right|left/.test(s)),'said once more as they set off');assert.ok(V.says.some(s=>s.endsWith(' (Added to your journal.)')));V.me.x+=6;
