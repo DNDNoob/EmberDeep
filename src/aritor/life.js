@@ -512,6 +512,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   function show(id,x,z,seconds=3){
     const s=fixed.find(q=>q.id===id);if(s){if(KEEPS_DOWN.has(s.clip))return false;attend(id,x,z,seconds);attended.get(id).clip='point';return true}
     if(urchins.attend(id,x,z,seconds,'point'))return true;
+    const met=[...actors].find(a=>a.on&&a.id===id&&id.startsWith('job:'));if(met){met.points={x,z,left:seconds,yaw:met.points?.yaw??met.yaw};return true}
     const w=walkers.find(q=>q.on&&q.id===id);if(!w)return false;attend(id,x,z,seconds);return w.points=true;
   }
   // somebody was kind to this one: street children run off with it, whooping
@@ -613,7 +614,8 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
       put(b,x,y,z,yaw,clip,f,scale,o.tint,v);people++};
     urchins.update(dt,eye,{dark:night()||hour===1,halt,leapt,first});
     for(const a of actors){if(!a.on||Math.hypot(a.x-eye.x,a.z-eye.z)>R*1.2)continue;
-      a.y=ground(a.x,a.z)+a.lift;const c=a.clip,moving=c==='walk'||c==='run'||c==='skip';if(moving)a.far+=a.speed*dt;
+      a.y=ground(a.x,a.z)+a.lift;const p=a.points;if(p){p.left-=dt;turnTo(a,p.left>0?Math.atan2(a.x-p.x,a.z-p.z):p.yaw,dt*5);if(p.left<-0.8)a.points=null}
+      const c=p?.left>0?'point':a.clip,moving=c==='walk'||c==='run'||c==='skip';if(moving)a.far+=a.speed*dt;
       person(a,a.x,a.y,a.z,a.yaw,c,c==='walk'?a.far*20/1.35:c==='run'?a.far*12/1.1:workFrame(FRAMES[c]?c:'stand',a.seed,a.at??t))}
     // in the total dark everybody stops and looks up at it
     const az=(W?.state?.sun?.az??0)*Math.PI/180,sunYaw=Math.atan2(-Math.sin(az),Math.cos(az)),up=o=>(o.seed??o.tint??0)%1<0.35?'point':'stand';

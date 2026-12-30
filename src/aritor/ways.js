@@ -2,8 +2,8 @@
 // somewhere (people/directions.js) and for the street child who runs ahead (guide.js). Pure: the plan and the walker's own rule, nothing else.
 //   createWays(P) -> {search(from,goals,{most}), tighten(way), snap(x,z,r)}
 //   search(from,goals) -> an iterator that works a little at a time and returns {pts:[{x,z,hw,main}],len,goal} or null: the way to
-//     whichever goal is nearest on foot. pts are a meter or so apart, each a step the walker allows from the one before; hw, main and ring say what
-//     street it is on (half its width; one of the great roads; Gado's Thoroughfare, which goes all the way round). A goal is {x,z}: in front of a door.
+//     whichever goal is nearest on foot. pts are a meter or so apart, each a step the walker allows from the one before; hw, main and road say what
+//     street it is on (half its width; one of the great roads; its id in P.roads, or ''). A goal is {x,z}: in front of a door.
 //
 // The streets are P.lanes: stretches of 4 m or so whose ends are the points looked through here. Points of two streets that come together are
 // one crossing. The way found is then walked, step by step: round a stall or a well where one stands in it, and where there is no way round,
@@ -28,8 +28,7 @@ function heap(){
 export function createWays(P,{walk}={}){
   // what stands still is planned round; carts, horses and carriages move on
   const Q=Object.create(P);Q.herd=Q.coaches=Q.fauna=null;
-  const W=walk||createWalk(Q);
-  let N=null;   // the points of the streets, made the first time anybody asks
+  let W=walk||null,N=null;   // the points of the streets, made the first time anybody asks
 
   function streets(){
     if(N)return N;
@@ -39,12 +38,14 @@ export function createWays(P,{walk}={}){
       if(!i||F[i]!==F[i-4]||F[i+1]!==F[i-3]){l++;X[n]=F[i];Z[n]=F[i+1];H[n]=F[i+4];lane[n++]=l}
       next[n-1]=1;X[n]=F[i+2];Z[n]=F[i+3];H[n]=F[i+4];lane[n++]=l;
     }
+    // which of them are the great roads: the plan lays those first, each from its own first point
+    const roads=new Map();for(let k=0;k<n&&lane[k]<40;k++)if(!k||lane[k]!==lane[k-1])for(const r of P.roads||[])if(Math.hypot((r.pts[0]?.[0]??r.pts[0])-X[k],(r.pts[0]?.[1]??r.pts[1])-Z[k])<0.5)roads.set(lane[k],r.id);
     const head=new Int32Array(M*M).fill(-1),link=new Int32Array(n);
     const cell=(x,z)=>{const i=Math.floor((x-WORLD.x0)/CELL),j=Math.floor((z-WORLD.z0)/CELL);return i<0||j<0||i>=M||j>=M?-1:j*M+i};
     for(let k=0;k<n;k++){const c=cell(X[k],Z[k]);if(c<0)continue;link[k]=head[c];head[c]=k}
     const around=(x,z,r,f)=>{const i0=Math.max(0,Math.floor((x-r-WORLD.x0)/CELL)),i1=Math.min(M-1,Math.floor((x+r-WORLD.x0)/CELL)),j0=Math.max(0,Math.floor((z-r-WORLD.z0)/CELL)),j1=Math.min(M-1,Math.floor((z+r-WORLD.z0)/CELL));
       for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++)for(let k=head[j*M+i];k>=0;k=link[k]){const d=Math.hypot(X[k]-x,Z[k]-z);if(d<=r)f(k,d)}};
-    return N={X,Z,H,next,lane,n,around,g:new Float32Array(n),from:new Int32Array(n),seen:new Uint32Array(n),shut:new Set(),run:0,extra:null};
+    return N={X,Z,H,roads,next,lane,n,around,g:new Float32Array(n),from:new Int32Array(n),seen:new Uint32Array(n),shut:new Set(),run:0,extra:null};
   }
   // who one can step to from a point, along its street and where streets come together; a street that ends reaches a little farther for the next
   function beside(G,k,f){
@@ -88,6 +89,8 @@ export function createWays(P,{walk}={}){
     return {path,goal:last.get(best)[1]};
   }
 
+  const feet=()=>W??=createWalk(Q);   // (made with the streets, the first time anybody asks)
+
   /* ---------- the ground itself ---------- */
   // straight from one place to another, in half meters: [x,z,foot] where it ends, or how far it got
   function straight(ax,az,bx,bz,foot,out){
@@ -112,7 +115,7 @@ export function createWays(P,{walk}={}){
 
   // the points of the streets as places to walk: along the side of a great road (the carriages have its middle), and across it where one leaves
   function line(path){
-    const G=streets(),{X,Z,H,lane}=G,L=path.map(k=>({x:X[k],z:Z[k],hw:H[k],main:H[k]>WIDE,ring:!lane[k],k,lane:lane[k]}));
+    const G=streets(),{X,Z,H,lane}=G,L=path.map(k=>({x:X[k],z:Z[k],hw:H[k],main:H[k]>WIDE,road:G.roads.get(lane[k])||'',k,lane:lane[k]}));
     for(let i=0;i<L.length;){
       let j=i;while(j+1<L.length&&L[j+1].lane===L[i].lane)j++;
       if(L[i].main&&j>i){
@@ -127,7 +130,7 @@ export function createWays(P,{walk}={}){
   }
 
   function* search(start,goals,{most=6000}={}){
-    const G=streets(),foot=start.y??W.ground(start.x,start.z),s0=snap(start.x,start.z,60,8);
+    const G=streets(),W=feet(),foot=start.y??W.ground(start.x,start.z),s0=snap(start.x,start.z,60,8);
     if(!G.extra)yield* pockets(G);
     // what is struck out is struck out for this search alone: a cart may have moved on by the next
     G.shut.clear();
@@ -136,8 +139,8 @@ export function createWays(P,{walk}={}){
     const bad=new Set();   // (street points that cannot be stood at or got away from)
     for(let n=0;n<TRIES;n++){
       const found=yield* through(s0.filter(q=>!bad.has(q[0])),ends.filter(q=>!bad.has(q[0])),most);if(!found)return null;
-      const L=line(found.path),out=[{x:start.x,z:start.z,hw:0,main:false,ring:false}];let x=start.x,z=start.z,y=foot,ok=true,len=0;
-      const put=(list,q)=>{for(const [u,v,h] of list){len+=Math.hypot(u-x,v-z);out.push({x:u,z:v,hw:q.hw,main:q.main,ring:!!q.ring});x=u;z=v;y=h}};
+      const L=line(found.path),out=[{x:start.x,z:start.z,hw:0,main:false,road:''}];let x=start.x,z=start.z,y=foot,ok=true,len=0;
+      const put=(list,q)=>{for(const [u,v,h] of list){len+=Math.hypot(u-x,v-z);out.push({x:u,z:v,hw:q.hw,main:q.main,road:q.road||''});x=u;z=v;y=h}};
       for(let i=0;i<L.length;i++){
         const got=[];if(straight(x,z,L[i].x,L[i].z,y,got)!==null){put(got,L[i]);continue}
         yield;
@@ -162,7 +165,7 @@ export function createWays(P,{walk}={}){
 
   // shorter than the streets' own bends: pull the way tight where the ground allows, so that nobody zigzags from point to point
   function* tighten(way){
-    const p=way.pts,out=[p[0]];let i=0,y=W.ground(p[0].x,p[0].z);
+    const p=way.pts,out=[p[0]];feet();let i=0,y=W.ground(p[0].x,p[0].z);
     while(i<p.length-1){
       let to=i+1,foot=null;
       for(const far of [14,9,6,4,2]){const j=Math.min(p.length-1,i+far);if(j<=i+1)continue;const f=straight(p[i].x,p[i].z,p[j].x,p[j].z,y,null);if(f!==null){to=j;foot=f;break}}
@@ -172,5 +175,5 @@ export function createWays(P,{walk}={}){
     return {...way,pts:out,len};
   }
 
-  return {search,tighten,snap,walk:W,get points(){return streets().n}};
+  return {search,tighten,snap,get walk(){return feet()},get points(){return streets().n}};
 }

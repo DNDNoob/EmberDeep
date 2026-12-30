@@ -25,7 +25,7 @@ import {createWatch} from './watch.js';
 import {createChat} from './chat.js';
 import {createReplies} from './replies.js';
 import {createAsking} from './asking.js';
-import {asksGuide} from './where.js';
+import {asksWay,asksGuide} from './where.js';
 import {paces} from './directions.js';
 import {createGuide,price,halves} from './guide.js';
 import {coinWords} from '../trade/coins.js';
@@ -285,7 +285,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
       // somebody grown who was asked to come along, or who sends one a long way
       const more=lead&&!child?' I cannot walk you there. Give a street child a coin or two, they know every corner.':!child&&f?.way&&f.len>350&&f.len<1200&&rng()<0.35?' Or give a street child a coin or two to take you.':'';
       const text=r.text+more,s=Math.min(16,4+text.length*0.055);
-      answer(id,text,s);told={id,text:people[id].name+': "'+text+'"',s:Math.max(9,s),t};
+      answer(id,text,s);if(list.id===id)told={id,text:people[id].name+': "'+text+'"',s:Math.max(9,s),t};
       if(r.at&&life.show?.(o.id,r.at.x,r.at.z,3.5))showing=t+3.5;
     }});
   }
@@ -392,7 +392,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   /* ---------- open talk: out loud, and the small talk after the button's steps ---------- */
   const chat=createChat({book,P,life,near:around,who:o=>o.person||passers.id(o),together,web,exchange,onVoice,saved:saved?.talk,rng,now,say:tell,quote,name:()=>self?.name||name(),what:()=>selfWhat(self),shut,seconds,knownOf,meet,persist,
     refusal:p=>lines.refusal(p,context(p.id)),band:id=>lines.bandOf(context(id)),deed:d=>deed(d),chasing:()=>watch.W.chasers.map(c=>c.id),news:story,panel:()=>list,heard:heardIn,
-    way:(id,text,q)=>{const want=ask().find(text);if(!want)return false;const o=life.near(q.x,q.z,3).find(k=>k.id===q.life)||{id:q.life,x:q.x,z:q.z};later=()=>askWay(id,o,want,asksGuide(text));return true}});
+    way:(id,text,q)=>{const want=asksWay(text)&&ask().find(text);if(!want)return false;const o=life.near(q.x,q.z,3).find(k=>k.id===q.life)||{id:q.life,x:q.x,z:q.z};later=()=>askWay(id,o,want,asksGuide(text));return true}});
   let later=null;   // (asked in the middle of the talk's own step: answered at its next)
 
   /* ---------- what a press would do ---------- */

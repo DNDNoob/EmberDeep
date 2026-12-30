@@ -44,7 +44,7 @@ export function createDirections(P,{places,ways}){
   let marks=null;const CELL=70,bins=new Map(),bin=(x,z)=>Math.floor(x/CELL)+','+Math.floor(z/CELL);
   function landmarks(){
     if(marks)return marks;marks=[];
-    const add=(x,z,name,r,big,site=null)=>{if(!name)return;const m={x,z,name,r,big,site};marks.push(m);const reach=r>CELL?2:1;const [i,j]=[Math.floor(x/CELL),Math.floor(z/CELL)];for(let a=-reach;a<=reach;a++)for(let b=-reach;b<=reach;b++){const k=(i+a)+','+(j+b);(bins.get(k)||bins.set(k,[]).get(k)).push(m)}};
+    const add=(x,z,name,r,big,site=null)=>{if(!name)return;name=name.replace(/^The /,'the ');const m={x,z,name,r,big,site};marks.push(m);const reach=r>CELL?2:1;const [i,j]=[Math.floor(x/CELL),Math.floor(z/CELL)];for(let a=-reach;a<=reach;a++)for(let b=-reach;b<=reach;b++){const k=(i+a)+','+(j+b);(bins.get(k)||bins.set(k,[]).get(k)).push(m)}};
     const the=(key,r,big)=>{const w=places.want(key);if(w)for(const s of w.sites)add(s.at?.x??s.x,s.at?.z??s.z,s.name&&!w.one?s.name:w.the,r??s.r+6,big,s)};
     for(const m of P.markets||[])add(m.x,m.z,'the '+signName(m.trade==='fish'?'fishmarket':'m.'+m.trade),Math.max(m.w,m.d)/2+8,4);
     the('square',55,5);the('palace',90,5);the('library',50,5);the('barbitseum',110,5);the('tega',30,4);the('playhouse',28,4);the('healer',20,3);the('inn',20,3);the('bathhouse',22,3);the('gate',30,4);the('guard',16,3);
@@ -95,7 +95,7 @@ export function createDirections(P,{places,ways}){
       for(let i=a+1;i<b;i++){const d=Math.abs(cross((q.x-p.x)/l,(q.z-p.z)/l,pts[i].x-p.x,pts[i].z-p.z));if(d>far){far=d;k=i}}
       if(far>9){cut(a,k);cut(k,b)}else keep.push(b)};
     if(pts.length>1)cut(0,pts.length-1);
-    const leg=(a,b)=>{const p=pts[a],q=pts[b],l=Math.hypot(q.x-p.x,q.z-p.z)||0.01;let n=0;for(let i=a+1;i<=b;i++)if(pts[i].ring)n++;return {a,b,dx:(q.x-p.x)/l,dz:(q.z-p.z)/l,len:l,ring:n>(b-a)*0.6}};
+    const leg=(a,b)=>{const p=pts[a],q=pts[b],l=Math.hypot(q.x-p.x,q.z-p.z)||0.01;const on={};let road='';for(let i=a+1;i<=b;i++){const r=pts[i].road;if(r&&(on[r]=(on[r]||0)+1)>(b-a)*0.6)road=r}return {a,b,dx:(q.x-p.x)/l,dz:(q.z-p.z)/l,len:l,road}};
     let out=[];for(let i=1;i<keep.length;i++)out.push(leg(keep[i-1],keep[i]));
     const join=i=>{out.splice(i,2,leg(out[i].a,out[i+1].b))};
     for(let more=true;more&&out.length>1;){
@@ -108,8 +108,11 @@ export function createDirections(P,{places,ways}){
     }
     return out;
   }
+  // the roads that have a plate with a name on them (signs.js)
+  const PLATES={ring:'ring',harbor:'c.harbor',middle:'c.middle',east:'c.east',sercie:'c.tower'},roadOf=g=>PLATES[g.road]?' along '+signName(PLATES[g.road]):'';
   const turn=(a,b)=>{const t=angle(a,b);return Math.abs(t)>2.2?(t<0?'double back to the left':'double back to the right'):Math.abs(t)<0.85?(t<0?'bear left':'bear right'):t<0?'turn left':'turn right'};
-  const inQuarter=(x,z)=>{let best='',d=420;for(const q of districtLabels(P)){const e=Math.hypot(q.x-x,q.z-z);if(e<d){d=e;best=q.name}}return best&&(best==='Old Town'?'in Old Town':best==='Southside'?'on the Southside':best==='Harbor'?'by the harbor':'in the '+best)};
+  let names=null;
+  const inQuarter=(x,z)=>{let best='',d=420;for(const q of names??=P.lots?districtLabels(P):[]){const e=Math.hypot(q.x-x,q.z-z);if(e<d){d=e;best=q.name}}return best&&(best==='Old Town'?'in Old Town':best==='Southside'?'on the Southside':best==='Harbor'?'by the harbor':'in the '+best)};
   // to one's left, right, ahead or behind, facing (fx,fz)
   const side=(fx,fz,dx,dz)=>{const a=Math.atan2(cross(fx,fz,dx,dz),fx*dx+fz*dz),b=Math.abs(a);return b<0.7?'ahead':b>2.3?'behind':a<0?'left':'right'};
 
@@ -125,7 +128,7 @@ export function createDirections(P,{places,ways}){
   function ride(found){
     const c=places.want('carriage');if(!c||found.len<LONG)return '';
     const near=(x,z)=>c.sites.map(s=>[Math.hypot(s.x-x,s.z-z),s]).sort((a,b)=>a[0]-b[0])[0],a=near(found.from.x,found.from.z),b=near(found.site.x,found.site.z);
-    return a[1]!==b[1]&&a[0]<260&&b[0]<320?`A carriage from ${a[1].name} to ${b[1].name} would spare your feet.`:'';
+    return a[1]!==b[1]&&a[0]<450&&b[0]<Math.min(650,found.len*0.3)?`A carriage from ${a[1].name} to ${b[1].name} would spare your feet.`:'';
   }
   const named=found=>{const {want:w,site:s}=found,own=s.name&&(s.store?.kind==='tavern'||/,/.test(s.name)||/^the Temple/.test(s.name)||/Market$/.test(s.name))?s.name.split(',')[0]:'';return own&&!w.one?own.replace(/^The /,'the '):''};
 
@@ -149,23 +152,23 @@ export function createDirections(P,{places,ways}){
     if(curt){
       // no more words than it takes
       const bits=[`${cap(w0)}, ${paces(first.len)}`];
-      for(let i=1;i<Math.min(G.length,LEGS);i++){const m=corner(G[i-1]);bits.push(`${cap(turn(G[i-1],G[i]).replace('turn ',''))}${m?' at '+m.name:''}`)}
+      for(let i=1;i<Math.min(G.length,LEGS);i++){const m=corner(G[i-1]);bits.push(`${cap(turn(G[i-1],G[i]).replace('turn ',''))}${m?' at '+m.name:''}, ${paces(G[i].len).replace(' paces','')}`)}
       return say([hello,bits.join('. ')+'.',G.length>LEGS?'Then ask somebody else.':cap(there(found,G.at(-1)))+'.'],ahead);
     }
     const start=out?`Out of the door, ${k==='ahead'?'straight on':k==='behind'?'round behind the house':'to your '+k}, ${w0}`:k==='behind'?`Go the way behind you, ${w0}`:k==='ahead'?`Go on past me, ${w0}`:`Go to your ${k}, ${w0}`;
-    const along=first.ring?' along Gado\'s Thoroughfare':'';
+    const along=roadOf(first);
     if(G.length===1)return say([hello,nearest,`${start}${along}, about ${paces(way.len)}. ${cap(plural)} ${there(found,first)}.`],ahead);
     if(way.len>ACROSS){
       // the far side of the city: where it is, how to set out, and somebody nearer can say the rest
       const q=quarter(s.x,s.z),m=corner(first),c=ride(found);
-      return say([hello,nearest,`${pick(['That is a long walk','That is clear across the city','You have a walk ahead of you'])}: ${paces(way.len)} ${wind(dx,dz)}${q?', '+q:''}.`,
+      return say([hello,nearest,`${pick(way.len>3200?['That is clear across the city','That is a long walk']:['That is a long walk','You have a walk ahead of you'])}: ${paces(way.len)} ${wind(dx,dz)}${q?', '+q:''}.`,
         `${start}${along}, ${m?'as far as '+m.name:'about '+paces(first.len)}, and ${turn(first,G[1])}.`,c||'Ask again along the way.'],ahead);
     }
     const parts=[];let m=corner(first),walked=first.len;
     parts.push(`${start}${along}, ${m?'as far as '+m.name:'about '+paces(first.len)}, and ${turn(first,G[1])}.`);
     const last=Math.min(G.length,LEGS)-1;
     for(let i=1;i<last;i++){
-      m=corner(G[i]);walked+=G[i].len;const road=G[i].ring?' along Gado\'s Thoroughfare':'';
+      m=corner(G[i]);walked+=G[i].len;const road=roadOf(G[i]);
       const t=turn(G[i],G[i+1]);
       parts.push(m?pick([`Keep on${road} to ${m.name} and ${t} there.`,`Then it is ${paces(G[i].len)}${road} to ${m.name}, where you ${t}.`]):pick([`After about ${paces(G[i].len)}${road}, ${t}.`,`Go on ${paces(G[i].len)}${road} and ${t}.`]));
     }

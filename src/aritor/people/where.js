@@ -108,7 +108,7 @@ export function createPlaces(P){
   let quarters=null;
   // the quarters by name: their middle
   const quarter=text=>{
-    quarters??=districtLabels(P).map(d=>({key:'quarter:'+d.name,a:/^(Old|South)/.test(d.name)?d.name:'the '+d.name,the:/^(Old|South)/.test(d.name)?d.name:'the '+d.name,one:true,re:W(d.name.toLowerCase().replace("'","['’]?")),sites:[{x:d.x,z:d.z,at:d,name:'',r:160,reach:120,near:30,rough:true}]}));
+    quarters??=(P.lots?districtLabels(P):[]).map(d=>({key:'quarter:'+d.name,a:/^(Old|South)/.test(d.name)?d.name:'the '+d.name,the:/^(Old|South)/.test(d.name)?d.name:'the '+d.name,one:true,re:W(d.name.toLowerCase().replace("'","['’]?")),sites:[{x:d.x,z:d.z,at:d,name:'',r:160,reach:120,near:30,rough:true}]}));
     return quarters.find(q=>q.re.test(text)&&!/^(Harbor)$/.test(q.key.slice(8)))||null;
   };
   const want=key=>wants.get(key)||(key.startsWith('quarter:')?(quarter(key.slice(8))):null)||null;
