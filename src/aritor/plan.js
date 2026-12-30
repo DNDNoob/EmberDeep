@@ -22,6 +22,7 @@ import * as SERC from './sercie.js';
 import {roofWorks,ROOF} from './college-roof.js';
 import {HERBS,farmIsle} from './quest-ground.js';
 import {CIVIC} from './civic-sites.js';
+import {infillSites} from './infill.js';
 import {addCountry,countryQueries} from './country/plan.js';
 import {countryGrowth} from './country/growth.js';
 import {reserveCourts,courtLots,courtGarden} from './courts.js';
@@ -1294,6 +1295,9 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   for(const q of P.walls)P.solids.push({x:q.x,z:q.z,yaw:q.yaw,w:q.w,d:q.d,top:q.y1+.2,wall:true});
   waysidePlan(P,{heightAt,shoreAt,paveAt:(x,z)=>bilinear(cover,x,z,4,0)/255,over,occupied:isBuilt,villa:(x,z)=>kindAt(x,z)==='villa'});   // (wayside.js)
   tideSite(P,{heightAt});   // the tidewalkers' rocks and the way to them (tidewalk/site.js)
+  // the small civic buildings that take a house's place (infill.js); from here on nothing asks the dice
+  infillSites({P,sites:CIVIC.filter(c=>c.infill),heightAt,occAt:occAt_,bits:{ROAD,STREET,PLAZA,SHUT:WET|ROAD|KEEP|STREAM|PLAZA|OUT},FLAG,place,
+    pave:o=>nearRect(N,CELL,o,o.w,o.d,0,k=>{cover[4*k]=235;cover[4*k+1]=cover[4*k+2]=cover[4*k+3]=0})});
   // nothing stands on the ground kept for the civic buildings
   {const sites=P.places.filter(p=>p.id==='civic'),on=(x,z,m=0)=>sites.some(p=>{const dx=x-p.x,dz=z-p.z,far=(p.w+p.d)/2+4;if(dx>far||dx<-far||dz>far||dz<-far)return false;const c=Math.cos(p.yaw),s=Math.sin(p.yaw);return Math.abs(dx*c-dz*s)<p.w/2+m&&Math.abs(dx*s+dz*c)<p.d/2+m});
     // (nor any tree in the way onto a bridge)

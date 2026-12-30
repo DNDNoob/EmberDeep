@@ -1,5 +1,6 @@
 // The civic buildings: every descriptor checked, then each one walked into from its street, through all its rooms and out again by the
 // walker's own rule; spots and seats free; the jail's doors; the meshes within their triangles and their build within its slices.
+// The public restrooms: seven, open to the street, every seat sat on and left again, hands washed, nobody in the wrong hall, one keeper by night.
 // The temples have all their windows; the council's floor is reached on foot from the palace forecourt, and nothing else behind the front is.
 //   node tools/aritor_civic_test.mjs        (and a made-up two-story house, for the upstairs)      ONLY=id,id  the walk and meshes of a few
 import assert from 'node:assert/strict';
@@ -13,6 +14,10 @@ import {civicExterior,civicInterior,DRAW} from '../src/assets/aritor-civic.js';
 import {readFileSync} from 'node:fs';
 import {SEED} from '../src/aritor/config.js';
 import {PANES} from '../src/aritor/sacred.js';
+import {createSeats} from '../src/aritor/sit.js';
+import {basinAt} from '../src/aritor/wash.js';
+import {placeTalk} from '../src/aritor/people/passers.js';
+import {ARITOR_BODIES} from '../src/assets/aritor-people.js';
 
 for(const d of [...Object.values(CIVIC_DEFS),...Object.values(HALL_DEFS),...Object.values(DEEP_DEFS)]){
   const site=CIVIC.find(s=>s.id===d.id);assert.equal(!site,!!d.at,d.id+': no such site');
@@ -78,7 +83,7 @@ for(const b of P.civic){if(process.env.ONLY&&!process.env.ONLY.split(',').includ
   for(const c of b.cells)if(c.empty){const [x,z]=b.local(c.x,c.z);if(!got(x,z,0.6))bad.push('the empty cell is not reached')}
   // spots and seats: not inside anything, and (but for the prisoners') within reach
   const held=([x,z])=>b.cells.some(c=>{const [cx,cz]=b.local(c.x,c.z);return !c.empty&&Math.abs(x-cx)<1.9&&Math.abs(z-cz)<2.2});
-  for(const q of d.spots){if(q.act==='lie'||q.act==='sit'||q.act==='drink'){if(!held([q.x,q.z])&&!got(q.x,q.z,1.3))bad.push(`${q.act} at ${q.x},${q.z} not reached`);continue}
+  for(const q of d.spots){if(q.act==='lie'||q.act==='sit'||q.act==='gossip'||q.act==='drink'){if(!held([q.x,q.z])&&!got(q.x,q.z,1.3))bad.push(`${q.act} at ${q.x},${q.z} not reached`);continue}
     const [x,z]=b.world(q.x,q.z),y=b.F+(q.out?-RISE:levelAt(d,q.x,q.z,q.lv))+(q.y||0);
     if(walk.blocked(x,z,y,0.15))bad.push(`${q.act} at ${q.x},${q.z} stands in something`);else if(!held([q.x,q.z])&&!got(q.x,q.z,0.7,y))bad.push(`${q.act} at ${q.x},${q.z} not reached`)}
   assert.ok(b.seats.length>=2,d.id+': no free seats');
@@ -121,6 +126,25 @@ for(const f of ['src/news.js','src/aritor/people/book.js','src/aritor/people/cha
   assert.ok(down(12,-122)!==null,'no way out of the palace');
   for(const [x,z] of [[25,-20],[-25,-20],[25,20],[-25,20],[0,40],[40,0],[-40,0],[0,100],[60,60]])assert.equal(up(x,z,2),null,`the palace is open at ${x},${z}`);
   console.log('ok  palace: forecourt, stair, terrace, hall, council floor and back; the rest shut')}
+// the public restrooms
+{const R=P.civic.filter(b=>b.id.startsWith('latrine-')),seats=createSeats(P,{walk});assert.equal(R.length,7,'seven restrooms');assert.equal(P.places.filter(p=>p.site?.startsWith('latrine-')).length,7);let sat=0;
+  for(const b of R){const d=b.def,hall=q=>d.rooms.find(r=>q.x>r.x0&&q.x<r.x1&&q.z>r.z0&&q.z<r.z1)?.id;
+    assert.ok(d.doors.some(q=>q.out)&&d.rooms.some(r=>r.id==='women')&&d.rooms.some(r=>r.id==='men')&&d.rooms.some(r=>r.open),d.id+': two halls under the sky');
+    // every free seat: from a step before it one is offered that very seat, sits on it and stands up again where one stood
+    for(const s of b.seats){const fx=-Math.sin(s.yaw),fz=-Math.cos(s.yaw);let ok=false;
+      for(const [far,off] of [[0.95,0],[1.15,0],[0.95,0.35],[0.95,-0.35]]){const x=s.x+fx*far-fz*off,z=s.z+fz*far+fx*off,l=Math.hypot(far,off),lx=(s.x-x)/l,lz=(s.z-z)/l,body={x,y:s.y,z};if(walk.blocked(x,z,s.y))continue;const q=seats.near(x,z,lx,lz,0,s.y);if(!q||Math.hypot(q.x-s.x,q.z-s.z)>0.05)continue;
+        assert.ok(seats.sit(q,body)&&Math.abs(q.h-0.47)<0.01&&Math.abs(body.y-s.y)<0.01);assert.equal(seats.near(x,z,lx,lz,0,s.y),null);seats.stand(body);assert.ok(Math.hypot(body.x-x,body.z-z)<0.01,'up again');ok=true;break}
+      assert.ok(ok,`${d.id}: nobody can sit at ${b.local(s.x,s.z).map(v=>v.toFixed(2))}`);sat++}
+    // the basin: within reach from somewhere one can stand, only when looked at
+    const w=P.basins.filter(q=>q.civic===b.id);assert.equal(w.length,1,d.id+': a basin');let can=0;
+    for(let i=0;i<24;i++){const a=i/24*Math.PI*2,r=w[0].r+0.5,x=w[0].x+Math.sin(a)*r,z=w[0].z+Math.cos(a)*r,y=walk.ground(x,z,b.F+0.5);if(walk.blocked(x,z,y))continue;const me={x,y,z,fx:-Math.sin(a),fz:-Math.cos(a)};if(basinAt(P,me)===w[0]){can++;assert.equal(basinAt(P,{...me,fx:-me.fx,fz:-me.fz}),null)}}
+    assert.ok(can>=2,d.id+': the basin is not reached');
+    // who is there, and what they talk of
+    for(const q of b.spots)assert.ok(placeTalk(P,q)?.lines.length>=3,d.id+': nothing to say');
+    const sitting=d.spots.filter(q=>q.act==='sit'||q.act==='gossip');assert.ok(sitting.length>=3,d.id+': nobody sits there');
+    for(const q of d.spots){const h=hall(q);if((h==='women'||h==='men')&&q.who!=='servant')assert.equal(ARITOR_BODIES[q.as.body].sex,h==='women'?'f':'m',`${d.id}: ${q.who} in the ${h}'s hall`)}
+    assert.equal(d.spots.filter(q=>q.chance[2]>0).length,1,d.id+': one keeper by night');assert.equal(d.spots.find(q=>q.chance[2]>0).who,'servant')}
+  console.log(`ok  restrooms: ${R.length}, ${sat} seats sat on, a basin in each`)}
 // the jail
 const J=P.jail;assert.ok(J&&J.cells.length>=4&&J.cells[0].empty&&J.cells[0].door.open,'the first cell is the empty, open one');
 for(const [i,c] of J.cells.entries()){

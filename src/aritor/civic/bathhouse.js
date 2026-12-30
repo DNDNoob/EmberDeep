@@ -4,6 +4,7 @@
 import {kit} from '../../assets/aritor-civic-kit.js';
 import {bathKit} from '../../assets/aritor-bath-kit.js';
 import {sacredKit} from '../../assets/aritor-temple-kit.js';
+import {nimroot} from '../nimroot.js';
 const PI=Math.PI,OUT={l:[-1,0],r:[1,0],b:[0,1],f:[0,-1]};
 const ROSE=[0.58,0.36,0.24],HONEY=[0.62,0.50,0.32],COOL=[0.42,0.50,0.48],LIME=[0.62,0.55,0.42];
 const DAY=[0.9,0.6,0,0.5,0.9,1],SOME=[0.7,0.4,0,0.3,0.5,0.7],FEW=[0.4,0.3,0,0.15,0.35,0.5],WORK=[1,0.8,0.3,0.7,1,1];
@@ -19,7 +20,12 @@ const POOLS=[
   {x0:-3.2,x1:3.2,z0:-1.2,z1:5.2,color:[0.07,0.34,0.34],bed:[0.14,0.40,0.38],steam:0.35},
   {x0:-14.1,x1:-9.4,z0:-0.4,z1:4.2,color:[0.10,0.32,0.28],bed:[0.36,0.30,0.18],band:[0.42,0.14,0.06],steam:1.3},
   {x0:9.5,x1:14.3,z0:-2.6,z1:4.2,color:[0.04,0.24,0.36],bed:[0.08,0.24,0.38],band:[0.58,0.52,0.40]}];
-export default {
+// nimroot: its seed rests in the quiet room, neither near the furnace nor the cold pool; from there it goes over the doors to every spout
+const Y=2.65,T=[9.2,Y,6.7],down=(x,z)=>[[x,Y,z],[x,1.98,z]],NIM={seed:{x:9.2,z:6.8,yaw:PI,s:1.15},runs:[{from:'seed',use:'graft',r:0.06,pts:[[9.2,1.22,6.7],T]},
+  {from:'graft',use:'spout',r:0.055,pts:[T,[9.2,Y,5.3],[7.7,Y,5.3],[7.7,Y,-3.915],...down(11.9,-3.915)]},
+  {from:'graft',use:'spout',r:0.055,pts:[T,[6.1,Y,6.7],[6.1,Y,7.915],...down(2.6,7.915)]},{from:'graft',use:'spout',r:0.055,pts:[[2.6,Y,7.915],...down(-2.6,7.915)]},
+  {from:'graft',use:'spout',r:0.055,pts:[[-2.6,Y,7.915],[-6.1,Y,7.915],[-6.1,Y,4.6],[-7.7,Y,4.6],[-7.7,Y,5.315],...down(-11.2,5.315)]},{from:'graft',use:'spout',pts:[[-6.1,Y,4.6],[-6.1,Y,-3.9],[-2.4,Y,-3.9],...down(-2.4,-5.325)]}]};
+export default nimroot({
   id:'bathhouse',name:'Bathhouse',size:[32.4,27],stone:[0.50,0.40,0.27],
   blocks:[{x0:-16,x1:16,z0:-12.6,z1:-4.6,h:5.2,roof:'flat'},{x0:-7,x1:7,z0:-4.6,z1:8.6,h:5.6,roof:'flat',eye:{x:0,z:2,r:6.4}},
     {x0:-16,x1:-7,z0:-4.6,z1:6,h:5.0,roof:'flat'},{x0:7,x1:16,z0:-4.6,z1:6,h:5.0,roof:'flat'},{x0:-16,x1:-7,z0:6,z1:12.8,h:4.4,roof:'flat'},{x0:7,x1:16,z0:6,z1:12.8,h:4.4,roof:'flat'},{x0:-7,x1:7,z0:8.6,z1:12.8,h:4.4,roof:'flat'}],
@@ -38,6 +44,9 @@ export default {
   windows:[pane('l',-15.7,-10.6,1.5,1.4),pane('l',-15.7,-6.8,1.5,1.4),pane('r',15.7,-10.6,1.5,1.4),pane('r',15.7,-6.8,1.5,1.4),pane('l',-15.7,-2.4,1.2,1.75),pane('l',-15.7,2.4,1.2,1.75),pane('r',15.7,-2.4,1.2,1.75,{cool:true}),pane('r',15.7,2.4,1.2,1.75,{cool:true}),pane('r',15.7,9.4,1.4,1.2)],
   skylights:[{x:0,z:2,y:8.6,r:0.85,pane:'plain'},{x:-11.75,z:1.9,y:4.8,r:0.55,pane:'plain'},{x:11.9,z:0.8,y:4.8,r:0.6,pane:'plain2'}],
   pools:POOLS,steams:[{x0:-3,x1:3,z0:9.4,z1:12,y:0.3,steam:1.5}],
+  words:{servant:{role:'a bath attendant',work:'I carry towels, mind the lamps and keep the floors dry, or dry enough.',lines:['Warm pool, hot pool, cold pool. In that order, and slowly.','Every drop you sit in came through the nimroot. It is clean before it ever meets the stone.','The nimroot seed sleeps in the quiet room. Too near the furnace and it would die, too near the cold pool and it would sulk.','People ask what the spike in the seed is for. It tells the root to stay the size it is.','Mind the wet stone by the arch.']},
+    fire:{role:'the stoker here',work:'I feed the furnace, so that everybody else can sit in warm water.',lines:['Two loads by noon, two more by dusk.','They keep the nimroot seed well away from me. Too much heat and it dies.','Warm in winter, this job. Warm in summer, too.']},
+    bench:{lines:['I come for the heat and stay for the talk.','The cold pool first, my mother said. My mother was wrong.','Sweet, this water. That is the nimroot.','One more minute. I said that a while ago.','Nobody looks important in a linen wrap. I find that restful.']}},
   furniture:{...kit('thing','rug','washstand','bookcase','cushion'),...bathKit('dado','mosaic','spout','hotstone','ledge','massage','oils','niches','towels','boiler','woodpile','jars','leavings','pierced','stars'),...sacredKit('pillar','posy')},
   items:[
     // the way in: a sun in little stones, the keeper's desk, a fountain to rinse one's hands
@@ -66,7 +75,7 @@ export default {
     // to lie down after
     ...[8.7,10.4].map(x=>({k:'cot',x,z:11.1})),{k:'rug',x:10.8,z:8.6,w:4,d:2.2,c:[0.05,0.13,0.14]},{k:'table',x:13.6,z:11.4,w:1.6},{k:'chair',x:13.6,z:10.4,yaw:PI},{k:'bench',x:14.9,z:8.9,yaw:PI/2,w:2},{k:'thing',t:'fruitbowl',x:13.3,z:11.4,y:0.8},{k:'thing',t:'jug',x:14,z:11.4,y:0.8},{k:'posy',x:8.0,z:7.0,s:1.8},{k:'thing',t:'painting',x:7.66,z:9.4,yaw:-PI/2,y:1.9}],
   perches:[...[-1.8,0.2,2.2].map(x=>({x,z:-1.42,yaw:PI,y:-0.5,seat:0.5})),{x:-3.42,z:0.2,yaw:-PI/2,y:-0.5,seat:0.5},{x:3.42,z:2.0,yaw:PI/2,y:-0.5,seat:0.5},{x:-9.18,z:0.8,yaw:PI/2,y:-0.5,seat:0.5},{x:9.28,z:3.2,yaw:-PI/2,y:-0.5,seat:0.5}],
-  spots:[S('stand',2.6,-11.45,PI,'keeper',WORK),S('stand',-1.4,-11.0,0.6,'servant',DAY),
+  spots:[S('stand',2.6,-11.45,PI,'keeper',WORK,{say:'servant'}),S('stand',-1.4,-11.0,0.6,'servant',DAY),
     B('stand',-7.4,-9.9,PI-0.4,'m',FEW),B('sit',-9.0,-8.68,0,'f',SOME),B('sit',-11.0,-7.92,PI,'m',SOME),S('sweep',-13.4,-9.4,1,'servant',FEW),
     S('keep',9.95,-6.7,PI/2,'servant',DAY),B('lie',9.0,-6.7,0,'m',SOME,{y:0.22}),B('sit',5.4,-11.55,PI,'f',SOME),B('talk',13.2,-9.4,1.2,'f',FEW),
     // round the warm pool, and in it
@@ -74,7 +83,7 @@ export default {
     B('sit',5.8,4.6,PI/2,'m',SOME),B('sit',-3.0,-3.58,PI,'f',FEW),
     B('sit',-9.18,2.6,PI/2,'m',DAY,WET),B('sit',-14.32,1.2,-PI/2,'m',SOME,WET),B('stand',-11.6,1.9,0.8,'f',SOME,WET),B('sit',-10.8,-3.58,PI,'f',SOME),
     B('stand',12.2,1.4,PI,'m',SOME,WET),B('sit',9.28,1.6,-PI/2,'f',DAY,WET),B('sit',-2.6,11.86,0,'m',SOME),B('sit',2.6,11.86,0,'m',FEW),
-    S('load',-10.0,9.1,PI,'porter',WORK,{y:0}),S('sit',-9.4,7.6,0.4,'porter',FEW),B('lie',8.7,11.1,0,'f',FEW,{y:0.02}),B('sit',14.9,8.9,PI/2,'m',SOME)],
+    S('load',-10.0,9.1,PI,'porter',WORK,{y:0,say:'fire'}),S('sit',-9.4,7.6,0.4,'porter',FEW,{say:'fire'}),B('lie',8.7,11.1,0,'f',FEW,{y:0.02}),B('sit',14.9,8.9,PI/2,'m',SOME)],
   lamps:[[0,3.0,-8.6,1.5],[-12.6,3.0,-8.4,1.2],[-7,3.0,-8.4,1.2],[7.6,3.0,-8.8,1.2],[12,3.0,-8.8,1.2],[0,3.9,2,2.4],[-4.6,2.6,0.4,1.0],[4.6,2.6,3.6,1.0],[-11.3,2.8,-2.3,1.7],[8.7,2.9,-2.6,1.4],[-10.6,0.7,9.8,2.2,1],[-2.3,2.4,10.3,0.9],[11,2.8,9.4,0.8]],
   *exterior(X,lod){
     const {k,B}=X,C=[0.57,0.46,0.31],plaster=(q=1)=>k.mat(0,{color:C.map(v=>v*q),seed:0.42}),TEAL=[0.055,0.19,0.18];
@@ -106,6 +115,6 @@ export default {
     for(const s of [-1,1])for(const x of [6.2,9.8,13.4]){X.arch(s*x,3.3,-12.6,2.3,1.0);B.paint(T[1],0.7);k.box(s*x-1.05,0.6,-12.62,s*x+1.05,2.35,-12.6,{faces:'n'});B.m(15,[0.33,0.14,0.07]).turned(s*(x+1.75),-0.1,-12.98,[[0.18,0],[0.30,0.3],[0.27,0.52],[0.31,0.56],[0.24,0.55]],12);for(let i=0;i<9;i++)B.m(10,[0.05,0.11,0.025]).ball(s*(x+1.75)+(B.R()-0.5)*0.4,0.62+B.R()*0.55,-12.98+(B.R()-0.5)*0.35,0.17,0.15,0.17,7,5)}
     X.lantern(-1.75,3.3,-13.3);X.lantern(1.75,3.3,-13.3);yield;
   },
-};
+},NIM);
 // a carved wave over the door, in place of lettering
 function wavesign(X,x,y,z){const {B}=X;B.m(5,[0.72,0.55,0.20]);for(let j=0;j<3;j++)B.k.tube(Array.from({length:22},(_,i)=>[x-0.78+i*0.074,y-0.34+j*0.3+Math.sin(i*0.9+j*1.4)*0.075,z]),0.035,{seg:5});B.ball(x+0.55,y+0.45,z,0.1,0.1,0.03,12,6)}

@@ -37,6 +37,7 @@ export const PLACE_SIGNS={
   // where the carriages call on the ring (carriages.js)
   'c.palace':['Palace Steps','plate'],'c.tower':['Tower Avenue','plate'],'c.south':['South Reach','plate'],'c.east':['East Avenue','plate'],'c.hill':['Arena Hill','plate'],
   'c.arena':['Arena Gate','plate'],'c.college':['College Gate','plate'],'c.market':['Market Gate','plate'],'c.middle':['Middle Avenue','plate'],'c.harbor':['Harbor Road','plate'],'c.noble':['Noble Gate','plate'],
+  restroom:['Public Restroom','carved'],
 };
 
 // ---- where each lies: taverns (with a square picture at the left), shops, then places ----

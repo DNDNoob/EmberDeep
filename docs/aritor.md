@@ -24,6 +24,8 @@ Round and beyond the square lies the rest of Setil Island (see "The country"): `
 | `ground.js` | The land: the island's clip grid over the plan's height map, with paving, grass, sand, cliffs |
 | `material.js` | The one material every building, landmark and prop is drawn with, its instanced version and its shadow version |
 | `roomlight.js` | The room boxes, windows, furniture and people the indoor light reads (see "Indoor light") |
+| `nimroot.js`, `nimroot-houses.js`, `nimroot-rooms.js` | Where the living pipes run: in public buildings, down house walls to street taps, and indoors ("Nimroot") |
+| `infill.js`, `wash.js` | Small civic buildings put in a house's place without moving anything else; washing hands at a basin ("Public restrooms") |
 | `sacred.js` | The art of the temples, painted at load time in slices: the gods' windows, the sky vault and dome, the Origin relief, the Koshid friezes. Two atlases |
 | `palace-front.js` | The palace's stair, terrace and doors as something to walk on; the rest of the palace stays solid |
 | `indoors.js` | What is left out while the eye is inside a store or home: the city but for what shows through the front openings, people out there, most shadow redraws |
@@ -280,6 +282,46 @@ draws the outside at three distances; `stream.js` builds the inside as one comes
   grille closed and can only be looked into. Hedges, beds, benches and urns are `P.garden` entries.
 - The farm islands draw from their own random numbers, so a change to the streets does not move them (saved jobs know them by place).
 - `node tools/aritor_doors_test.mjs` (all doors, all street walls) and `node tools/aritor_courts_test.mjs` (walks every court).
+
+### Public restrooms (`civic/latrines.js`)
+
+Seven, after the public latrines of Greece and Rome: `grand` (portico, court with a basin, a hall each side: Public Square, Barbitseum), `street` (lobby and two
+halls: market, bathhouse, college) and `small` (two halves under one lean roof: harbor, West Gate). Dignified: robes stay down, nothing crude.
+
+- **Sites**: `I(...)` rows of `civic-sites.js` (`infill:true`). `infill.js` puts each in the place of a house or two once the whole plan stands. It draws no
+  random numbers and moves nothing else, so saved homes, jobs and islands keep their places. Use it for any small building that comes later.
+- **Pieces**: `assets/aritor-latrine-kit.js` (catalog: `aritor-restroom-furniture`): keyhole bench, channel, painted walls, basins, sponges, lamps, niche. A
+  `scrawl` moves to the nearest wall panel and takes its picture's place (`written`). Mosaics are `bath-kit`'s, drawn with paint and `mt.y` 1.
+- **Descriptor fields**: `rooms[].open` (holes in the roof: real sky, sunlight and rim), `see:'open'` (looked out of on every side, `indoors.js`), `runs` (running
+  water), `basins` (`P.basins`: washing hands, `wash.js`), `perches` (every keyhole is a seat, `sit.js`), `words` (what is said there: `placeTalk` in
+  `people/passers.js`; `say:'wait'` for those waiting). A spot's `as.body` keeps each hall to its own.
+- By night only the attendant is there. The map names them like any civic building; the sign is `PLACE_SIGNS.restroom`.
+
+### Nimroot, the living pipes (`nimroot.js`, `nimroot-houses.js`, `nimroot-rooms.js`)
+
+Aritor's plumbing is a plant, **nimroot** (tapas root is another plant, the pudding one). From Andrew's notes: it is almost all root, long hollow
+tubes that are easily trained along a path, their ends bent by metal rings; roots graft together readily. It grows very fast, needs little light
+(indoor daylight will do) and much water, and muddy water once a month to feed it. It grows from a seed that works like a heart. A metal spike
+in the seed keeps the plant alive and stops it growing, which is done when a building is finished. Great heat or cold kills the seed, so it sits
+somewhere sheltered; so kept, it lives for hundreds of years. Water that has run through it is clean and tastes sweeter. Wiver stones help pump it.
+
+Chosen by us, since no look is written: pale woody root from honey to cream, a hint of green, soft knuckles, thin roots wound round it and
+rootlets that hold the wall, few small leaves; bronze rings at the bends, bronze brackets, grafts swollen and bound with cord, bronze taps in the cut
+ends; a dark glossy seed as large as a melon in a stone cupboard with a glowing wiver stone; muddy water is given by the attendant. It must
+read as a tended plant used as neat plumbing: straight runs, square corners, nothing hanging. It never heals, and nobody hints at anything about it.
+
+- **Kit**: `assets/aritor-nimroot.js` (catalog: `aritor-nimroot`), pure and seeded, on the brush of the furniture kits and into the batch of
+  whatever it is part of, so it costs no draw. `root` is the tube; `lod` 1 is plain and light.
+- **Public buildings**: `nimroot(def,{seed,runs})` turns a list of runs into furniture, cut at each wall with a collar on both sides. Restrooms: over
+  the painted walls to the benches' channel, sponge troughs and basin. Bathhouse: from the quiet room (not by the furnace) to every spout.
+- **Houses**: `rootOf(P,i)`: about one in five has a run from the gutter (or out of the wall, from a roof cistern) to a tap over a basin or a pail, at a
+  seam between two windows on the front or an open side wall. Dice of its own from the lot's seed; no solids, and the plan does not know of it.
+- **Indoors**: `homeTap` (a washstand, water jar or kitchen table in about a third of the homes), `tavernTap` (behind the bar). Shops have none.
+- **Wells**: the ones with a wall of their own (`trough`) are fed by a root out of the paving. Free-standing fountains keep their pipes out of sight.
+- **Use**: a street tap is drunk from with the key that washes hands at a basin (`wash.js`); it only sounds and splashes. In a quiet street it is heard.
+
+`node tools/aritor_nimroot_test.mjs`: every run has a source and a use and crosses no door, window, sign or painting; taps can be reached; the
+lots are unchanged.
 
 ### Temples (`civic/temples.js`, `temple-*.js`)
 

@@ -33,7 +33,8 @@ export function createCivic({P,materials}){
     if(at){for(const l of lamps)if(n<12)L[n++].set(...l);while(n<12)L[n++].set(0,-999,0,0);
       const [cx,cz]=near.world(0,0);const [ex,ez]=near.local(eye.x,eye.z),yard=near.def.yard&&!near.def.rooms.some(r=>ex>r.x0-0.5&&ex<r.x1+0.5&&ez>r.z0-0.5&&ez<r.z1+0.5);
       U.uRoomAt.value.set(cx,near.F,cz,yard?0:near.base);U.uRoomBox.value.set(Math.cos(near.yaw),Math.sin(near.yaw),near.w/2-3,near.d/2-3)}
-    else for(const v of L){if(v.y<-900&&n<lamps.length)v.set(...lamps[n++])}
+    // (seen from the street: the slots the shops left, and if those are too few, the ones of the shops furthest off)
+    else{const own=Math.min(lamps.length,best<8?6:4);let free=L.findIndex(v=>v.y<-900);if(free<0)free=12;for(let i=Math.min(free,12-own);i<12;i++)n<lamps.length?L[i].set(...lamps[n++]):0}
   };
   // the leaves of a landmark's own great doors: always there, shut from afar, swung in for whoever comes near once the rooms behind are made
   const gates=(P.civic||[]).filter(b=>b.def.gate).map(b=>{const G=b.def.gate,[x,z]=b.world(0,G.z),leaves=[-1,1].map(s=>{const m=new THREE.Mesh(palaceLeaf(new Kit(),s,G).build(),materials.solid),[hx,hz]=b.world(s*G.half,G.z);m.position.set(hx,b.F,hz);m.matrixAutoUpdate=false;group.add(m);return {m,s}});return {b,x,z,G,leaves,a:-1}});

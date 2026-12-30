@@ -1,6 +1,7 @@
 // Aritor's monuments and wiverwells, in the mesh format of docs/aritor.md (front -z). The figures are sculpted: a distance field with real
 // proportions (body and drapery, head with a face, hands with fingers), meshed once and kept, then dressed in stone, bronze or gadinium.
 // monumentSteps({form,seed,lod}) is a generator (slices); monument(o) runs it at once. MONUMENTS and WELLS list the forms.
+import {fountainRoot} from './aritor-nimroot.js';
 import {Kit,MAT} from './aritor-kit.js';
 import {lifePartsJob} from './aritor-life.js';
 import {sculptGen,simplifyGen,sdEllipsoid,sdRoundCone,sdSphere,sdBox,smin,ssub,sdCapsule} from '../sculpt.js';
@@ -362,6 +363,7 @@ function*well(k,form,seed,lod){
     k.mat(MAT.WIVER,{color:BLUE,seed:r});k.box(-1.01,0.46,-0.465,1.01,0.6,-0.44);k.box(-1.01,0.46,0.16,1.01,0.6,0.2);k.box(-0.13,0.95,0.14,0.13,1.3,0.2,{bevel:0.03});k.tube([[0,1.15,0.18],[0,1.13,-0.06],[0,1.05,-0.16]],0.05,{seg:8});
     k.mat(MAT.WATER,{y:1,color:[0.015,0.11,0.16]});k.quad([-1.01,0.57,0.16],[1.01,0.57,0.16],[1.01,0.57,-0.46],[-1.01,0.57,-0.46]);
     k.mat(MAT.WATER,{color:[0.35,0.5,0.6]});k.tube([[0,1.04,-0.17],[0,0.9,-0.22],[0,0.57,-0.25]],t=>0.028*(1-t*0.4),{seg:6,caps:false});
+    fountainRoot(k,[[1.26,-0.05,0.10],[1.26,1.56,0.10],[0,1.56,0.10],[0,1.28,0.10]],[0,0,0.1],r,lod);   // what feeds it
     if(!lod){bucket(k,-0.6,0.72,-0.53,r,lod);bucket(k,1.55,0.02,-0.3,R(),lod);k.mat(MAT.PAINT,{color:[0.17,0.125,0.08],seed:r});for(let i=0;i<14;i++){k.disc((R()-0.5)*2.4,0.025+i*0.0006,-0.8-R()*0.8,0.1+R()*0.2,9)}wet(k,R,1.6,2.0,9)}}
   else{ // stepped: up three treads to the rim, then stairs going down to the water
     k.mat(MAT.STONE,{color:[0.45,0.38,0.28],seed:r});k.lathe([[2.55,-0.5],[2.55,0.17],[2.2,0.17],[2.2,0.34],[1.85,0.34],[1.85,0.52],[1.72,0.56],[1.5,0.56]],S,{smooth:false});
