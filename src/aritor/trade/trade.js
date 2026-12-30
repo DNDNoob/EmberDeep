@@ -213,7 +213,7 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,s
     slates.flush(aimed?.slot);
   }
   persist();
-  return {update,setWorld,account,keeper,changed,title:tradeTitle,pay:n=>{const ok=account.pay(n);if(ok)persist();return ok},gift:id=>{const ok=account.gift(id);if(ok)persist();return ok},earn:n=>{account.earn(n);persist();fresh=true},skills,slates,word,news:heard,get market(){return market},get salt(){return seed},
+  return {update,setWorld,account,standing,keeper,changed,title:tradeTitle,pay:n=>{const ok=account.pay(n);if(ok)persist();return ok},gift:id=>{const ok=account.gift(id);if(ok)persist();return ok},earn:n=>{account.earn(n);persist();fresh=true},skills,slates,word,news:heard,get market(){return market},get salt(){return seed},
     get day(){return day},get number(){return number},
     // what a party is told: the market day as it stood on the sky's first day
     get base(){return offset!==null?FIRST_SKY_DAY+offset:shared!==null?shared:(sky!==null?marketDay(sky)-sky+FIRST_SKY_DAY:null)},

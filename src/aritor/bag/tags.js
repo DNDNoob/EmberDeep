@@ -5,11 +5,11 @@ import {GOODS,DISTRICT} from '../trade/goods.js';
 import {wornAs} from './wares.js';
 
 // the kinds, in the order the bag lists them: [tag, the heading over them]
-export const KINDS=[['weapon','Weapons'],['armor','Armor'],['clothing','Clothing'],['jewelry','Jewelry'],['curio','Curios'],['potion','Potions'],['medicine','Medicine'],['food','Food'],['drink','Drink'],
+export const KINDS=[['weapon','Weapons'],['armor','Armor'],['clothing','Clothing'],['jewelry','Jewelry'],['curio','Curios'],['trophy','Horn, tooth and scale'],['potion','Potions'],['medicine','Medicine'],['food','Food'],['drink','Drink'],
   ['cloth','Cloth'],['leather','Leather'],['light','Lights'],['paper','Books and paper'],['flowers','Flowers'],['arms','Arms'],['tool','Tools'],['metal','Metal'],['timber','Timber and pitch'],['clay','Pottery'],['luxury','Luxuries']];
 const HEAD=new Map(KINDS),ORDER=new Map(KINDS.map(([k],i)=>[k,i]));
 export const OTHER='other';
-const SAY={fresh:'Spoils',luxury:'Luxury',tool:'Tools',light:'Lights',paper:'Paper',timber:'Timber',clay:'Pottery',armor:'Armor',wear:'Can be worn',other:'Everything else'};
+const SAY={fresh:'Spoils',luxury:'Luxury',tool:'Tools',light:'Lights',paper:'Paper',timber:'Timber',clay:'Pottery',armor:'Armor',wear:'Can be worn',old:'Second-hand','lake find':'From the lake',trophy:'Trophies',other:'Everything else'};
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 export const tagName=t=>SAY[t]||HEAD.get(t)||cap(t);
 export const kindName=k=>HEAD.get(k)||(k===OTHER?'Everything else':cap(k));

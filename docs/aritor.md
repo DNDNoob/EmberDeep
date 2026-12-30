@@ -518,6 +518,7 @@ never writes.
 - **Parties:** the leader sends `kind:'time'` `{t,step}` every two seconds and whoever turns the dial sends `{t,step,jump:true}` after the old
   `'hour'` message; the host keeps `room.shared.t`, never an earlier one. A joiner takes it as it stands; after that a client behind hurries and
   one ahead dawdles, and only a gap of over 3 seconds is leapt. Poses carry `ct`. Older clients send and read only the dial's count.
+  The first word of the leader's time after coming in is gone to outright (two who walk in together have no kept time to join by).
 
 `node tools/aritor_clock_test.mjs`.
 
@@ -780,6 +781,7 @@ Work for a visitor, apart from the desert market's quests (nothing calls `useQue
 - `rules.js` (pure: state, checks, deadlines), `engine.js` (actors, things, presses, pay; no THREE, no page), `places.js` (names to spots), `spots.js` (the side quests' places, read from `quest-places.js`), `places-state.js` (below).
 - **What a job changes** at its place (the windows' lines clear to a reader of Koshid, stalks cut, beds covered, baskets moved, roots, pods, the young island) is worked out each frame by `placeState` from the jobs' saved state alone, so it is back after a load and gone for a crawler without the job. A finished island keeps its roots and the young one. A step a change hangs on has a `tag`. A party hears it every couple of seconds (room message `quest`) and each sees the most anyone there has done. A step with `from` is a carry: press there, then at `at`.
 - **The board** is the `P.boards` board nearest the Public Square (the wanted posters take the others). `board.js` draws it and the paper taken down; `visit.js` aims and presses. Use a paper, use it again to take it; twice to give one up; walking off puts it back. Progress shows on the journal's Quests tab (`journal.js`). Save key `ariJobs`.
+- **A made thing with the pay**: some papers (all of Gold's, fewer below) name a thing made for that job, handed over as `award(job)` when it is paid (`items/stock.js` `prizeFor`, `docs/aritor-items.md`). A job that pays in goods has none.
 - **The day's troubles** (`made.js`): on each new day up to three, from four kinds, ready-made at once and rewritten by the AI in idle time (forge task `ariJob`). `cleanJob` checks everything from the AI, a save or the party. Each starts as a lead in its giver's head and reaches the board the next day, or as soon as the lead is heard. In a party the leader's list is everybody's (room message `jobs`).
 - **The storyteller** (`story.js`, `visit.js`) sits in the harbor tavern nearest the fish market. Tales are made by `market-episodes.js` with `setting` (tasks `ariPremise`, `ariEpisode`, `ariJob`); without the AI, a ready-made one.
 - **Languages** (`tongues.js`): Koshan, Worldspeech and one's own people's tongue are understood; the rest read scrambled (the market's `seen` with `ARITOR_SETTING`). Primers and grammars are sold at a stand by the book market and one by the library. Save key `ariLanguages`.

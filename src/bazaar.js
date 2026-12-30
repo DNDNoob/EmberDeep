@@ -26,6 +26,8 @@ import {createExchange,cleanWords,suggest,mergeChoices,greeting,EARSHOT_FT,WORDS
 import {personaFor} from './market-talk.js';
 import {CRAWLER_KEY,cleanCrawler} from './crawler.js';
 import {wareOf} from './aritor/bag/wares.js';
+import {isMade} from './aritor/items/make.js';
+import {readWords} from './aritor/items/words.js';
 import {DEFAULT_LANGUAGE,DEAD,LANGUAGE_TOMES,DEAD_QUESTIONS,languageName,languageOf,cleanPicks,cyclePick,crawlerLanguages,
   knowsTome,learnTome,presetLine,splitLine,seen,heardAs as soundOf,isGesture,isReal,LANGUAGES} from './market-languages.js';
 import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MAX,pointsLeft,shiftPoint,baseFromPoints,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
@@ -679,7 +681,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   if(!D||typeof D!=='object'||D.v!==1||!D.crawler||typeof D.crawler!=='object')D={v:1,crawler:newCrawler(dice),discount:0};
   // entries added to the libraries later (src/market-library.js) are kept with the market's save
   if(!D.library||typeof D.library!=='object')D.library={};
-  useLibrary(D.library);
+  useLibrary(D.library);readWords(k=>o.load?.(k,null));   // (and the names of what Ari's makers made: src/aritor/items/)
   useQuests(D.quests);
   D.discount=clamp(D.discount|0,0,3);
   // the crawler is also kept under 'crawler' (src/crawler.js), ready for when the rest of the game uses it; that copy wins over this room's
@@ -1555,7 +1557,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
           if(!S.confirmNew){S.confirmNew=true;return}
           D.crawler=newCrawler(dice);
           // what was bought in Aritor is not the page's to tear out (src/aritor/bag/)
-          D.crawler.pack.push(...[...Object.values(C.gear||{}),...(C.pack||[])].filter(wareOf));
+          D.crawler.pack.push(...[...Object.values(C.gear||{}),...(C.pack||[])].filter(id=>wareOf(id)||isMade(id)));
           Object.assign(C,D.crawler);D.crawler=C;S.confirmNew=false;S.line='';o.snd('key');save();drawBoard();
         }},
       ]};
