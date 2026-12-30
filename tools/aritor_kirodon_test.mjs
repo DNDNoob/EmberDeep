@@ -72,6 +72,7 @@ const P=planQueries(await buildPlan(7));if(!P.storeAt)storeQueries(P);layoutCivi
   const been=(x,z,y,r=0.8)=>{const [lx,lz]=A.local(x,z),i=Math.round(lx/S+N/2),j=Math.round(lz/S+N/2),n=Math.ceil(r/S);for(let a=-n;a<=n;a++)for(let b=-n;b<=n;b++)if((seen.get((j+b)*N+i+a)||[]).some(h=>Math.abs(h-y)<1.2))return true;return false};
   for(const a of GATES)assert.ok(been(...A.world(80,a),A.y),'the porch at '+a.toFixed(2));for(const a of AISLES)if(Math.abs(a)>0.6)assert.ok(been(...A.world(60,a),A.y+9.5,1.2),'the aisle at '+a.toFixed(2));
   for(const [x,z,what] of [[0,-12,'the cells'],[0,16,'the trainer'],[-10,16.8,'the sick bay'],[-4.5,-8.6,'a cell']])assert.ok(been(...H.world(x,z),H.F,1),what);
+  {const L=P.civic.find(b=>b.id==='arenalounge');for(const [x,z,what] of [[5,15.4,'the lounge'],[-2.6,1.9,'its middle table'],[-9.3,3.2,'its far side'],[-7,14,'the bar'],[-2.4,-3.6,'the great mirror']])assert.ok(been(...L.world(x,z),L.F,1),what)}
   assert.ok(!been(...A.world(20,0.3),A.y,3),'nobody walks onto the sand while the bars are down');assert.ok(seatList().length>3000);
   console.log('ok  in at five gates, up into the seats, and round to the cells ('+seen.size+' places)');
 }

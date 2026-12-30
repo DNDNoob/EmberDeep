@@ -1,7 +1,8 @@
 // The company at the middle table of the lounge under the nobles' seats, on the day of Vreh's Valley (docs/aritor.md "The lounge"): what they say
 // before the horn and while they watch the mirror, and one of them who leaves in a hurry. arena/games.js runs it; the mirrors are gado.js's.
-//   createLounge({P,cast,talk,glass}) -> {inside(me), update(dt,{me,near,bout,early,speaking}), talkers}
-//     cast(k,at): puts a person of script.js PEOPLE somewhere; talk(name,text,{at}); bout: the run of games.js or null; early: before the horn
+//   createLounge({P,cast,talk,glass}) -> {inside(me), update(dt,{me,near,bout,early,late,speaking}), talkers}
+//     cast(k,at): puts a person of script.js PEOPLE somewhere; talk(name,text,{at}); bout: the run of games.js or null; early: before the horn;
+//     late: for a while after it is over
 import {TALE} from './vreh.js';
 import {COMPANY,LEAVES} from '../civic/arenalounge.js';
 import {LINES} from './valley-lines.js';
@@ -25,15 +26,15 @@ export function createLounge({P,cast=()=>null,talk=()=>{},glass=null}){
   }
   return {
     talkers,inside,
-    update(dt,{me,near=false,bout=null,early=false,speaking=0}){
-      talkers.length=0;const here=near&&!!H&&(early||bout?.kind==='vreh');
+    update(dt,{me,near=false,bout=null,early=false,late=false,speaking=0}){
+      talkers.length=0;const here=near&&!!H&&(early||late||bout?.kind==='vreh');
       if(!here){for(const k in NAMES)if(who||k==='kalri')cast(k,null);who='';glass?.star(null);greet=false;queue.length=0;return}
       if(bout!==run){run=bout;if(bout){said.clear();gone=0;tale=-1}}
       const in_=inside(me),K=bout?.K;
       if(in_&&early&&!greet){greet=true;say(...L.before)}
       if(in_&&K&&K.t>0)watch(K);else if(K&&K.tale>after('panther')&&!gone)gone=1e3;
       // one line, then the next
-      if(speaking<=0){who='';if(in_&&queue.length){const [k,text]=queue.shift(),c=COMPANY[k];if(!(k==='kalri'&&gone)){who=k;const [x,z]=H.world(c[0],c[1]);talk(NAMES[k],text,{at:{x,z}});if(L.leaving===text)gone=0.001}}else if(!in_)queue.length=0}
+      if(speaking<=0){who='';if(in_&&queue.length){const [k,text]=queue.shift(),c=COMPANY[k];if(!(k==='kalri'&&gone)){who=k;const [x,z]=H.world(c[0],c[1]);talk(NAMES[k],text,{at:{x,z},...(K?.t>0&&{hold:queue.length?3.2:5})});if(L.leaving===text)gone=0.001}}else if(!in_)queue.length=0}
       const busy=!!K&&K.t>0&&K.over===null,tense=busy&&K.tale>=after('panther');
       for(const k in COMPANY){const [x,z,yaw,seat]=COMPANY[k];
         if(k==='kalri'&&gone){

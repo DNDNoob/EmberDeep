@@ -178,7 +178,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       if(gamesSaid)games.recv(gamesSaid)}
     // the Tega School (arena/school.js): the same people at home
     {const H=P.civic?.find(b=>b.id==='tegaschool');if(H)school=createSchool({P,life:C.life,yard:createYard({H,P,materials:C.materials,light:W.light,scene:W.scene}),say:(t,s)=>o.say?.(t,s),voice:o.voice&&((t,q)=>o.voice(t,q)),snd,send:m=>o.roomEvent?.('tega',m),watching:!!A.watching,
-      load:k=>o.load?.(k,null),save:(k,v)=>{if(!A.watching)o.save?.(k,v)},achieve:id=>o.achieve?.(id),news:id=>society?.news(id,H.x,H.z),kirodon:()=>games?.record,crawler:()=>cleanCrawler(bag?.crawler||o.load?.(CRAWLER_KEY,null),{signed:false})||(stranger??=newCrawler(Math.random,{name:'You',job:'brawler'})),
+      load:k=>o.load?.(k,null),save:(k,v)=>{if(!A.watching)o.save?.(k,v)},achieve:id=>o.achieve?.(id),news:id=>society?.news(id,H.x,H.z),kirodon:()=>games?.record,kind:n=>games?.kindOn(n),crawler:()=>cleanCrawler(bag?.crawler||o.load?.(CRAWLER_KEY,null),{signed:false})||(stranger??=newCrawler(Math.random,{name:'You',job:'brawler'})),
       id:()=>o.roomMe?.()??'me',mine:()=>String(o.roomMe?.()??'me'),lead:()=>!o.party?.()||!!o.party().isLead,put:(x,z,yaw,y)=>{put(x,z,yaw,0);if(y!==undefined)walker.b.y=y},hurt:()=>o.hurtFx?.(),rumble:(...a)=>o.rumble?.(...a),arm:n=>arenaThings?.arm(n),listed:()=>society?.list.person?.id||'',
       enroll:()=>enroll(P),jump:t=>{if(city_.set(t)){leapt();o.roomEvent?.('time',{t:+city_.t.toFixed(6),step:S.step,jump:true})}}});
       if(schoolSaid)school?.recv(schoolSaid)}

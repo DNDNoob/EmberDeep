@@ -7,7 +7,7 @@
 //   door-rooms/aritor.js); lessons, bouts and places in the yard are each crawler's own.
 import {createDuel,BEATS} from './duel.js';
 import {createBout} from './bout.js';
-import {SAVE_KEY,PRE,FOLK,NAMED,partOf,placeFor,LADDER,TERMS,canSpar,foeOf,RING_LINES,DUEL_LINES,LINES} from './school-script.js';
+import {SAVE_KEY,PRE,FOLK,NAMED,FEAST,seat as seatAt,partOf,placeFor,LADDER,TERMS,canSpar,foeOf,RING_LINES,DUEL_LINES,LINES} from './school-script.js';
 import {isGameDay,nextGame,WHEN} from './script.js';
 import {CELLS,CORNER,HALL,POLES,ROPE,RING,WELL} from '../civic/tegaschool.js';
 import {aritorLook} from '../../assets/aritor-people.js';
@@ -21,7 +21,7 @@ const RINGSIDE=[[-10.2,-7.4],[-10.8,-4.4],[-10.7,-1.2],[-9.6,6.0],[-5.0,6.4],[-1
 const SPOTS={vandian:[POLES[0][0]-0.42,POLES[0][1]-0.12],barna:[9.4,1.4],chosk:RINGSIDE[4],brosk:RINGSIDE[5],sangi:RINGSIDE[8]};
 
 export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},send=()=>{},load=()=>null,save=()=>{},achieve=()=>{},news=()=>{},peers=()=>[],lead=()=>true,mine=()=>'me',kirodon=()=>null,
-  crawler=()=>null,put=()=>{},jump=()=>{},hurt=()=>{},rumble=()=>{},arm=()=>{},enroll=()=>{},listed=()=>'',watching:spectator=false,rng=Math.random}){
+  crawler=()=>null,kind=()=>'kirodon',put=()=>{},jump=()=>{},hurt=()=>{},rumble=()=>{},arm=()=>{},enroll=()=>{},listed=()=>'',watching:spectator=false,rng=Math.random}){
   const H=P.civic?.find(b=>b.id==='tegaschool'),kept=load(SAVE_KEY),rec=kept&&typeof kept==='object'&&kept.v===1?{...kept}:{v:1,lessons:0,rank:0};
   const keep=()=>{if(!spectator)save(SAVE_KEY,rec)};
   let me={x:0,y:0,z:0,yaw:0,fx:0,fz:-1},lx=0,lz=0,sky=null,day=0,f=0,was=-9,gone=false,watching=false,aimed=false,used=false,label='',fade=0,speaking=0,clock=0,dt_=0,hint='',early=null,first=true,held=false,quiet=0;
@@ -135,7 +135,16 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
     else if(n==='took'){heard('aritorStrike',...p,40,{hard:true});if(struck===mine()&&!watching){hurt();rumble(1,420);const dx=D.ez.x-D.teg.x,dz=D.ez.z-D.teg.z,l=Math.hypot(dx,dz)||1;const x=lx+dx/l*0.9,z=lz+dz/l*0.9;if(free(x,z)){const [X,Z]=at(x,z);put(X,Z,me.yaw,me.y)}say('The blow lands across your back instead of his.',3)}}
   }
   // where the others are told to be while something is going on
+  /* ---------- the evening after Vreh's Valley: Fayodan pays for a feast ---------- */
+  const feasting=()=>{const k=kirodon();return !!k&&k.vrehAt===day&&f>=0.715&&f<0.925&&!D};
+  let teg_='';   // where Teg has got to: '' out in the yard, 'door', 'gone'
+  function feast(){
+    if(!feasting()){teg_='';return}
+    if(rec.feast===day||watching||!inRoom(lx,lz)||inRoom(lx,lz).id!=='mess'||waits.length)return;rec.feast=day;keep();const F=FEAST,rode=kirodon().rode===day;
+    heard('aritorCheer',-4,14,40,{vol:0.6});let t=chat(rode?[...F.toast,...F.rode]:F.toast);later(F.at,()=>heard('aritorCheer',-4,14,40,{vol:0.8}));
+    const L=[[F.tales,0.9],[F.teg,1.2],[F.after,1.6]];const run=i=>{if(i>=L.length||!feasting()){teg_=teg_&&'gone';return}if(i===1){teg_='door';later(5,()=>{later(chat(L[1][0]),()=>{teg_='gone';later(2,()=>run(2))})});return}later(chat(L[i][0]),()=>run(i+1))};later(t,()=>run(0))}
   function stage(){
+    if(feasting())return {barna:seatAt(2,'drink'),ezonai:seatAt(3),chosk:seatAt(0,'drink'),brosk:seatAt(1,'drink'),sangi:seatAt(4,'drink'),vandian:seatAt(5,'drink'),fayodan:{x:-23.55,z:-12.4,yaw:-Math.PI/2,act:'sit',in:true},teg:teg_==='door'?{x:2.6,z:12.0,yaw:-Math.PI+0.7,act:null,in:true}:{x:3.4,z:4.6,yaw:0.4,act:'floor'}};
     if(D){const b=D.b,out={},w=(k,x,z,act='watch',o={})=>{out[k]={x,z,yaw:Math.atan2(x-(D.ez.x+D.teg.x)/2,z-(D.ez.z+D.teg.z)/2),act:mood==='watch'?act:mood,...o}};
       if(b<11||b===11&&D.t<2.7){for(const k of ['chosk','brosk','sangi','barna'])w(k,...SPOTS[k],null);w('vandian',...SPOTS.vandian,'lean');out.vandian.act='lean';out.vandian.yaw=Math.PI*0.25;out.fayodan={x:-23.55,z:-12.4,yaw:-Math.PI/2,act:'sit',in:true}}
       else{for(const k of ['chosk','brosk','sangi'])w(k,...SPOTS[k],null);const T=D.teg,held=b===12&&D.t>1.4,s=[-1,1];['barna','vandian'].forEach((k,i)=>{const a=T.yaw+s[i]*1.25;out[k]={x:held?T.x-Math.sin(a)*0.72:T.x-Math.sin(a)*0.8,z:held?T.z-Math.cos(a)*0.72:T.z-Math.cos(a)*0.8,yaw:Math.atan2(-Math.sin(a+Math.PI),-Math.cos(a+Math.PI)),act:held?'point':null,run:!held}});out.fayodan={x:-15.2,z:-12.2,yaw:-Math.PI/2-0.6,act:null}}
@@ -233,7 +242,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
     const k=K(id);if(!k)return {line:''};
     if(key==='sign'){if(!signed()){rec.signed=day;keep();later(5.5,()=>say('You have signed on with the Tega School. Your cell is in the barracks: in by the door, third on the left.',6));achieve('aritorTega')}return {line:LINES.sign}}
     if(key==='rank')return {line:LINES.rank(Math.min(5,rec.rank||0))};
-    if(key==='game'){const t=nextGame(sky.t,kirodon()?.seen!==undefined);return {line:LINES.game(Math.floor(t)-day)}}
+    if(key==='game'){const t=Math.floor(nextGame(sky.t,kirodon()?.seen!==undefined));return {line:LINES.game(t-day,kind(t)==='vreh')}}
     if(key==='lesson'){if(rec.lesson===day)return {line:LINES.lesson.done};if(Math.hypot(lx-CORNER.x,lz-CORNER.z)>9)return {line:'Not here. Round the corner, by the skideram tree.'};later(0.05,lesson);return null}
     if(key==='duel'){rec.thanked=true;keep();const T=LINES.thanks;return {line:rec.took?T.took:(rec.helped||0)>=5?T.full:(rec.helped||0)>0?T.some:T.none}}
     if(key==='spar'){
@@ -256,7 +265,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
       if(sick&&f>=0.475)sick=false;
       // it begins when the lesson is over, or when somebody is about and the sun is well up
       if(!L&&!D&&!bout&&!aloft&&lead()&&!w&&pendingDuel()&&(f>0.33||rec.lesson===day)&&Math.hypot(lx,lz)<34&&speaking<=0&&!waits.length)begin();
-      if(D)duel(dt);people(dt);if(L)teach(dt);if(bout)sparring(dt);meal();offers();
+      if(D)duel(dt);people(dt);if(L)teach(dt);if(bout)sparring(dt);meal();feast();offers();
       if(sick&&!rec.cell&&!watching&&Math.hypot(lx-(HALL.x+1.4),lz-(HALL.z0+(HALL.z1-HALL.z0)/7*4.5))<3.2){rec.cell=true;chat(LINES.cell)}
       // a word about the yard to whoever comes in for the first time
       if(!signed()&&!rec.met0&&Math.hypot(lx,lz+13)<4&&folk.get('fayodan')?.on&&!D&&!w&&partOf(f)==='train'){rec.met0=1;talk('fayodan',LINES.offer[0])}

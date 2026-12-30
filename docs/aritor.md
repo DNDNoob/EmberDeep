@@ -545,7 +545,7 @@ evenings and is held back until this has been seen (`allow` of `createEvents`).
 - `node tools/aritor_bard_test.mjs`.
 
 ## The Barbitseum (`src/aritor/arena/`)
-The arena is walked into, and on game days a Kirodon is fought in it: a hundred fighters of five schools until half are down. Everything is in the arena's own frame (`shape.js`): the middle at 0,0, the chief gate toward local -z, angles as cos a on x and sin a on z.
+The arena is walked into, and on game days there is a fight in it. The first is a Kirodon: a hundred fighters of five schools until half are down. Everything is in the arena's own frame (`shape.js`): the middle at 0,0, the chief gate toward local -z, angles as cos a on x and sin a on z.
 - `shape.js` (pure): the numbers of the place, and `openArena(P)` -> `P.arena`, which takes the plan's one solid disc away and puts in walls, five gates with a flight each up into the seats, aisles, the nobles' box, the wall round the sand with ten mouths and their bars, four hills with one ramp each and the hundred stone circles. `walk.js` asks it first for ground and solids inside the outer wall. Townsfolk stay out (`off` boxes in the gateways).
 - `kirodon.js` (pure): the fight as numbers. The leader steps it at 20 Hz; `K.ev` says what happened, `K.pack()` is about 1.1 kB and goes to the party four times a second. The story Kirodon (the first one anybody sees) also plays the book's own turn on the hill; those it names do not go down before it is over.
 - `script.js` (pure): days (`FIRST_DAY` the 18th of Sufin at midday; after the first has been seen, every other day), weapons (`ARMS`), a crawler's strength from their sheet and what they wear (`strengthOf`, read from the bag until the horn sounds; docs/aritor-bag.md), prize, the school's cut, the healer's bill, everybody's lines and looks.
@@ -555,7 +555,21 @@ The arena is walked into, and on game days a Kirodon is fought in it: a hundred 
 - A crawler never dies here: they wake in the sick bay and Fayodan pays the healer from their purse, or writes it down (`debt`).
 - Blood is off unless the player turns on "Blood in fights" in Settings (save key `gore`): dust otherwise.
 - A party: kind `games` in `door-rooms/aritor.js`. Only the leader may start it and say how it stands; the others send that they have put their name down, their guard and their blows. The leader's client finds everybody's place from their poses.
+- Two games are held by turns (`GAMES`, `kindOn(day)` in `games.js`): the Kirodon, and once the game masters' letter has come to Tega the Battle of Vreh's Valley. A new one is a pure module with the same face as `kirodon.js` (`F`, `ev`, `pack`, `place`, `strike`, `pose`), a line in `GAMES`, and its own lines.
 - `node tools/aritor_kirodon_test.mjs` walks the building, runs the fights, and plays a whole day alone, watching, and as two.
+
+### The Battle of Vreh's Valley
+Three schools of forty play an old battle over again: Kalon as the militia, Fraya as bandits with bows, Tega as the rebels; it is over when one has lost twenty-four. It goes as in the book each time, whoever watches.
+- `vreh.js` (pure): the battle in parts (`TALE`: march, clash, pact, twist, push, three, panther, head, call, ride, through, end). Two shield walls that turn round each other, Fraya's walk to Tega's back, volleys, the hatch in the sand with a herd of skizats and the Majan panther, Ezonai and Barna against the panther, and the stampede along a road round the sand (`roadAt`) that ends in Fraya's lines. `steps.js` is the walking it shares with `kirodon.js` (hills, ramps, people in the way).
+- A crawler signs on with Fayodan as for the Kirodon, gets a long spear and a small shield, and has a place in the wall (`K.spot`, a ring on the sand). Two deeds of their own: `warn` (call out Fraya's turn) and `mount` (a skizat of the herd, then `steer` left and right). `carry` in `games.js` moves whoever rides. Points: 3 for the warning, 3 for drawing the panther's blood, 2 for getting up, and one for each fighter put down.
+- `valley.js` draws it: beasts are `fauna.guests` (animals somebody else moves), fighters are acts of `person-acts.js` (`spearwall`, `wallwalk`, `archer`, `saddle`), `valley-things.js` has the hatch, arrows and feather. Lines in `valley-lines.js`.
+- The panther is `src/assets/aritor-panther.js`, fifteenth of the animals; it lives nowhere on Setil.
+- `node tools/aritor_vreh_test.mjs` plays it for several seeds, with a crawler, and packed and unpacked.
+
+### The lounge
+Behind the nobles' gate (`GATES[1]`), under their seats: `civic/arenalounge.js`, dark and red (`light:2.24` in `material.js`), with dice, a bar, and Gado mirrors in the tables and on the wall.
+- `gado.js`: all the mirrors show one picture, painted from one scope after another (the rim, over the walls, beside Ezonai, beside the panther) fifteen times a second, and only while the eye is in the lounge. `W.glass` in `world.js` paints it before the main pass; `life.js` then also gathers people the eye itself cannot see. The glass is brightened by the light on the sand.
+- `lounge.js`: on the day of Vreh's Valley Aritea, Vania, Dantin, Yetan and Kalri stand at the middle table, talk before the horn and about what the mirror shows, and one of them leaves early. Up close Aritea is the shared model made of her (`npc-aritea.glb`), farther off a person of the crowd.
 
 ## The Tega School (`src/aritor/arena/school.js`)
 The home of the Tega fighters, a walled yard off the great road (`civic/tegaschool.js` is the building: office, barracks with fourteen cells, mess, kitchen, armory, skizat stable, sauna, seven poles, the sparring ring, a well and Barna's corner). Everything is in the building's own frame.

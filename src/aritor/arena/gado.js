@@ -17,7 +17,7 @@ const VS='out vec2 vU;out vec3 vP;void main(){vU=uv;vec4 w=modelMatrix*vec4(posi
 const FS=`layout(location=0) out vec4 o;uniform sampler2D uPic;uniform float uGain,uSwirl,uTime,uRound,uOut;uniform vec3 uCamPos;uniform vec2 uCrop;in vec2 vU;in vec3 vP;
 void main(){vec2 q=vU-0.5;float r=length(q)*2.0,e=uRound>0.5?r:max(abs(q.x),abs(q.y))*2.0;
   q+=vec2(sin(q.y*21.0+uTime*0.9),cos(q.x*19.0-uTime*0.8))*(0.0012+0.05*uSwirl*uSwirl);float a=uSwirl*uSwirl*2.2*(1.0-r*0.6);q=vec2(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a));
-  vec2 u=q*uCrop+0.5;vec3 c=max(texture(uPic,u).rgb,0.0)*uGain;c=c/(0.55+c)*1.32;c=c*c*(1.7-0.7*c);c=mix(c,vec3(dot(c,vec3(0.3,0.58,0.12)))*vec3(1.05,0.93,0.70),0.16+0.5*uSwirl);
+  vec2 u=q*uCrop+0.5;vec3 c=max(texture(uPic,u).rgb,0.0)*uGain;c=pow(c/(0.42+c)*1.26,vec3(1.18));c=mix(c,vec3(dot(c,vec3(0.3,0.58,0.12)))*vec3(1.05,0.93,0.70),0.16+0.5*uSwirl);
   c*=vec3(1.05,1.0,0.90)*(1.0-0.45*smoothstep(0.72,1.0,e))*(1.0-0.55*uSwirl);
   o=vec4(c*uOut+vec3(0.020,0.0045,0.002)*(0.35+smoothstep(0.80,1.0,e)),1.0);}`;
 const TAU=Math.PI*2,lerp=(a,b,k)=>a+(b-a)*k;
@@ -40,7 +40,7 @@ export function createGado({P,W,materials=null,quality='high'}){
   function next(K,cat){
     n++;const E=K?.who?.('ezonai'),e=E&&K.up(E)&&Math.hypot(E.x,E.z)<SAND?E:null,near=!!e&&(n%2===1);
     if(!K){const a=n*2.1;return n%3===0?{k:'rim',a,to:()=>({x:Math.cos(a+2.6)*30,z:Math.sin(a+2.6)*30,y:4}),fov:46,s:8}:n%3===1?{k:'rim',a,to:()=>({x:0,z:0,y:6}),fov:58,s:9}:{k:'low',a,r:30,h:2.4,to:()=>({x:Math.cos(a+Math.PI)*46,z:Math.sin(a+Math.PI)*46,y:7}),fov:50,s:8}}
-    if(near){const side=n%4===1?1:-1,wide=e.state==='ride';return {k:'by',of:()=>e,side,d:wide?9:cat?6.5:5.2,h:wide?3.2:2.0,to:()=>({x:e.x,z:e.z,y:wide?2.0:1.25}),fov:wide?46:40,s:cat?4.2:5}}
+    if(near){const side=n%4===1?1:-1,wide=e.state==='ride';return {k:'by',of:()=>e,side,d:wide?9:cat?7.2:6.2,h:wide?3.2:2.0,to:()=>({x:e.x,z:e.z,y:wide?2.0:1.25}),fov:wide?46:40,s:cat?4.2:5}}
     if(cat&&n%4===2)return {k:'by',of:()=>cat,side:1,d:8,h:2.4,to:()=>({x:cat.x,z:cat.z,y:0.9}),fov:40,s:4.5};
     const m=mid(K),a=Math.atan2(m.z,m.x)+(n%4===0?0.9:-0.7);return n%4===0?{k:'rim',a:a+Math.PI*0.86,to:()=>{const q=mid(K);return {...q,y:1}},fov:24,s:6}:{k:'rim',a,to:()=>{const q=mid(K);return {...q,y:1}},fov:44,s:5.5};
   }
@@ -62,7 +62,7 @@ export function createGado({P,W,materials=null,quality='high'}){
       const over=(wait-=dt)<0||!shot||!!K!==!!shot.fight;if(over){shot=next(K,cat);shot.fight=!!K;wait=shot.s;swirl=1}
       aim(dt,over);swirl=Math.max(0,swirl-dt*2.6);U.uSwirl.value=swirl;
       // by the light that lies on the sand, so the picture is as bright at midday as in the evening
-      const c=W.light.U.uSunCol.value,h=W.light.U.uSH.value[0],sun=Math.max(0,W.light.U.uSunDir.value.y),lum=(c.x*0.3+c.y*0.58+c.z*0.12)*sun*0.32+(h.x*0.3+h.y*0.58+h.z*0.12)*0.30;U.uGain.value=0.62/Math.max(0.004,lum);
+      const c=W.light.U.uSunCol.value,h=W.light.U.uSH.value[0],sun=Math.max(0,W.light.U.uSunDir.value.y),lum=(c.x*0.3+c.y*0.58+c.z*0.12)*sun*0.32+(h.x*0.3+h.y*0.58+h.z*0.12)*0.30;U.uGain.value=0.215/Math.max(0.004,lum);
       if((due-=dt)<0){due=K?1/15:1/6;glass.due=true}
     },
     // Aritea, in the light of the room she stands in
