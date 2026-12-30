@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-30',title:'Look for the pretzel',body:'The sign painters of the great city on the lake have been busy. Every shop, tavern and public house now hangs a painted board out over the street, and the streets have boards of their own at the corners. Plenty of people there never learned to read, so each one carries a picture anybody can follow.'},
   {date:'2026-12-30',title:'A table by the cove',body:'The fishing village on the far side of the island has opened its doors. There is a proper tavern on the green now, and four small shops down the lane to the water, for anybody who has walked that far and forgotten to pack something. The catch is fresh, and so is the gossip.'},
   {date:'2026-12-30',title:'Hammers going all day',body:'The smiths and armorers of the great city on the lake have filled their counters: more to choose from every day, both for swinging and for hiding behind. Look closely at what it is made of. Iron is iron, but some of the metals under this sky have habits of their own.'},
   {date:'2026-12-30',title:'Made with your own hands',body:'In the great city on the lake, keepers will now let you use the bench in the back. Bring materials or buy them there, choose what to make and what it should be good for, and keep your hand steady. The first few may come out crooked. The later ones will not.'},

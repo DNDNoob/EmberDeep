@@ -17,7 +17,7 @@ for(let i=0;i<8;i++){
   }
 }
 export default {
-  id:'dungeon',name:'Dungeon',size:[32,28],stone:[0.19,0.18,0.165],
+  id:'dungeon',hang:[[7.3,4.05,-14,'dungeon']],name:'Dungeon',size:[32,28],stone:[0.19,0.18,0.165],
   blocks:[{x0:-14.6,x1:14.6,z0:-5,z1:1,h:6,roof:'crenel'},{x0:-14.6,x1:14.6,z0:1,z1:5.4,h:5.2,roof:'flat'},{x0:-14.6,x1:14.6,z0:5.4,z1:13.4,h:3.8,roof:'flat'}],
   rooms:[
     {id:'lodge',x0:-3.6,x1:3.6,z0:-4.4,z1:0.6,y:1.8,h:3.4,floor:'flag',wall:STONE,see:'front'},

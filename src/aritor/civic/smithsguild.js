@@ -4,7 +4,7 @@ import {kit,plaque,hip,awning} from '../../assets/aritor-civic-kit.js';
 const PI=Math.PI,WALL=[0.34,0.24,0.15],RUST=[0.26,0.05,0.015],GOLD=[0.45,0.30,0.06],DAY=[0.9,0.7,0.2,0.6,1,1],ON=[1,1,0.7,0.8,1,1];
 const s=(act,x,z,yaw,o)=>({act,x,z,yaw,who:'smith',chance:DAY,...o});
 export default {
-  id:'smithsguild',name:'Smithing Guild',size:[29,25],stone:[0.33,0.22,0.13],
+  id:'smithsguild',hang:[[4.1,4.3,-9,'smithsguild']],name:'Smithing Guild',size:[29,25],stone:[0.33,0.22,0.13],
   blocks:[{x0:-5.7,x1:5.7,z0:-9,z1:11,h:7,roof:'gable'},{x0:-13.5,x1:-5.7,z0:-6,z1:10,h:4.2,roof:'flat'},{x0:5.7,x1:13.5,z0:-6,z1:10,h:4.2,roof:'flat'}],
   rooms:[
     {id:'hearthhall',x0:-5.4,x1:5.4,z0:-8.4,z1:10.4,h:6,floor:'flag',see:'front',wall:WALL},

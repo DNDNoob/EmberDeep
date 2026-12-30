@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import {Kit,MAT} from './aritor-kit.js';
 import {TAU,clamp,lerp,smoothstep} from '../lib/math.js';
 import {mulberry32,valueNoise2} from '../lib/rng.js';
-import {signFace} from '../aritor/signs.js';
+import {signFace,hangKey} from '../aritor/signs.js';
+import {hangingSign,hungSign} from './aritor-signs.js';
 import {strew} from './aritor-gardens.js';
 import {weathered} from './aritor-masonry.js';
 import {leaves,GREENS} from './aritor-wayside.js';
@@ -854,6 +855,7 @@ export function guardhouse({seed=1,lod=0}={}){
   k.mat(STONE,{color:GRAY});k.box(-1.0,0.5,-1.45,-0.7,3.0,-1.3);k.box(0.7,0.5,-1.45,1.0,3.0,-1.3);k.box(-1.15,2.9,-1.5,1.15,3.3,-1.3);k.mat(TIMBER,{color:DARKWOOD});k.box(-0.7,0.5,-1.36,0.7,2.9,-1.31);
   k.mat(GADINIUM,{color:HEM});k.sphere(0,4.9,-1.33,0.55,0.62,0.07,{seg:12,rings:7});
   k.mat(TIMBER,{color:DARKWOOD});k.box(-1.3,3.72,-1.6,1.3,4.26,-1.5);signFace(k,'guard',0,3.99,-1.612,2.48,0.45);
+  k.push({x:3.38,y:4.55,z:-1.38});hangingSign(k,'h.guard',{lamp:true});k.pop();
   for(const x of [-2.2,2.2]){k.mat(CLOTH,{color:[0.42,0.025,0.02],seed:r()});k.sheet([[[x-0.5,5.8,-1.45],[x+0.5,5.8,-1.45]],[[x-0.5,4.2,-1.5],[x+0.5,4.2,-1.5]],[[x-0.5,2.8,-1.46],[x+0.5,2.8,-1.46]]],{wind:(u,v)=>v*0.05});k.mat(CLOTH,{color:[0.45,0.45,0.46]});k.sheet([[[x-0.51,4.5,-1.52],[x+0.51,4.5,-1.52]],[[x-0.51,4.15,-1.53],[x+0.51,4.15,-1.53]]])}
   for(const x of [-1.5,1.5]){k.mat(PAINT,{color:IRON});k.box(x-0.03,2.55,-1.75,x+0.03,2.6,-1.3);k.mat(FADDRAS,{y:0.22,color:[1,0.16,0.07]});k.box(x-0.12,2.22,-1.86,x+0.12,2.52,-1.62)}
   k.mat(TIMBER,{color:WOOD});for(const x of [-3.0,3.0]){for(let i=0;i<3;i++)k.tube([[x-0.25+i*0.25,0.5,-1.75],[x-0.25+i*0.25,2.9,-1.45]],0.025,{seg:5});k.box(x-0.4,1.5,-1.68,x+0.4,1.58,-1.58)}
@@ -895,7 +897,8 @@ const signPost=(k,x,z,h,t=0.08)=>k.box(x-t,0,z-t,x+t,h,z+t);
 // a lettered face on both sides of a slab centered at (0,y,0)
 function twoSided(k,key,y,w,h,d,o){for(const yaw of [0,Math.PI]){k.push({yaw});signFace(k,key,0,y,-d-0.012,w,h,o);k.pop()}}
 // a freestanding sign: 'stele' a marble slab with carved letters, 'post' a painted board on two posts (walk under it), 'plate' a street plate
-export function citySign({key='square',form='stele',seed=1,lod=0}={}){
+export function citySign({key='square',form='stele',seed=1,lod=0,w}={}){
+  if(form==='hung')return hungSign({key,w,lod,lean:(rng(seed)()-0.5)*0.07});
   const k=kit(),r=rng(seed);
   if(form==='stele'){const w=2.9,M=(c=PALEMARBLE)=>k.mat(MARBLE,{color:c,seed:r()});
     M();k.box(-w/2-0.25,0,-0.34,w/2+0.25,0.22,0.34);k.box(-w/2-0.1,0.22,-0.24,w/2+0.1,0.62,0.24);k.box(-w/2,0.62,-0.11,w/2,1.55,0.11,{bevel:0.025});
@@ -903,9 +906,13 @@ export function citySign({key='square',form='stele',seed=1,lod=0}={}){
     twoSided(k,key,1.09,w-0.16,(w-0.16)/5.95,0.11,{color:[0.74,0.71,0.64]});}
   else if(form==='post'){k.mat(TIMBER,{color:DARKWOOD,seed:r()});for(const x of [-1.6,1.6]){signPost(k,x,0,3.35,0.09);k.box(x-0.14,3.35,-0.14,x+0.14,3.45,0.14)}k.box(-1.68,3.14,-0.06,1.68,3.22,0.06);
     k.mat(TIMBER,{color:WOOD,seed:r()});k.box(-1.35,2.55,-0.045,1.35,3.06,0.045);k.mat(PAINT,{color:IRON});for(const x of [-1.0,1.0])k.box(x-0.012,3.04,-0.012,x+0.012,3.16,0.012);
-    twoSided(k,key,2.805,2.62,0.45,0.045);}
+    twoSided(k,key,2.805,2.62,0.45,0.045);
+    // and its picture hung out from each post, for whoever comes along the other way
+    if(hangKey(key))for(const q of [-1,1]){k.push({x:q*1.6,y:3.62,yaw:-q*Math.PI/2});k.mat(TIMBER,{color:DARKWOOD,seed:r()});k.box(-0.07,-0.3,-0.08,0.07,0.3,0.08);k.push({z:-0.08});hangingSign(k,hangKey(key),{w:0.88,gap:0.12,lean:(r()-0.5)*0.06,plain:lod>0});k.pop();k.pop()}}
   else{k.mat(PAINT,{color:IRON});k.cyl(0,0,0,0.11,0.09,0.12,8);k.cyl(0,0,0,0.04,0.035,2.62,7);k.mat(GADINIUM,{color:HEM});k.sphere(0,3.07,0,0.05,0.06,0.05,{seg:7,rings:5});
-    k.mat(PAINT,{color:[0.55,0.45,0.2]});k.box(-0.86,2.62,-0.025,0.86,3.0,0.025);twoSided(k,key,2.81,1.66,0.33,0.025);}
+    k.mat(PAINT,{color:[0.55,0.45,0.2]});k.box(-0.86,2.62,-0.025,0.86,3.0,0.025);twoSided(k,key,2.81,1.66,0.33,0.025);
+    // where the carriages call, a painted carriage hangs beside the pole
+    if(key.startsWith('c.')){k.push({y:2.5,z:-0.03});hangingSign(k,'h.carriage',{w:0.74,gap:0.08,plain:true});k.pop()}}
   return k.build();
 }
 // a blank notice board under a little roof, a few old scraps round its edges and the middle left free. The panel's face is at z=0,

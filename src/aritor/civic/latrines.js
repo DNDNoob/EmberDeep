@@ -105,7 +105,7 @@ function grand({id,name,stone,trim,theme,floor,form,marks,seed,lines}){
       waterTower(X,8.2,5.6,4.65,lod);yield;
       if(lod>1)return;
       emblem(X,0,4.88,-6.76,0.36,lod);
-      X.sign(0,4.0,-6.87,'restroom');
+      X.sign(0,4.0,-6.87,'restroom');X.hang(7.4,4.1,-5,'restroom');
       if(lod)return;
       for(const x of [-2.7,2.7])X.lantern(x,2.75,-6.0);
       // a painted band and shallow pilasters down the front
@@ -146,7 +146,7 @@ function street({id,name,stone,trim,theme,floor,form,marks,seed,lines}){
       // a small roof of tiles on brackets over the door
       k.mat(3,{color:[0.31,0.085,0.038],seed:0.5});k.quad([1.75,3.12,F-0.95],[-1.75,3.12,F-0.95],[-1.75,3.62,F],[1.75,3.62,F]);B.wood([0.13,0.075,0.035]);k.box(-1.75,3.02,F-0.95,1.75,3.11,F-0.85);if(!lod)for(const x of [-1.5,1.5])B.rod([[x,2.45,F],[x,3.04,F-0.8]],0.05,6);
       if(lod>1)return;
-      X.sign(-3.6,3.52,F-0.03,'restroom');emblem(X,3.9,2.55,F-0.02,0.42,lod);if(lod)return;
+      X.hang(2.7,3.95,F,'restroom',{w:0.95});X.sign(-3.6,3.52,F-0.03,'restroom');emblem(X,3.9,2.55,F-0.02,0.42,lod);if(lod)return;
       B.paint(trim,0.9);for(const [a,b] of [[-6.12,-1.28],[1.28,6.12]]){B.paint(trim,0.9);k.box(a,0.55,F-0.03,b,1.30,F,{faces:'n'});k.mat(2,{color:WHITE,seed:0.3});k.box(a,1.30,F-0.05,b,1.37,F)}
       X.lantern(-1.25,2.5,F-0.36);X.lantern(1.25,2.5,F-0.36);yield;pipe(X,6.16,0.9,lod)}},nim);
 }
@@ -181,7 +181,7 @@ function small({id,name,stone,trim,theme,floor,marks,seed,lines}){
       // the lean roof over the trough and the doors, on two posts of cypress
       k.mat(3,{color:[0.31,0.085,0.038],seed:0.5});k.quad([4.3,2.62,F-0.95],[-4.3,2.62,F-0.95],[-4.3,3.15,F],[4.3,3.15,F]);B.wood([0.13,0.075,0.035]);k.quad([-4.3,2.6,F-0.95],[4.3,2.6,F-0.95],[4.3,3.13,F],[-4.3,3.13,F]);k.box(-4.3,2.5,F-0.93,4.3,2.62,F-0.81);if(!lod){for(let x=-4.05;x<=4.06;x+=0.9)B.rod([[x,2.6,F-0.98],[x,3.1,F]],0.04,5);for(const x of [-4.05,-1.66,1.66,4.05])B.rod([[x,2.0,F],[x,2.52,F-0.8]],0.045,6)}
       if(lod>1)return;
-      X.sign(0,2.32,F-0.28,'restroom');emblem(X,0,3.62,F-0.23,0.28,lod);if(lod)return;
+      X.hang(2.9,3.72,F,'restroom',{w:0.74,gap:1.0});X.sign(0,2.32,F-0.28,'restroom');emblem(X,0,3.62,F-0.23,0.28,lod);if(lod)return;
       for(const [a,b] of [[-4.22,-3.28],[-1.62,1.62],[3.28,4.22]]){B.paint(trim,0.9);k.box(a,0.5,F-0.03,b,1.1,F,{faces:'n'})}
       for(const x of [-2.45,2.45])X.lantern(x,2.12,F-0.72);yield;pipe(X,4.26,0.3,lod)}},nim);
 }

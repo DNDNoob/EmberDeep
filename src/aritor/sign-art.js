@@ -1,9 +1,9 @@
 // The pictures on Aritor's signs. Many here cannot read, so every trade, public house, god, quarter and street has one picture of its own, and it
-// is the same wherever that thing is named (signs.js SYMBOL says which is whose). All are painted at load in a sign painter's plain way: few
+// is the same wherever that thing is named (signs.js says which is whose). All are painted at load in a sign painter's plain way: few
 // colors, a dark line round every shape, nothing quite straight. Drawn in a square 100 across with its middle at 0,0 and y downward.
 //   paintSymbol(g,name,x,y,size,{R,carved})     carved: only the cut lines and hollows, for letters and pictures in stone
-//   SYMBOLS: every name      told(name): how somebody would describe it ("a pretzel"), for people giving directions
-// A new picture: one row in the table below and, if people should be able to speak of it, one in TOLD.
+//   SYMBOLS: every name
+// A new picture: one row in the table below and, for people giving directions to speak of it ("a pretzel"), one in TOLD in signs.js.
 import {write} from './sign-hand.js';
 
 const dk='#24160b',red='#9c2a18',blue='#2a5a92',green='#3c6b2c',wood='#7d4d20',iron='#595b62',gold='#cf9526',cream='#f3ead0',pale='#a9bdc9',stone='#a79c88',purple='#6a3f86',straw='#d8b45c',skin='#c08a58',pink='#c9607e',clay='#b0562a',black='#1d1a1c',ember='#d9481c';

@@ -5,7 +5,7 @@ const PI=Math.PI,WALL=[0.33,0.29,0.23],DIM=[0.24,0.21,0.17],DAY=[0.9,0.6,0.1,0.5
 const tired=(act,x,z,yaw,people,o)=>({act,x,z,yaw,who:'pauper',chance:ALL,as:{role:'slave',body:x>1.5?x*3%2<1?'matron':'weaver':'carter',dull:0.55,people},...o});
 const pallets=(xs,z)=>xs.map(x=>({k:'pallet',x,z,yaw:0}));
 export default {
-  id:'slavemarket',name:'Slave Market',size:[36,30],stone:[0.30,0.23,0.18],
+  id:'slavemarket',hang:[[-8.5,4.1,-13,'slavemarket']],name:'Slave Market',size:[36,30],stone:[0.30,0.23,0.18],
   blocks:[{x0:-16,x1:-6,z0:-13,z1:-5,h:4.2,roof:'flat'},{x0:6,x1:16,z0:-13,z1:-5,h:5.4,roof:'crenel'},{x0:-16,x1:16,z0:5,z1:13,h:3.5,roof:'flat'}],
   rooms:[
     {id:'office',x0:-15.4,x1:-6.6,z0:-12.4,z1:-5.6,h:3.4,floor:'plank',see:'front',wall:WALL},

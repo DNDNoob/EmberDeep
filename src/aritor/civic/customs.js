@@ -4,7 +4,7 @@ import {kit,plaque,hip} from '../../assets/aritor-civic-kit.js';
 const PI=Math.PI,WALL=[0.50,0.42,0.27],SEA=[0.03,0.13,0.16],BONE=[0.55,0.47,0.30],DAY=[0.9,0.6,0.1,0.5,1,1],ON=[1,1,0.8,1,1,1];
 const nefar=(act,x,z,yaw,body,o)=>({act,x,z,yaw,who:'noble',chance:DAY,as:{people:'nefarian',body},...o});
 export default {
-  id:'customs',name:'Customs House',size:[24,19],stone:[0.31,0.34,0.26],
+  id:'customs',hang:[[3.9,4.2,-9,'customs']],name:'Customs House',size:[24,19],stone:[0.31,0.34,0.26],
   blocks:[{x0:-11,x1:4,z0:-7,z1:1.3,h:4.6,roof:'flat'},{x0:4,x1:11,z0:-7,z1:1.3,h:5.6,roof:'crenel'},{x0:-11,x1:11,z0:1.3,z1:8,h:4.6,roof:'flat'}],
   rooms:[
     {id:'weighing',x0:-10.4,x1:-4.6,z0:-6.4,z1:1,h:4,floor:'flag',see:'front',wall:WALL},

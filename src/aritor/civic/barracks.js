@@ -4,7 +4,7 @@ const RED=[0.23,0.020,0.025],DAY=[0.9,0.8,0.5,0.7,1,1],ON=[1,1,0.8,1,1,1],ASLEEP
 const WALL=[0.55,0.49,0.38];
 const beds=[...[5.2,8.6,12,15.4].map(z=>({k:'bunk',x:-21.3,z,yaw:-Math.PI/2})),...[10.2,12.4,15.9].map(z=>({k:'bunk',x:-13.7,z,yaw:Math.PI/2}))];
 export default {
-  id:'barracks',name:'City Guard Barracks',size:[48,38],stone:[0.36,0.32,0.27],
+  id:'barracks',hang:[[-10.6,4.3,-18,'barracks']],name:'City Guard Barracks',size:[48,38],stone:[0.36,0.32,0.27],
   blocks:[{x0:-23,x1:11,z0:-18,z1:-9,h:5.2,roof:'crenel'},{x0:-23,x1:-12,z0:-9,z1:18,h:4.4,roof:'gable'}],
   rooms:[
     {id:'office',x0:-22.4,x1:-15,z0:-17.4,z1:-9.6,h:3.6,floor:'plank',see:'front',wall:WALL},

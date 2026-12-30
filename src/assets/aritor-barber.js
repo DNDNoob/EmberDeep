@@ -4,7 +4,7 @@
 //   FIT                          where the live glass and panel of a mirror unit lie (aritor/self/fitting.js hangs them there)
 //   barberChair(B)               carved chair with a leather seat, headrest and footrest; sit 0.52 m up
 //   mirrorUnit(B,R,opts)         framed glass, marble shelf with its things, lamps; {glass:'face'|'long', panel: x of the panel or null}
-//   washStand(B,R)  towelRail(B,R)  hairClippings(B,R,r)  barberPole(B)  shelfThing(B,R,x,y,z,s)  combAndShears(B,s)
+//   washStand(B,R)  towelRail(B,R)  hairClippings(B,R,r)  barberPole(B)  shelfThing(B,R,x,y,z,s)
 import {MAT} from './aritor-kit.js';
 import {TAU} from '../lib/math.js';
 
@@ -159,14 +159,4 @@ export function barberPole(B){
   B.gold().turned(0,-0.13,0,[[0.001,0],[0.045,0.04],[0.02,0.08],[0.105,0.12],[0.095,0.155]],14);
   B.turned(0,h-0.02,0,[[0.095,0],[0.11,0.04],[0.04,0.08]],14);B.ball(0,h+0.13,0,0.075,0.075,0.075,14,10);B.ball(0,h+0.22,0,0.022);
   B.iron();for(const y of [0.12,h-0.14]){B.rod([[0,y,0],[0,y,0.2]],0.016,5);B.ring(0,y,0,r+0.035,0.009,14,true)}
-}
-/** The barber's picture for a hanging sign, facing -z, centered, s across. */
-export function combAndShears(B,s){
-  const Z=-0.02*s,dark=[0.045,0.03,0.02];
-  // the comb along the foot
-  B.paint(dark).box(-0.42*s,-0.28*s,Z-0.02,0.42*s,-0.19*s,Z+0.02);for(let i=0;i<17;i++)B.box((-0.41+i*0.049)*s,-0.43*s,Z-0.015,(-0.388+i*0.049)*s,-0.27*s,Z+0.015);
-  // the shears, open, over it
-  B.m(MAT.WIVER,[0.28,0.32,0.4]);for(const q of [-1,1]){B.rod([[q*0.34*s,0.44*s,Z],[q*0.02*s,0.12*s,Z],[-q*0.13*s,-0.01*s,Z]],0.034*s,6)}
-  B.paint([0.55,0.03,0.02]);for(const q of [-1,1])B.ring(-q*0.21*s,-0.055*s,Z,0.085*s,0.026*s,14);
-  B.paint(dark).ball(0,0.1*s,Z-0.04*s,0.03*s);
 }

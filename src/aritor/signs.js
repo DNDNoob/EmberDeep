@@ -133,7 +133,9 @@ const TOLD={baker:'a pretzel',butcher:'a ham',fish:'a blue fish',cloth:'a blue s
   gado:'the sun',tega_:'two hands holding up a rock',kalon:'a flame and a sword',ari:'a green bowl of water',vando:'an eye in a crystal ball',tomah:'a moon on a purple shield',fraya:'a white bird',
   horn:'a horn with five marks',spear:'a skotter and a spear',shield:'a dented shield',oar:'an oar',wave:'waves',net:'a net',anchor:'an anchor lying down',pearl:'a pearl',book:'an open book',quill:'a quill',anvil:'an anvil',hammer:'a hammer and a loaf',
   cup:'a gold cup',flat:'an empty purse',step:'a crooked step',heart:'a red heart',gobum:'a blue gobum',bruskav:'a sleeping bruskav',purse:'a padayipm\'s purse',bough:'a flowering bough',moon:'a winking moon',wheel:'a wheel',barrel:'a barrel',
-  tree:'a tree',well:'a well',eclipse:'an eclipse',stairs:'seven stairs',fire:'a hearth',bridge:'two bridges',kettle:'a copper kettle',table:'a long table',goose:'a goose',sail:'a patched sail',lamp:'a lamp',sun:'a sun with an eight in it',mast:'a leaning mast'};
+  tree:'a tree',well:'a well',eclipse:'an eclipse',stairs:'seven stairs',fire:'a hearth',bridge:'two bridges',kettle:'a copper kettle',table:'a long table',goose:'a goose',sail:'a patched sail',lamp:'a lamp',sun:'a sun with an eight in it',mast:'a leaning mast',
+  mfood:'a steaming bowl under an awning',mveg:'carrots under an awning',marms:'crossed swords under an awning',mtools:'a hammer and a saw under an awning',mfish:'two fish under an awning',mcloth:'rolls of cloth under an awning',
+  mbooks:'three books under an awning',mjewels:'three jewels under an awning',mrope:'a coil of rope under an awning',msecond:'an old chair under an awning',mflowers:'flowers under an awning'};
 export const tellSign=key=>{const h=hangKey(key);return h&&TOLD[pictureOf(h)]||''};
 
 /* ---------- the painting ---------- */
