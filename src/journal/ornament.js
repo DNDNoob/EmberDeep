@@ -336,11 +336,12 @@ export function webArt(web,faces,px,hand){
 }
 
 /* ---------- a bookmark's color and stitched mark: one row a tab (journal_test fails a tab without one) ---------- */
-export const TAB_COLORS={you:'#7a2b24',quests:'#46592a',map:'#2b5a55',people:'#2f4a62',nature:'#3f5c22',reputation:'#7d5418',news:'#38386e',trade:'#743552',discoveries:'#5a3366',notes:'#5d442f'};
+export const TAB_COLORS={you:'#7a2b24',quests:'#46592a',map:'#2b5a55',people:'#2f4a62',talks:'#23566b',nature:'#3f5c22',reputation:'#7d5418',news:'#38386e',trade:'#743552',discoveries:'#5a3366',notes:'#5d442f'};
 export const MARKS={
   you:s=>{s(ellipse(20,13,6,7),{w:2.6});s(spline([[8,34],[11,25],[20,22],[29,25],[32,34]],2))},
   quests:s=>{s([[10,9],[30,31]],{w:4,smooth:false});s([[30,9],[10,31]],{w:4,smooth:false})},
   people:s=>{for(const [x,y,r] of [[14,14,5],[28,17,4]]){s(ellipse(x,y,r,r),{w:2.4});s(spline([[x-r*1.8,y+r*3.2],[x,y+r*1.5],[x+r*1.8,y+r*3.2]],2))}},
+  talks:s=>{s(spline([[14,29],[7,22],[9,12],[20,8],[31,12],[33,22],[24,29],[19,29],[12,35],[14,29]],3),{w:2.6});for(const x of [14,20,26])s([[x,19],[x+0.8,19]],{w:4})},
   nature:s=>{s(spline([[9,31],[10,17],[19,9],[32,7],[31,20],[23,29],[9,31]],2),{w:2.4});s(spline([[6,35],[17,24],[28,11]],2),{w:2});s([[17,24],[16,16]],{w:1.4});s([[21,19],[29,19]],{w:1.4})},
   reputation:s=>{s(spline([[8,9],[20,6],[32,9],[30,23],[20,34],[10,23],[8,9]],2));s([[20,12],[20,27]],{w:2})},
   news:s=>{s([[8,9],[29,9],[29,32],[8,32],[8,9]],{w:2.4,smooth:false});s([[29,15],[34,15],[34,32],[29,32]],{w:2,smooth:false});s([[12,15],[25,15]],{w:3});for(const y of [21,26])s([[12,y],[25,y]],{w:1.6})},

@@ -15,6 +15,7 @@ import {extraOf} from '../aritor/self/extras.js';
 import {cityTrade} from './city-trade.js';
 import {cleanNews,SAVE_KEY as NEWS_KEY} from '../aritor/news-book.js';
 import {headStart,createSkills,SKILLS as ARI_SKILLS,MAX_RANK as ARI_MAX,xpAt} from '../aritor/skills.js';
+import {cleanTalks,SAVE_KEY as TALKS_KEY} from '../aritor/people/talk-book.js';
 import {STATS,STAT_NAMES,raceOf,jobOf,stat,mod,LEVEL_XP,MAX_LEVEL,BACKSTORY_QUESTIONS,QUESTS,PERSONAS,cleanQuest,itemOf} from '../bazaar-rules.js';
 import {cleanItem,itemBonus} from '../market-library.js';
 import {upgraded} from '../market-forge.js';
@@ -180,7 +181,7 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
   const city=safe(()=>cityPeople(read('aritor'),ari?.name||text(read('name'),16),read(FACES_KEY)),null);
   const trade=safe(()=>cityTrade(read('aritorTrade'),read('ariSkills'),headStart(cleanSelf(read(SELF_KEY)))),null);
 
-  const news=safe(()=>cleanNews(read(NEWS_KEY)),null);
+  const news=safe(()=>cleanNews(read(NEWS_KEY)),null),talks=safe(()=>cleanTalks(read(TALKS_KEY)),null);
 
   // with the maze left out, the player goes by the name they have in Ari, once they have one
   const who=safe(()=>({name:ari?.name||text(read('name'),16)||'Delver'}),{name:'Delver'});
@@ -219,7 +220,7 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
   const people=[...(known?.people||[]),...(city?.people||[])];
   const nature=safe(()=>{const {seen}=cleanNature(read(NATURE_KEY));return SPECIES.filter(s=>seen[s.id]).map(s=>({id:s.id,name:s.name,kind:s.kind,note:s.note,...seen[s.id]}))},[]);
   // has the player been to the city at all
-  const visited=safe(()=>place?.id==='aritor'||!!tideWalk||!!bardNight||!!kirodon||!!mapById('aritor')?.visited(read)||nature.length>0||!!city||!!trade||!!(news&&(news.stories.length||news.town.length)),false);
+  const visited=safe(()=>place?.id==='aritor'||!!tideWalk||!!bardNight||!!kirodon||!!mapById('aritor')?.visited(read)||nature.length>0||!!city||!!trade||!!(news&&(news.stories.length||news.town.length))||!!(talks&&(talks.talks.length||talks.ways.length)),false);
   // what the city's own saves say of the player (the You page)
   you.city=safe(()=>({standing:reputation.find(p=>p.id==='aritor')?.view.standing||null,purse:trade?.purse||'',met:city?.people.length||0,
     sketched:nature.length,visits:cleanAccount(read('aritorTrade')).visits,
@@ -233,5 +234,5 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
 
   return {scope,visited,maps,you,quests:safe(()=>{const q=readQuests(market,crawler,web),j=jobEntries(read('ariJobs'));return {open:[...q.open,...j.open],ready:q.ready,done:[...q.done,...j.done]}},{open:[],ready:[],done:[]}),people,
     web:{nodes:named,edges:[...(known?.web.edges||[]),...(city?.web.edges||[])]},
-    nature,reputation,news,trade,discoveries,notes:safe(()=>cleanNotes(read(NOTES_KEY)),[])};
+    nature,reputation,news,talks,trade,discoveries,notes:safe(()=>cleanNotes(read(NOTES_KEY)),[])};
 }
