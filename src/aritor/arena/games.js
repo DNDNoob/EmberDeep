@@ -136,7 +136,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     else if(run.story&&within()&&!watching){rec.seen=run.n;rec.date=sky.title||'';keep();news('kirodon')}
     if(my&&run.K.up(my)&&!me_.out){me_.out={k:'stood',t:-run.rest};rec.fights++;rec.stood++;rec.best=Math.max(rec.best,run.K.points[mine()]||0);keep();achieve('aritorStanding')}
     else if(within())say(valley_?VLINES.over:'Forty-eight still stand. The horn, and it is over.',4);
-    if(my)achieve(valley_?'aritorVreh':'aritorKirodon');if(my?.state==='ride')achieve('aritorStampede');
+    if(my&&valley_)achieve('aritorVreh');else if(my)achieve('aritorKirodon');if(my?.state==='ride')achieve('aritorStampede');
   }
   // carried out, or walked: the dark, then a bed and a bill, or the trainer and a share
   function away(dt){
@@ -267,8 +267,9 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       const my=mySelf();if(run?.fresh&&my){run.fresh=false;const s=sheets.get(String(mine()));my.dmg_=s?.dmg||26;things?.arm(my.arm);if(!inside()&&!A.onSand(me.x,me.z,me.y))say('The horn! They are waiting for you in the cells of the Tega School.',5);else say('The horn. The pulleys turn, and every lock in the hall drops open. Walk out to the light.',5)}
       if(run)fight(dt);away(dt);
       if(glass){glass.near(near<110);const K=run?.K,c=K?.B?.at(-1);glass.update(dt,{on:near<95&&lounge.inside(me),K:K&&K.t>(K.start??-40)?K:null,cat:c&&c.st!=='under'&&c.st!=='dead'?c:null});
-        // whoever the scope is close to is drawn as if one stood there
-        if(run&&(glass.on||scoped)){scoped=glass.on;const e=glass.cam?.position;for(const g of run.draw)if(g){const d=scoped&&e&&g.on?Math.hypot(g.x-e.x,g.z-e.z):99;g.near=d<13?Math.min(1,(d+3)/Math.max(1,Math.hypot(g.x-me.x,g.z-me.z))):1}}}
+        // the dozen the scope is closest to are drawn as if one stood there
+        if(run&&(glass.on||scoped)){scoped=glass.on;const e=glass.cam?.position;const L=[];for(const g of run.draw)if(g){g.near=1;if(scoped&&e&&g.on){const d=Math.hypot(g.x-e.x,g.z-e.z);if(d<13)L.push([d,g])}}
+          L.sort((a,b)=>a[0]-b[0]);for(const [d,g] of L.slice(0,12))g.near=Math.min(1,(d+3)/Math.max(1,Math.hypot(g.x-me.x,g.z-me.z)))}}
       // the ways onto the sand: Tega's is open for its own while they file in, and for anybody shut in with nothing to fight
       const T=A.bars[TEGA*2],stuck=!run&&!me_.out&&A.onSand(me.x,me.z,me.y)&&!aloft,[mx,mz]=A.world(SAND,T.a),in_=!!my&&!!run&&run.K.t<0;T.shut(!(in_||stuck));if(!run)things?.bars(stuck&&Math.hypot(me.x-mx,me.z-mz)<16?1:0,TEGA*2);
       things?.plug(!(H&&Math.hypot(me.x-H.x,me.z-H.z)<52&&(A.onSand(me.x,me.z,me.y)||inside())));
