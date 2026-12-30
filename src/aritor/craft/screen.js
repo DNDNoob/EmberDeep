@@ -7,7 +7,7 @@ import {esc} from '../../gossip.js';
 import {coinWords} from '../trade/coins.js';
 import {sheet} from '../bag/screen.js';
 import {icon} from '../bag/icons.js';
-import {kindName,tagName} from '../bag/tags.js';
+import {kindName,kindOrder} from '../bag/tags.js';
 import {CAPACITY} from '../trade/account.js';
 import {FORMS} from '../items/parts.js';
 import {CRAFTS,STROKES} from './recipes.js';
@@ -62,14 +62,13 @@ export function createCraftScreen(parent,{craft,bag=()=>null,canUse,onOpen=()=>{
   let job=null,hits=[],band=[0,0],t0=0,ended=0,out=null;
 
   const shelf=()=>side==='shelf',crafts=()=>C.bench()?.crafts||[];
-  const cost=form=>{const v=C.view(C.mend({...q,form}));return v?v.total:0};
   function read(){
     if(shelf()){
       const c=q.craft,melts=C.melts(c).map(m=>({key:'melt:'+m.id,melt:m,name:'Melt your own: '+m.name.toLowerCase(),kind:'metal',price:m.total,locked:m.locked}));
       list=[...C.supplies(c).map(s=>({...s,key:s.good})),...melts];tags=[];
     }else{
       const all=C.shapes(q.craft).map(f=>({key:f,form:f,name:cap(FORMS[f].n),kind:FORMS[f].k}));
-      tags=[...new Set(all.map(r=>r.kind))].sort();if(tags.length<2)tags=[];if(tag&&!tags.includes(tag))tag='';
+      tags=[...new Set(all.map(r=>r.kind))].sort((a,b)=>kindOrder(a)-kindOrder(b));if(tags.length<2)tags=[];if(tag&&!tags.includes(tag))tag='';
       list=tag?all.filter(r=>r.kind===tag):all;
       const i=list.findIndex(r=>r.form===q.form);if(i>=0)row=i;else{row=0;q=C.mend({...q,form:list[0].form})}
     }
@@ -101,8 +100,11 @@ export function createCraftScreen(parent,{craft,bag=()=>null,canUse,onOpen=()=>{
       (v.locked?'<p>This takes '+esc(CRAFTS[q.craft].name.toLowerCase())+' rank '+v.locked+': '+esc(v.lockedTitle)+'. '+(v.aims.length>1||v.stuffs.length>1?'Try something plainer first.':'')+'</p>':odds(v)+'<p>A d20, '+signed(v.rank)+' for skill and '+signed(v.mod)+' for '+STAT[v.stat]+', against '+v.dc+'. Each good '+esc(CRAFTS[q.craft].stroke.one)+' adds 1.</p>');
     return '<div class="bg-body"><div class="bg-worn"><h4>Your order</h4>'+opt('stuff','Made of',v.stuffName,v.stuffs.length,key('craftStuff'))+opt('fine','How fine',v.fine,v.aims.length,key('craftPlainer')+' '+key('craftFiner'))+
       opt('want','Good for',v.wantName,v.wants.length,key('craftWant'))+bill(v.needs,v.fee,v.total,v.word)+skill()+'</div>'+
-      '<div class="bg-main">'+(tags.length?'<div class="bg-bar bg-tags">'+btn('tag:','All',{pressed:!tag})+tags.map(t=>btn('tag:'+t,tagName(t)==='Weapon'?'Weapons':kindName(t),{pressed:tag===t})).join('')+'</div>':'')+
-      '<div class="bg-list">'+list.map((r,i)=>'<div role="button" class="bg-row'+(i===row?' on':'')+'" data-row="'+i+'">'+icon(r.kind)+'<div><b>'+esc(r.name)+'</b></div><div class="p">'+esc(coinWords(cost(r.form)))+'</div></div>').join('')+'</div>'+
+      '<div class="bg-main">'+(tags.length?'<div class="bg-bar bg-tags">'+btn('tag:','All',{pressed:!tag})+tags.map(t=>btn('tag:'+t,kindName(t),{pressed:tag===t})).join('')+'</div>':'')+
+      '<div class="bg-list">'+list.map((r,i)=>{
+        // (what cannot be made just so is priced as the nearest thing that can, and says what that is)
+        const w=C.view(C.mend({...q,form:r.form})),note=[w.stuff!==q.stuff?'of '+w.stuffName:'',w.rarity!==q.rarity?w.fine:'',w.locked?'takes rank '+w.locked:''].filter(Boolean).join(' · ');
+        return '<div role="button" class="bg-row'+(i===row?' on':'')+(w.locked?' no':'')+'" data-row="'+i+'">'+icon(r.kind)+'<div><b>'+esc(r.name)+'</b>'+(note?'<small>'+esc(note)+'</small>':'')+'</div><div class="p">'+esc(coinWords(w.total))+'</div></div>'}).join('')+'</div>'+
       '<div class="bg-say" role="status" aria-live="polite">'+esc(said)+'</div></div></div>'+
       '<div class="bg-det"><div class="bg-lines">'+text+'</div><div class="bg-acts">'+btn('make',v.locked?'Not yet':'Make it for '+coinWords(v.total),{id:v.locked?'':'craftDo',off:!!v.locked})+'</div></div>';
   }
