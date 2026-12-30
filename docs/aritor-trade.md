@@ -65,10 +65,10 @@ sends.
 | id | Name | Days | Travels | From the NOTES | GUESS |
 | --- | --- | --- | --- | --- | --- |
 | lake | Koran Lake | 0 | boats | jecooth; floating farm islands (ordus, gaton) | |
-| kosha | Kosha | 1 | wagons and ferry | orchards round the city (gobum), tapas root (Farmer's Almanac of Kosha), farming villages | clay, gadinium, a share of herbs |
+| kosha | Kosha | 1 | wagons and ferry | orchards round the city (gobum), tapas root (Farmer's Almanac of Kosha), farming villages | clay, gadinium, silver, a share of herbs |
 | attaria | Attaria | 2 | road and canal | grain and livestock, bruskav (west), skotter | ski and deram fruit, froughter leaf |
 | spadilla | Spadilla | 4 | road | plains with few springs, bruskav herds, skotter | chedam |
-| braskil | Braskil | 4 | road | a southern region of Kosh with a volcano (Mount Narabal) | iron, copper, tomatite, firesteel, glazes, ash falls |
+| braskil | Braskil | 4 | road | a southern region of Kosh with a volcano (Mount Narabal) | iron, copper, tomatite, tonac, firesteel, glazes, ash falls |
 | maja | Maja Mountains | 7 | passes and Lake Gavadel | shoagt wool and cream cheese, pine | |
 | woods | Western Woodlands | 6 | barges | logging colonies ship wood | potted saplings, froughter leaf |
 | plains | Eastern Plains | 6 | drovers | herdsmen under treaty | shoda wool, hides, rope fiber |

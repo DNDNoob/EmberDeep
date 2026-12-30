@@ -13,7 +13,7 @@ Weapons, armor, clothing, rings, lamps, charms and keepsakes without end. There 
 
 ## A thing is its id
 
-`ari1-` + shape + stuff + mark + mark (two letters each, `oo` for none) + rarity (0 to 4) + state (`n` new, `u` used, `d` out of the lake) + origin + `-` + seed, such as `ari1-swtstgke3ngu-abc`. `madeOf(id)` works the whole item out from that, the same on every machine. So the crawler's save holds only ids, as it does for everything else, nothing can be lost from it, and `itemOf` in `src/market-library.js` (which asks `madeOf` last) makes the desert market, the journal, the arena and a friend's game know every one. An id that breaks the rules below is nothing at all: a changed save cannot make a better sword.
+`ari1-` + shape + stuff + mark + mark (two letters each, `oo` for none) + rarity (0 to 4) + state (`n` new, `u` used, `d` out of the lake, `h` the crawler's own work, `docs/aritor-craft.md`) + origin + `-` + seed, such as `ari1-swtstgke3ngu-abc`. `madeOf(id)` works the whole item out from that, the same on every machine. So the crawler's save holds only ids, as it does for everything else, nothing can be lost from it, and `itemOf` in `src/market-library.js` (which asks `madeOf` last) makes the desert market, the journal, the arena and a friend's game know every one. An id that breaks the rules below is nothing at all: a changed save cannot make a better sword.
 
 **The two-letter keys are saved. Never rename, reuse or drop one, and never change what `R` is asked for before a name in `nameOf` without thinking: the names of things people own would change.** New parts can be added freely.
 
@@ -42,7 +42,7 @@ Iron, copper and bronze make the plain things. From Uncommon on, a weapon or a p
 | Gadinium-sighted (`gs`) | bows and crossbows, from Rare | +1d4 to hit | Gado's metal, pale gold; makes far things look near | a sight on a bow |
 
 - `by` says what a metal does by slot, and it is used for no other slot; `for` lists its shapes; `say` is the line told of it.
-- **A change to what a metal does needs a new key.** `ts` and `tm` are the first trostium and tomatite: `kept`, so none is made any more, but what people own of them stays exactly as it was. The test holds six of the old ids to that.
+- **A change to what a metal does needs a new key.** `ts` and `tm` are the first trostium and tomatite: `kept`, so none is made any more, but what people own of them stays exactly as it was. The test holds six of the old ids to that. At the workbench (`docs/aritor-craft.md`) the new ones are what one works in, and `craftOne` falls back on the old one for a shape or a rarity the new one is not for, so a plain trostium knife can still be made.
 - Frolt, faddras, gadinium, wiver and silver by themselves are for jewelry, lamps and keepsakes. The books give no properties for tonac.
 
 No powerstones, and none of the metals the story keeps back (hoviler, gastil).

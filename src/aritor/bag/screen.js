@@ -15,6 +15,7 @@ const things=n=>n===1?'1 thing':n+' things';
 const lower=s=>s.charAt(0).toLowerCase()+s.slice(1);
 const WHY={full:'There is no room among your goods for what you would take off.',none:'That will not go on.',noTrade:'The keeper will not trade with you.',shut:'No trading just now.',away:'There is nobody here to trade with.',poor:'You have not enough coin for it.',gone:'Somebody has had it already.'};
 
+// (the workbench's screen, ../craft/screen.js, wears the same clothes: sheet(id) is this for another element)
 const CSS=`
 #bag{position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;background:#07060899;font:500 14px 'Segoe UI',sans-serif;color:#efe4d0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #bag.hidden{display:none}
@@ -91,6 +92,8 @@ const CSS=`
 }
 @media(pointer:coarse){#bag button{min-height:38px}#bag .bg-bar button{min-height:36px;padding:3px 12px}}
 `;
+
+export const sheet=id=>CSS.replaceAll('#bag','#'+id);
 
 export function createBagScreen(parent,{bag,canUse,onOpen=()=>{},onClose=()=>{},sfx=()=>{}}){
   const doc=parent.ownerDocument,win=doc.defaultView,now=()=>win.performance.now();

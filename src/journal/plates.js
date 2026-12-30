@@ -226,6 +226,32 @@ function* quest(A){
   A.fade({cy:278,rx:512,ry:296,soft:0.16});
 }
 
+// a person hooded and robed, dark against the light. face: -1 or 1 turns the head that way
+const robes=A=>(x,y,h,{tone='umber',mantle='umber',a=0.9,lean=0,face=0,staff=false,jar=false,bag=false,rim=1}={})=>{
+  const u=h/100,at=(px,py)=>[x+(px+lean*(py/-100))*u,y+py*u],ats=p=>p.map(q=>at(q[0],q[1])),fine=u>0.75;
+  const part=(pts,c,al,lw=1)=>{const p=spline(ats(pts),3);A.reserve(p,0.94);A.wash(p,c,{a:al,loose:0.012,edge:1.1,bloom:0,cap:6,layers:4});A.line(p,{w:(0.9+u*0.9)*lw,a:0.9,jitter:0.6,breaks:0.08});return p};
+  A.wash(ellipse(x+18*u,y+2,42*u,5.5*u).slice(0,-1),'umber',{a:0.55,loose:0.05,edge:0.2});
+  for(const fx of [-9,8]){const f=ats([[fx-3,-6],[fx+3,-6],[fx+8,1],[fx-4,1],[fx-3,-6]]);A.fill(f,'48,30,20',0.9)}
+  const body=part([[-10,-76],[-15,-62],[-13,-44],[-17,-26],[-22,-5],[-13,-3],[-5,-7],[3,-3],[11,-6],[21,-4],[17,-24],[13,-44],[16,-60],[11,-76],[-10,-76]],tone,a);
+  A.wash(body,'umber',{a:a*0.5,loose:0.02,grad:[x-18*u,0,x+20*u,0,rim>0?0.1:1.6,rim>0?1.6:0.1],bloom:0});
+  A.line(ats([[-6,-56],[-10,-34],[-13,-8]]),{w:0.6+u*0.8,a:0.7});A.line(ats([[2,-48],[0,-26],[3,-6]]),{w:0.5+u*0.7,a:0.6});A.line(ats([[9,-52],[10,-30],[14,-9]]),{w:0.5+u*0.6,a:0.55});
+  A.line(ats([[-13,-45],[0,-41],[13,-45]]),{w:1+u*1.6,a:0.75});
+  A.hatch(body,{angle:1.4,gap:2.6+u*1.5,len:12+u*16,w:0.6+u*0.35,a:0.55,dens:px=>rim>0?(px-x)/(12*u):(x-px)/(12*u)});
+  if(staff){A.line(ats([[25,-92],[28,-50],[30,1]]),{w:1+u*1.4,smooth:false});part([[10,-68],[27,-58],[28,-52],[13,-52]],tone,a,0.8)}
+  // the shawl over the shoulders, its end hanging
+  part([[-9,-82],[-17,-72],[-19,-58],[-12,-62],[-7,-52],[-2,-60],[8,-63],[18,-60],[16,-73],[9,-82],[-9,-82]],mantle,a*0.9);
+  if(fine){A.line(ats([[-8,-79],[0,-72],[11,-67]]),{w:1+u*0.5,a:0.7});A.line(ats([[-12,-62],[-9,-56]]),{w:1,a:0.7})}
+  const hood=part([[-9,-79],[-11,-89],[-8,-97],[-1,-101],[7,-98],[11,-90],[9,-79],[0,-77],[-9,-79]],mantle,a);
+  if(face){
+    const f=ats([[face*1,-93],[face*7,-92],[face*9,-86],[face*6,-81],[face*1,-83],[face*1,-93]]);A.reserve(f,0.9);A.wash(f,'sienna',{a:0.5,loose:0.01,bloom:0,edge:1.2});A.wash(ats([[face*1,-94],[face*8,-93],[face*7,-88],[face*1,-87]]),'umber',{a:0.6,loose:0.02,bloom:0});
+    A.line(f,{w:0.6+u*0.5});A.line(ats([[face*-2,-98],[face*3,-94],[face*1,-82]]),{w:0.8+u*0.6});
+  }else A.line(ats([[1,-100],[3,-90],[1,-78]]),{w:0.6+u*0.5,a:0.6});
+  A.hatch(hood,{angle:1.2,gap:2.4+u,len:6+u*7,w:0.6+u*0.25,a:0.5,dens:px=>rim>0?(px-x-lean*u)/(8*u):(x+lean*u-px)/(8*u)});
+  if(bag){const s=part([[-20,-50],[-30,-42],[-28,-30],[-17,-30],[-15,-44],[-20,-50]],'sienna',0.8);A.line(ats([[-21,-49],[-6,-74]]),{w:1+u});A.hatch(s,{angle:0.8,gap:4,len:12,w:0.8})}
+  if(jar){const j=part([[-4,-101],[-12,-108],[-11,-117],[-4,-122],[-6,-129],[7,-129],[5,-122],[12,-117],[13,-108],[5,-101],[-4,-101]],'sienna',0.85);A.hatch(j,{angle:1.3,gap:3+u,len:10,w:0.7,dens:px=>(px-x)/(8*u)+0.2});A.line(ats([[-11,-112],[1,-110],[12,-113]]),{w:0.8+u,a:0.7});
+    part([[11,-72],[20,-80],[16,-103],[9,-106],[11,-84],[11,-72]],tone,a,0.8)}
+};
+
 /* ---------- People: the market street of a desert town at dusk ---------- */
 function* street(A){
   const VX=545,VY=318;
@@ -311,31 +337,8 @@ function* street(A){
   const wire=spline([[140,70],[330,150],[470,166],[640,148],[860,50]],6);A.line(wire,{w:1.4,a:0.7});
   lamp(286,196,17,132);lamp(428,208,11,163);lamp(664,200,12,144);lamp(790,166,19,98);lamp(548,226,6,160);
   yield;
-  // people: hooded and robed, dark against the light; the near ones large, the far ones small. face: -1 or 1 turns the head that way
-  const robe=(x,y,h,{tone='umber',mantle='umber',a=0.9,lean=0,face=0,staff=false,jar=false,bag=false,rim=1}={})=>{
-    const u=h/100,at=(px,py)=>[x+(px+lean*(py/-100))*u,y+py*u],ats=p=>p.map(q=>at(q[0],q[1])),fine=u>0.75;
-    const part=(pts,c,al,lw=1)=>{const p=spline(ats(pts),3);A.reserve(p,0.94);A.wash(p,c,{a:al,loose:0.012,edge:1.1,bloom:0,cap:6,layers:4});A.line(p,{w:(0.9+u*0.9)*lw,a:0.9,jitter:0.6,breaks:0.08});return p};
-    A.wash(ellipse(x+18*u,y+2,42*u,5.5*u).slice(0,-1),'umber',{a:0.55,loose:0.05,edge:0.2});
-    for(const fx of [-9,8]){const f=ats([[fx-3,-6],[fx+3,-6],[fx+8,1],[fx-4,1],[fx-3,-6]]);A.fill(f,'48,30,20',0.9)}
-    const body=part([[-10,-76],[-15,-62],[-13,-44],[-17,-26],[-22,-5],[-13,-3],[-5,-7],[3,-3],[11,-6],[21,-4],[17,-24],[13,-44],[16,-60],[11,-76],[-10,-76]],tone,a);
-    A.wash(body,'umber',{a:a*0.5,loose:0.02,grad:[x-18*u,0,x+20*u,0,rim>0?0.1:1.6,rim>0?1.6:0.1],bloom:0});
-    A.line(ats([[-6,-56],[-10,-34],[-13,-8]]),{w:0.6+u*0.8,a:0.7});A.line(ats([[2,-48],[0,-26],[3,-6]]),{w:0.5+u*0.7,a:0.6});A.line(ats([[9,-52],[10,-30],[14,-9]]),{w:0.5+u*0.6,a:0.55});
-    A.line(ats([[-13,-45],[0,-41],[13,-45]]),{w:1+u*1.6,a:0.75});
-    A.hatch(body,{angle:1.4,gap:2.6+u*1.5,len:12+u*16,w:0.6+u*0.35,a:0.55,dens:px=>rim>0?(px-x)/(12*u):(x-px)/(12*u)});
-    if(staff){A.line(ats([[25,-92],[28,-50],[30,1]]),{w:1+u*1.4,smooth:false});part([[10,-68],[27,-58],[28,-52],[13,-52]],tone,a,0.8)}
-    // the shawl over the shoulders, its end hanging
-    part([[-9,-82],[-17,-72],[-19,-58],[-12,-62],[-7,-52],[-2,-60],[8,-63],[18,-60],[16,-73],[9,-82],[-9,-82]],mantle,a*0.9);
-    if(fine){A.line(ats([[-8,-79],[0,-72],[11,-67]]),{w:1+u*0.5,a:0.7});A.line(ats([[-12,-62],[-9,-56]]),{w:1,a:0.7})}
-    const hood=part([[-9,-79],[-11,-89],[-8,-97],[-1,-101],[7,-98],[11,-90],[9,-79],[0,-77],[-9,-79]],mantle,a);
-    if(face){
-      const f=ats([[face*1,-93],[face*7,-92],[face*9,-86],[face*6,-81],[face*1,-83],[face*1,-93]]);A.reserve(f,0.9);A.wash(f,'sienna',{a:0.5,loose:0.01,bloom:0,edge:1.2});A.wash(ats([[face*1,-94],[face*8,-93],[face*7,-88],[face*1,-87]]),'umber',{a:0.6,loose:0.02,bloom:0});
-      A.line(f,{w:0.6+u*0.5});A.line(ats([[face*-2,-98],[face*3,-94],[face*1,-82]]),{w:0.8+u*0.6});
-    }else A.line(ats([[1,-100],[3,-90],[1,-78]]),{w:0.6+u*0.5,a:0.6});
-    A.hatch(hood,{angle:1.2,gap:2.4+u,len:6+u*7,w:0.6+u*0.25,a:0.5,dens:px=>rim>0?(px-x-lean*u)/(8*u):(x+lean*u-px)/(8*u)});
-    if(bag){const s=part([[-20,-50],[-30,-42],[-28,-30],[-17,-30],[-15,-44],[-20,-50]],'sienna',0.8);A.line(ats([[-21,-49],[-6,-74]]),{w:1+u});A.hatch(s,{angle:0.8,gap:4,len:12,w:0.8})}
-    if(jar){const j=part([[-4,-101],[-12,-108],[-11,-117],[-4,-122],[-6,-129],[7,-129],[5,-122],[12,-117],[13,-108],[5,-101],[-4,-101]],'sienna',0.85);A.hatch(j,{angle:1.3,gap:3+u,len:10,w:0.7,dens:px=>(px-x)/(8*u)+0.2});A.line(ats([[-11,-112],[1,-110],[12,-113]]),{w:0.8+u,a:0.7});
-      part([[11,-72],[20,-80],[16,-103],[9,-106],[11,-84],[11,-72]],tone,a,0.8)}
-  };
+  // people: the near ones large, the far ones small
+  const robe=robes(A);
   robe(512,392,62,{tone:'violet',mantle:'indigo',a:0.75,face:1});robe(532,394,56,{tone:'madder',mantle:'ochre',a:0.7,face:-1});robe(585,388,48,{tone:'indigo',mantle:'violet',a:0.7,rim:-1,jar:true});robe(486,377,36,{tone:'umber',a:0.6});
   robe(676,452,134,{tone:'madder',mantle:'ochre',a:0.72,rim:-1,jar:true,lean:-4,face:-1});robe(408,428,104,{tone:'indigo',mantle:'umber',a:0.8,staff:true,lean:4,face:1});
   yield;
@@ -965,14 +968,61 @@ function* tidings(A){
   A.fade({cy:290,rx:505,ry:300,soft:0.18});
 }
 
-export const PLATES={you:kit,quests:quest,people:street,nature:specimens,reputation:gate,news:tidings,trade:counter,discoveries:door,notes:desk};
+/* ---------- Talks: two people in the light of a doorway, one showing the other the way ---------- */
+function* parley(A){
+  const lx=430,ly=262;
+  A.wash([[40,60],[320,30],[720,40],[960,90],[970,400],[30,410]],'indigo',{a:0.5,loose:0.16,bloom:3,layers:4});
+  A.wash([[620,60],[950,100],[960,330],[640,330]],'madder',{a:0.32,loose:0.2,grad:[0,60,0,330,0,1]});
+  A.cloud(800,286,220,110,'gold',0.5);
+  yield;
+  // the street going off to the right: roofs and a dome far away
+  const far=[[628,344],[628,262],[676,262],[676,236],[716,236],[716,276],[748,276],...spline([[748,262],[752,232],[786,206],[820,232],[824,262]],4),[824,286],[872,286],[872,250],[884,226],[896,250],[896,300],[968,300],[968,344]];
+  A.wash(far,'violet',{a:0.42,loose:0.008,edge:0.8,bloom:0});A.line(far,{w:1.3,a:0.55,smooth:false});A.line([[786,206],[786,186]],{w:1.6,a:0.6});
+  for(const [x,y] of [[650,290],[694,262],[694,300],[848,304],[884,268],[930,318]])A.fill(rect(x-3,y-7,6,11),'222,164,60',0.9);
+  yield;
+  // the house: a wall with a deep arch, lit from within
+  const wall=[[60,46],[604,66],[612,430],[52,446]];
+  A.reserve(wall);A.wash(wall,'sienna',{a:0.5,loose:0.008,bloom:1,edge:1});A.wash(wall,'umber',{a:0.4,loose:0.02,grad:[lx,0,60,0,0.1,1.4],bloom:0});
+  A.edges(wall,{w:2.8,over:5});
+  for(let r=0;r<7;r++){const y=104+r*48;for(let k=0;k<7;k++){const x=80+k*78+(r%2)*36;if(Math.abs(x-lx)>112||y<96)A.line([[x,y],[x+24,y+A.rnd(-2,2)],[x+50,y+1]],{w:1.1,a:0.38,breaks:0.4})}}
+  A.hatch(wall,{angle:-1.05,gap:10,len:52,w:1.1,a:0.42,dens:x=>Math.abs(x-lx)/300-0.2});
+  const ring=(r,top)=>[[lx-r,430],[lx-r,top+r*0.9],...spline([[lx-r,top+r*0.9],[lx-r*0.78,top+r*0.3],[lx,top],[lx+r*0.78,top+r*0.3],[lx+r,top+r*0.9]],5),[lx+r,430]];
+  const outer=ring(114,112),inner=ring(88,142);
+  A.reserve(outer);A.wash(outer,'ochre',{a:0.4,loose:0.006,bloom:0});A.line(outer,{w:2.4,smooth:false});
+  for(let k=0;k<=10;k++){const a=Math.PI*k/10,c=[-Math.cos(a),-Math.sin(a)];A.line([[lx+c[0]*90,224+c[1]*80],[lx+c[0]*112,222+c[1]*108]],{w:1.4,a:0.7,smooth:false})}
+  A.reserve(inner);A.wash(inner,'gold',{a:0.62,loose:0.005,edge:1.4,bloom:0});A.wash(inner,'sienna',{a:0.5,loose:0.01,grad:[0,142,0,430,1.4,0],bloom:0});A.line(inner,{w:2.8,smooth:false});
+  A.lift(lx,ly+40,60,90,0.6);
+  yield;
+  // the ground, with the light lying across it
+  const ground=[[0,432],[610,424],[1000,340],[1000,560],[0,560]];
+  A.reserve(ground);A.wash(ground,'ochre',{a:0.4,loose:0.02,edge:0.5});A.wash([[0,440],[330,436],[170,560],[0,560]],'umber',{a:0.5,loose:0.08});A.wash([[600,440],[1000,350],[1000,560],[720,560]],'indigo',{a:0.4,loose:0.08});
+  A.cloud(lx+50,470,190,56,'gold',0.4);A.line([[0,432],[300,428],[610,424],[1000,340]],{w:2.6,jitter:1.2});
+  for(let k=0;k<26;k++){const x=A.rnd(30,960),y=A.rnd(456,545);A.line([[x-28,y],[x,y+3],[x+30,y]],{w:1.4,a:0.42})}
+  yield;
+  // the two of them, and the arm that shows where to go
+  const robe=robes(A);
+  robe(338,520,300,{tone:'indigo',mantle:'violet',a:0.88,lean:5,face:1,bag:true});
+  yield;
+  robe(556,528,316,{tone:'madder',mantle:'ochre',a:0.84,lean:-3,face:-1,rim:-1});
+  const arm=spline([[566,330],[620,304],[684,284],[690,300],[640,336],[584,376],[566,330]],4),hand=spline([[684,286],[704,277],[736,268],[737,274],[712,285],[708,297],[690,300],[684,286]],3);
+  A.reserve(arm,0.95);A.wash(arm,'madder',{a:0.82,loose:0.008,bloom:0,edge:1.1});A.wash(arm,'umber',{a:0.4,loose:0.02,bloom:0});A.line(arm,{w:2.6});A.hatch(arm,{angle:0.9,gap:5,len:18,w:1.1,a:0.5});
+  A.reserve(hand);A.wash(hand,'sienna',{a:0.62,loose:0.006,bloom:0});A.line(hand,{w:2});
+  yield;
+  // a lamp by the door
+  A.line([[566,132],[604,126],[606,150]],{w:2.6,smooth:false});A.lift(606,176,60,60,0.6);A.cloud(606,176,86,86,'gold',0.55);
+  const glass=[[597,152],[615,152],[624,172],[616,196],[606,203],[596,196],[588,172]];A.reserve(glass);A.wash(glass,'gold',{a:0.6,loose:0.004,edge:1.6,bloom:0});A.edges(glass,{w:2.4,over:2});A.line([[606,152],[606,202]],{w:1.2,a:0.6});
+  A.splat(150,508,44,13,'68,48,40',0.4);A.splat(866,500,36,11,'40,30,70',0.5,3);
+  A.fade({cy:288,rx:505,ry:304,soft:0.18});
+}
+
+export const PLATES={you:kit,quests:quest,people:street,talks:parley,nature:specimens,reputation:gate,news:tidings,trade:counter,discoveries:door,notes:desk};
 
 // the middle of each painting, for a page with nothing else on it: cut nearer square, it stands much taller in the same width
-export const CUTS={you:[150,930],quests:[90,940],people:[170,890],nature:[80,930],reputation:[50,960],news:[60,940],trade:[40,960],discoveries:[140,860],notes:[80,920]};
+export const CUTS={you:[150,930],quests:[90,940],people:[170,890],talks:[70,900],nature:[80,930],reputation:[50,960],news:[60,940],trade:[40,960],discoveries:[140,860],notes:[80,920]};
 
 // Paints one plate `px` pixels wide (or, `cut`, its middle alone, at the same scale). A generator; its value is the finished canvas.
 export function* paintPlate(id,px,cut=false){
-  const seed={you:11,quests:23,people:37,nature:29,reputation:41,news:59,trade:47,discoveries:53,notes:67}[id]||5,A=sheet(PLATE_W,PLATE_H,px,seed);
+  const seed={you:11,quests:23,people:37,talks:43,nature:29,reputation:41,news:59,trade:47,discoveries:53,notes:67}[id]||5,A=sheet(PLATE_W,PLATE_H,px,seed);
   const [x0,x1]=cut&&CUTS[id]||[0,PLATE_W];
   if(x0>0)A.fade=()=>{};   // faded once it is cut
   yield;

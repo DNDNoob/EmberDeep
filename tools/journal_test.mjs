@@ -21,7 +21,7 @@ const tab=id=>J.JOURNAL_TABS.find(t=>t.id===id);
 const html=(id,data)=>tab(id).blocks(data).join('');
 const everything=data=>J.JOURNAL_TABS.filter(t=>t.visible(data)).map(t=>t.blocks(data).join('')).join('');
 
-ok(J.JOURNAL_TABS.map(t=>t.id).join()==='you,quests,map,people,nature,reputation,news,trade,discoveries,notes','the tabs, in order');
+ok(J.JOURNAL_TABS.map(t=>t.id).join()==='you,quests,map,people,talks,nature,reputation,news,trade,discoveries,notes','the tabs, in order');
 ok(new Set(J.JOURNAL_TABS.map(t=>t.order)).size===J.JOURNAL_TABS.length,'every tab has an order of its own');
 // a bookmark's color and mark: a tab without its own would show a bare or borrowed bookmark
 const {TAB_COLORS,MARKS}=await load('src/journal/ornament.js');
@@ -297,11 +297,45 @@ ok(trade().visible(d)&&d.trade.merchant.rank===2&&d.trade.merchant.title==='Trad
 ok(ranked.includes('160 of 300 to Merchant')&&ranked.includes('Next you will see')&&!ranked.includes('last news')&&!ranked.includes('Gone.'),'trade: rank drawn, an old save\'s paper dropped: '+ranked);
 ok(ranked.indexOf('Merchant')<ranked.indexOf('Purse'),'trade: the rank comes first');
 ok(html('trade',jd(get({ariSkills:{v:1,xp:{merchant:1e6}}}))).includes('nothing left to learn'),'trade: the last rank');
+{const h=html('you',J.journalData(get({ariSkills:{v:1,xp:{smithing:160,persuasion:40}},aritorTrade:{v:1,setil:5}}),null,null,J.SCOPES.ari));ok(/At the workbench/.test(h)&&/rank 2, Journeyman smith/.test(h)&&/160 of 300/.test(h)&&!/Tailoring|Persuasion/.test(h),'you: the crafts one has tried')}
 // a peddler's head start shows here as it does at the market, and alone is no reason for the tab
 const peddler={...me,answers:{...me.answers,work:'a peddler'}};
 d=jd(get({ariCrawler:peddler,aritorTrade:{v:1,setil:1}}));
 ok(d.trade?.merchant.rank===1&&d.trade.merchant.title==='Peddler','trade: a peddler starts at rank 1');
 ok(!jd(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab');
+// ---- Conversations: the ways told and what was said, newest first
+{
+  const talks=()=>tab('talks'),B=await load('src/aritor/people/talk-book.js');
+  let clock=0,saved=null;const book=B.createTalkBook({save:v=>saved=JSON.parse(JSON.stringify(v)),now:()=>clock});
+  const by={name:'Maren <Oakes>',role:'a baker'},pim={name:'Pim',role:''},at={where:'the Harbor',when:'the 3rd of Ada'};
+  // a hello alone is not a talk, and nothing is heard from somebody who was not spoken to
+  book.greet('by:1','Stones, what?');book.heard('by:1','Well?');ok(saved===null,'talks: a hello alone is not kept');
+  book.said('by:1',by,'  Where is <b>the\nbarber</b>?',at);book.heard('by:1','Left at the well.');book.heard('by:1','They look tired.',{aside:true});
+  ok(saved.talks.length===1&&saved.talks[0].lines.map(l=>l.w).join()==='them,me,them,of'&&saved.talks[0].lines[1].t==='Where is <b>the barber</b>?','talks: the hello, the words and the answer: '+JSON.stringify(saved));
+  ok(Object.keys(saved.talks[0]).join()==='name,role,where,when,lines'&&!JSON.stringify(saved).includes('by:'),'talks: nothing kept of somebody passing by but the talk');
+  book.way({to:'the barber',text:'Left at the <well>.',from:'Kiln Street'},by,at);
+  clock+=1000;book.said('ossi',pim,'Good day.',at);book.heard('ossi','And to you.');clock+=1000;book.said('by:1',by,'Thanks.',at);
+  ok(saved.talks.map(t=>t.name).join()==='Pim,Maren <Oakes>'&&saved.talks[1].lines.length===5,'talks: back to the first within minutes is the same talk, and the newest');
+  clock+=5*60e3;book.said('by:1',by,'Me again.',at);ok(saved.talks.length===3,'talks: later is another talk');
+  book.way({to:'the bathhouse',text:'Up the hill.',from:''},pim,at);book.way({to:'the barber',text:'Right at the well.',from:'Kiln Street'},pim,at);
+  ok(saved.ways.map(w=>w.text).join()==='Up the hill.,Right at the well.','talks: the same way asked again takes the old one\'s place');
+  const kept=JSON.stringify(saved),d=J.journalData(get({ariTalks:saved})),h=html('talks',d),pos=w=>h.indexOf(w);
+  ok(JSON.stringify(saved)===kept&&talks().visible(d)&&d.visited&&!talks().visible(J.journalData(get({}))),'talks: a bookmark once something is said, and the save not changed');
+  ok(pos('The way there')>=0&&pos('The way there')<pos('The barber')&&pos('The barber')<pos('The bathhouse')&&pos('The bathhouse')<pos('What was said')&&pos('Me again')<pos('Thanks.')&&pos('Thanks.')<pos('Good day.'),'talks: ways first, newest first: '+h);
+  ok(!/<b>the|<Oakes>|<well>/.test(h)&&h.includes('Asked by Kiln Street, in the Harbor. Told by Pim, the 3rd of Ada.'),'talks: words are only words, and where they were asked: '+h);
+  ok(J.JOURNAL_TABS.every(t=>(t.mark||t.name).length<=11),'a bookmark has no room for a long name');
+  {const q=B.createTalkBook({now:()=>0});q.said('a',{name:'A',role:'a carter in the Market Quarter'},'word '.repeat(300),{where:'the Market Quarter',when:'x'});const t=q.data().talks[0].lines[0].t,g=html('talks',J.journalData(get({ariTalks:q.data()})));
+    ok(t.length<=B.LIMITS.text&&t.endsWith('word\u2026'),'talks: cut at a whole word: '+t.slice(-20));ok(g.includes('A carter, in the Market Quarter, x.'),'talks: the quarter is told once: '+g)}
+  ok(html('talks',J.journalData(get({}))).includes('class="j-empty"'),'talks: the empty chapter says what will be there');
+  ok(!d.people.some(p=>/Maren|Pim/.test(p.name)),'talks: nobody becomes a person of the book by talking');
+  // the caps, and saves that make no sense
+  for(let i=0;i<60;i++){clock+=5*60e3;book.said('p'+i,{name:'P'+i,role:''},'Hello '+i,at);for(let k=0;k<30;k++)book.heard('p'+i,'Line '+k+' '+'x'.repeat(900));book.way({to:'place '+i,text:'Go '+i,from:''},pim,at)}
+  const L=B.LIMITS;ok(saved.talks.length===L.talks&&saved.ways.length===L.ways&&saved.talks.every(t=>t.lines.length<=L.lines&&t.lines.every(l=>l.t.length<=L.text))&&saved.talks.at(-1).name==='P59'&&saved.ways.at(-1).to==='place 59','talks: the oldest go first');
+  ok(JSON.stringify(saved).length<175e3,'talks: a full book stays small: '+JSON.stringify(saved).length);
+  ok(JSON.stringify(B.cleanTalks(saved))===JSON.stringify(saved),'talks: a good save is read as it was written');
+  for(const bad of [null,1,'x',[],{v:2,talks:[{}]},{v:1,talks:'x',ways:{}},{v:1,talks:[null,3,{name:'A'},{name:'A',lines:[null,{w:'evil',t:'x'},{w:'me',t:5}]},{lines:[{w:'me',t:'x'}]}],ways:[null,{to:'a'},{to:{},text:'x',name:'y'}],notes:-4}]){
+    const c=B.cleanTalks(bad);ok(!c.talks.length&&!c.ways.length&&c.notes===0,'talks: a broken save is empty: '+JSON.stringify(bad));html('talks',J.journalData(get({ariTalks:bad})))}
+}
 // ---- News: what was heard, current and older, and the talk of the town
 {
   const news=()=>tab('news'),me={name:'Maren <Oakes>',role:'a tavern keeper by the harbor'};
@@ -342,7 +376,7 @@ ok(!jd(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab'
   const keptAll=JSON.stringify(full);
   d=ari(full,null,{depth:4,floor:'The Old Stonework',gems:12,shards:2,time:75});
   ok(JSON.stringify(full)===keptAll,'ari: saves are not changed, and the hidden ones are all still there');
-  ok(tabs(d)==='you,map,people,nature,reputation,news,trade,discoveries,notes'&&!tab('quests').visible(d),'ari: the tabs with something of Ari in them: '+tabs(d));
+  ok(tabs(d)==='you,map,people,talks,nature,reputation,news,trade,discoveries,notes'&&!tab('quests').visible(d),'ari: the tabs with something of Ari in them: '+tabs(d));
   ok(d.discoveries.achievements.map(a=>a.title).join()===ACHIEVEMENTS.aritorRing.title,'ari: only the city\'s own achievement');
   ok(!tab('discoveries').visible(ari({...full,ach:save.ach})),'ari: no Discoveries bookmark for the maze\'s');
   const page=everything(d).replace(/<textarea[\s\S]*?<\/textarea>/g,'');
@@ -354,11 +388,11 @@ ok(!jd(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab'
   for(const t of ['Ana &lt;x&gt;','Standing in the city','1 gado, 3 duoa and 3 setil','People met','Plants and animals sketched','Visits'])ok(you.includes(t),'ari: You shows '+t);
   ok(d.you.city.met===2&&d.you.city.sketched===2&&d.you.city.visits===2&&d.you.ari===null,'ari: its numbers are the saves\' own');
   const fresh=ari({'archive.doors':{aritor:{}}});
-  ok(tabs(fresh)==='you,map,people,nature,news,notes'&&html('you',fresh).includes('does not know you yet')&&html('nature',fresh).includes('class="j-empty"'),'ari, just visited: '+tabs(fresh));
+  ok(tabs(fresh)==='you,map,people,talks,nature,news,notes'&&html('you',fresh).includes('does not know you yet')&&html('nature',fresh).includes('class="j-empty"'),'ari, just visited: '+tabs(fresh));
   ok(tab('nature').visible(ari({},{id:'aritor',x:0,z:0,yaw:0}))&&tab('people').visible(ari({},{id:'aritor',x:0,z:0,yaw:0})),'ari: the chapters open while there');
   // and the other setting still shows the rest
   const all=jd(get(full));
-  ok(tabs(all)==='you,quests,map,people,nature,reputation,news,trade,discoveries,notes'&&everything(all).includes('Wren')&&all.you.level===4,'all: everything is still there to be turned back on');
+  ok(tabs(all)==='you,quests,map,people,talks,nature,reputation,news,trade,discoveries,notes'&&everything(all).includes('Wren')&&all.you.level===4,'all: everything is still there to be turned back on');
 
   // ---- Nature: the species, the save and the finding rules
   const {SPECIES,speciesById}=await load('src/journal/nature-species.js'),{cleanNature,NATURE_KEY}=await load('src/journal/nature-data.js');
