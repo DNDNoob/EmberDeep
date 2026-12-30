@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {buildPlan,planQueries} from '../src/aritor/plan.js';
 import {createWalk} from '../src/aritor/walk.js';
 import {createSeats} from '../src/aritor/sit.js';
+import {layoutCivic} from '../src/aritor/civic/layout.js';
+import {storeQueries} from '../src/aritor/stores.js';
 import {SEED,DAY_MINUTES} from '../src/aritor/config.js';
 import {COACHES,RIDES,totalSpan,createCarriages} from '../src/aritor/carriages.js';
 import {CART,cartAt,cartCall,cartTill} from '../src/aritor/village-cart.js';
@@ -19,7 +21,8 @@ import {createDirections} from '../src/aritor/people/directions.js';
 import {newAccount,createAccount} from '../src/aritor/trade/account.js';
 import {createRoomWalker,MOVE} from '../src/movement.js';
 
-const P=planQueries(await buildPlan(SEED)),walk=createWalk(P),C=P.cart,Y=P.cove,R=P.coaches,F=P.float,RATE=1/(DAY_MINUTES*60),DAY=61.6,V=P.country.village;
+const P=planQueries(await buildPlan(SEED));if(!P.storeAt)storeQueries(P);if(!P.civic)layoutCivic(P);
+const walk=createWalk(P),C=P.cart,Y=P.cove,R=P.coaches,F=P.float,RATE=1/(DAY_MINUTES*60),DAY=61.6,V=P.country.village;
 const wrap=(d,L)=>d-Math.round(d/L)*L;
 // ---- both ends have a stop with its sign, and one can walk from it to where the cart or boat stands
 {assert.deepEqual(C.stops.map(s=>s.id),['city','gate','village','gate']);assert.deepEqual(C.signs.map(s=>s.key).sort(),['v.city','v.city','v.green','v.green']);assert.deepEqual(Y.stops.map(s=>s.key),['y.cove','y.city']);
@@ -80,7 +83,7 @@ for(const [i,to] of [[0,'the village'],[1,'the city']]){const U=visitor(3),st=Y.
 {const run=it=>{let r;do r=it.next();while(!r.done);return r.value},places=createPlaces(P),ways=createWays(P),D=createDirections(P,{places,ways,village:villageWays(P)});R.set(DAY,0);F.set(DAY,0);
   for(const [q,key] of [['Where is the village?','village'],['How do I get to the village?','village'],['Where can I find the bruskav cart?','villagecart'],['Where is the cart to the village?','villagecart'],['where is the village ferry','villageferry'],['Where is the ferry to the village?','villageferry'],
     ['Where is the ferry back to the city?','villageferry'],['where is the ferry','ferry'],['Where is the nearest carriage stop?','carriage']]){assert.ok(asksWay(q),q);assert.equal(places.find(q)?.key,key,q)}
-  const from=[{x:C.stops[0].x+30,z:C.stops[0].z+12},{x:P.place('door').x,z:P.place('door').z},{x:V.x+4,z:V.z-6},{x:-9000,z:C.stops[1].z}],out=[];
+  const g=C.signs.find(s=>s.stop===0),from=[{x:g.x+1,z:g.z+1},{x:P.place('door').x,z:P.place('door').z},{x:V.x+4,z:V.z-6},{x:-9000,z:C.stops[1].z}],out=[];
   for(const [n,me] of from.entries())for(const k of ['village','villagecart','villageferry','shop:barber','shop:rope']){const f=run(D.find(places.want(k),me));assert.ok(f,k);const r=D.tell(f,{rng:()=>0.3});assert.ok(r.text.length<460&&!/undefined|NaN|\{|  /.test(r.text),r.text);assert.ok(Number.isFinite(r.at.x+r.at.z));out.push([n,k,r.text])}
   assert.match(out.find(o=>o[0]===1&&o[1]==='village')[2],/cart.*ferry|ferry.*cart/s);assert.match(out.find(o=>o[0]===2&&o[1]==='shop:barber')[2],/cart.*green.*ferry/s);if(process.argv.includes('--say'))for(const o of out)console.log(o.join(' | '));
   console.log('ok  '+out.length+' answers name the way there and back')}

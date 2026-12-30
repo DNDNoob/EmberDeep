@@ -37,7 +37,7 @@ export function createVillageRide({P,coach,ferry,b,clock,leap,others=()=>[],read
       if(phase==='down'){if(!q)phase='up';else if((veil=Math.min(1,veil+dt/DOZE.down))>=1){const e=ends(q);if(e&&e.left>lead(q)+DOZE.least&&together(q))leap(until(q,e.i));else phase='up'}}
       // it has leapt, by one's own hand or by that of somebody aboard with one: dark till there is something to see
       if(clock.jumps!==jumps){jumps=clock.jumps;if(q){phase='wait';veil=1;held=0}}
-      else if(phase==='wait'){held+=dt;veil=1;if(held>0.8&&(ready(b.x,b.z)||held>DOZE.most)){phase='up';if(q&&!watching())say(WAKE[q.cart?'cart':'boat'],4)}}
+      else if(phase==='wait'){held+=dt;veil=1;if(held>0.8&&(ready(b.x,b.z)||held>DOZE.most)){phase='up';if(q&&!watching()&&(ends(q)?.left??0)<lead(q)+20)say(WAKE[q.cart?'cart':'boat'],4)}}
       else if(phase==='up'&&(veil=Math.max(0,veil-dt/DOZE.up))<=0)phase='';
     },
     // the doze, while it can be had
@@ -48,7 +48,7 @@ export function createVillageRide({P,coach,ferry,b,clock,leap,others=()=>[],read
         if(q.cart)return `${use} get down`;
         return plank?.on&&plank.q.k===q.k?`${use} step ashore`:'';
       }
-      if(cart?.c.cart){const e=ends({cart:true,k:cart.c.k-COACHES});return cart.board?`${use} ride to ${to(e?.home)}, one setil`:`${use} wave it down, to ${to(e?.home)}`}
+      if(cart?.c.cart){const e=ends({cart:true,k:cart.c.k-COACHES});return cart.board?`${use} ride to ${to(e?.home)}, one setil`:`${use} wave down the cart to ${to(e?.home)}`}
       if(P.cove&&plank&&!plank.on&&plank.q.k>=P.cove.first){const e=ends({cart:false,k:plank.q.k});return `${use} board for ${to(e?.home)}, one setil`}
       // by a stop with nobody at it: when the next one goes
       for(const s of P.cart?.signs||[])if(Math.abs(s.x-b.x)<5&&Math.abs(s.z-b.z)<5){const home=s.stop>1,w=cartCall(P,s.stop,t,3).wait;return w>1?`The next cart to ${to(home)} comes ${soon(w)}`:''}

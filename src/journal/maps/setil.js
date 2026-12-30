@@ -92,7 +92,7 @@ function*paintTile(g,m,{x0,z0,w,h,s}){
     for(const run of near(r.pts,x0-60,z0-60,x1+60,z1+60)){if(r.kind===2){if(!pass)line(g,run,px(1.5),col(INK,.75),[px(5),px(4)]);continue}if(!pass)line(g,run,wide+px(small?1:2),col(INK,small?.5:.8));else{g.globalCompositeOperation='destination-out';line(g,run,wide,'#000');g.globalCompositeOperation='source-over';line(g,run,wide,col('214,180,124',.35))}}}
   // the ferry's way round the cape, dotted on the water, and the carts' along the road
   if(P.cove){m.lines||(m.lines=[P.cove,P.cart].filter(Boolean).map(L=>{const cart=L===P.cart,n=cart?Math.floor(L.stops[2].s/60):Math.floor((L.legs[0].d)/120),q=[0,0,0,0];return {cart,pts:Array.from({length:n+1},(_,i)=>{if(cart){L.at(L.stops[0].s+i*60,q);return [q[0],q[1]]}const k=Math.round((L.stops[0].s+i*120)/L.step)%L.n;return [L.pts[k*2],L.pts[k*2+1]]})}}));
-    for(const l of m.lines)for(const run of near(l.pts,x0-150,z0-150,x1+150,z1+150))line(g,run,px(l.cart?1.3:1.7),l.cart?col('128,44,28',.75):col('30,48,92',.8),l.cart?[px(1.5),px(4)]:[px(2),px(6)])}
+    for(const l of m.lines)for(const run of near(l.pts,x0-150,z0-150,x1+150,z1+150))line(g,run,px(l.cart?1.9:2.3),l.cart?col('128,44,28',.85):col('30,48,92',.9),l.cart?[px(3),px(4)]:[px(5),px(5)])}
   yield;
   // roofs: the city's as a mass, the country's one by one
   {const L=P.lots,first=K.firstLot*LOT,c=new Path2D();let a=new Path2D(),n=0;

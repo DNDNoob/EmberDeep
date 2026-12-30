@@ -42,7 +42,7 @@ const CURT=L('{N}? Stones. Listen once.|{N}. I will say it one time.|Fine. {N}.'
 const CLOSE_=L('You are nearly standing on it.|You could spit on it from here.|It is right there.|By Kalon\'s fire, it is right in front of you.');
 
 export function createDirections(P,{places,ways,village=null}){
-  const inVillage=p=>!!village&&P.districtAt?.(p.x,p.z)==='village';   // (Setil's: its streets are a net of their own)
+  const Q=P.cove?.stages[1],inVillage=p=>!!village&&(P.districtAt?.(p.x,p.z)==='village'||!!Q&&Math.hypot(p.x-Q.x,p.z-Q.z)<130);   // (Setil's: its streets are a net of their own)
   /* ---------- what one steers by ---------- */
   // {x,z,name,r (how far off its middle one is still beside it),big}: what is pointed to at a corner, the plainer things last
   let marks=null;const CELL=70,bins=new Map(),bin=(x,z)=>Math.floor(x/CELL)+','+Math.floor(z/CELL);
@@ -157,6 +157,7 @@ export function createDirections(P,{places,ways,village=null}){
     if(!way&&inVillage(s)&&!inVillage(from)){const out_=from.x<GATE.x-60,here=w.key==='village'?'It is by the cove at the southwest of the island.':own?`The nearest is ${own}, in the village by the southwest cove.`:'There is one in the village by the southwest cove.';
       return out_?say([hello,here,`Keep to the road, ${wind(dx,dz)} of here, all the way down to the water${by?', or wave down the bruskav cart when it comes by':''}.`]):say([hello,here,crossing(false),next('villagecart',false),'On foot it is out by the West Gate and southwest until you reach the water, a few hours.'],cart(false))}
     if(!way&&inVillage(from)&&by)return say([hello,'That is in the city.',crossing(true),next('villagecart',true)],cart(true));
+    if(!way&&from.x<GATE.x-60&&w.key==='villagecart')return say([hello,'It goes along the road between the West Gate and the village, both ways, all day and all night.','Stand beside the road and wave when you see it.']);
     if(!way&&from.x<GATE.x-60)return say([hello,'That is in the city. Follow the road '+wind(GATE.x-from.x,GATE.z-from.z)+' to the West Gate, and ask again once you are through it.'+(by?' The bruskav cart will take you, if you wave it down.':'')],{x:GATE.x,z:GATE.z});
     if(!way){const q=quarter(s.x,s.z);return say([hello,`I could not give you every turn of it from here, but ${plural} ${wind(dx,dz)} of us, about ${paces(found.len)}${q?', '+q:''}. Keep that way and ask again when you are closer.`])}
     const nearest=!curt&&own?`The nearest is ${own}.`:'';

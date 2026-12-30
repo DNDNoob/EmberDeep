@@ -4,7 +4,7 @@
 //   layoutCove(P)     P.cove: a line as P.ferry is (ferry.js), stops [the harbor, the village], with its two stages [{x,z,yaw,top,key}]
 //   JETTY             where its jetty stands, in the village's own frame (country/sites.js lays it)
 import {FERRY,OFF} from './ferry.js';
-import {evenLine} from './wayline.js';
+import {evenLine,easeLine} from './wayline.js';
 import {timetable} from './timetable.js';
 import {toWorld} from './plan.js';
 import {DAY_MINUTES} from './config.js';
@@ -26,7 +26,7 @@ export function layoutCove(P){
   const stops=stages.map((S,i)=>{const [x,z]=toWorld(S,0,OFF),c=Math.cos(S.yaw),s=Math.sin(S.yaw);return {key:S.key,x,z,out:[s,c],dir:[-c,s],straight:i?15:32}});
   // the middle, eased; then one lane to each side of it (a boat keeps to the right), and a wide turn at each end past the stage
   const D=12,mid=[];let left=0;for(let i=1;i<WAY.length;i++){const [ax,az]=WAY[i-1],[bx,bz]=WAY[i],l=Math.hypot(bx-ax,bz-az);let t=left;for(;t<l;t+=D)mid.push([ax+(bx-ax)*t/l,az+(bz-az)*t/l]);left=t-l}
-  for(let q=0;q<90;q++){const was=mid.map(p=>p.slice());for(let i=1;i<mid.length-1;i++)for(const k of [0,1])mid[i][k]=(was[i-1][k]+2*was[i][k]+was[i+1][k])/4}
+  const [ex,ez]=easeLine(Float64Array.from(mid,p=>p[0]),Float64Array.from(mid,p=>p[1]),90);mid.forEach((p,i)=>{p[0]=ex[i];p[1]=ez[i]});
   const lane=side=>mid.map((p,i)=>{const a=mid[Math.max(0,i-1)],b=mid[Math.min(mid.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1;return [p[0]-dz/l*COVE.lane*side,p[1]+dx/l*COVE.lane*side]});
   const raw=[],curve=(p,d,q,e)=>{const l=Math.hypot(q[0]-p[0],q[1]-p[1]),h=l*0.42,n=Math.max(2,Math.round(l/5));for(let k=1;k<n;k++){const t=k/n,u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,f=t*t*t;raw.push([a*p[0]+b*(p[0]+d[0]*h)+c*(q[0]-e[0]*h)+f*q[0],a*p[1]+b*(p[1]+d[1]*h)+c*(q[1]-e[1]*h)+f*q[1]])}};
   const heading=(L,i)=>{const a=L[Math.max(0,i-1)],b=L[Math.min(L.length-1,i+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[0]-a[0])/l,(b[1]-a[1])/l]};

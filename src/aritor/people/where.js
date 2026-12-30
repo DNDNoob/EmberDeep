@@ -129,10 +129,10 @@ export function createPlaces(P){
     // me: where one asks. In the village on the island its own come first, and the general store, which the city has none of, is only named there
     menu(page='',me=null){
       const village=!!me&&P.districtAt?.(me.x,me.z)==='village';
-      if(village&&!page)return [...['villagecart','villageferry','tavern','shop:general','shop:baker','shop:fish','shop:rope','water'].map(k=>want(k)&&{key:k,label:cap(want(k).a)}),{key:'>city',label:'Somewhere in the city…'}].filter(Boolean);
       const [name,from=0]=page.split('@');
       const go=(key,label)=>want(key)&&{key,label:label||cap(want(key).a)};
-      const L=(name==='temple'?[go('temple','The nearest temple'),...GODS.map(g=>go('temple:'+g,'The Temple of '+cap(g)))]
+      const L=(village&&!name?[go('villagecart'),go('villageferry'),{key:'>city',label:'Somewhere in the city…'},...['tavern','shop:general','shop:baker','shop:fish','shop:rope','water'].map(k=>go(k))]
+        :name==='temple'?[go('temple','The nearest temple'),...GODS.map(g=>go('temple:'+g,'The Temple of '+cap(g)))]
         :name==='shop'?TRADES.filter(t=>t[0]!=='barber'&&t[0]!=='general').map(t=>go('shop:'+t[0]))
         :name==='market'?[...MARKETS].map(t=>go('market:'+t[0]))
         :name==='more'?['bathhouse','inn','guard','stables','carriage','ferry','village','villagecart','villageferry','water','square','harbor','palace','library','barbitseum','tega','playhouse','gate'].map(k=>go(k))

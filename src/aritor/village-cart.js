@@ -5,7 +5,7 @@
 //   cartRoad(roads)        its way through the city alone, down the middle of the road [[x,z]..] (the plan clears its two lanes)
 //   cartAt(P,k,t,out)      cart k by the timetable alone -> {s,speed,at,next}      cartCall(P,stop,t,way) -> {k,wait (seconds)} the next one there
 import {timetable,legAt} from './timetable.js';
-import {evenLine} from './wayline.js';
+import {evenLine,easeLine} from './wayline.js';
 import {coachClock,roadLine} from './carriages.js';
 import {DAY_MINUTES,chunkAt} from './config.js';
 import {smoothstep} from '../lib/math.js';
@@ -33,7 +33,7 @@ function middle(P){
   const city=cartRoad(P.roads).filter(p=>p[0]>west[0][0]+12),V=K.village,all=[...city,...west.slice(1,cut),...south].filter((p,i,l)=>!i||Math.hypot(p[0]-l[i-1][0],p[1]-l[i-1][1])>0.5);
   // even steps, and the corners rounded
   const pts=[];let left=26;for(let i=1;i<all.length;i++){const [ax,az]=all[i-1],[bx,bz]=all[i],l=Math.hypot(bx-ax,bz-az);let t=left;for(;t<l;t+=STEP)pts.push([ax+(bx-ax)*t/l,az+(bz-az)*t/l]);left=t-l}
-  for(let q=0;q<300;q++){const was=pts.map(p=>p.slice());for(let i=1;i<pts.length-1;i++)for(const k of [0,1])pts[i][k]=(was[i-1][k]+2*was[i][k]+was[i+1][k])/4}
+  const [ex,ez]=easeLine(Float64Array.from(pts,p=>p[0]),Float64Array.from(pts,p=>p[1]),300);pts.forEach((p,i)=>{p[0]=ex[i];p[1]=ez[i]});
   // (it ends where the green's own round begins)
   while(pts.length&&Math.hypot(pts.at(-1)[0]-V.x,pts.at(-1)[1]-V.z)<62)pts.pop();
   // (through the middle of the West Gate, the two lanes drawn in)
