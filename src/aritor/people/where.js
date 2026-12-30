@@ -6,6 +6,7 @@
 //     x,z: where one stands in front of it; one: there is only the one of them
 import {storePlan,storeToWorld} from '../stores.js';
 import {toWorld} from '../plan.js';
+import {yardsOf} from '../mounts/yards.js';
 import {places as mapPlaces,districtLabels,signName} from '../../journal/maps/aritor-facts.js';
 
 const W=(re)=>new RegExp('\\b(?:'+re+')\\b','i');
@@ -80,6 +81,7 @@ export function createPlaces(P){
 
   add('guard','a guardhouse','the guardhouse',P.places.filter(p=>p.id==='townmark'&&p.mark==='guardhouse').map(p=>front(p,2.6)),W('guard ?houses?|(?:city |town )?guards?|watch ?house|the watch'));
   if(P.coach?.stops)add('carriage','a carriage stop','the carriage stop',P.coach.stops.map(s=>({x:s.x,z:s.z,at:s,name:signName(s.key),r:3,reach:40,near:3,rough:true})),W('carriages?(?: stops?)?|coach(?:es)?(?: stops?)?'));
+  if(P.solidsOf)add('stables','a mount','the stables',yardsOf(P).map(y=>({x:y.front.x,z:y.front.z,at:y,name:'',r:5,reach:60,near:4,rough:true})),W('stables?|horses?|mounts?|steeds?|donkeys?|skizats?|(?:something|anything|an animal) to ride|(?:buy|get|find) a ride'));
   {const y=P.ferry?.stops?.find(s=>!s.isle);if(y)add('ferry','the island ferry','the ferry',[{x:y.x,z:y.z,at:y,name:'',r:6,reach:320,near:8,rough:true}],W('ferr(?:y|ies)|boats? to|farm islands?'))}
   {const water=[];for(const list of P.props||[])for(const p of list||[])if(p.kind==='well'||p.kind==='fountain')water.push({x:p.x,z:p.z,at:p,name:p.kind==='well'?'the well':'the fountain',r:2,reach:30,near:2.6,rough:true});
     for(const id of ['well','fountain'])for(const p of all(id))water.push({x:p.x,z:p.z,at:p,name:'the '+id,r:4,reach:30,near:4,rough:true});add('water','water','the well',water,W('wells?|fountains?|(?:drinking )?water'))}
@@ -129,7 +131,7 @@ export function createPlaces(P){
       const L=(name==='temple'?[go('temple','The nearest temple'),...GODS.map(g=>go('temple:'+g,'The Temple of '+cap(g)))]
         :name==='shop'?TRADES.filter(t=>t[0]!=='barber'&&t[0]!=='general').map(t=>go('shop:'+t[0]))
         :name==='market'?[...MARKETS].map(t=>go('market:'+t[0]))
-        :name==='more'?['bathhouse','inn','guard','carriage','ferry','water','square','harbor','palace','library','barbitseum','tega','playhouse','gate'].map(k=>go(k))
+        :name==='more'?['bathhouse','inn','guard','stables','carriage','ferry','water','square','harbor','palace','library','barbitseum','tega','playhouse','gate'].map(k=>go(k))
         :[go('shop:barber'),go('restroom'),go('tavern'),go('healer'),{key:'>temple',label:'A temple…'},{key:'>shop',label:'A shop…'},{key:'>market',label:'A market…'},{key:'>more',label:'Somewhere else…'}]).filter(Boolean);
       // eight at a time, so that a number key picks any of them
       return L.length<=PAGE?L:[...L.slice(+from,+from+PAGE-1),+from+PAGE-1<L.length?{key:'>'+name+'@'+(+from+PAGE-1),label:'More…'}:{key:'>'+name,label:'Back to the first…'}];

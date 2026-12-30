@@ -42,10 +42,11 @@ export function createBodies({life,self,send=()=>{},doing=()=>null}){
       return true;
     },
     // a friend, just posed by rooms.js. avatar: their old figure, turned to face the way they do
-    friend(id,avatar,lean,t=0){
+    // (ride: {yaw}, the way the mount under them faces, or null)
+    friend(id,avatar,lean,t=0,ride=null){
       const f=friends.get(String(id)),b=avatar.userData.doorBody;if(!f||!b||!ready())return false;
-      const g=f.g;Object.assign(g,{x:b.x,y:b.y,z:b.z,yaw:avatar.rotation.y-Math.PI/2});g.lean=lean?.(g.tip)?g.tip:null;
-      f.left=0.4;hold(g,{speed:g.lean?0:f.speed,sit:b.crouchBlend>0.5?'sit':null,t});arms(g,id);
+      const g=f.g;Object.assign(g,{x:b.x,y:b.y,z:b.z,yaw:ride?-ride.yaw:avatar.rotation.y-Math.PI/2});g.lean=lean?.(g.tip)?g.tip:null;
+      f.left=0.4;hold(g,{speed:g.lean?0:f.speed,sit:ride?'ride':b.crouchBlend>0.5?'sit':null,t});arms(g,id);
       return true;
     },
     // (before the crowd's own update) how fast friends go, and who has not been heard of for a while

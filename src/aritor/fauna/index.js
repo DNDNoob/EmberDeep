@@ -53,7 +53,7 @@ export function createFauna({P,quality='high',batch,batches,put,still,free,groun
   const env={x:0,y:0,z:0,pace:0,low:true,night:false,halt:false};let px=NaN,pz=NaN,frame=0;
   function draw(a,eye,look,lx,lz,ll,gate){
     if(!a.on)return;const D=DRAW[a.kind],dx=a.x-eye.x,dz=a.z-eye.z,q=Math.hypot(dx,dz,a.y-eye.y);if(q>D.reach||q>35&&look&&(dx*lx+dz*lz)/(q*ll)<-.1)return;
-    if(gate&&!gate.person(a.x,a.y,a.z))return;
+    if(gate&&!a.own&&!gate.person(a.x,a.y,a.z))return;
     const near=batches['wild-'+a.kind+'0'],B=q<D.near*Q*(a.scale>.9?1:.8)&&near&&near.n<near.cap?near:batches['wild-'+a.kind+'1'];if(!B)return;
     stats.drawn++;put(B,a.x,a.y,a.z,a.yaw,a.gait.clip,a.gait.f,a.scale,Math.round(a.rise*512)+a.tint,a.variant,a.gait.k<1&&a.gait.was?a.gait:null);
   }
