@@ -57,7 +57,6 @@ export default {
     X.gateArch(0,-13.6,4.8,4.2);
     for(const x of [-10,-4.2,4.2,10])X.buttress(x,-5,0,5);
     for(const x of [-9.6,-5,5,9.6])X.buttress(x,-14,0,3.6);
-    X.sign(0,5.6,-14.05,'chains');
     yield;
     yield*X.hill(-14.6,14.6,5.4,13.4,lod);
     if(!lod){for(const s of [-1,1]){X.lantern(s*2,3,-14.1);X.lantern(s*1.6,4.4,-5.15)}}

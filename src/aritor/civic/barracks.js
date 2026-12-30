@@ -58,7 +58,6 @@ export default {
     for(const x of [-23,-15,3,11])X.buttress(x,-18,0,3.6);
     for(const x of [-8.3,-3.7])X.banner(x,4.6,-18.12,RED,[0.33,0.33,0.34]);
     for(const x of [-21,-13.4,1.5,9.5])X.banner(x,4.4,-18.12,RED,[0.33,0.33,0.34]);
-    X.sign(-6,4.3,-18.1,'guard');
     if(!lod){for(const x of [-7.6,-4.4])X.lantern(x,2.7,-18.2);X.lantern(11.6,2.9,-18.1);X.lantern(16.4,2.9,-18.1);X.chimney(-19,-8.5,6.6)}
   },
 };

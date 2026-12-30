@@ -23,7 +23,7 @@ export const TAVERNS=[
   ['The Twelfth Barrel','barrel'],['The Lucky Trestocur','tree'],['The Old Wiverwell','well'],['The Last Eclipse','eclipse'],['The Seven Stairs','stairs'],['The Warm Hearth','fire'],
   ['The Two Bridges','bridge'],['The Copper Kettle','kettle'],['The Long Table','table'],['The Dancing Goose','goose'],['The Patched Sail','sail'],['The Lamplighter','lamp'],['The Eighth Day','sun'],['The Leaning Mast','mast'],
 ];
-// each trade: the short word, and the one family that has its name over the door
+// each trade: the short word, and the one family that has its name on the board
 export const SHOPS={baker:['Baker','Orrin Brothers, Bakers'],butcher:['Butcher','Haddo & Sons, Butchers'],fish:['Fishmonger',"Sela's Daughters, Fish"],cloth:['Cloth','Dorvan & Daughters, Cloth'],
   potter:['Potter','The Vesh Family, Pots'],books:['Bookbinder','Amarel & Son, Bookbinders'],smith:['Smith','Brakka & Daughter, Smiths'],lanterns:['Lanterns','Iloro & Sons, Lanterns'],
   apothecary:['Apothecary',"Mother Quill's Remedies"],wine:['Vintner','Castavel & Daughters, Wine'],jewels:['Jeweler','Tamsin Sisters, Jewels'],armor:['Armorer','Korr & Sons, Armorers'],
@@ -60,13 +60,11 @@ export const HOUSE_SIGNS={barracks:['Barracks','barracks'],dungeon:['Dungeon','d
   cemetery:['Cemetery','cemetery'],playhouse:['Playhouse','playhouse'],inn:['Inn','inn'],carriage:['Carriages','carriage'],
   'temple.gado':['Temple of Gado','gado'],'temple.tega':['Temple of Tega','tega_'],'temple.kalon':['Temple of Kalon','kalon'],'temple.ari':['Temple of Ari','ari'],'temple.vando':['Temple of Vando','vando'],'temple.tomah':['Temple of Tomah','tomah'],'temple.fraya':['Temple of Fraya','fraya']};
 
-// ---- where each lies: taverns (with a square picture at the left), shops, then places; and at the right the hanging boards ----
+// ---- where each lies: the lettering of places at the left, the hanging boards at the right ----
 const RECT=new Map(),cell=(key,i,cols,x0,y0,w,h,o)=>RECT.set(key,{x:x0+(i%cols)*w,y:y0+(i/cols|0)*h,w,h,...o});
-const TH=96,SH=80,PH=88,BW=186,BH=236;
-TAVERNS.forEach(([name,pic],i)=>cell('t'+i,i,4,0,0,512,TH,{kind:'tavern',text:name,pic}));
-Object.keys(SHOPS).forEach((t,i)=>{const [word,family]=SHOPS[t],y0=9*TH;cell('s.'+t,i*2,5,0,y0,408,SH,{kind:'shop',text:word,trade:t,pic:t});if(family)cell('f.'+t,i*2+1,5,0,y0,408,SH,{kind:'shop',text:family,trade:t,pic:t,family:true})});
-Object.entries(PLACE_SIGNS).forEach(([key,[text,form,pic]],i)=>cell(key,i,4,0,9*TH+7*SH,512,PH,{kind:form,text,pic}));
-// a hanging board: the picture large, the name small under it. h.<trade>, h.t<n> (taverns), h.<place>
+const PH=88,BW=186,BH=236;
+Object.entries(PLACE_SIGNS).forEach(([key,[text,form,pic]],i)=>cell(key,i,4,0,0,512,PH,{kind:form,text,pic}));
+// a hanging board: the picture large, the name small under it. h.<trade>, h.f.<trade> (a family's shop), h.t<n> (taverns), h.<place>
 const SHAPES={
   arch:[[0,0],[1,0],[1,.80],[.95,.89],[.83,.955],[.67,.99],[.5,1],[.33,.99],[.17,.955],[.05,.89],[0,.80]],
   ogee:[[0,0],[1,0],[1,.80],[.87,.835],[.76,.92],[.64,.98],[.5,1],[.36,.98],[.24,.92],[.13,.835],[0,.80]],
@@ -77,6 +75,8 @@ const SHAPES={
 const HUNG=new Map();   // key -> {text,pic,shape,kind}
 {const KINDS=Object.keys(SHAPES);let n=0;
   for(const [t,[word]] of Object.entries(SHOPS))HUNG.set('h.'+t,{text:word,pic:t,shape:KINDS[n++%3],kind:'trade'});
+  // the shops of the families that everybody knows by name
+  for(const [t,[,family]] of Object.entries(SHOPS))if(family)HUNG.set('h.f.'+t,{text:family.split(',')[0],pic:t,shape:HUNG.get('h.'+t).shape,kind:'trade'});
   HUNG.set('h.leather',{text:'Leather',pic:'boot',shape:KINDS[1],kind:'trade'});   // (no such store: for the open shop fronts of ordinary houses)
   TAVERNS.forEach(([name,pic],i)=>HUNG.set('h.t'+i,{text:name,pic,shape:KINDS[(i*2+1)%5],kind:'tavern'}));
   for(const k of ['library','barbitseum','tega','k.kalon','k.tomah','k.fraya','guard','harbor','restroom','y.harbor','square','westgate',...Object.keys(PLACE_SIGNS).filter(k=>/^m\.|^fishmarket/.test(k))])HUNG.set('h.'+k,{text:PLACE_SIGNS[k][0],pic:PLACE_SIGNS[k][2],shape:/^m\.|^fishmarket/.test(k)?'notch':'arch',kind:/^m\.|^fishmarket/.test(k)?'market':'house'});
@@ -92,15 +92,15 @@ export function signRect(key,pic=false){
   // a pixel inside the cell, so the mip levels do not pull the neighbor in
   return {u0:(r.x+e)/SIZE,u1:(r.x+w-e)/SIZE,v0:1-(r.y+r.h-e)/TALL,v1:1-(r.y+e)/TALL,aspect:(w-2*e)/(r.h-2*e)};
 }
-export const hangKey=key=>{const k='h.'+(/^[sf]\./.test(key)?key.slice(2):key);return HUNG.has(k)?k:null};
+export const hangKey=key=>{const k='h.'+(/^s\./.test(key)?key.slice(2):key);return HUNG.has(k)?k:null};
 export const boardShape=key=>SHAPES[HUNG.get(key)?.shape]||SHAPES.arch;
 export const pictureOf=key=>(HUNG.get(key)||RECT.get(key))?.pic||null;
-const BASES={carved:[0.62,0.58,0.50],painted:[0.20,0.12,0.06],plate:[0.03,0.08,0.10],district:[0.20,0.12,0.06],guard:[0.25,0.02,0.015],tavern:[0.08,0.06,0.04],shop:[0.45,0.36,0.22]};
+const BASES={carved:[0.62,0.58,0.50],painted:[0.20,0.12,0.06],plate:[0.03,0.08,0.10],district:[0.20,0.12,0.06],guard:[0.25,0.02,0.015]};
 // a lettered face of w x h (h may be left out: the lettering's own shape), centered at (x,y,z), looking -z. `color` is the stone under carving
 // `round`: only the picture of a hanging board, on a disc w across
 export function signFace(k,key,x,y,z,w,h,{pic=false,round=false,color=null,ao=1}={}){
   const q=signRect(key,pic);if(!q)return;h??=w/q.aspect;const r=RECT.get(key),keep=[k.id,k.color,k.y,k.ao],W=k.W;
-  k.win(null).mat(SIGN,{color:color||BASES[r.kind]||BASES.painted,y:r.hung?0.8:r.kind==='tavern'||r.kind==='plate'?1:0,ao});
+  k.win(null).mat(SIGN,{color:color||BASES[r.kind]||BASES.painted,y:r.hung?0.8:r.kind==='plate'?1:0,ao});
   if(r.hung&&round){const at=i=>{const a=i/10*Math.PI*2+0.31,c=Math.cos(a),n=Math.sin(a);return [[x-c*w/2,y+n*w/2,z],[q.u0+(q.u1-q.u0)*(0.5+c*0.39),q.v1-(q.v1-q.v0)*(0.41-n*0.39*q.aspect)]]},m=[x,y,z],mu=[(q.u0+q.u1)/2,q.v1-(q.v1-q.v0)*0.41];
     for(let i=0;i<10;i++){const a=at(i+1),b=at(i);k.tri(m,a[0],b[0],[mu,a[1],b[1]])}
   }else if(r.hung){   // cut to the board's own outline, so its corners are air
@@ -170,12 +170,7 @@ export function signCanvas(doc=document,scale=1){
   for(const r of RECT.values()){
     const {x,y,w,h,kind,text,pic}=r,cy=y+h/2,tx=x+h+(w-h)/2-3,tw=w-h-32;n++;
     if(r.hung){hangingBoard(r,n);continue}
-    if(kind==='tavern'){
-      const col=BOARDS[n%BOARDS.length];board(r,col,'#b98d3c');square(r,pic,n);words(text,tx,cy,tw,h*0.62,gilt,{shade:'rgba(0,0,0,0.75)',heavy:1.05,steady:0.7});wear(r,0.7);
-    }else if(kind==='shop'){
-      const i=(r.x/w+r.y/h|0)%4,dark=i<2;board(r,['#1c2f3a','#3b140f','#d9c79c','#cdb27a'][i],dark?'#c9a860':'#4a2a10');
-      words(text,x+w/2,cy,w-40,h*(r.family?0.56:0.66),dark?'#f0dfae':'#2a150a',{shade:dark?'rgba(0,0,0,0.7)':null,steady:0.35+R()*0.4});wear(r,0.9);
-    }else if(kind==='carved'){
+    if(kind==='carved'){
       // only the cut: a dark hollow with the light catching its lower edge
       const o={heavy:0.92,steady:1.05,hand:0.62};paintSymbol(g,pic,x+h/2,cy,h*0.94,{R,carved:true});
       const seed=n*77+5;write(g,text,tx+1.6,cy+2.2,tw,h*0.66,{...o,R:mulberry32(seed),color:'rgba(255,250,235,0.95)'});write(g,text,tx,cy,tw,h*0.66,{...o,R:mulberry32(seed),color:'#3b3022'});

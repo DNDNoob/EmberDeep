@@ -17,7 +17,7 @@ for(const k of signKeys()){assert.ok(SYMBOLS.includes(pictureOf(k)),'no picture 
 for(const t of [...TAVERNS.map(t=>t[0]),...Object.values(SHOPS).flat(),...Object.values(PLACE_SIGNS).map(p=>p[0]),...Object.values(HOUSE_SIGNS).map(p=>p[0])]){assert.ok(canWrite(t),'a letter is missing for '+t);if(t)assert.ok(writeWidth(t,1)>0)}
 // one picture means one thing: no two trades, houses or gods share theirs
 {const own=[...Object.keys(SHOPS).map(t=>pictureOf('h.'+t)),...TAVERNS.map((_,i)=>pictureOf('h.t'+i)),...Object.keys(HOUSE_SIGNS).map(k=>pictureOf('h.'+k))];assert.equal(new Set(own).size,own.length,'a picture stands for two things')}
-for(const t of Object.keys(SHOPS))assert.ok(tellSign('s.'+t)&&tellSign('f.'+t)===tellSign('s.'+t),t);
+for(const t of Object.keys(SHOPS)){assert.ok(tellSign('s.'+t),t);if(SHOPS[t][1])assert.equal(tellSign('f.'+t),tellSign('s.'+t),t)}
 for(const k of [...TAVERNS.map((_,i)=>'t'+i),...Object.keys(HOUSE_SIGNS)])assert.ok(tellSign(k),'nobody can say what is on the sign of '+k);
 for(const k of signKeys().filter(k=>k.startsWith('h.')))for(const [u,v] of boardShape(k))assert.ok(u>=0&&u<=1&&v>=0&&v<=1);
 for(const d of Object.values(CIVIC_DEFS))for(const [,y,,key,o={}] of d.hang||[]){assert.ok(hangKey(key),d.id+' '+key);assert.ok(y-HANG.hook-boardTall(hangKey(key),o.w||1.02)>2.2,d.id+': one would walk into it')}

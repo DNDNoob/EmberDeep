@@ -396,7 +396,7 @@ king's scepter.) No sign is set in a typeface.
   for each trade on their shelves, `WARES` in `houses.js`. Houses leave off the door hood or the lowest balcony that would hide a board, and no street's board
   hangs on a house whose upper floors jut out (`juts` in `links.js`).
 - Public houses hang theirs with `X.hang` or a `hang` row in their descriptor (`aritor-civic.js`), guardhouses and market posts in their models.
-- `nameStores` gives each store its `sign` key (taverns by quarter, no name twice). Store fronts are also lettered flat by `storeGround`; everything else is
+- `nameStores` gives each store its `sign` key (taverns by quarter, no name twice). Nothing is lettered over a door: the hanging board is the only sign a house has. Everything else is
   a `sign` prop placed by `signsAndCurios` (`town.js`), which also fills `P.boards [{id,x,y,z,yaw,w,h}]` (blank notice boards; y the panel's middle) and
   `P.curios [{id,kind,x,y,z,yaw}]`.
 

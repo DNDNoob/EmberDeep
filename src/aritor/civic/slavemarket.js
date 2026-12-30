@@ -46,7 +46,6 @@ export default {
   exterior(X,lod){
     X.gateArch(0,-13,4.6,3.8);
     for(const x of [-16,-11,-6,6,11,16])X.buttress(x,-13,0,3.2,0.7);
-    X.sign(0,5,-13.45,'chains');
     if(!lod){for(const s of [-1,1]){X.lantern(s*3,3,-13.6);X.bars(s*3.4,s*5.4,1.2,2.8,-13.45)}
       // the gates of the pens, standing open against the wall
       X.B.iron();for(const x of [-9,9])for(const s of [-1,1]){X.k.push({x:x+s*1.05,z:4.95,yaw:s>0?0.25:Math.PI-0.25});X.bars(0,0.95,0.15,2.4,0);X.k.pop()}}

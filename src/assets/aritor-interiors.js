@@ -8,7 +8,7 @@ import {storePlan,storeTop,roomId,WALL_T,TRADES} from '../aritor/stores.js';
 import {lotLook} from '../aritor/material.js';
 import {PALETTE} from '../aritor/config.js';
 import {mulberry32} from '../lib/rng.js';
-import {signFace,signRect,hangKey,TAVERNS} from '../aritor/signs.js';
+import {hangKey,TAVERNS} from '../aritor/signs.js';
 import {HANG} from '../aritor/street-signs.js';
 import {hangingSign,hangDrop} from './aritor-signs.js';
 import {helmet} from './aritor-props.js';
@@ -158,15 +158,8 @@ export function storeGround(k,store){
       k.quad(Bq,A,D,C);k.quad(A,Bq,C,D);k3(out,D,C,[(x0+x1)/2,y-0.55,-hd-0.83])}
     out.iron();for(const x of [a-0.1,b+0.1])out.rod([[x,y-0.75,-hd-0.02],[x,y-0.35,-hd-0.8]],0.016);
   }
-  // the name over the door, clear above the awnings and under the floor above (signs.js; taverns bring their little picture)
-  const key=s.sign||(tav?'t0':'s.'+trade),aspect=signRect(key).aspect;
-  {const low=f+2.62;let bh=tav?0.56:0.48,bw=bh*aspect;   // it may stand a little over the string course
-    if(bw>hw*2-0.8){bw=hw*2-0.8;bh=bw/aspect}
-    const x=clamp(doorX,-hw+bw/2+0.4,hw-bw/2-0.4),y=low+bh/2;
-    out.wood(WOODS[2],0.9).box(x-bw/2-0.05,low-0.02,-hd-0.14,x+bw/2+0.05,low+bh+0.02,-hd);out.paint(paint,1).box(x-bw/2-0.09,low+bh+0.01,-hd-0.18,x+bw/2+0.09,low+bh+0.06,-hd);
-    signFace(k,key,x,y,-hd-0.152,bw,bh)}
   // the hanging sign, seen along the street (street-signs.js says where along the front it has room)
-  {const at=s.hang||{x:(doorX>0?-1:1)*(hw-0.2),w:tav?HANG.tavern:HANG.shop},k2=hangKey(key)||hangKey(trade);
+  {const at=s.hang||{x:(doorX>0?-1:1)*(hw-0.2),w:tav?HANG.tavern:HANG.shop},k2=hangKey(s.sign||(tav?'t0':'s.'+trade));
     k.push({x:at.x,y:f+HANG.clear+0.05+hangDrop(k2,at.w),z:-hd});hangingSign(k,k2,{w:at.w,lean:((s.seed*57.3)%1-0.5)*0.07,lamp:tav,seed:s.seed});k.pop()}
   // lanterns by the door
   for(const q of tav?[-1,1]:[doorX>0?1:-1]){const x=doorX+q*(doorW/2+0.24),y=f+2.05;if(Math.abs(x)>hw-0.14)continue;out.iron().box(x-0.02,y+0.3,-hd-0.3,x+0.02,y+0.34,-hd).box(x-0.13,y+0.2,-hd-0.36,x+0.13,y+0.25,-hd-0.1);

@@ -854,7 +854,6 @@ export function guardhouse({seed=1,lod=0}={}){
   for(let x=-3.5;x<3.3;x+=1.15)for(const z of [-1.5,2.65])k.box(x,6.45,z,x+0.6,7.05,z+0.28);for(let z=-0.4;z<2.3;z+=1.15)for(const x of [-3.55,3.27])k.box(x,6.45,z,x+0.28,7.05,z+0.6);
   k.mat(STONE,{color:GRAY});k.box(-1.0,0.5,-1.45,-0.7,3.0,-1.3);k.box(0.7,0.5,-1.45,1.0,3.0,-1.3);k.box(-1.15,2.9,-1.5,1.15,3.3,-1.3);k.mat(TIMBER,{color:DARKWOOD});k.box(-0.7,0.5,-1.36,0.7,2.9,-1.31);
   k.mat(GADINIUM,{color:HEM});k.sphere(0,4.9,-1.33,0.55,0.62,0.07,{seg:12,rings:7});
-  k.mat(TIMBER,{color:DARKWOOD});k.box(-1.3,3.72,-1.6,1.3,4.26,-1.5);signFace(k,'guard',0,3.99,-1.612,2.48,0.45);
   k.push({x:3.38,y:4.55,z:-1.38});hangingSign(k,'h.guard',{lamp:true});k.pop();
   for(const x of [-2.2,2.2]){k.mat(CLOTH,{color:[0.42,0.025,0.02],seed:r()});k.sheet([[[x-0.5,5.8,-1.45],[x+0.5,5.8,-1.45]],[[x-0.5,4.2,-1.5],[x+0.5,4.2,-1.5]],[[x-0.5,2.8,-1.46],[x+0.5,2.8,-1.46]]],{wind:(u,v)=>v*0.05});k.mat(CLOTH,{color:[0.45,0.45,0.46]});k.sheet([[[x-0.51,4.5,-1.52],[x+0.51,4.5,-1.52]],[[x-0.51,4.15,-1.53],[x+0.51,4.15,-1.53]]])}
   for(const x of [-1.5,1.5]){k.mat(PAINT,{color:IRON});k.box(x-0.03,2.55,-1.75,x+0.03,2.6,-1.3);k.mat(FADDRAS,{y:0.22,color:[1,0.16,0.07]});k.box(x-0.12,2.22,-1.86,x+0.12,2.52,-1.62)}
