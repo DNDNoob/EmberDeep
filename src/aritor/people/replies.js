@@ -1,6 +1,6 @@
 // The reply list beside somebody in Aritor (docs/aritor.md "Talking"): what the player can say to them while still walking and looking about.
 // The state and the picking are here, the picture src/talk-list.js; what a row does is society.js's. No THREE and no page, so node can live it.
-//   createReplies({suggest(id,line) -> [sentence], topics(id) -> [{key,label}], say(sentence), type(text), topic(key), speakRow() -> {label,off}|null,
+//   createReplies({suggest(id,line) -> [sentence], topics(id) -> [{key,label}], say(sentence), type(text), topic(key,label), speakRow() -> {label,off}|null,
 //     listen(), closed()}) -> {id, person, typing,
 //     open(person,{o,name,sub,line}), close(), take(id,line,you,sub) -> true when the panel shows that line, you(words), thinking(id),
 //     choices(id,list), menu(rows) (the topics of a list within the list, with a way back; [] goes back), move(d), choose(i), pick(), key(e) -> used, draw(room,prefix) -> drawn, rows(), html(hint)}
@@ -34,7 +34,7 @@ export function createReplies({suggest,topics,say,type,topic,speakRow=()=>null,l
     const row=rows()[i];if(!row)return false;
     S.sel=i;
     if(row.kind==='reply'){S.typing=false;say(row.label)}
-    else if(row.kind==='topic'){S.typing=false;topic(row.key)}
+    else if(row.kind==='topic'){S.typing=false;topic(row.key,row.label)}
     else if(row.kind==='back')api.menu([]);
     else if(row.kind==='speak')listen();
     else if(row.kind==='type'){S.typing=true;focus=true}

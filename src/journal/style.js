@@ -57,6 +57,11 @@ export const CSS=`
 .j-stats span{font-size:14px;letter-spacing:0;white-space:nowrap;overflow:hidden;max-width:100%}
 .j-stats i{font-size:14px;color:var(--red)}
 .j-entry{padding-bottom:6px;margin-bottom:8px!important;border-bottom:1px solid rgba(87,65,43,.22)}
+.j-talk{margin-top:10px!important}
+.j-said{margin:0 0 4px 10px!important;overflow-wrap:anywhere}
+.j-mine{color:var(--soft)}.j-mine b{color:var(--moss);font-weight:700}
+.j-of{font-style:italic}
+.j-last{padding-bottom:9px;border-bottom:1px solid rgba(87,65,43,.22)}
 .j-line{margin:0 0 3px!important;padding-left:18px;position:relative}
 .j-line:before{content:"◆";position:absolute;left:2px;font-size:8px;top:7px;color:var(--moss)}
 .j-ticks,.j-list{list-style:none;margin:0 0 8px;padding:0}

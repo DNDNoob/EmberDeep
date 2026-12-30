@@ -37,6 +37,15 @@ A new species: add its catalog model to `src/assets/`, a row to `nature-species.
 
 What the player has heard of the city's doings (`news.js`, the save `ariNews`, `src/aritor/news-book.js`; see "Word of mouth" in `docs/aritor-trade.md`): current stories newest first, older ones, and the talk of the town exactly as told, each with who told it (and who they had it from, when they did) and the market day. Only what was heard is there. The bookmark shows once the city has been visited.
 
+## Conversations
+
+The last talks with the people of the city and the ways they told (`talks.js`, the save `ariTalks`, `src/aritor/people/talk-book.js`). "The way there" comes first, because that is what the book is opened for halfway down a street: where to, the words as told, where it was asked from, who told it and the day. "What was said" follows, newest first, a line for each thing said, by the player ("You:") or by them; what the player was only told about somebody is in italics.
+
+- `src/aritor/people/society.js` writes it down as it is said, whether the player picked a line, typed it or spoke it, and as they heard it (words in a language they lack stay as they sounded). A hello is kept only once the player has answered. The same person within four minutes is the same talk. Nothing is written while watching somebody else's visit.
+- `LIMITS`: 25 talks of up to 14 lines, and 25 ways; the oldest go first. The same place asked again from the same spot takes the old answer's place.
+- Of somebody passing by only the talk is kept, with a name and a trade. They have no entry under People and are otherwise forgotten (`passers.js`).
+- Everything in it is text: control characters go when it is written, and it is escaped when it is drawn.
+
 ## Trade
 
 Drawn from `data.trade` (`city-trade.js`, the saves `aritorTrade` and `ariSkills`; see `docs/aritor-trade.md`); no bookmark until there is a purse, goods, a seen price, a place named by news or some merchant XP. It lists the merchant rank and what the next one shows, the purse, the pack, prices seen by trade, and "Where goods come from".
