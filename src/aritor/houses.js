@@ -245,6 +245,8 @@ function* emitLot(k,P,i,detail,store,home){
       if(y0<GT-0.2)continue;wood([0.26,0.17,0.09].map(v=>v*ra(0.6,1.3)));for(let q=0;q<pw;q+=0.24)fb(s+q,y0+ra(-0.08,0.08),0,s+q+0.22,y0+ph+ra(-0.1,0.1),0.035,'wentb')}
     if(k.ni>from)k.mid.push(from,k.ni);
   }
+  // a street's board hangs at one end of some fronts (street-signs.js): nothing else reaches out beside it
+  const end=P.signEnds?.get(i)||0,byBoard=(s0,s1)=>end>0?s0<1.4:end<0&&s1>w-1.4;
   const nim=store?null:rootOf(P,i),rails=[];   // nimroot down a wall (nimroot-houses.js)
   const balc=style===3||style===4||style===7?0:style===2?0.6:style===5?0.45:0.55;
   if(floors>first&&fract(seed*13.1)<balc){
@@ -383,7 +385,7 @@ function* emitLot(k,P,i,detail,store,home){
     // a timber or cloth hood over the door
     const dg=door>=0?gAt[door]:0;
     if(door>=0&&plain&&style!==4&&chance(style===3?0.6:0.4)){
-      const a=(door+0.5)*bw-0.95,b=a+1.9,y0=dg+2.78;if(y0+0.35<GT+0.2){
+      const a=(door+0.5)*bw-0.95,b=a+1.9,y0=dg+2.78;if(y0+0.35<GT+0.2&&!byBoard(a,b)){
         if(style===3||chance(0.3))cloth(pick(CLOTHS).map(v=>v*0.6+0.05),0.03);else if(chance(0.5))k.mat(MAT.TILE,{color:look.roof.color,seed});else wood([0.20,0.12,0.06]);
         const A=[hw-a,y0+0.32,-hd-0.02],B=[hw-b,y0+0.32,-hd-0.02],C=[hw-b,y0,-hd-0.62],D=[hw-a,y0,-hd-0.62];k.quad(A,B,C,D);k.quad(D,C,B,A);
         wood();for(const s of [a+0.08,b-0.08]){fb(s-0.035,y0-0.06,0,s+0.035,y0,0.6,'wensb');k.tube([[hw-s,y0-0.55,-hd-0.04],[hw-s,y0-0.04,-hd-0.45]],0.028,{seg:4,caps:false})}}}
@@ -537,6 +539,7 @@ function* emitLot(k,P,i,detail,store,home){
     k.fine.push(from,k.ni);
   }
   function balcony(s0,s1,f,b0,b1){
+    if(byBoard(s0,s1)&&f*FLOOR<GT+2)return;
     rails.push([s0,s1,f]);
     if(store&&f*FLOOR<GT+1)return;   // nothing hangs low over a store's sign
     const yy=f*FLOOR+0.08,out=style===2?0.95:0.8;

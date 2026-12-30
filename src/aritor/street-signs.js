@@ -49,7 +49,7 @@ export function streetSigns(P,{heightAt,LOT,FLAG,KIND_NAMES,put}){
   // the named streets as short pieces, filed by where they are
   const seg=new Map(),lay=(key,pts,hw)=>{for(let i=1;i<pts.length;i++){const [a,b]=[pts[i-1],pts[i]],l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(l/8));for(let k=0;k<n;k++){const x=a[0]+(b[0]-a[0])*(k+0.5)/n,z=a[1]+(b[1]-a[1])*(k+0.5)/n,c=cell(x,z);(seg.get(c)||seg.set(c,[]).get(c)).push({key,x,z,tx:(b[0]-a[0])/l,tz:(b[1]-a[1])/l,hw:typeof hw==='number'?hw:hw[i]})}}};
   for(const r of P.roads){const key=r.id==='ring'?'ring':'road.'+r.id;if(!PLACE_SIGNS[key])continue;const pts=[];for(let i=0;i<r.pts.length;i+=2)pts.push([r.pts[i],r.pts[i+1]]);lay(key,pts,r.hw)}
-  lay('road.elbow',ELBOW.pts,ELBOW.w/2);
+  lay('road.elbow',ELBOW.pts,ELBOW.w/2);P.signEnds=new Map();
   const streetAt=(x,z)=>{let best=null,d=1e9;for(const a of [-1,0,1])for(const b of [-1,0,1])for(const q of seg.get(cell(x+a*G,z+b*G))||[]){const e=Math.hypot(q.x-x,q.z-z)-q.hw;if(e<d){d=e;best=q}}return best&&d<(best.key==='road.elbow'?5:7)?best:null};
   // each house at a corner of its row: the end of its front with nothing built beside it
   for(let pass=0;pass<2;pass++)for(let o=0;o<L.length;o+=LOT){
@@ -68,6 +68,7 @@ export function streetSigns(P,{heightAt,LOT,FLAG,KIND_NAMES,put}){
       const k=hangKey(key),wide=Math.min(size,(free-0.9)*0.42),low=Math.max(heightAt(mx,mz),heightAt(...place(at,lx,-d/2-0.2))),y=low+HANG.clear+0.5+HANG.hook+boardTall(k,wide);
       if(y>L[o+2]+floors*FLOOR-0.7||y<L[o+2]+2.6)continue;
       put({kind:'sign',form:'hung',key:k,x,y,z,yaw:at.yaw,seed:frac(L[o+8]*31.7),w:+wide.toFixed(2)});
+      P.signEnds.set(o/LOT,q);   // (the house keeps its door's hood and its lowest balcony off that end: houses.js)
       const c=cell(x,z);(done.get(c)||done.set(c,[]).get(c)).push({key,x,z});break}
   }
 }
