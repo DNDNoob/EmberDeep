@@ -27,11 +27,11 @@ Who they are in Ari (`ariCrawler`) and how their clothes look are something else
 
 ## Tags
 
-A tag is a plain lowercase word. A good's come from `goods.js` (without the place words), an item's from what it is and from its own `tags` list. The chips on the screen are made from what is carried, so items made later (by a job, a story or the AI) need only bring `tags`, and are sorted, filtered and sold in bulk with the rest. `KINDS` gives the order and the headings; a kind needs a drawing in `icons.js`.
+A tag is a plain lowercase word. A good's come from `goods.js` (without the place words), an item's from what it is and from its own `tags` list. The chips on the screen are made from what is carried, so items made later (by a job, a story or the AI) need only bring `tags`, and are sorted, filtered and sold in bulk with the rest. Things made on the fly are `docs/aritor-items.md`: a keeper who has some out today gives the screen a third side, "For sale here". `KINDS` gives the order and the headings; a kind needs a drawing in `icons.js`.
 
 ## Selling in bulk
 
-`keeper()` is the keeper whose slate is looked at, else the nearest within 2.8 m in the same room. They buy the goods of their trade and the gear of it (`gearTrades`); second-hand stalls buy any gear. Goods go one after another at the falling price the slate would give, and `sale()` tells the exact sum beforehand. Gear from the desert has a fixed price by rarity (`GEAR_PRICE`), low enough that a loot box never pays for itself. "Sell all" takes what the chosen tag shows, never what is worn or kept, and asks for a second press; so does any gear, which cannot be bought back. Kept things (save `ariBag`, `{v:1,sort,keep}`) are not sold until they are let go.
+`keeper()` is the keeper whose slate is looked at, else the nearest within 2.8 m in the same room. They buy the goods of their trade and the gear of it (`gearTrades`); second-hand stalls buy any gear. Made things of Ari's (`docs/aritor-items.md`) go by a price of their own (`gearPrice`). Goods go one after another at the falling price the slate would give, and `sale()` tells the exact sum beforehand. Gear from the desert has a fixed price by rarity (`GEAR_PRICE`), low enough that a loot box never pays for itself. "Sell all" takes what the chosen tag shows, never what is worn or kept, and asks for a second press; so does any gear, which cannot be bought back. Kept things (save `ariBag`, `{v:1,sort,keep}`) are not sold until they are let go.
 
 ## The screen
 

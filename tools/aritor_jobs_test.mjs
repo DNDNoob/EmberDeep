@@ -36,12 +36,12 @@ const START={hour:6,day:17,quarter:0,year:3853};
 function world({saved=null,clock={...START},seed=1}={}){
   // (a clock of its own for every one)
   clock={...clock};
-  const w={clock,lines:[],paid:0,goods:[],saves:[],xp:{},deeds:[]};
+  const w={clock,lines:[],paid:0,goods:[],awards:[],saves:[],xp:{},deeds:[]};
   const skills=createSkills();
   w.skills=skills;
   w.jobs=createJobs({P,life,book,saved,save:v=>w.saves.push(v),say:t=>w.lines.push(t),clock:()=>w.clock,rng:mulberry32(seed),
     trade:()=>({earn:n=>{w.paid+=n},gift:id=>{w.goods.push(id);return true}}),skills:()=>skills,deed:d=>w.deeds.push(d),
-    tongues:createTongues({})});
+    tongues:createTongues({}),award:j=>{w.awards.push(j.id);return 'an old brass cup'}});
   return w;
 }
 // somewhere to stand by (x,z) from which it can be pressed: clear footing, under the same roof
@@ -107,6 +107,8 @@ for(const j of JOBS){
   assert.ok(w.jobs.state.done[j.id],j.id+' done');assert.equal(w.paid,PAY[j.tier].setil,j.id+' pay');
   assert.ok(!w.jobs.offers().some(q=>q.id===j.id),'off the board');
   if(j.rewards.good)assert.ok(w.goods.includes(j.rewards.good)||j.steps.some(s=>s.year!==undefined));
+  // a made thing goes with the pay, once and by name, unless the pay is goods already
+  if(j.rewards.good)assert.ok(w.awards.length<=1);else{assert.deepEqual(w.awards,[j.id]);assert.ok(w.lines.some(t=>t.includes('And this, for your trouble: an old brass cup.')),j.id)}
 }
 
 /* ---- what a job changes at its place, from the save alone ---- */

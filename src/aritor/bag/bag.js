@@ -3,6 +3,7 @@
 // buys, and selling many things at once. Pure: the screen (screen.js) draws it and node can use it.
 //   createBag({gear,account,load,save,changed}) -> {
 //     rows({sort,tag,keeper}) -> [row], tags(rows) -> [{tag,name,n}], slots(), put(key), off(slot), keep(key),
+//     rowOf(id), get(id) -> a made thing (../items/) as a row, and into the gear;
 //     buys(keeper), sale(keeper,picks) -> {n,setil}, sell(keeper,picks) -> {ok,n,setil,xp,why}, weapon, gear, account}
 //   row: {key,id,good,name,n,kind,tags,rarity,wear (slot or null),kept,left (days it keeps, or null),lines,about,price (at a keeper: for one)}
 //   picks: [{key,n}]   keeper: {trade,district}
@@ -11,6 +12,7 @@ import {GOODS,goodsFor} from '../trade/goods.js';
 import {CAPACITY} from '../trade/account.js';
 import {itemLines,slotName} from '../../market-library.js';
 import {wareOf,wornAs} from './wares.js';
+import {priceOf as asked,sellPrice} from '../items/make.js';
 import {goodTags,gearTags,kindOf,kindOrder,kindName,tagName} from './tags.js';
 
 export const BAG_KEY='ariBag';
@@ -20,9 +22,12 @@ export const RARITIES=['Common','Uncommon','Rare','Epic','Legendary'];
 export const GEAR_PRICE={Common:4,Uncommon:10,Rare:24,Epic:100,Legendary:240};
 // who deals in a piece of gear: the one trade that knows it, and the second-hand stalls, who take anything
 export function gearTrades(it){
+  if(it.made&&it.trades)return [...new Set([...it.trades,'secondhand'])];
   const t=it.weaponData?['arms','armor']:it.armorData||it.equipSlot==='leftHand'?['armor']:it.equipSlot==='ringFinger'||it.equipSlot==='rightHand'?['jewels']:it.equipSlot?['cloth']:(it.tags||[]).includes('potion')?['apothecary']:[];
   return [...t,'secondhand'];
 }
+// what a keeper gives for a piece of gear: a made thing of Ari's is priced by itself
+export const gearPrice=it=>it?.made&&it.value?sellPrice(it):GEAR_PRICE[it?.rarity]||GEAR_PRICE.Common;
 const KEEP_MAX=200;
 export const cleanBag=s=>({v:1,sort:SORTS.some(([k])=>k===s?.sort)?s.sort:'kind',
   keep:[...new Set((Array.isArray(s?.keep)?s.keep:[]).filter(k=>typeof k==='string'&&/^(good|gear):.{1,60}$/.test(k)))].slice(0,KEEP_MAX)});
@@ -43,7 +48,7 @@ export function createBag({gear,account,load=()=>null,save=()=>{},changed=()=>{}
     if(!it)return {...base(gearKey(id),'Something put away',[],n),id,good:null,rarity:'',wear:null,left:null,lines:[],about:'You cannot make out what this is just now. It is safe where it is.',worth:0,unknown:true};
     const ware=wareOf(id);
     return {...base(gearKey(id),it.name,gearTags(it),n),id,good:ware?.good||null,rarity:it.rarity==='Common'?'':it.rarity,wear:it.equipSlot||null,left:null,lines:itemLines(it),about:it.description,
-      worth:ware?GOODS[ware.good].base*0.7:GEAR_PRICE[it.rarity]||GEAR_PRICE.Common};
+      worth:ware?GOODS[ware.good].base*0.7:gearPrice(it),made:!!it.made&&!!it.value};
   }
   function all(){
     const out=[],left=new Map();
@@ -53,7 +58,7 @@ export function createBag({gear,account,load=()=>null,save=()=>{},changed=()=>{}
     return out;
   }
   const takes=(row,keeper)=>!row.unknown&&(row.good?goodsFor(keeper.trade).includes(row.good)||keeper.trade==='secondhand'&&!!wornAs(row.good):gearTrades(gear.item(row.id)).includes(keeper.trade));
-  const priceOf=(row,n,keeper)=>row.good?account.saleOf(row.good,n,keeper.district):(GEAR_PRICE[gear.item(row.id)?.rarity]||GEAR_PRICE.Common)*n;
+  const priceOf=(row,n,keeper)=>row.good?account.saleOf(row.good,n,keeper.district):gearPrice(gear.item(row.id))*n;
 
   const byName=(a,b)=>a.name.localeCompare(b.name),rarity=r=>Math.max(0,RARITIES.indexOf(r.rarity));
   const ORDER={kind:(a,b)=>kindOrder(a.kind)-kindOrder(b.kind)||a.kind.localeCompare(b.kind)||rarity(b)-rarity(a)||byName(a,b),name:byName,
@@ -98,6 +103,9 @@ export function createBag({gear,account,load=()=>null,save=()=>{},changed=()=>{}
     gear.save();changed();
     return {ok:true,name:s.item?.name||'It',slot,destroyed:r==='destroyed'};
   }
+  // a made thing as a row, for a keeper's side of the counter, and into the gear (bought, found or paid with)
+  const rowOf=(id,standing=1)=>{const it=gear.item(id);return it&&{...gearRow(id,1),kept:false,price:asked(it,standing)}};
+  function get(id){if(!gear.item(id))return false;gear.add(id);gear.save();changed();return true}
   function keep(key){const i=S.keep.indexOf(key);if(i>=0)S.keep.splice(i,1);else{S.keep.push(key);if(S.keep.length>KEEP_MAX)S.keep.shift()}store();return i<0}
 
   /* ---------- selling ---------- */
@@ -128,7 +136,7 @@ export function createBag({gear,account,load=()=>null,save=()=>{},changed=()=>{}
     return n?{ok:true,n,setil,xp}:{ok:false,n:0,setil:0,xp:0,why};
   }
   return {
-    rows,tags,slots:gear.slots,put,off,keep,sale,sell,gear,account,kindName,slotName,
+    rows,tags,slots:gear.slots,put,off,keep,rowOf,get,sale,sell,gear,account,kindName,slotName,
     buys:keeper=>all().some(r=>takes(r,keeper)),
     get sort(){return S.sort},nextSort(){const i=SORTS.findIndex(([k])=>k===S.sort);S.sort=SORTS[(i+1)%SORTS.length][0];store();return S.sort},
     get used(){return CAPACITY-account.room()},capacity:CAPACITY,
