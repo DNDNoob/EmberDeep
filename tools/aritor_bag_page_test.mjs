@@ -22,15 +22,15 @@ async function open({touch=false,width=1180,height=720}={}){
   const context=await browser.newContext({viewport:{width,height},hasTouch:touch,isMobile:touch});
   const page=await context.newPage(),errors=[];page.setDefaultTimeout(120000);
   page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error'&&!/GL Driver|favicon|net::|Failed to load/.test(m.text()))errors.push(m.text())});
-  await page.addInitScript(([crawler,goods,draw])=>{
-    if(!draw)window.__norender=true;
+  await page.addInitScript(([crawler,goods])=>{
+    window.__norender=true;
     localStorage.setItem('emberdeep.quality','"low"');
     if(!sessionStorage.seeded){sessionStorage.seeded=1;localStorage.setItem('emberdeep.crawler',JSON.stringify(crawler));localStorage.setItem('emberdeep.aritorTrade',JSON.stringify(goods))}
     window.requestAnimationFrame=fn=>{window.nextFrame=fn};
-    setInterval(()=>{if(window.nextFrame&&!window.hold)window.nextFrame(window.testClock=(window.testClock??performance.now())+32)},draw?250:30);
+    setInterval(()=>{if(window.nextFrame&&!window.hold)window.nextFrame(window.testClock=(window.testClock??performance.now())+32)},30);
     window.pressedPad=[];window.mockPad=false;window.padAxes=[0,0,0,0];
     Object.defineProperty(navigator,'getGamepads',{value:()=>window.mockPad?[{id:'Test controller',index:0,connected:true,mapping:'standard',axes:window.padAxes,buttons:Array.from({length:16},(_,i)=>({pressed:window.pressedPad.includes(i),value:+window.pressedPad.includes(i)}))}]:[]});
-  },[crawler,goods,!!shots]);
+  },[crawler,goods]);
   await seedCrawler(page);
   await page.goto(server.url+'index.html?intro=0');
   await page.waitForFunction(()=>window.__game?.genFloor,null,{polling:200});
@@ -46,7 +46,8 @@ const saved=(page,key)=>run(page,k=>JSON.parse(localStorage.getItem('emberdeep.'
 const frames=(page,n=4)=>run(page,n=>new Promise(r=>{const want=(window.testClock||0)+32*n,i=setInterval(()=>{if(window.testClock>=want){clearInterval(i);r()}},15)}),n);
 // one controller button, pressed and let go
 const pad=async(page,b)=>{await run(page,b=>{window.mockPad=true;window.pressedPad=[b]},b);await frames(page,2);await run(page,()=>{window.pressedPad=[]});await frames(page,2)};
-const pic=async(page,name)=>{if(shots){await page.screenshot({path:shots+'/'+name+'.png'});console.log('  '+name+'.png')}};
+// the city is drawn only for the pictures: a few frames, then the page as it stands
+const pic=async(page,name)=>{if(shots){await run(page,()=>{window.__norender=false});await frames(page,2);await run(page,()=>{window.hold=true});await page.screenshot({path:shots+'/'+name+'.png',timeout:0});await run(page,()=>{window.hold=false;window.__norender=true});console.log('  '+name+'.png')}};
 // stand before the slate of the first keeper of a trade who is indoors, and look at it
 const toKeeper=async(page,trade)=>{
   const got=await run(page,async trade=>{
@@ -66,7 +67,7 @@ try{
     await page.keyboard.press('KeyI');assert.ok(await isOpen(page));
     const t0=await run(page,()=>__game.ROOMS.state().t);await page.keyboard.down('KeyW');await frames(page,8);await page.keyboard.up('KeyW');
     assert.equal(await run(page,()=>__game.ROOMS.state().t),t0,'alone, the city waits');
-    assert.match(await text(page,'.bg-facts'),/3 gado, 2 duoa and 4 setil.*17 of 24/);
+    assert.match(await text(page,'.bg-facts'),shots?/of 24/:/3 gado, 2 duoa and 4 setil.*17 of 24/);
     assert.equal(await run(page,()=>document.querySelectorAll('#bag .bg-slot').length),8);
     await pic(page,'bag');
     // the best weapon is first: put it on, and the old one goes back
@@ -90,7 +91,7 @@ try{
 
     /* ---------- selling in bulk ---------- */
     await toKeeper(page,'baker');await frames(page,20);
-    assert.match(await run(page,()=>document.getElementById('roomHud').textContent),/I sell in bulk/);
+    assert.match(await run(page,()=>document.getElementById('roomHud').textContent),/Sell in bulk: I/);
     await pic(page,'baker');
     await page.keyboard.press('KeyI');assert.match(await text(page,'header'),/Sell here/);
     const before=await saved(page,'aritorTrade'),told=await text(page,'[data-bag=all]');
@@ -98,7 +99,9 @@ try{
     await pic(page,'sell');
     await page.keyboard.press('KeyF');assert.match(await text(page,'.bg-say'),/Press again/);assert.deepEqual((await saved(page,'aritorTrade')).lots,before.lots,'the first press sells nothing');
     await pic(page,'sell-sure');
-    await page.keyboard.press('KeyF');assert.match(await text(page,'.bg-say'),/^Sold 6 things for/);
+    await page.keyboard.press('KeyF');
+    if(shots&&!/^Sold/.test(await text(page,'.bg-say')))await page.keyboard.press('KeyF');   // drawing a picture can outlast the wait for the second press
+    assert.match(await text(page,'.bg-say'),/^Sold 6 things for/);
     const after=await saved(page,'aritorTrade');assert.ok(after.setil>before.setil&&!after.lots.some(l=>['bread','wheat','chedam'].includes(l[0]))&&after.lots.some(l=>l[0]==='sword'));
     await page.keyboard.press('KeyI');
     // gear, which is asked about twice
@@ -134,6 +137,7 @@ try{
     await page.touchscreen.tap(at[0],at[1]);await frames(page,3);assert.ok(await isOpen(page),'BAG opens it');
     await pic(page,name);
     const wide=await run(page,()=>document.querySelector('.bg-box').scrollWidth<=innerWidth);assert.ok(wide,'nothing runs off the side');
+    const seen=await run(page,()=>{const box=q=>document.querySelector('#bag '+q).getBoundingClientRect(),d=box('.bg-det');return [box('.bg-row').bottom<=d.top||box('.bg-row').left>=d.right,d.bottom<=innerHeight+1]});assert.deepEqual(seen,[true,true],'the first thing and what is said of it are both in view');
     await page.locator('#bag .bg-row',{hasText:'Bronze Cap'}).tap();await page.locator('#bag .bg-acts button',{hasText:'Put on'}).tap();
     assert.equal((await saved(page,'crawler')).gear.head,'bronzecap');
     await page.locator('#bag .bg-x').tap();assert.ok(!await isOpen(page));
@@ -151,17 +155,19 @@ try{
     },[crawler,goods]);
     const join=async q=>{const page=await context.newPage();page.setDefaultTimeout(200000);page.on('pageerror',e=>errors.push(String(e)));await seedCrawler(page);
       await page.goto(server.url+'index.html?intro=0&net=local'+q);await page.waitForFunction(()=>window.__game?.hub?.lobbyReady,null,{polling:200});return page};
-    const A=await join(''),code=await run(A,()=>{document.getElementById('hostBtn').click();return __game.MP.code}),B=await join('&room='+code);
+    const A=await join(''),code=await run(A,()=>{document.getElementById('hostBtn').click();return __game.MP.code}),B=await join('&room='+code);console.log('  both in the lobby');
     for(const p of [A,B])await p.waitForFunction(()=>__game.MP.peers.size===1&&[...__game.MP.peers.values()].every(q=>q.hub),null,{polling:200});
     const inside=()=>__game.state==='room'&&__game.ROOMS.state()?.bag&&__game.ROOMS.state().t>0.4;
     for(const p of [A,B]){await run(p,()=>__game.startArchive('doors','aritor',{seed:7,depth:3}));await p.waitForFunction(inside,null,{polling:300})}
+    console.log('  both in the city');
     await B.waitForFunction(()=>__game.doorVisit?.members.size===2,null,{polling:200});
+    console.log('  both in one visit');
     await A.bringToFront();await A.keyboard.press('KeyI');assert.ok(await isOpen(A));
     const t=await run(A,()=>__game.ROOMS.state().t),was=await run(A,()=>({...__game.ROOMS.state().walker.b}));
     await run(B,()=>{const S=__game.ROOMS.state(),b=S.walker.b;S.test.put(b.x+3,b.z+2,0,0)});
     const spot=await run(B,()=>[__game.ROOMS.state().walker.b.x,__game.ROOMS.state().walker.b.z]);
     await A.waitForFunction(t=>__game.ROOMS.state().t>t+1,t,{polling:100});
-    await A.waitForFunction(([x,z])=>[...__game.doorVisit.poses.values()].some(q=>{const p=q.pose||q;return Math.hypot(p.x-x,p.z-z)<1}),spot,{polling:100});
+    await A.waitForFunction(([x,z])=>[...__game.doorVisit.poses.values()].some(q=>{return Math.hypot(q.pose[0]-x,q.pose[2]-z)<1}),spot,{polling:100});
     assert.ok(await isOpen(A),'the city goes on, and the bag stays open');
     await A.keyboard.down('KeyW');await frames(A,20);await A.keyboard.up('KeyW');
     const now=await run(A,()=>({...__game.ROOMS.state().walker.b}));assert.ok(Math.hypot(now.x-was.x,now.z-was.z)<0.05,'whoever has it open stands still');

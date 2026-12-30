@@ -16,7 +16,7 @@ const lower=s=>s.charAt(0).toLowerCase()+s.slice(1);
 const WHY={full:'There is no room among your goods for what you would take off.',none:'That will not go on.',noTrade:'The keeper will not trade with you.',shut:'No trading just now.',away:'There is nobody here to sell to.'};
 
 const CSS=`
-#bag{position:fixed;inset:0;z-index:21;display:flex;align-items:center;justify-content:center;background:#07060899;font:500 14px 'Segoe UI',sans-serif;color:#efe4d0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#bag{position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;background:#07060899;font:500 14px 'Segoe UI',sans-serif;color:#efe4d0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #bag.hidden{display:none}
 #bag *{box-sizing:border-box}
 #bag .bg-box{width:min(980px,96vw);height:min(660px,94vh);height:min(660px,94dvh);display:flex;flex-direction:column;background:linear-gradient(#231a16f7,#171110f7);border:1px solid #a5854f;border-radius:10px;box-shadow:0 0 0 4px #120d0bcc,0 0 0 5px #6d5631,0 14px 60px #000c;padding:14px 16px 10px;outline:none}
@@ -32,15 +32,15 @@ const CSS=`
 #bag .bg-body{flex:1;min-height:0;display:grid;grid-template-columns:236px 1fr;gap:14px;padding-top:10px}
 #bag .bg-worn{display:flex;flex-direction:column;gap:5px;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#8a6c3f #1a1311}
 #bag h4{margin:0 0 3px;font:600 12px 'Segoe UI',sans-serif;letter-spacing:.09em;color:#d7b377;text-transform:uppercase}
-#bag .bg-slot,#bag .bg-row{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:0 9px;text-align:left;border:1px solid #ffffff17;border-radius:7px;background:#ffffff0a;padding:4px 9px 4px 5px;cursor:pointer;min-height:44px}
+#bag .bg-slot,#bag .bg-row{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:0 9px;text-align:left;border:1px solid #ffffff17;border-radius:7px;background:#ffffff0a;padding:3px 9px 3px 5px;cursor:pointer;min-height:43px}
 #bag .bg-slot.on,#bag .bg-row.on{border-color:#ffd98a;box-shadow:0 0 0 1px #ffd98a;background:#ffdc9c1f}
 #bag svg{width:26px;height:26px;fill:none;stroke:#d9b878;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;justify-self:center}
 #bag .bg-slot.empty svg{opacity:.45}
 #bag .bg-slot small,#bag .bg-row small{display:block;color:#bfae93;font-size:12px;line-height:1.25}
 #bag .bg-slot b,#bag .bg-row b{font-weight:600;line-height:1.25}
 #bag .bg-slot.empty b{color:#a3947c;font-weight:400}
-#bag .bg-sum{color:#d9cbb2;padding:3px 2px;line-height:1.45}
-#bag .bg-main{display:flex;flex-direction:column;min-height:0;gap:8px}
+#bag .bg-worn h4 span{float:right;letter-spacing:0;text-transform:none;font-weight:600;color:#ffe9c4;font-size:13px}
+#bag .bg-main{display:flex;flex-direction:column;min-height:0;min-width:0;gap:8px}
 #bag .bg-bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 #bag .bg-bar button{padding:3px 9px;font-size:13px}
 #bag .bg-bar .bg-gap{flex:1}
@@ -62,13 +62,29 @@ const CSS=`
 @media(max-width:760px),(max-height:520px){
   #bag .bg-box{width:100vw;height:100vh;height:100dvh;border-radius:0;padding:8px 10px;overflow:auto;box-shadow:none}
   #bag h3{font-size:19px}
-  #bag .bg-body{grid-template-columns:1fr;gap:8px;flex:none}
+  #bag .bg-body{grid-template-columns:minmax(0,1fr);gap:8px;flex:none}
   #bag .bg-worn{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));overflow:visible}
-  #bag .bg-worn h4,#bag .bg-sum{grid-column:1/-1}
+  #bag .bg-worn h4{grid-column:1/-1}
   #bag .bg-list{flex:none;overflow:visible}
-  #bag .bg-det{position:sticky;bottom:-8px;background:#1b1412;margin:0 -10px;padding:8px 10px;min-height:0}
-  #bag .bg-det .bg-lines{max-height:22vh;overflow:auto}
+  #bag .bg-det{position:sticky;bottom:-8px;z-index:1;background:#1b1412;margin:0 -10px -8px;padding:8px 10px;min-height:0;flex:none}
+  #bag header{flex:none}
+  #bag .bg-tags{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex:none}
+  #bag .bg-tags button{white-space:nowrap;flex:none}
+  #bag .bg-tags .bg-gap{display:none}
+  #bag .bg-acts{min-width:120px}
+  #bag .bg-det .bg-lines{max-height:30vh;overflow:auto}
   #bag .bg-hint{display:none}
+}
+@media(max-height:520px) and (min-width:640px){
+  #bag .bg-box{overflow:hidden}
+  #bag .bg-body{grid-template-columns:200px minmax(0,1fr);flex:1}
+  #bag .bg-worn{display:flex;overflow:auto}
+  #bag .bg-worn h4,#bag .bg-slot{flex:none}
+  #bag .bg-list{flex:1;overflow:auto}
+  #bag .bg-say:empty{display:none}
+  #bag .bg-det{position:static;margin:0;padding:6px 0 0}
+  #bag .bg-det .bg-lines{max-height:80px}
+  #bag .bg-acts{flex-direction:row;align-items:flex-start}
 }
 @media(pointer:coarse){#bag button{min-height:38px}#bag .bg-bar button{min-height:36px;padding:3px 12px}}
 `;
@@ -134,19 +150,20 @@ export function createBagScreen(parent,{bag,canUse,onOpen=()=>{},onClose=()=>{},
   }
   function build(){
     device=currentDevice();read();
-    const w=B.gear,[text,acts]=detail(),pads=el.querySelector('.bg-list')?.scrollTop||0,whole=el.firstChild?.scrollTop||0,arms=w.weapon;
+    const w=B.gear,[text,acts]=detail(),pads=el.querySelector('.bg-list')?.scrollTop||0,whole=el.firstChild?.scrollTop||0,along=el.querySelector('.bg-tags')?.scrollLeft||0,arms=w.weapon;
     const all=selling()?free():[],sum=all.length?B.sale(keeper,all):{n:0,setil:0};
+    const sort=btn('sort','Sort: '+SORTS.find(([k])=>k===B.sort)[1],{id:'bagSort'});
     const what=tag?lower(tagName(tag)):'everything shown';
     el.innerHTML='<div class="bg-box" role="dialog" aria-modal="true" aria-label="Your bag" tabindex="-1"><header><h3>Your bag</h3><div class="bg-facts">Purse <b>'+esc(B.purse)+'</b> · Goods <b>'+B.used+' of '+B.capacity+'</b></div>'+
       btn('carry','Carried',{pressed:!selling()})+(keeper?btn('sell','Sell here: '+keeper.title,{pressed:selling()}):'')+btn('close','×',{cls:'bg-x'})+'</header>'+
-      '<div class="bg-body"><div class="bg-worn"><h4>Worn</h4>'+slots().map(slotHtml).join('')+'<div class="bg-sum">Armor '+w.armor+(w.less?', '+w.less+' less from each hit':'')+(arms?'<br>'+esc(arms.name)+' '+esc(diceText(arms.dice)):'<br>No weapon')+'</div></div>'+
-      '<div class="bg-main"><div class="bg-bar">'+(tags.length?btn('tag:','All',{pressed:!tag})+tags.map(t=>'<button type="button" tabindex="-1" data-bag="tag:'+esc(t.tag)+'" aria-pressed="'+(t.tag===tag)+'">'+esc(t.name)+' '+t.n+'</button>').join('')+'<span class="bg-gap"></span>'+btn('sort','Sort: '+SORTS.find(([k])=>k===B.sort)[1],{id:'bagSort'}):'')+'</div>'+
+      '<div class="bg-body"><div class="bg-worn"><h4>Worn <span>Armor '+w.armor+(w.less?', '+w.less+' less a hit':'')+(arms?' · '+esc(diceText(arms.dice)):'')+'</span></h4>'+slots().map(slotHtml).join('')+'</div>'+
+      '<div class="bg-main"><div class="bg-bar bg-tags">'+(tags.length?(device==='touch'?sort:'')+btn('tag:','All',{pressed:!tag})+tags.map(t=>'<button type="button" tabindex="-1" data-bag="tag:'+esc(t.tag)+'" aria-pressed="'+(t.tag===tag)+'">'+esc(t.name)+' '+t.n+'</button>').join('')+'<span class="bg-gap"></span>'+(device==='touch'?'':sort):'')+'</div>'+
       '<div class="bg-list">'+listHtml()+'</div>'+
       (selling()&&sum.n?'<div class="bg-bar">'+btn('all',armed?.act==='all'?'Press again to sell '+things(sum.n)+' for '+coinWords(sum.setil):'Sell '+(tag?'all '+what:what)+': '+things(sum.n)+' for '+coinWords(sum.setil),{id:'bagAll',pressed:armed?.act==='all'})+'</div>':'')+
       '<div class="bg-say" role="status" aria-live="polite">'+esc(said)+'</div></div></div>'+
       '<div class="bg-det"><div class="bg-lines">'+text+'</div><div class="bg-acts">'+acts+'</div></div>'+
       '<div class="bg-hint">'+(device==='touch'?'':hints())+'</div></div>';
-    const L=el.querySelector('.bg-list');L.scrollTop=pads;el.firstChild.scrollTop=whole;
+    const L=el.querySelector('.bg-list');L.scrollTop=pads;el.firstChild.scrollTop=whole;el.querySelector('.bg-tags').scrollLeft=along;
   }
   const hints=()=>[['arrows',device==='controller'?'Stick or D-pad':'Arrows','choose'],['',key('bagTagPrev')+' '+key('bagTagNext'),'tag'],['',key('bagSort'),'sort'],...(keeper?[['',key('bagSide'),selling()?'carried':'sell here']]:[]),['',key('bagClose'),'close']]
     .map(([,k,t])=>'<b>'+esc(k)+'</b> '+esc(t)).join(' &nbsp; ');
