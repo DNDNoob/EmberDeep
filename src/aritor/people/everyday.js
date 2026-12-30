@@ -64,6 +64,7 @@ export const TRADE_WORK={
   rope:'I lay rope. A lot of walking backward.',
   secondhand:'I buy old things and sell them to people who did not know they wanted them.',
   flowers:'I sell flowers. They wilt while you watch, so I talk fast.',
+  barber:'I cut hair and trim beards. Sit a while and you will hear the whole street.',
   veg:'Gobum, roots and greens. I am at the carts before dawn choosing.',
   arms:'Blades and staffs. I spend the day oiling them and saying do not swing that in here.',
   tools:'Saws, awls, hammers. I rehandle the old ones when it is slow.',

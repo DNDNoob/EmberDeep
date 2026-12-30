@@ -107,12 +107,12 @@ const has=new Set(spots.map(s=>s.keeper.x+','+s.keeper.z));
   for(const q of keeps){
     const store=q.store?P.storeAt(q.x,q.z):null;
     const stall=store?null:props.find(p=>p.kind==='stall'&&p.trade&&Math.hypot(q.x-toWorld(p,0,0.95)[0],q.z-toWorld(p,0,0.95)[1])<=0.9);
-    const trade=store?.trade||stall?.trade;if(!trade||store&&!counterOf(store,q))continue;
+    const trade=store?.trade||stall?.trade;if(!trade||!goodsFor(trade).length||store&&!counterOf(store,q))continue;
     want++;assert.ok(has.has(q.x+','+q.z),'a slate for the '+trade+' keeper at '+q.x.toFixed(1)+','+q.z.toFixed(1));
   }
   // one keeper a shop, the one behind the counter
   assert.equal(new Set(spots.filter(s=>s.store).map(s=>s.store)).size,spots.filter(s=>s.store).length);
-  for(const st of P.stores)assert.ok(spots.some(s=>s.store===st),'a slate in every shop and tavern: '+st.trade+' at '+st.x.toFixed(0)+','+st.z.toFixed(0));
+  for(const st of P.stores)if(goodsFor(st.trade).length)assert.ok(spots.some(s=>s.store===st),'a slate in every shop and tavern: '+st.trade+' at '+st.x.toFixed(0)+','+st.z.toFixed(0));
   assert.equal(spots.length,want);assert.equal(new Set(spots.map(s=>s.key)).size,spots.length);
   for(const s of spots){const n=goodsFor(s.trade).length;assert.ok(n>0&&n<=6,s.trade+' has '+n+' goods: a slate holds six')}
   console.log('  spots ok: '+spots.filter(s=>s.stall).length+' stalls, '+spots.filter(s=>s.store).length+' shops');

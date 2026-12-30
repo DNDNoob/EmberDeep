@@ -6,7 +6,7 @@
 import {mulberry32} from '../lib/rng.js';
 
 export const SIGN=16;
-const SIZE=2048,TALL=2488;
+const SIZE=2048,TALL=2576;
 // name, picture, the quarters it belongs in
 export const TAVERNS=[
   ['The Fifth Horn','horn','arena'],['The Skotter and Spear','spear','arena'],['The Dented Shield','shield','arena'],
@@ -21,7 +21,7 @@ export const TAVERNS=[
 export const SHOPS={baker:['Baker','Orrin Brothers, Bakers'],butcher:['Butcher','Haddo & Sons, Butchers'],fish:['Fishmonger',"Sela's Daughters, Fish"],cloth:['Cloth','Dorvan & Daughters, Cloth'],
   potter:['Potter','The Vesh Family, Pots'],books:['Bookbinder','Amarel & Son, Bookbinders'],smith:['Smith','Brakka & Daughter, Smiths'],lanterns:['Lanterns','Iloro & Sons, Lanterns'],
   apothecary:['Apothecary',"Mother Quill's Remedies"],wine:['Vintner','Castavel & Daughters, Wine'],jewels:['Jeweler','Tamsin Sisters, Jewels'],armor:['Armorer','Korr & Sons, Armorers'],
-  rope:['Ropemaker','Nyland & Daughters, Rope'],secondhand:['Secondhand',"Old Pim's Odds and Ends"],flowers:['Flowers','The Liriel Sisters, Flowers']};
+  rope:['Ropemaker','Nyland & Daughters, Rope'],barber:['Barber','Ilvane & Sons, Barbers'],secondhand:['Secondhand',"Old Pim's Odds and Ends"],flowers:['Flowers','The Liriel Sisters, Flowers']};
 // key: [words, how it is made]. carved: cut into stone (only the letters are on the atlas); painted: a board; plate: enamel
 export const PLACE_SIGNS={
   library:['Library of Aritor','carved'],barbitseum:['Barbitseum','carved'],tega:['Tega School','carved'],westgate:['West Gate','carved'],square:['Public Square','carved'],
@@ -44,8 +44,12 @@ export const PLACE_SIGNS={
 const RECT=new Map(),cell=(key,i,cols,y0,w,h,o)=>RECT.set(key,{x:(i%cols)*w,y:y0+(i/cols|0)*h,w,h,...o});
 const TH=96,SH=80,PH=88;
 TAVERNS.forEach(([name,pic],i)=>cell('t'+i,i,4,0,512,TH,{kind:'tavern',text:name,pic}));
-Object.entries(SHOPS).forEach(([t,[word,family]],i)=>{cell('s.'+t,i*2,5,9*TH,408,SH,{kind:'shop',text:word,trade:t});cell('f.'+t,i*2+1,5,9*TH,408,SH,{kind:'shop',text:family,trade:t,family:true})});
+const LATE=['barber'];   // trades added since: their boards go under everything else, so no other lettering moves on the atlas
+const boards=(t,i,y0)=>{const [word,family]=SHOPS[t];cell('s.'+t,i*2,5,y0,408,SH,{kind:'shop',text:word,trade:t});cell('f.'+t,i*2+1,5,y0,408,SH,{kind:'shop',text:family,trade:t,family:true})};
+Object.keys(SHOPS).filter(t=>!LATE.includes(t)).forEach((t,i)=>boards(t,i,9*TH));
 Object.entries(PLACE_SIGNS).forEach(([key,[text,form]],i)=>cell(key,i,4,9*TH+6*SH,512,PH,{kind:form,text}));
+LATE.forEach((t,i)=>boards(t,i,9*TH+6*SH+Math.ceil(Object.keys(PLACE_SIGNS).length/4)*PH));
+export const atlasFits=()=>[...RECT.values()].every(r=>r.x+r.w<=SIZE&&r.y+r.h<=TALL);
 export const signKeys=()=>[...RECT.keys()];
 
 export function signRect(key,pic=false){
