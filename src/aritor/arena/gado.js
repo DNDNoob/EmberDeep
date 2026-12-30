@@ -36,12 +36,12 @@ export function createGado({P,W,materials=null,quality='high'}){
   }
   /* ---------- the scopes ---------- */
   // where something is, in the arena's own frame
-  const mid=K=>{let x=0,z=0,m=0;for(const f of K.F)if(K.up(f)&&(f.state==='wall'||f.state==='wait'||f.i%3===0)&&Math.hypot(f.x,f.z)<SAND){x+=f.x;z+=f.z;m++}return m?{x:x/m,z:z/m}:{x:0,z:-20}};
+  const mid=K=>{let x=0,z=0,m=0;for(const f of K.F)if(K.up(f)&&(f.maja||f.state==='wall'||f.state==='wait'||f.i%3===0)&&Math.hypot(f.x,f.z)<SAND){x+=f.x;z+=f.z;m++}return m?{x:x/m,z:z/m}:{x:0,z:-20}};
   function next(K,cat){
     n++;const E=K?.who?.('ezonai'),e=E&&K.up(E)&&Math.hypot(E.x,E.z)<SAND?E:null,near=!!e&&(n%2===1);
     if(!K){const a=n*2.1;return n%3===0?{k:'rim',a,to:()=>({x:Math.cos(a+2.6)*30,z:Math.sin(a+2.6)*30,y:4}),fov:46,s:8}:n%3===1?{k:'rim',a,to:()=>({x:0,z:0,y:6}),fov:58,s:9}:{k:'low',a,r:30,h:2.4,to:()=>({x:Math.cos(a+Math.PI)*46,z:Math.sin(a+Math.PI)*46,y:7}),fov:50,s:8}}
     if(near){const side=n%4===1?1:-1,wide=e.state==='ride';   // (over the shields, while there is a wall of them)
-      return {k:'by',of:()=>e,side,d:wide?9:cat?7.2:6.2,h:wide?3.2:K.tale<5?3.9:2.0,to:()=>({x:e.x,z:e.z,y:wide?2.0:1.25}),fov:wide?46:40,s:cat?4.2:5}}
+      return {k:'by',of:()=>e,side,d:wide?9:cat?7.2:6.2,h:wide?3.2:K.kind==='vreh'&&K.tale<5?3.9:2.0,to:()=>({x:e.x,z:e.z,y:wide?2.0:1.25}),fov:wide?46:40,s:cat?4.2:5}}
     if(cat&&n%4===2)return {k:'by',of:()=>cat,side:1,d:8,h:2.4,to:()=>({x:cat.x,z:cat.z,y:0.9}),fov:40,s:4.5};
     const m=mid(K),a=Math.atan2(m.z,m.x)+(n%4===0?0.9:-0.7);return n%4===0?{k:'rim',a:a+Math.PI*0.86,to:()=>{const q=mid(K);return {...q,y:1}},fov:24,s:6}:{k:'rim',a,to:()=>{const q=mid(K);return {...q,y:1}},fov:44,s:5.5};
   }
@@ -51,7 +51,7 @@ export function createGado({P,W,materials=null,quality='high'}){
     const s=shot,to=s.to();let x,y,z;
     if(s.k==='rim'){const r=R_OUT-3;x=Math.cos(s.a)*r;z=Math.sin(s.a)*r;y=TOP+4.5}
     else if(s.k==='low'){[x,z]=clear(Math.cos(s.a)*s.r,Math.sin(s.a)*s.r);y=s.h}
-    else{const o=s.of(),a=(o.a||0)+s.side*(0.9+0.12*Math.sin(t*0.3));[x,z]=clear(o.x+Math.cos(a)*s.d,o.z+Math.sin(a)*s.d);y=(floorAt(x,z)??0)+s.h}
+    else{const o=s.of(),a=(o.a||0)+s.side*(0.9+0.12*Math.sin(t*0.3));[x,z]=clear(o.x+Math.cos(a)*s.d,o.z+Math.sin(a)*s.d);y=(A.floor?A.floor(x,z):floorAt(x,z)??0)+s.h}
     const [wx,wz]=A.at(x,z),[ux,uz]=A.at(to.x,to.z),k=cut?1:Math.min(1,dt*(s.k==='by'?2.2:3));eye.set(lerp(eye.x,wx,k),lerp(eye.y,A.y+y,k),lerp(eye.z,wz,k));at.set(lerp(at.x,ux,cut?1:Math.min(1,dt*5)),A.y+to.y,lerp(at.z,uz,cut?1:Math.min(1,dt*5)));
     cam.position.copy(eye);cam.lookAt(at);if(cam.fov!==s.fov){cam.fov=s.fov;cam.updateProjectionMatrix()}
   }
