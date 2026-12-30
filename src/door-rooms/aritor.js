@@ -52,6 +52,12 @@ export default {
       else if(d.op==='state'){if(!boss||d.n!==g?.n)return;room.shared={...room.shared,games:{...d,ev:[]}}}
       else if(!['sign','guard','swing','hit'].includes(d.op))return;
     }
+    // the morning at the Tega School (src/aritor/arena/school.js): the leader says how far the duel has come, the rest how they helped
+    else if(m.kind==='tega'){
+      if(!d||!Number.isInteger(d.n)||d.n<0||d.n>1e7||!Number.isInteger(d.b)||d.b<0||d.b>20||JSON.stringify(d).length>600)return;const boss=!io.leader||io.leader(room)===id;
+      if(d.op==='duel'){if(!boss||!Number.isFinite(d.t)||!Array.isArray(d.h)||d.h.length>12)return;room.shared={step:now,...room.shared,tega:d}}
+      else if(d.op!=='help'||!['warn','rope','pull','behind'].includes(d.k))return;
+    }
     // the metal dragon (src/aritor/dragon-ride.js): one rider at a time, and the first to ask has it
     else if(m.kind==='dragon'){
       const q=room.shared?.dragon||{by:null,at:null},taken=q.by!==null&&q.by!==id&&room.members.has(q.by);
@@ -90,9 +96,11 @@ export default {
     for(const to of room.members.keys())if(to!==id)io.publish('input',{i:m.i,id,kind:m.kind,data:d,all:true},to);
   },
   mobs:['aritor-tidewalker','aritor-padayipm','aritor-basodor','aritor-bruskav','aritor-jecooth','aritor-horse',
-    'aritor-skotter','aritor-goat','aritor-dog','aritor-cat','aritor-pig','aritor-donkey','aritor-deer','aritor-rabbit','aritor-dragon','aritor-flomgogem','aritor-treeosk','aritor-vinebug'],
+    'aritor-skotter','aritor-goat','aritor-dog','aritor-cat','aritor-pig','aritor-donkey','aritor-deer','aritor-rabbit','aritor-dragon','aritor-flomgogem','aritor-treeosk','aritor-vinebug','aritor-skizat'],
   achievements:[{id:'aritorRing',title:"Gado's Thoroughfare",desc:'Walk the whole ring road around Aritor in one visit'},
     {id:'aritorTideWalk',title:"The tide that shouldn't grow",desc:'Hear a scholar out at the edge of the lake'},
-    {id:'aritorKirodon',title:'Black ring',desc:'Fight in a Kirodon'},{id:'aritorStanding',title:'One of forty-eight',desc:'Be on your feet when the last horn of a Kirodon sounds'}],
+    {id:'aritorKirodon',title:'Black ring',desc:'Fight in a Kirodon'},{id:'aritorStanding',title:'One of forty-eight',desc:'Be on your feet when the last horn of a Kirodon sounds'},
+    {id:'aritorTega',title:'The black cloth',desc:'Sign on with the Tega School'},{id:'aritorLesson',title:'Swinging begins with standing',desc:'Take a sword lesson at dawn'},
+    {id:'aritorKeda',title:'A poor excuse for a warrior',desc:'Be in the courtyard when Teg trains the new boy'},{id:'aritorSpar',title:'Wood only',desc:'Win a bout in the sparring ring'},{id:'aritorYard',title:'First in the yard',desc:'Beat everybody there is to beat at the Tega School'}],
   build:c=>aritorRoom({group:c.group,scene:c.scene,cam:c.cam,renderer:c.renderer,o:c.o,A:c.A,finish:c.finish,onClear:c.onClear}),
 };

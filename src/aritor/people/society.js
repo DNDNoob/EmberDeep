@@ -53,7 +53,7 @@ const STAGED=/^(tide-.*|bard|job:teller)$/;
 
 export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say=()=>{},snd=()=>{},purse=()=>0,takeGems=()=>false,giveGems=()=>{},
   name=()=>'',face=()=>null,put=()=>{},adopt=null,onHeard=()=>{},speech=null,faces=null,saveFaces=()=>{},posters=null,now=()=>Date.now(),exchange=null,onVoice=null,self=null,word=null,
-  speakRow,listen,unlisten}){
+  speakRow,listen,unlisten,more=null}){
   if(saved?.book)keepNames(book,saved.book,saved.gossip?.met);
   const people=book.people,person=id=>({...people[id],id});
   const crawler=()=>self?.name||name()||'the Delver';
@@ -212,12 +212,15 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     if(!mute()&&(word?.ask(id)||web.nextFor(id)))out.push({key:'news',label:'Heard any news?'});
     if(m?.detail&&!visit.told.has(id))out.push({key:'about',label:'Tell me about yourself'});
     if(web.hasTie(id))out.push({key:'who',label:'Who do you know around here?'});
+    for(const q of more?.topics(id)||[])out.unshift({key:'+'+q.key,label:q.label});
     return out;
   }
   function topic(key){
     const id=list.id,p=person(id),m=visit.met.get(id);
     if(shut()){refuse(id);return}
     chat.cancel();list.you('');
+    // what a place adds of its own (arena/school.js): {line} said and the list stays, or null when it has gone on to something else
+    if(key[0]==='+'){const r=more?.pick(id,key.slice(1));if(!r)list.close();else if(r.line){chat.noted(id,r.line);quote(id,r.line,undefined,r.note||'')}persist();return}
     if(key==='about'){visit.told.add(id);tellOf(id,m.detail)}
     else if(key==='news'){
       // the day's stories first, one a time, until they have none left

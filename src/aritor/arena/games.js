@@ -6,7 +6,7 @@
 //   me: {x,y,z,yaw,fx,fz,press,guard,fly}. Everybody runs it from the same news (kind 'games'); the leader's fight is the one that counts, and the
 //   others tell it of their blows (door-rooms/aritor.js passes on what each may say)
 import {createKirodon,FILE_IN,CEREMONY,SALUTE,LEFT,TOTAL} from './kirodon.js';
-import {SAVE_KEY,WHEN,isGameDay,nextGame,ARMS,RACK,PEOPLE,LINES,NOBLE_SEATS,HEALING,settle} from './script.js';
+import {SAVE_KEY,CUT,WHEN,isGameDay,nextGame,ARMS,RACK,PEOPLE,LINES,NOBLE_SEATS,HEALING,settle} from './script.js';
 import {MOUTHS,HILLS,SAND,TEGA,GATES,floorAt,standAt} from './shape.js';
 import {CELL} from '../civic/arenacells.js';
 import {coinWords} from '../trade/coins.js';
@@ -21,7 +21,7 @@ const TELL=0.25,STEP=1/20,NEARBY=170,REACH=2.1,BEARERS=5;
 const END=n=>PERSON_ACTS[n].span*(PERSON_ACTS[n].n-1)/PERSON_ACTS[n].n;
 
 export function createGames({P,life,things=null,seated=null,say=()=>{},voice=null,snd=()=>{},send=()=>{},load=()=>null,save=()=>{},purse=()=>null,achieve=()=>{},news=()=>{},
-  peers=()=>[],id:mine=()=>'me',lead=()=>true,strength=()=>({hp:110,dmg:26,soak:0.85,arm:null}),put=()=>{},jump=()=>{},hurt=()=>{},gore=()=>false,rumble=()=>{},watching:spectator=false,rng=Math.random}){
+  peers=()=>[],id:mine=()=>'me',lead=()=>true,strength=()=>({hp:110,dmg:26,soak:0.85,arm:null}),put=()=>{},jump=()=>{},hurt=()=>{},gore=()=>false,terms=()=>({cut:CUT,healer:0}),rumble=()=>{},watching:spectator=false,rng=Math.random}){
   const A=P.arena,H=P.civic?.find(b=>b.id==='arenacells'),kept=load(SAVE_KEY),rec=kept&&typeof kept==='object'&&kept.v===1?{...kept}:{v:1,fights:0,stood:0,best:0,debt:0};
   const keep=()=>{if(!spectator)save(SAVE_KEY,rec)};
   let run=null,done=-1,gone=false,me={x:0,y:0,z:0,fx:0,fz:-1},sky=null,day=0,f=0,label='',aimed=false,used=false,clock=0,watching=false,fade=0,early=null,signed=-1,arm=null,cheer=0,roll=false,said=0,speaking=0,said_='',clash=0,answer=null,quiet=0,again=3,greeted=-1;
@@ -122,10 +122,10 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     const o=me_.out;if(!o)return;o.t+=dt;
     if(o.t<0)return;fade=o.moved?Math.max(0,1-(o.t-1.7)/1.4):clamp(o.t/1.2,0,1);
     if(o.t>=1.5&&!o.moved){o.moved=true;if(!H){me_.out=null;return}
-      const pts=o.points=run?.K.points[mine()]||0,stood=o.k==='stood',s=settle(pts,stood),m=purse();
+      const pts=o.points=run?.K.points[mine()]||0,stood=o.k==='stood',T=terms(),s=settle(pts,stood,T.cut),bill=Math.round(HEALING*(1-T.healer)),m=purse();
       const at=stood?inHall(1.0,18.2,-2.0):inHall(-11.7,15.1,0.4);put(at.x,at.z,-at.yaw,at.y);
       const say_=[];if(s.yours){m?.earn(s.yours)}
-      if(!stood){if(m?.pay(HEALING))say_.push('Fayodan has paid the sercie '+coinWords(HEALING)+' out of your purse.');else{rec.debt=(rec.debt||0)+HEALING;say_.push('The sercie asks '+coinWords(HEALING)+'. Fayodan has written it down against you.')}}
+      if(!stood){if(!bill)say_.push('Fayodan has paid the sercie, and says so.');else if(m?.pay(bill))say_.push('Fayodan has paid the sercie '+coinWords(bill)+' out of your purse.');else{rec.debt=(rec.debt||0)+bill;say_.push('The sercie asks '+coinWords(bill)+'. Fayodan has written it down against you.')}}
       else if(rec.debt){if(m?.pay(rec.debt)){say_.push('He keeps '+coinWords(rec.debt)+' for the healer from last time.');rec.debt=0}}
       keep();o.bill=(stood?'':'You wake in the sick bay under the seats. ')+(pts?pts+(pts===1?' point: ':' points: ')+coinWords(s.all)+', and Tega keeps '+coinWords(s.keeps)+'. ':stood?'No points, but you stood: '+coinWords(s.yours)+'. ':'')+say_.join(' ')}
     if(o.moved&&!o.told&&o.t>2.4){o.told=true;say(o.bill.trim(),7);const g=folk.get(o.k==='stood'?'fayodan':'sercie');later(null,7.5,()=>{const k=o.k==='stood'?'fayodan':'sercie';if(g?.on&&Math.hypot(g.x-me.x,g.z-me.z)<8)talk(PEOPLE[k].name,k==='fayodan'?LINES.won[0]:LINES.cells.sercie[0])})}
@@ -283,7 +283,9 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   const sitters=[];
   function sit(share){
     if(!seated)return;const L=share>0?seated.near:[];
-    for(const s of sitters)s.keep=false;for(const q of L){let s=sitters.find(s=>s.q===q);if(!s){s={q,g:guest({look:sitLook(q),x:q.x,y:q.y,z:q.z,yaw:q.yaw})};sitters.push(s)}s.keep=true;const g=s.g,up=cheer>q.k*0.9+0.1;Object.assign(g,{on:true,y:q.y+0.02,act:up?(q.i%3?'cheer':'clap'):'sit',at:undefined})}
+    for(const s of sitters)s.keep=false;for(const q of L){let s=sitters.find(s=>s.q===q);if(!s){s={q,g:guest({look:sitLook(q),x:q.x,y:q.y,z:q.z,yaw:q.yaw})};sitters.push(s)}s.keep=true;const g=s.g,up=cheer>q.k*0.9+0.1;
+      // (who gets up steps off the edge they sat on: their feet are on their own tread, not in the step behind)
+      Object.assign(g,{on:true,x:q.x-(up?Math.sin(q.yaw)*0.30:0),z:q.z-(up?Math.cos(q.yaw)*0.30:0),y:q.y+0.02,act:up?(q.i%3?'cheer':'clap'):'sit',at:undefined})}
     for(let i=sitters.length-1;i>=0;i--)if(!sitters[i].keep){life?.guests?.delete(sitters[i].g);sitters.splice(i,1)}
   }
   const seatLooks=new Map();function sitLook(q){let L=seatLooks.get(q.i);if(!L){L=aritorLook(7000+q.i,{role:q.noble?'noble':'town'});seatLooks.set(q.i,L);if(seatLooks.size>200)seatLooks.delete(seatLooks.keys().next().value)}return L}

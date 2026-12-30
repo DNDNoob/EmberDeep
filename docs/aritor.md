@@ -558,6 +558,17 @@ The arena is walked into, and on game days a Kirodon is fought in it: a hundred 
 - A party: kind `games` in `door-rooms/aritor.js`. Only the leader may start it and say how it stands; the others send that they have put their name down, their guard and their blows. The leader's client finds everybody's place from their poses.
 - `node tools/aritor_kirodon_test.mjs` walks the building, runs the fights, and plays a whole day alone, watching, and as two.
 
+## The Tega School (`src/aritor/arena/school.js`)
+The home of the Tega fighters, a walled yard off the great road (`civic/tegaschool.js` is the building: office, barracks with fourteen cells, mess, kitchen, armory, skizat stable, sauna, seven poles, the sparring ring, a well and Barna's corner). Everything is in the building's own frame.
+- `school-script.js` (pure): who lives there (`NAMED`, looks and voices as in `script.js`), where each is at each part of the day (`PARTS`, `placeFor`), their sheets for open talk (`SHEETS`), the ladder (`LADDER`, `foeOf`), what a place on it is worth (`TERMS`), every line. `join` puts them in the city's book, so gossip, talk and the journal treat them as anybody; Ezonai only once a first Kirodon has been seen.
+- `school.js`: the controller. Its people are guests of the crowd with a `person`, walk between their places over a grid of the yard's own solids (`way`), and are gone on the morning of a game. `topics`/`pick` add to the talk list (`more` of `createSociety`). Save key `ariTega`.
+- **The lesson** (once a day, dawn until the late morning, in the corner by the skideram tree): stand, guard, strike, both. The first three each add a little to one's blows in a Kirodon.
+- **The duel** (`duel.js`, pure): the first morning after the story Kirodon that is not a game day, after the lesson or once somebody is about later in the morning. `BEATS` is the whole fight as walks, holds and moves with times, so a place in it is (beat, seconds, what has been helped) and any client can stand anywhere in it. `ask` is what a crawler could do just now: call a warning, throw the rope (only from beside it), haul on it or call when, or step into the last blow. It ends the same way whatever they do. Afterwards Ezonai lies in his cell till the meal, and Fayodan reads the letter at the table.
+- **The ring** (`bout.js`): the desert market's turn-based rules with a copy of the crawler's sheet, on the talk list. One bout a day with each. It costs and pays nothing but a place on the ladder, which lowers the school's cut and pays the healer (`games.js` `terms`).
+- `yard.js` draws the rope, the swords on the ground and the well's jets. `aritor-skizat` is the animal (`src/assets/aritor-skizat.js`); the stable is a haunt whose beasts never leave their pens (`fauna/places.js` `stall`).
+- A party: kind `tega` in `door-rooms/aritor.js`. The leader runs the duel and tells the rest where it is twice a second; the others send how they helped. Lessons, bouts and places are each crawler's own.
+- `node tools/aritor_tega_test.mjs` plays a day at the school from the lesson to the top of the ladder, and the duel as two.
+
 ## The places of the side quests (`quest-places.js`)
 
 There for everybody at any time; a job only changes a state. `P.quest = questPlaces(P)` (also `C.quest`) is the one table, pure, in world

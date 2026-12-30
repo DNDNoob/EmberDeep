@@ -146,7 +146,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   // Sercie Tower, its crag and its bridge, each drawn as finely as one is near to it
   for(const p of places('sercie'))for(const [section,z,r,near] of [['rock',0,60,170],['bridge',-92,70,170],['halls',8,36,190],['tower',2,40,230]]){const [x,wz]=toWorld(p,0,z);
     family([p],1,function*(p,lod){const g=yield*LANDMARKS.sercie.steps({...p,lod,section});return yield*place(g,p)},{keep1:true,early:true,x,z:wz,r,...great,d0:Math.min(near,great.d0??near)})}
-  for(const id of ['tega','oboras','gate','quad'])family(places(id),400,landmark,{d0:id==='gate'?140:220,d1:900,...(id==='gate'?{shadow:false,cast:true}:{})});
+  for(const id of ['oboras','gate','quad'])family(places(id),400,landmark,{d0:id==='gate'?140:220,d1:900,...(id==='gate'?{shadow:false,cast:true}:{})});
   family(places('college'),60,landmark,{d0:120,d1:1100,wide:true});   // (each hall for itself: the seat of a carriage passing by has them all in view)
   family(places('school'),300,landmark,{d0:200,d1:800});
   family(places('belltower'),500,landmark,{d0:200,d1:900});
@@ -155,9 +155,9 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   family([...places('wall'),...places('walltower')],200,landmark,{d0:120,d1:800,shadow:false,cast:true});
   // the civic buildings (civic/): their outsides
   const outside=function*(b,lod){const k=new Kit();yield*civicExterior(k,b,lod);const g=yield*k.buildSteps();return yield*place(g,b)};
-  family((P.civic||[]).filter(b=>!b.def.at&&!b.def.yard),1,outside,{d0:150,d1:800,wide:true});
+  family((P.civic||[]).filter(b=>(!b.def.at||b.def.own)&&!b.def.yard),1,outside,{d0:150,d1:800,wide:true});
   // (a yard full of small things: its middle level casts for it)
-  family((P.civic||[]).filter(b=>!b.def.at&&b.def.yard),1,outside,{d0:150,d1:800,shadow:false,cast:true});
+  family((P.civic||[]).filter(b=>(!b.def.at||b.def.own)&&b.def.yard),1,outside,{d0:150,d1:800,shadow:false,cast:true});
   // ---- the barns, stables and gate piers out in the country (country/sites.js) ----
   family(places('setil'),120,function*(p,lod){return world(WORKS[p.form]({seed:p.seed%7,lod,w:p.w,d:p.d,h:p.h}),p)},{d0:70,d1:520,shadow:false,cast:true});
   // the walls, gates, arcades and pergolas of the courtyard houses (courts.js)

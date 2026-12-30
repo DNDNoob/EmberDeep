@@ -6,7 +6,7 @@
 import {mulberry32} from '../lib/rng.js';
 
 export const SIGN=16;
-const SIZE=2048,TALL=2576;
+const SIZE=2048,TALL=2656;
 // name, picture, the quarters it belongs in
 export const TAVERNS=[
   ['The Fifth Horn','horn','arena'],['The Skotter and Spear','spear','arena'],['The Dented Shield','shield','arena'],
@@ -38,6 +38,8 @@ export const PLACE_SIGNS={
   'c.palace':['Palace Steps','plate'],'c.tower':['Tower Avenue','plate'],'c.south':['South Reach','plate'],'c.east':['East Avenue','plate'],'c.hill':['Arena Hill','plate'],
   'c.arena':['Arena Gate','plate'],'c.college':['College Gate','plate'],'c.market':['Market Gate','plate'],'c.middle':['Middle Avenue','plate'],'c.harbor':['Harbor Road','plate'],'c.noble':['Noble Gate','plate'],
   restroom:['Public Restroom','carved'],
+  // the other fighting schools (arena/)
+  'k.kalon':['Kalon School','carved'],'k.tomah':['Tomah School','carved'],'k.fraya':['Fraya School','carved'],
 };
 
 // ---- where each lies: taverns (with a square picture at the left), shops, then places ----

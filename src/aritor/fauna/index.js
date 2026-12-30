@@ -19,6 +19,7 @@ const DRAW={
   dog:{make:[{seed:1}],cap:16,hi:3,near:12,reach:95,cast:1,hair:true},cat:{make:[{seed:1}],cap:14,hi:3,near:8,reach:60,cast:1,hair:false},
   pig:{make:[{seed:1}],cap:40,hi:6,near:13,reach:150,cast:1,hair:true},donkey:{make:[{seed:1}],cap:20,hi:4,near:18,reach:220,cast:2,hair:true},
   deer:{make:[{seed:1},{seed:1,antlers:true}],cap:30,hi:4,near:22,reach:240,cast:2,hair:true},rabbit:{make:[{seed:1}],cap:40,hi:6,near:7,reach:80,cast:1,hair:true},
+  skizat:{make:[{seed:1},{seed:1,bull:true}],cap:14,hi:3,near:20,reach:150,cast:2,hair:false},
   dragon:{make:[{seed:1}],cap:16,hi:4,near:22,reach:420,cast:1,hair:false},
   flomgogem:{make:[{seed:1}],cap:6,hi:2,near:16,reach:75,cast:1,hair:false},treeosk:{make:[{seed:1}],cap:4,hi:2,near:16,reach:110,cast:1,hair:true},
   vinebug:{make:[{seed:1}],cap:48,hi:16,near:6,reach:32,cast:0,hair:false},

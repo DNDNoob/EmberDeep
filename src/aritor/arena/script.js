@@ -33,7 +33,7 @@ export function strengthOf(saved){
 /* ---------- money (setil: 8 to the duoa, 64 to the gado) ---------- */
 // what is put up for each point, a little for having stood to the end, what the school keeps of it, and what the sercie asks for a night's healing
 export const PRIZE={point:14,stood:64},CUT=0.4,HEALING=56;
-export function settle(points,stood){const all=points*PRIZE.point+(stood?PRIZE.stood:0),keeps=Math.round(all*CUT);return {all,keeps,yours:all-keeps}}
+export function settle(points,stood,cut=CUT){const all=points*PRIZE.point+(stood?PRIZE.stood:0),keeps=Math.round(all*cut);return {all,keeps,yours:all-keeps}}
 
 /* ---------- who they are ---------- */
 const lin=h=>[16,8,0].map(s=>{const c=((h>>s)&255)/255;return c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4});

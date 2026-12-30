@@ -304,6 +304,7 @@ export function signsAndCurios({P,props,prop,post,heightAt,taken,lots,LOT,KIND_N
   if(lib)for(const q of [-1,1])sign('library','stele',...front(lib,lib.d/2+21,q*54));
   if(bar)for(const q of [-1,1])sign('barbitseum','stele',...front(bar,bar.r+7,q*14),{reach:40});
   if(tega)sign('tega','stele',...front(tega,tega.d/2+5,9));
+  for(const s of P.places)if(s.id==='school')sign('k.'+s.key,'stele',...front(s,s.d/2+5,9));
   if(gate)sign('westgate','stele',toW(gate,11,gate.d/2+5),toW(gate,11,gate.d/2+30),{reach:40});
   if(sq)for(const q of [-1,1])sign('square','stele',toW(sq,q*13,-sq.d/2+2.5),toW(sq,q*13,-sq.d));
   for(const m of P.markets){const k=m.trade==='fish'?'fishmarket':'m.'+(m.trade);for(const q of [-1,1])sign(k,'post',toW(m,q*m.w*0.22,q*(m.d/2-1.6)),toW(m,q*m.w*0.22,q*m.d),{reach:14})}

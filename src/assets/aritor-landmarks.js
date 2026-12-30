@@ -334,7 +334,7 @@ function school_(k,L,rnd,{w,d,wall,roof,banners,mirror,fine}){
 const schoolSteps=(fixed)=>function*(o={}){
   const [k,L,rnd]=start(o),s=o.seed??1,v=fixed?null:((Math.floor(s)%3)+3)%3;
   school_(k,L,rnd,{w:o.w||60,d:o.d||40,mirror:fixed||v===1?1:-1,fine:true,
-    wall:fixed?COL.plaster:[[0.56,0.40,0.26],[0.66,0.60,0.50],[0.46,0.30,0.20]][v],roof:fixed?COL.tile:[COL.tile2,COL.lead,COL.tile][v],banners:fixed?COL.red:[COL.green,COL.purple,COL.black][v]});
+    wall:fixed?COL.plaster:[[0.56,0.40,0.26],[0.66,0.60,0.50],[0.46,0.30,0.20]][v],roof:fixed?COL.tile:[COL.tile2,COL.lead,COL.tile][v],banners:fixed?COL.red:[COL.red,COL.purple,[0.52,0.42,0.24]][v]});
   return yield* k.buildSteps();
 };
 export const tega=maker(schoolSteps(true)),school=maker(schoolSteps(false));
