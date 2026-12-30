@@ -46,8 +46,9 @@ for(const s of shops){
 }
 // (as they were before there were dressing rooms: no lot, seed, sign or keeper moved, and no other trade's rooms changed)
 const num=(k,v)=>typeof v==='number'?Math.round(v*1e4)/1e4:v,H=v=>hashStr(JSON.stringify(v,num));
-assert.equal(H(P.stores.map(({lot,...s})=>s)),542832436,'the store records');
-assert.equal(H(P.stores.filter(s=>s.trade!=='cloth').map(s=>{const {s:_,...p}=storePlan(s);return p})),1776786388,'the floor plans of every other trade');
+const city=P.stores.filter(s=>!s.village);   // (the village's own came later, after all of these)
+assert.equal(H(city.map(({lot,...s})=>s)),542832436,'the store records');
+assert.equal(H(city.filter(s=>s.trade!=='cloth').map(s=>{const {s:_,...p}=storePlan(s);return p})),1776786388,'the floor plans of every other trade');
 assert.equal(H(shops.map(s=>{const p=storePlan(s);return [p.rooms.map(({use,...r})=>r),p.doors,p.windows,p.blind,p.doorX,p.zc,p.cx]})),1468370747,'the walls and doors of the clothiers');
 console.log(`  ${shops.length} clothiers, ${inRoom} with a dressing room of its own; other shops as they were`);
 

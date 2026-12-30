@@ -27,6 +27,7 @@ const TRADE={
   smith:{paint:[0.045,0.04,0.04],awn:null},lanterns:{paint:[0.28,0.05,0.03],awn:null,arch:1},apothecary:{paint:[0.05,0.20,0.14],awn:GREEN,arch:1},
   wine:{paint:[0.20,0.025,0.08],awn:[0.28,0.03,0.10],arch:1},jewels:{paint:[0.04,0.07,0.26],awn:BLUE,arch:1},armor:{paint:[0.14,0.15,0.17],awn:null},
   rope:{paint:[0.25,0.17,0.07],awn:[0.50,0.40,0.22]},secondhand:{paint:[0.18,0.14,0.09],awn:[0.20,0.26,0.20]},flowers:{paint:[0.14,0.26,0.08],awn:[0.60,0.22,0.30]},
+  general:{paint:[0.08,0.13,0.07],awn:[0.34,0.30,0.12]},
   barber:{paint:[0.035,0.14,0.17],awn:[0.42,0.04,0.035],arch:1},
   tavern:{paint:[0.16,0.07,0.03],awn:null},
 };
@@ -76,6 +77,7 @@ export function ware(B,trade,R,x,y,z,s=1){
     case 'barber':shelfThing(B,R,x,y,z,s*1.15);break;
     case 'flowers':{B.paint(CLAY).turned(x,y,z,[[0.06*s,0],[0.1*s,0.16*s],[0.085*s,0.16*s]],5);B.m(MAT.LEAVES,[0.06,0.16,0.03]).ball(x,y+0.23*s,z,0.11*s,0.09*s,0.11*s,5,3);
       const c=pick([[0.65,0.03,0.05],[0.75,0.30,0.40],[0.80,0.55,0.05],[0.70,0.68,0.60],[0.35,0.08,0.5]]);B.paint(c);for(let i=0;i<4;i++)B.ball(x+ra(-0.11,0.11)*s,y+ra(0.27,0.38)*s,z+ra(-0.09,0.09)*s,0.042*s,0.035*s,0.042*s,4,3);break}
+    case 'general':ware(B,['potter','lanterns','smith','rope','cloth','apothecary'][R()*6|0],R,x,y,z,s*ra(0.8,1.1));break;
     default:   // secondhand: a bit of everything
       ware(B,['potter','books','lanterns','smith','armor','cloth'][R()*6|0],R,x,y,z,s*ra(0.7,1.1));
   }
@@ -105,6 +107,9 @@ export function tradeSign(k,trade,s=1,B=brush(k,{seed:0.3,x:0,z:0},false)){
     case 'rope':B.cloth([0.62,0.45,0.18]);for(const r of [0.38,0.27,0.16])B.ring(0,0,Z,r*s,0.055*s,20);B.rod([[0.38*s,0,Z],[0.42*s,-0.25*s,Z],[0.28*s,-0.45*s,Z]],0.055*s,5);break;
     case 'secondhand':B.wood([0.62,0.40,0.16],0.9);for(const x of [-0.22,0.18])B.box(x*s,-0.42*s,-0.07*s,(x+0.055)*s,x<0?0.44*s:-0.03*s,0);B.box(-0.22*s,-0.08*s,-0.09*s,0.3*s,0,0.01);for(const y of [0.16,0.34])B.box(-0.18*s,y*s,-0.06*s,-0.02*s,(y+0.07)*s,-0.01);B.paint([0.1,0.35,0.45]).turned(0.12*s,0,Z,[[0.08*s,0],[0.14*s,0.14*s],[0.06*s,0.26*s],[0.08*s,0.3*s]],9);break;
     case 'barber':combAndShears(B,s);break;
+    // a sack tied at the neck, with a jar and a lantern before it
+    case 'general':B.cloth([0.66,0.52,0.30]).ball(-0.08*s,-0.12*s,Z,0.29*s,0.31*s,0.08*s,12,7);B.ball(-0.08*s,0.25*s,Z,0.13*s,0.09*s,0.06*s,9,5);B.cloth([0.34,0.20,0.08]).ring(-0.08*s,0.17*s,Z-0.02*s,0.09*s,0.03*s,10,true);
+      B.gold().box(0.17*s,-0.42*s,-0.1*s,0.41*s,-0.37*s,-0.02*s);B.glow([1,0.3,0.1]).box(0.2*s,-0.37*s,-0.09*s,0.38*s,-0.1*s,-0.03*s);B.gold();tri([0.15*s,-0.1*s,Z-0.05*s],[0.43*s,-0.1*s,Z-0.05*s],[0.29*s,0.04*s,Z-0.03*s]);break;
     case 'flowers':B.paint([0.85,0.20,0.34]);for(let i=0;i<6;i++){const a=i/6*TAU;B.ball(Math.cos(a)*0.22*s,0.08*s+Math.sin(a)*0.22*s,Z,0.15*s,0.15*s,0.05*s)}B.paint([0.9,0.62,0.05]).ball(0,0.08*s,Z-0.05*s,0.12*s);B.paint([0.10,0.40,0.08]).rod([[0,-0.2*s,Z],[0.04*s,-0.48*s,Z]],0.04*s);tri([0.02*s,-0.38*s,Z],[0.3*s,-0.3*s,Z],[0.18*s,-0.44*s,Z]);break;
     default:B.wood([0.55,0.32,0.11],0.95).cyl(-0.05*s,-0.36*s,Z,0.24*s,0.27*s,0.6*s,11);B.iron();for(const y of [-0.26,0.12])B.cyl(-0.05*s,y*s,Z,0.268*s,0.272*s,0.05*s,11,false);B.wood([0.55,0.32,0.11]).ring(0.27*s,-0.06*s,Z,0.15*s,0.042*s,12);B.paint([0.85,0.80,0.68]);for(const [x,y,r] of [[-0.2,0.27,0.11],[-0.03,0.31,0.13],[0.13,0.26,0.1]])B.ball(x*s,y*s,Z,r*s,r*s*0.8,r*s);
   }
@@ -114,7 +119,7 @@ export function tradeSign(k,trade,s=1,B=brush(k,{seed:0.3,x:0,z:0},false)){
 export function storeGround(k,store){
   const P=storePlan(store),{hw,hd,ix,iz,H,doorX,doorW,windows,sill,head,tav}=P,s=store,trade=tav?'tavern':s.trade,look=TRADE[trade]||TRADE.tavern;
   const R=mulberry32(((s.seed*4294967296)>>>0)^0x9107),pick=A=>A[R()*A.length|0],ra=(a,b)=>a+(b-a)*R();
-  const lot=lotLook(s.style,s.seed,s.district),f=s.floorY-s.y,top=storeTop(s)-s.y,base=-0.8;
+  const lot=lotLook(s.style,s.seed,s.look??s.district),f=s.floorY-s.y,top=storeTop(s)-s.y,base=Math.min(-0.8,(s.foot??s.y)-s.y);   // (look: the quarter a house in the village takes its colors from)
   const out=brush(k,s,false),inn=brush(k,s,true);
   const wallC=lot.wall.color,plaster=()=>k.mat(lot.wall.id,{color:wallC,seed:s.seed}),stone=(q=1)=>k.mat(s.style===2?MAT.MARBLE:MAT.STONE,{color:(s.style===2?PALETTE.marble[2]:TRIM).map(v=>v*q),seed:s.seed});
   k.win(null);k.push({x:s.x,y:s.y,z:s.z,yaw:s.yaw});
@@ -405,7 +410,7 @@ export function*storeFurniture(k,store){
     *rack(it,L){B.wood(WOODS[2]);for(const q of [-L/2,L/2])B.at(q,0,0,0.07,1.75,0.07).at(q,0,0,0.08,0.06,0.5);for(const y of [1.0,1.72])B.rod([[-L/2,y,0],[L/2,y,0]],0.028,5);
       if(trade==='cloth'){   // made clothes on hangers, seen edge on as they hang on a rail
         for(let x=-L/2+0.15,i=arr+1;x<L/2-0.1;x+=0.16,i++){hanger(B,x,1.7,0,true);garment(B,pick(CLOTHS),x,1.62,0,{len:i%3?ra(0.66,0.82):1.1,w:0.2,t:0.05,sideways:true});yield}return}
-      const what={cloth:'cloth',butcher:'ham',fish:'fish',apothecary:'herb',rope:'coil',lanterns:'lantern',baker:'basket',flowers:'herb',potter:'pot',smith:'pot'}[trade]||'basket';
+      const what={cloth:'cloth',butcher:'ham',fish:'fish',apothecary:'herb',rope:'coil',lanterns:'lantern',baker:'basket',flowers:'herb',potter:'pot',smith:'pot',general:'pot'}[trade]||'basket';
       for(let x=-L/2+0.18;x<L/2-0.1;x+=0.28)for(const y of [1.6,0.88]){if(what==='cloth'){B.cloth(pick(CLOTHS)).at(x,y-0.45,0,0.22,0.52,0.06)}else{if(what==='ham')B.paint(HAM).ball(x,y-0.22,0,0.09,0.18,0.07);else if(what==='fish')B.m(MAT.WIVER,[0.4,0.5,0.58]).ball(x,y-0.2,0,0.05,0.17,0.03);else if(what==='coil'){B.cloth([0.45,0.32,0.13]).ring(x,y-0.16,0,0.12,0.024,9)}else ware(B,stock,R,x,y-0.3,0,0.8);B.iron().rod([[x,y,0],[x,y-0.08,0]],0.005)}}},
     *island(it,L,D){bench(B,L,D,0.82,top);B.cloth(c2).at(0,0.82,0,L*0.45,0.008,D+0.02);
       // a stepped stand in the middle, goods round it, and more beneath
@@ -535,7 +540,7 @@ export function*storeFurniture(k,store){
     *dough(it,L,D){bench(B,L,D,0.82,WOODS[3]);B.paint(CREAM).at(-0.1,0.82,0,L*0.6,0.008,D-0.15);B.paint([0.72,0.58,0.34]).ball(-0.15,0.89,0,0.18,0.09,0.15,9,5);B.wood(WOODS[1]).rod([[0.1,0.86,-0.2],[0.45,0.86,-0.1]],0.035,6);for(let i=0;i<3;i++)ware(B,'baker',R,L/2-0.2,0.82,-0.22+i*0.22,0.8);ware(B,'butcher',R,-L/2+0.2,0.82,0.12,0.8);B.m(MAT.WIVER,PALE).at(-L/2+0.25,0.825,-0.2,0.25,0.008,0.035);bowl(B,0.25,0.82,0.18,[0.3,0.36,0.08]);for(let i=0;i<5;i++)B.paint([0.5,0.22,0.05]).ball(0.4+ra(-0.1,0.1),0.85,0.15+ra(-0.08,0.08),0.035,0.03,0.035,5,3);pot(B,-L/4,0.22,0,0.18);T('pan',L/4,0.22,0);T('ladle',0.02,0.82,0.28);T('waterjar',L/2+0.04,0,D/2-0.1,0.75);T('oillamp',-L/2+0.12,0.82,-0.28)},
     *highshelf(it,L){for(const [y,q] of [[1.5,0.95],[1.98,0.75]]){B.wood(top).box(-L/2,y,-0.13,L/2,y+0.04,0.13);for(const x of [-L/2+0.12,L/2-0.12])B.iron().rod([[x,y-0.22,0.12],[x,y,-0.06]],0.012);row(B,tav?(y<1.6?'wine':'potter'):stock,R,-L/2+0.04,L/2-0.04,y+0.04,0,0.3,q*0.85);yield}},
     // the trade's leavings on the floor, and a bucket
-    *litter(it,L,D){const C={baker:CREAM,butcher:STRAW,fish:PALE,cloth:c2,potter:[0.34,0.19,0.12],books:CREAM,barber:STRAW,smith:BLACK,lanterns:GOLD,apothecary:[0.10,0.15,0.035],wine:STRAW,jewels:BLACK,armor:PALE,rope:STRAW,secondhand:JUTE,flowers:LEAF,tavern:STRAW}[trade]||STRAW;
+    *litter(it,L,D){const C={baker:CREAM,butcher:STRAW,fish:PALE,cloth:c2,potter:[0.34,0.19,0.12],books:CREAM,barber:STRAW,smith:BLACK,lanterns:GOLD,apothecary:[0.10,0.15,0.035],wine:STRAW,jewels:BLACK,armor:PALE,rope:STRAW,secondhand:JUTE,general:STRAW,flowers:LEAF,tavern:STRAW}[trade]||STRAW;
       B.paint(C);for(let i=0;i<34;i++){const x=ra(-L/2,L/2),z=ra(-D/2,D/2),a=ra(0,3.2),l=ra(0.02,0.09),y=0.004+i*0.0001;k.tri([x-Math.cos(a)*l,y,z-Math.sin(a)*l],[x+Math.sin(a)*l*0.3,y,z-Math.cos(a)*l*0.3],[x+Math.cos(a)*l,y,z+Math.sin(a)*l])}},
     *outseat(){},
     // a low cupboard with what a household keeps on it
@@ -586,7 +591,7 @@ export function*storeFurniture(k,store){
   B.fine=false;
   // what hangs from the beams, by trade: over the shop floor, never at head height over the way
   const cy=H-0.19,main=rooms[0];
-  const HANG={apothecary:['herb',14],butcher:['ham',8],fish:['fish',10],tavern:['garlic',7],lanterns:['lantern',10],baker:['basket',6],potter:['pot',5],smith:['pot',4],rope:['coil',8],cloth:['cloth',4],flowers:['herb',9],secondhand:['lantern',5],books:['lantern',3],barber:['herb',4],wine:['garlic',3],jewels:['lantern',3],armor:['coil',2]}[trade];
+  const HANG={apothecary:['herb',14],butcher:['ham',8],fish:['fish',10],tavern:['garlic',7],lanterns:['lantern',10],baker:['basket',6],potter:['pot',5],smith:['pot',4],rope:['coil',8],cloth:['cloth',4],flowers:['herb',9],secondhand:['lantern',5],books:['lantern',3],barber:['herb',4],wine:['garlic',3],jewels:['lantern',3],armor:['coil',2],general:['coil',5]}[trade];
   if(HANG){const [what,n]=HANG;B.shade=0.8;const w=main.x1-main.x0;for(let i=0;i<n;i++){const x=main.x0+0.45+(w-0.9)*((i*0.618+R()*0.1)%1),z=main.z0+0.9+(main.z1-main.z0-2.2)*((i*0.414+0.2)%1);
     const low=what==='cloth'?2.15:Math.max(2.3,cy-ra(0.25,0.55));if(what==='cloth'&&Math.abs(x-doorX)<1)continue;hang(x,Math.min(low,cy-0.2),z,what)}yield}
   // a rug worn along the way from the door, and the mat
@@ -600,7 +605,7 @@ export function*storeFurniture(k,store){
 }
 // a shop without a room behind it shows one piece of its trade out in the shop
 const WORKSHOP={baker:['cooling',1.5,0.55],butcher:['coldrack',1.6,0.55],fish:['icetubs',1.6,0.75],cloth:['loom',1.5,0.9],potter:['drying',1.6,0.45],books:['press',1.1,0.9],smith:['weapons',1.6,0.4],
-  lanterns:['binding',1.5,0.8],apothecary:['still',1.6,0.75],wine:['caskrack',1.6,0.75],jewels:['strongbox',0.9,0.6],armor:['stands',1.6,0.6],rope:['coils',1.4,0.7],secondhand:['heap',1.6,0.9],flowers:['buckets',1.6,0.7]};
+  lanterns:['binding',1.5,0.8],apothecary:['still',1.6,0.75],wine:['caskrack',1.6,0.75],jewels:['strongbox',0.9,0.6],armor:['stands',1.6,0.6],rope:['coils',1.4,0.7],secondhand:['heap',1.6,0.9],general:['heap',1.6,0.9],flowers:['buckets',1.6,0.7]};
 
 /* ---------- the asset catalog ---------- */
 export function barberModel({piece='chair'}={}){

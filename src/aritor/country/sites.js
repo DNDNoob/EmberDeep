@@ -3,7 +3,7 @@
 // garden pieces, works (the larger buildings of assets/setil-buildings.js) and the solids and decks that go with them. Pure.
 //
 // Everything is laid in the site's own frame: x right, z back, the gate in the middle of the front at -z.
-//   add = {lots,props,solids,decks,places,garden,lanterns,lanes,yards,trees}   filled here
+//   add = {lots,stores:[{lot,kind,trade}],props,solids,decks,places,garden,lanterns,lanes,yards,trees}   filled here
 import {clamp,lerp,TAU} from '../../lib/math.js';
 import {chunkAt} from '../config.js';
 
@@ -103,6 +103,8 @@ export function layFarm({o,add,rand,heightAt}){
 /* ---------- the village: houses about a green and along the cove, jetties, nets, a few stalls ---------- */
 const overlap=(a,b,m=.6)=>{const dx=b.x-a.x,dz=b.z-a.z,k=Math.abs(Math.cos(a.yaw-b.yaw)),q=Math.abs(Math.sin(a.yaw-b.yaw)),ax=[Math.cos(a.yaw),-Math.sin(a.yaw)],az=[Math.sin(a.yaw),Math.cos(a.yaw)],bx=[Math.cos(b.yaw),-Math.sin(b.yaw)],bz=[Math.sin(b.yaw),Math.cos(b.yaw)];
   return !(Math.abs(dx*ax[0]+dz*ax[1])>=a.w/2+(b.w*k+b.d*q)/2+m||Math.abs(dx*az[0]+dz*az[1])>=a.d/2+(b.w*q+b.d*k)/2+m||Math.abs(dx*bx[0]+dz*bx[1])>=b.w/2+(a.w*k+a.d*q)/2+m||Math.abs(dx*bz[0]+dz*bz[1])>=b.d/2+(a.w*q+a.d*k)/2+m)};
+// from the green down to the water
+export const VILLAGE_SHOPS=['general','baker','fish','rope'];
 export function layVillage({o,add,rand,heightAt,shoreAt,offRoad}){
   const S=tools({o,add,rand,heightAt}),{ra}=S,G=o;G.r0=24;
   // the way along the water, a stone's throw from it, and one behind
@@ -113,7 +115,7 @@ export function layVillage({o,add,rand,heightAt,shoreAt,offRoad}){
   const streets=[{pts:front,hw:2.6},{pts:back,hw:2.1},{pts:[[15,-35],[4,-12],[0,10],[mid[0],mid[1]]],hw:2.6},{pts:[front[2],back[1]||back[0]],hw:1.6},{pts:[front.at(-3),back.at(-1)],hw:1.6}];
   for(const s of streets)add.lanes.push({id:'village',street:true,w:s.hw*2,kind:0,pts:s.pts.flatMap((p,i)=>{if(!i)return [S.at(...p)];const q=s.pts[i-1],n=Math.max(1,Math.round(Math.hypot(p[0]-q[0],p[1]-q[1])/9));return Array.from({length:n},(_,k)=>S.at(lerp(q[0],p[0],(k+1)/n),lerp(q[1],p[1],(k+1)/n)))})});
   const near=(x,z)=>{let b=1e9;for(const s of streets)for(let i=1;i<s.pts.length;i++){const [ax,az]=s.pts[i-1],[bx,bz]=s.pts[i],dx=bx-ax,dz=bz-az,t=clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1),0,1);b=Math.min(b,Math.hypot(x-ax-dx*t,z-az-dz*t)-s.hw)}return b};
-  const boxes=[],ok=b=>{if(boxes.some(q=>overlap(q,b))||Math.hypot(b.x,b.z)<G.r0+b.d/2)return false;const c=Math.cos(b.yaw),s=Math.sin(b.yaw);let lo=1e9,hi=-1e9;
+  let lane=[0,0];const first=add.lots.length,boxes=[],ok=b=>{if(boxes.some(q=>overlap(q,b))||Math.hypot(b.x,b.z)<G.r0+b.d/2)return false;const c=Math.cos(b.yaw),s=Math.sin(b.yaw);let lo=1e9,hi=-1e9;
     for(const [a,e] of [[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[-1,0],[1,0],[0,0],[-.5,0],[.5,0]]){const x=b.x+a*b.w/2*c+e*b.d/2*s,z=b.z-a*b.w/2*s+e*b.d/2*c;const h=S.ground(x,z);lo=Math.min(lo,h);hi=Math.max(hi,h);if(near(x,z)<.5||offRoad(...S.at(x,z))<.8||shoreAt(...S.at(x,z))<13)return false}return hi-lo<1.25};
   const house=(x,z,yaw,w,d,floors,style,district,flags)=>{const b={x,z,yaw,w,d};if(!ok(b))return false;boxes.push(b);S.lot(x,z,w,d,yaw,floors,style,district,flags);return true};
   // the tavern looks over the green, the headman's house across from it
@@ -125,7 +127,7 @@ export function layVillage({o,add,rand,heightAt,shoreAt,offRoad}){
         if(house(x,z,face(tz*side,-tx*side)+ra(-.05,.05),w,d,2,q[1],q[0])){done++;run+=w+(rand()<.3?ra(5,12):ra(1.4,3.4))}else run+=3}
       run-=L}}};
   // (the front's own side away from the water)
-  row(streets[0],[-1],15);row(streets[1],[1,-1],8);row(streets[2],[1,-1],2);
+  row(streets[0],[-1],15);row(streets[1],[1,-1],8);{const from=boxes.length;row(streets[2],[1,-1],2);lane=[from,boxes.length]}
   {const rd=[[20,-55],[52,-150],[70,-230]];streets.push({pts:rd,hw:3.4});row(streets.at(-1),[1,-1],4)}
   o.houses=boxes.length;
   /* the green: a well, a shrine, benches, three stalls, an old tree */
@@ -159,4 +161,15 @@ export function layVillage({o,add,rand,heightAt,shoreAt,offRoad}){
   for(let i=1;i<front.length;i+=3)S.lamp(front[i][0],front[i][1]+3.6,0);for(let i=0;i<4;i++){const a=(i+.5)*TAU/4;S.lamp(Math.cos(a)*21,Math.sin(a)*19,-a-Math.PI/2)}
   S.who('draw',6.6,4.6,5,3,'waterbearer');S.who('sweep',-20,3,-30,-2,'keeper');S.who('drink',-20,-6,-18,-8);S.who('drink',-18.6,-8.2,-20,-6);S.who('perform',-18,-10.6,-10,0,'bard');
   S.who('pray',-8.4,-10.6,-9,-13);S.who('watch',14,6,0,20);S.who('lean',22,-7,10,0);S.who('watch',mid[0]+3,mid[1]+4,mid[0],mid[1]+40,'townsman');S.who('load',30,mid[1]-1,34,mid[1],'porter');
+  /* the houses that are open to whoever comes by: the tavern on the green and, down the lane from the green to the water, a shop in each. They are
+     the houses that stood there anyway, chosen after all else, so that nothing about them moves (plan.js makes them stores like the city's) */
+  const lot=i=>add.lots[first+i],open=(i,kind,trade)=>add.stores.push({lot:lot(i),kind,trade});
+  if(o.tavern)open(boxes.findIndex(b=>b.x===-G.r0-10&&b.z===-4),'tavern','wine');
+  Array.from({length:lane[1]-lane[0]},(_,i)=>lane[0]+i).sort((a,b)=>Math.hypot(boxes[a].x,boxes[a].z)-Math.hypot(boxes[b].x,boxes[b].z)).slice(0,VILLAGE_SHOPS.length).forEach((i,n)=>{
+    // a shallow house is built out behind, where there is room, for a workroom at the back
+    const b=boxes[i],more=9-b.d;if(more>.4){const s=Math.sin(b.yaw),c=Math.cos(b.yaw),x=b.x+s*more/2,z=b.z+c*more/2,big={...b,x,z,d:9},L=lot(i),[wx,wz]=S.at(x,z),R=Math.hypot(b.w,9)/2+1.4;
+      const near=(px,pz)=>Math.hypot(px-wx,pz-wz)<R&&Math.abs((px-wx)*Math.cos(L[5])-(pz-wz)*Math.sin(L[5]))<b.w/2+1.4&&(px-wx)*Math.sin(L[5])+(pz-wz)*Math.cos(L[5])>0;
+      let free=!boxes.some((q,k)=>k!==i&&overlap(q,big));for(let k=0;k<add.trees.length;k+=6)if(near(add.trees[k],add.trees[k+2]))free=false;for(const q of add.solids)if(near(q.x,q.z))free=false;
+      if(free){Object.assign(b,big);L[0]=wx;L[1]=wz;L[4]=9;L[10]=chunkAt(wx,wz)}}
+    open(i,'shop',VILLAGE_SHOPS[n])});
 }

@@ -240,7 +240,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     // the way somewhere: a list within the list, and then the asking
     {const m=/^(way|hire)(?:([>:])(.*))?$/.exec(key);if(m){
       const [,to,sort,rest='']=m;
-      if(sort!==':'){const last=ask().last,L=ask().menu(rest).map(r=>({key:to+(r.key[0]==='>'?'':':')+r.key,label:r.label}));list.menu(!rest&&last&&!L.some(r=>r.key===to+':'+last.key)?[{key:to+':'+last.key,label:last.a[0].toUpperCase()+last.a.slice(1)+', again'},...L]:L);return}
+      if(sort!==':'){const last=ask().last,L=ask().menu(rest,here).map(r=>({key:to+(r.key[0]==='>'?'':':')+r.key,label:r.label}));list.menu(!rest&&last&&!L.some(r=>r.key===to+':'+last.key)?[{key:to+':'+last.key,label:last.a[0].toUpperCase()+last.a.slice(1)+', again'},...L]:L);return}
       const want=ask().want(rest);if(want){list.menu([]);list.you('');mine_(id,to==='hire'?'Take me to '+want.the+'.':'Where can I find '+want.a+'?');askWay(id,list.person,want,to==='hire')}return}}
     if(key!=='alms'&&key!=='enough')mine_(id,label);
     if(key==='deal'){strike();return}
@@ -290,7 +290,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
         if(!cost)r={...r,text:'All the way there? My legs would fall off! '+r.text};
       }
       // somebody grown who was asked to come along, or who sends one a long way
-      const more=lead&&!child?' I cannot walk you there. Give a street child a coin or two, they know every corner.':!child&&f?.way&&f.len>350&&f.len<1200&&rng()<0.35?' Or give a street child a coin or two to take you.':'';
+      const away=P.districtAt?.(here.x,here.z)==='village',more=away?'':lead&&!child?' I cannot walk you there. Give a street child a coin or two, they know every corner.':!child&&f?.way&&f.len>350&&f.len<1200&&rng()<0.35?' Or give a street child a coin or two to take you.':'';
       const text=r.text+more,s=Math.min(16,4+text.length*0.055);
       answer(id,text,s,you);
       if(f&&!f.here)said_.way({to:f.site.name&&!want.one&&f.site.store?f.site.name.split(',')[0]+', '+want.a:want.the,text:r.text,from:A.streets.mark(at.x,at.z,24)?.name||''},people[id],stamp(id));

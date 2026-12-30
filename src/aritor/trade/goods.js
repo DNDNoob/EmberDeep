@@ -46,11 +46,11 @@ export const GOODS={
   shoagt_wool:G('Shoagt wool, bale',44,'cloth','maja cloth',25,0.6,{from:{maja:1},season:{winter:{demand:1.2},summer:{supply:1.15,demand:0.88}}}),
   shoda_wool:G('Shoda wool, bale',36,'cloth','spadilla cloth',25,0.6,{from:{plains:1},season:{winter:{demand:1.18},summer:{supply:1.12,demand:0.9}}}),
   silk:G('Nandooran silk, bolt',136,'cloth','nandoora cloth luxury',30,0.7,{from:{nandoora:1}}),
-  coat:G('Wool coat',32,'cloth secondhand','maja cloth',20,0.55,{needs:{shoagt_wool:.4,shoda_wool:.2},season:winterWarm,say:'wool coats'}),
+  coat:G('Wool coat',32,'cloth secondhand general','maja cloth',20,0.55,{needs:{shoagt_wool:.4,shoda_wool:.2},season:winterWarm,say:'wool coats'}),
 
   lantern:G('Faddras lantern',38,'lanterns secondhand','reshav light',18,0.6,{needs:{faddras:.3,copper:.1},season:winterLight,say:'faddras lanterns'}),
-  lamp_oil:G('Lamp oil, jar',10,'lanterns','lake light',8,0.55,{needs:{jecooth:.4},season:winterLight}),
-  candles:G('Candles, two dozen',7,'lanterns','attaria light',10,0.5,{needs:{bruskav:.3},season:winterLight}),
+  lamp_oil:G('Lamp oil, jar',10,'lanterns general','lake light',8,0.55,{needs:{jecooth:.4},season:winterLight}),
+  candles:G('Candles, two dozen',7,'lanterns general','attaria light',10,0.5,{needs:{bruskav:.3},season:winterLight}),
   faddras:G('Faddras, ingot',96,'lanterns smith','reshav metal light',28,0.7,{from:{reshav:.7,nefar:.3},season:{winter:{demand:1.15},summer:{demand:0.9}}}),
 
   book:G('Bound book',24,'books secondhand','college paper',30,0.55,{needs:{paper:.35,hides:.1},say:'bound books'}),
@@ -59,7 +59,7 @@ export const GOODS={
 
   froughter_leaf:G('Froughter leaves, bag',10,'apothecary','attaria medicine',8,0.6,{from:{woods:.5,attaria:.5},season:{summer:{supply:1.2},winter:{supply:0.8}}}),
   tincture:G('Fever tincture, vial',20,'apothecary','medicine',15,0.6,{from:{springs:.6,city:.4},needs:{froughter_leaf:.2},season:{winter:{demand:1.2},summer:{demand:0.9}}}),
-  salve:G('Wound salve, pot',16,'apothecary','medicine',15,0.6,{from:{springs:.6,city:.4}}),
+  salve:G('Wound salve, pot',16,'apothecary general','medicine',15,0.6,{from:{springs:.6,city:.4}}),
   tea:G('Nandooran tea, chest',60,'apothecary','nandoora drink luxury',30,0.65,{from:{nandoora:1},season:winterWarm}),
 
   gaton:G('Gaton flowers, armful',6,'flowers','isles flowers fresh',2,0.55,{from:{lake:1},spoil:3,season:{summer:{supply:1.3},winter:{supply:0.7}}}),
@@ -81,7 +81,7 @@ export const GOODS={
   copper:G('Copper, ten bars',34,'smith','reshav metal',20,0.6,{from:{reshav:.7,braskil:.3}}),
   firesteel:G('Firesteel bar',76,'smith','metal',28,0.8,{from:{braskil:.5,city:.5},needs:{faddras:.3}}),
   hammer:G('Trostium hammer',150,'tools','metal tool',30,0.55,{from:{north:.6,city:.4},needs:{iron:.2},say:'Trostium hammers'}),
-  tools:G('Hand tools, roll',30,'tools secondhand','metal tool',20,0.5,{needs:{iron:.4,timber:.1}}),
+  tools:G('Hand tools, roll',30,'tools secondhand general','metal tool',20,0.5,{needs:{iron:.4,timber:.1}}),
   nails:G('Nails, keg',16,'tools smith','metal tool',15,0.55,{needs:{iron:.5},say:'nails'}),
 
   rope:G('Rope, coil',14,'rope tools','lake tool',12,0.55,{from:{kosha:.5,plains:.5},season:{summer:{demand:1.18},winter:{demand:0.86}}}),
@@ -90,7 +90,7 @@ export const GOODS={
   pitch:G('Pitch, tub',13,'rope','woods timber',20,0.5,{from:{woods:.6,maja:.4}}),
 
   pots:G('Clay pots, set',8,'potter','clay',15,0.62,{from:{kosha:1}}),
-  jars:G('Storage jars, pair',11,'potter','clay',15,0.45,{from:{kosha:1},season:{summer:{demand:1.2},winter:{demand:0.85}}}),
+  jars:G('Storage jars, pair',11,'potter general','clay',15,0.45,{from:{kosha:1},season:{summer:{demand:1.2},winter:{demand:0.85}}}),
   bowls:G('Glazed bowls, set',19,'potter','clay',20,0.65,{from:{braskil:.5,kosha:.5}}),
 
   // what a crafter works with that nobody else asks for by the measure (../craft/). At the end, so that every other good keeps its own run of luck
@@ -126,6 +126,7 @@ export const DISTRICT={
   south:{attaria:0.84,spadilla:0.86,maja:0.9,flowers:0.9,lake:1.15,nandoora:1.14},
   common:{clay:0.92,isles:0.94,orchard:0.94,luxury:0.95},
   slum:{luxury:0.82,food:1.05,arms:1.12,leather:0.92,paper:0.9,cloth:0.9},
+  village:{lake:0.76,attaria:0.94,light:1.08,metal:1.12,clay:1.08,medicine:1.1,cloth:1.08,woods:1.06},   // (Setil's, by the southwest cove: fish off the boat, all else by the road)
   gate:{reshav:0.82,attaria:0.9,maja:0.86,lake:1.18,isles:1.12,orchard:1.12,nandoora:1.1},
 };
 export function districtFactor(id,district){

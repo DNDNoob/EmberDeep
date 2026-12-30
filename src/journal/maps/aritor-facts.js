@@ -87,7 +87,8 @@ export function places(P){
 }
 // the walk-in shops and taverns, by the names over their doors
 // `family`: the sign over the door carries a family's name, not just the trade's word
-export const stores=P=>(P.stores||[]).filter(s=>!hush(s)).map(s=>({kind:s.kind,name:signName(s.sign),family:!!s.sign?.startsWith('f.'),x:s.x,z:s.z,w:s.w,d:s.d,yaw:s.yaw})).filter(s=>s.name);
+// (those of the village out on the island are on its own sheet: setil.js)
+export const stores=(P,village=false)=>(P.stores||[]).filter(s=>!!s.village===village&&!hush(s)).map(s=>({kind:s.kind,name:signName(s.sign),family:!!s.sign?.startsWith('f.'),x:s.x,z:s.z,w:s.w,d:s.d,yaw:s.yaw})).filter(s=>s.name);
 export const RING_NAME=sign('ring');
 // the streets that have a name, to be lettered along their course: {name,line}. (A street's id is not a sign's key: the harbor's
 // street is not called "Harbor", so only the ring road and a 'road.<id>' sign count.)

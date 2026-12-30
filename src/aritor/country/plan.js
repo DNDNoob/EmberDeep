@@ -3,13 +3,16 @@
 // only ever adds to the plan, after everything of the city's, so nobody and nothing in Aritor moves. See "The country" in docs/aritor.md.
 //
 // addCountry(P,{tick}) -> P with P.country={height,shore,cover (grids of LAND, config.js),line,parcel,roads,village,estates,farms,...}, and more
-//   P.lots, P.props, P.solids, P.decks, P.places, P.garden and P.lanterns
+//   P.lots, P.stores, P.props, P.solids, P.decks, P.places, P.garden and P.lanterns
 // countryQueries(P) makes P.heightAt, shoreAt, coverAt and roadAt answer over the whole island (planQueries calls it)
 import {mulberry32,hash2,valueNoise2} from '../../lib/rng.js';
 import {clamp,lerp,smoothstep,TAU} from '../../lib/math.js';
 import {WORLD,LAND,CHUNK,CITY_CHUNKS,ALL_CHUNKS,chunkAt,inCity} from '../config.js';
 import {COAST,WOODS,SUMMITS,ROADS,VILLAGE} from './map.js';
 import {layEstate,layFarm,layVillage} from './sites.js';
+import {storePlan,storeTop,storeToWorld,layoutStores} from '../stores.js';
+import {spareTavern} from '../signs.js';
+import {FLAG,KIND_NAMES} from '../plan.js';
 
 const {cell:C,nx:W,nz:H,x0:X0,z0:Z0}=LAND,EDGE=WORLD.x0,SOUTH=WORLD.z0+WORLD.size;
 export const SEAM=64;   // the last meters of the city's square, where its ground goes over into the country's
@@ -196,7 +199,7 @@ export async function addCountry(P,{tick=async()=>{}}={}){
   for(const o of [...estates,...farms]){let y=0,n=0;for(const a of [-.4,0,.4])for(const b of [-.4,0,.4]){const [x,z]=toWorld(o,a*o.w,b*o.d);y+=heightAt(x,z);n++}o.y=y/n;flat(o,o.w,o.d,o.y,o.kind==='estate'?46:30);roads.push(o.lane)}
 
   /* --- what is built: the village first, then the estates and the farms (sites.js) --- */
-  const add={lots:[],props:[],solids:[],decks:[],places:[],garden:[],lanterns:[],lanes:[],yards:[],trees:[],flats:[]};
+  const add={lots:[],stores:[],props:[],solids:[],decks:[],places:[],garden:[],lanterns:[],lanes:[],yards:[],trees:[],flats:[]};
   layVillage({P,o:village,add,rand:mulberry32(seed+811),heightAt,shoreAt,offRoad:(()=>{const L=K.roads.slice(0,ROADS.length).map(r=>{const p=r.pts,[a,b]=p.at(-2),[c,d]=p.at(-1),l=Math.hypot(c-a,d-b)||1;return {pts:[...p,[c+(c-a)/l*13,d+(d-b)/l*13]]}});return (x,z)=>toRoad(x,z,L).d-3.5})()});
   for(const l of add.lanes)roads.push(l);
   await tick(.6);
@@ -282,6 +285,14 @@ export async function addCountry(P,{tick=async()=>{}}={}){
     while(P.lotsOf.length<ALL_CHUNKS)P.lotsOf.push([0,0]);
     // (a floor lies at the highest corner of its ground, and its plinth goes down past the lowest)
     lots.forEach((l,i)=>{const n=K.firstLot+i,h=[];for(const a of [-1,0,1])for(const b of [-1,0,1])h.push(land(...toWorld({x:l[0],z:l[1],yaw:l[5]},a*l[3]/2,b*l[4]/2)));l[2]=Math.max(...h)+.02;all.set(l.slice(0,L),n*L);foot[n]=Math.min(...h)-.3;const o=P.lotsOf[l[10]];if(!o[1])o[0]=n;o[1]++});P.lots=all;P.foot=foot}
+  // the village's tavern and shops are stores like the city's, after all of those, on the floors just laid
+  if(add.stores.length){const made=add.stores.map(({lot:l,kind,trade})=>{
+      const n=K.firstLot+lots.indexOf(l);P.lots[n*L+11]|=FLAG.store;l=P.lots.subarray(n*L,n*L+L);   // (its numbers as they are kept)
+      const s={lot:n,kind,trade,x:l[0],z:l[1],y:l[2],yaw:l[5],w:l[3],d:l[4],floors:l[6],style:l[7],district:'village',look:KIND_NAMES[l[9]],seed:l[8],chunk:l[10],floorY:l[2]+.04,foot:P.foot[n],village:true};
+      s.topY=storeTop(s);s.sign=kind==='tavern'?spareTavern(P.stores,'harbor'):'s.'+trade;return s});
+    // nothing stands across a door, and nobody but the store's own people inside
+    for(const s of made){const [x,z]=storeToWorld(s,storePlan(s).doorX,-s.d/2-1.4);add.props=add.props.filter(p=>p.kind==='spot'||Math.hypot(p.x-x,p.z-z)>2.4)}
+    const I=layoutStores(made,{heightAt:land});add.solids.push(...I.solids);add.decks.push(...I.decks);add.props.push(...I.spots);P.stores.push(...made);K.stores=made}
   while(P.props.length<ALL_CHUNKS)P.props.push([]);
   for(const p of add.props){const c=chunkAt(p.x,p.z);if(c>=CITY_CHUNKS)P.props[c].push(p)}
   P.solids.push(...add.solids);P.decks.push(...add.decks);P.places.push(...add.places);(P.garden||=[]).push(...add.garden);

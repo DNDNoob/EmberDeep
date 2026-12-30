@@ -139,7 +139,7 @@ void main(){
 #else
   vC=color;
 #endif
-  vUv=uv;vM=vec4(mt.x,mt.y,seed,mt.w);vF=fc;gl_Position=projectionMatrix*viewMatrix*q;}`;
+  vUv=uv;vM=vec4(mt.x,mt.y,seed,mt.w);vF=fc;gl_Position=projectionMatrix*(viewMatrix*q);}`;
 const HOUSE_VS=`${NOISE}uniform vec3 uWindV;uniform float uTime;uniform sampler2D uLevels;in vec3 color,off;in vec4 mt,iA,iB,iC;${OUT}
 ${WIND}${LOT_GL}
 void main(){
@@ -171,7 +171,7 @@ void main(){
   else{vec3 t=cross(vec3(0.0,1.0,0.0),n);t=length(t)<0.01?vec3(1.0,0.0,0.0):normalize(t);st=vec2(dot(L,t),dot(L,cross(n,t)));}
   if(wall){id=wid;col*=wc;}else if(roof){id=rid;col*=rc;}
   float c=cos(iA.w),s=sin(iA.w);vec3 p=vec3(iA.x+c*L.x+s*L.z,iA.y+L.y,iA.z-s*L.x+c*L.z);sway(p,id,mt.y,seed);
-  vP=p;vN=vec3(c*n.x+s*n.z,n.y,c*n.z-s*n.x);vC=col;vUv=st;vM=vec4(id,mt.y,seed,mt.w);vF=F;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}`;
+  vP=p;vN=vec3(c*n.x+s*n.z,n.y,c*n.z-s*n.x);vC=col;vUv=st;vM=vec4(id,mt.y,seed,mt.w);vF=F;gl_Position=projectionMatrix*(viewMatrix*vec4(p,1.0));}`;
 
 const SHADOW_FS=`layout(location=0) out vec4 o;void main(){o=vec4(1.0);}`;
 // the rooms' light, shared with whatever else is drawn indoors. roomlight.js fills the lists with the buildings round the player:

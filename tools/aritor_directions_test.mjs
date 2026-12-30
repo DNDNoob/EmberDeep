@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {buildPlan,planQueries} from '../src/aritor/plan.js';
 import {layoutCivic} from '../src/aritor/civic/layout.js';
 import {storeQueries,storePlan,storeToWorld} from '../src/aritor/stores.js';
-import {createWays} from '../src/aritor/ways.js';
+import {createWays,villageWays} from '../src/aritor/ways.js';
 import {cityBook} from '../src/aritor/people/book.js';
 import {createPlaces,asksWay,asksGuide} from '../src/aritor/people/where.js';
 import {createDirections,paces,wind} from '../src/aritor/people/directions.js';
@@ -53,6 +53,18 @@ const door=s=>{const p=storePlan(s),[x,z]=storeToWorld(s,p.doorX,-p.hd-2);return
   // standing in it, and next door to it
   const shop=P.stores.find(s=>s.trade==='barber');assert.match(D.tell(run(D.find(places.want('shop:barber'),{x:shop.x,z:shop.z})),{}).text,/standing in it|found it|This is it/);
   console.log('ways ok:',way,'of',told,'street by street, longest answer',longest);
+}
+/* ---- the village on the island sends people to its own doors ---- */
+{
+  const V=P.country.village,village=villageWays(P),D2=createDirections(P,{places,ways,village}),at={x:V.x+2,z:V.z-8},L=places.menu('',at);
+  assert.deepEqual(L.map(r=>r.key),['tavern','shop:general','shop:baker','shop:fish','shop:rope','water','>city']);
+  assert.ok(places.menu('city',at).length>3);assert.ok(!places.menu('').some(r=>r.key==='>city')&&!places.menu('shop').some(r=>r.key==='shop:general'),'the city has no general store to send you to');
+  for(const s of P.country.stores){
+    const key=s.kind==='tavern'?'tavern':'shop:'+s.trade,f=run(D2.find(places.want(key),at)),d=door(s);
+    assert.ok(f.way&&f.len<400,key+' is a walk through the village');const e=f.way.pts.at(-1);assert.ok(Math.hypot(e.x-d.x,e.z-d.z)<3,key+' ends at its own door');
+    assert.ok(!/undefined|NaN/.test(D2.tell(f,{who:{x:at.x+1,z:at.z},me:at,rng:()=>0.3}).text));
+  }
+  const far=run(D2.find(places.want('shop:barber'),at));assert.ok(far&&!/undefined|NaN/.test(D2.tell(far,{who:at,me:at,rng:()=>0.3}).text));
 }
 /* ---- who tells and who does not ---- */
 {

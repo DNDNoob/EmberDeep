@@ -37,9 +37,9 @@ const d2=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
 /* ---------- words ---------- */
 export const WHERE={isle:'on the farm islands',old:'in the Old Town',market:'in the Market Quarter',college:'in the College Quarter',smith:'in the Smiths\' Quarter',harbor:'by the harbor',
   shipyard:'at the shipyards',arena:'in the Arena Quarter',noble:'in the Noble Quarter',villa:'among the villas',south:'on the Southside',slum:'in the Lower Quarter',
-  gate:'by the West Gate',common:'in the back streets'};
+  gate:'by the West Gate',common:'in the back streets',village:'in the village by the southwest cove'};
 const TRADE_WORD={baker:'a baker',butcher:'a butcher',fish:'a fishmonger',cloth:'a cloth seller',potter:'a potter',books:'a bookbinder',smith:'a smith',lanterns:'a lantern maker',
-  apothecary:'an apothecary',wine:'a vintner',jewels:'a jeweler',armor:'an armorer',rope:'a ropemaker',secondhand:'a secondhand dealer',flowers:'a flower seller',barber:'a barber',
+  apothecary:'an apothecary',wine:'a vintner',jewels:'a jeweler',armor:'an armorer',rope:'a ropemaker',secondhand:'a secondhand dealer',flowers:'a flower seller',barber:'a barber',general:'a storekeeper',
   veg:'a greengrocer',arms:'an arms seller',tools:'a tool seller',food:'a food seller'};
 
 // {n} is the person's short name. No he or she: nobody here has been told which.
@@ -60,6 +60,7 @@ const BY_TRADE={
   rope:L('{n} has palms as hard as a boot sole.|{n} walks backward all day laying twine.|{n} can tie a knot one-handed in the dark.|{n} tests every coil with a full weight.|{n} trips over other people\'s loose ends and mutters.|{n} saves offcuts for skipping ropes.|{n} smells rain in the hemp before it falls.|{n} never sells a frayed length, not even cheap.|{n} splices for sailors in exchange for stories.'),
   secondhand:L('{n} knows where everything is and will not explain the system.|{n} buys by the basket and sorts by lamplight.|{n} has one of every button ever made.|{n} can make anything sound like a bargain.|{n} keeps a drawer of single gloves, waiting.|{n} never asks where a thing came from twice.|{n} mends broken chairs badly and sells them anyway.|{n} talks to a stuffed tidewalker by the till.|{n} weeps over chipped crockery when tired.'),
   barber:L('{n} hears everybody\'s troubles and repeats about half.|{n} strops the razor before starting and again in the middle.|{n} cuts the night watch\'s hair for nothing.|{n} will not let anybody leave with one side longer.|{n} trims the whole street before a feast day and sleeps after.|{n} keeps a jar of comb teeth, for luck.|{n} talks to the back of your head.|{n} has never once cut an ear and mentions it daily.|{n} sweeps between customers and between sentences.'),
+  general:L('{n} knows which shelf everything is on and which shelf it was on last year.|{n} sells by the piece to whoever cannot pay for the dozen.|{n} writes debts on the wall behind the coats.|{n} counts candles aloud and starts again when spoken to.|{n} keeps the last jar of anything back for an emergency.|{n} has never been asked for a thing without knowing somebody who has one.|{n} rides to the city for goods and complains about the road for a week.|{n} wraps everything in the same brown cloth and asks for the cloth back.|{n} will not say what is in the back room.'),
   flowers:L('{n} is stung by something at least once a week.|{n} sprinkles the blooms so they look like morning.|{n} gives the wilting ones to the shrines.|{n} knows who is courting whom from the orders.|{n} braids stems while talking.|{n} sneezes through the whole of spring.|{n} will not mix red with yellow.|{n} has green thumbs, quite literally, by noon.|{n} carries water from the fountain twice an hour.'),
   veg:L('{n} polishes gobum fruit until it shines.|{n} can thump a gourd and know.|{n} puts the bruised ones in a basket for whoever needs it.|{n} argues with farmers at dawn and loses politely.|{n} knows forty ways to cook a root.|{n} keeps the scales honest and the gossip fresh.|{n} covers the greens with wet sacking against the sun.|{n} talks to the froughter baskets.|{n} has a cough from the cold mornings.'),
   arms:L('{n} will not sell a blade to anyone who swings it in the stall.|{n} wraps every edge in oiled cloth.|{n} has a story for each notch, and half are true.|{n} has never drawn steel on anyone.|{n} rubs rust away as others crack nuts.|{n} counts the spears every hour.|{n} prefers a good staff to anything sharp.|{n} cuts bread with the cheapest knife on the table.|{n} glares at anyone who tests a point with a thumb.'),
@@ -80,6 +81,7 @@ export const BY_DISTRICT={
   south:L('{n} can stretch one pot of broth over three days.|{n} keeps chickens nobody is meant to know about.|{n} walks an hour for good water on washdays.|{n} mends before buying, always.|{n} knows the farmers by their carts.|{n} has strong forearms and a soft heart.|{n} sits out on an upturned tub in the evenings.|{n} saves twine, jars and corks.'),
   slum:L('{n} shares what there is and counts it later.|{n} has moved house four times and unpacked twice.|{n} knows which roofs leak.|{n} does not talk to guards if it can be helped.|{n} can spot trouble a street away.|{n} has a patch on every knee and elbow.|{n} takes in a neighbor\'s children without asking why.|{n} keeps one good shirt folded away.'),
   gate:L('{n} sees everyone who comes and goes.|{n} asks travelers for news before their names.|{n} has dust on everything by noon.|{n} waters strangers\' bruskav for a small coin.|{n} can guess a load from the groan of an axle.|{n} has never gone farther than the second milestone.|{n} closes the shutter against cart grit.|{n} wakes with the first wheels.'),
+  village:L('{n} knows every boat in the cove by its patches.|{n} has been to the city four times and came home early from three of them.|{n} looks at the water before saying good morning.|{n} can walk from the green to the jetties with both eyes shut.|{n} waves at every cart that comes down the road.|{n} was born two doors from the green and moved one door closer.|{n} leaves a lamp lit for whoever is still out on the lake.|{n} dries fish on the same rack as the washing.|{n} thinks the village has grown too big lately.|{n} keeps a net to mend by the door for slow days.'),
   common:L('{n} likes a quiet street and a loud supper.|{n} keeps a stool outside for whoever passes.|{n} hangs washing across the lane.|{n} borrows sugar and returns salt.|{n} knows the sound of every neighbor\'s door.|{n} takes a long way home to look at the lake.|{n} has a cat that pays no rent.|{n} goes to bed when the padayipms settle.'),
 };
 // for anybody at a counter, once a market has used up its trade's and quarter's
@@ -123,7 +125,7 @@ export const FIRST_B=L('an|eth|ari|ori|iel|em|ik|una|essa|ira|o|ue|im|asin|ovar|
 export const SURNAMES=L('Farmerson|Netterson|Reedson|Millson|Tanson|Wellson|Marovar|Ondrel|Halivar|Corovane|Veshtar|Tessarin|Pellamar|Ruvane|Istrel|Dovarin|Kalveth|Morrow|Sarrick|Ustane|Bravik|Jorvane|Threll|Orsamy|Lazare|Quenby|Ferrane|Ashkell|Olmarin|Vantreve|Dask|Imbry|Netter|Lampwright|Bellfounder|Quayhand|Stonecutter|Ropewalk|Tidewater|Saltmarsh|Longoar|Millrace|Highstair|Lanternhill|Orchard|Reedbank|Goldloom|Underwall|Greenslate|Brightwater|Wickman|Oldbridge');
 // what somebody at a trade is called for it, where they come from, and names the neighbors gave
 const TRADE_TITLE={baker:'the Baker',butcher:'the Butcher',fish:'the Fishmonger',cloth:'the Draper',potter:'the Potter',books:'the Binder',smith:'the Smith',lanterns:'the Lampmaker',wine:'the Vintner',jewels:'the Goldsmith',
-  armor:'the Armorer',rope:'the Roper',flowers:'the Florist',barber:'the Barber',veg:'the Greengrocer',arms:'the Bladeseller',tools:'the Toolmonger',food:'the Cook',tavern:'the Tapster',carter:'the Carter',priest:'the Devout',scholar:'the Learned'};
+  armor:'the Armorer',rope:'the Roper',flowers:'the Florist',barber:'the Barber',general:'the Storekeeper',veg:'the Greengrocer',arms:'the Bladeseller',tools:'the Toolmonger',food:'the Cook',tavern:'the Tapster',carter:'the Carter',priest:'the Devout',scholar:'the Learned'};
 const HOMES=L('of Attaria|of Spadilla|of Braskil|of Maradell|of Nandoora|of Kosha|of the Maja Hills|of the Western Woods|of the Eastern Plains|of the Northern Frontier|of the Unending Springs|of Gavadel|of Narabal|of Basket Farm|of Little Raft|of Long Rows|of Purple Hill|of Lantern Isle|of Weaver\'s Isle|of the Old Island');
 const QUARTERS={old:'of the Old Town',harbor:'of the Harbor',shipyard:'of the Shipyards',arena:'of Arena Hill',south:'of Southside',noble:'of the Noble Gate',college:'of the College Gate',market:'of the Market Gate',smith:'of Smiths\' Row',gate:'of the West Gate'};
 const BYNAMES=L('Halfcup|Quickstep|Longlamp|Threefingers|Lightpurse|Softshoe|Earlybell|Nightowl|Redsleeve|Barefoot|Loudlaugh|Sharpknee|Goodmorning|Twohats|Slowtide|Whistler|Saltbeard|Stillwater|Graycoat|Lefthand');
@@ -351,14 +353,14 @@ export const HABITS=[
 const SQUARE=45;
 // everybody who stands somewhere, in the plan's own order
 function spots(P){
-  const stall=[],keep=[],guard=[],royal=[],play=[],named=[],kin=[];
+  const stall=[],keep=[],out=[],guard=[],royal=[],play=[],named=[],kin=[];
   for(const list of P.props||[])for(const p of list||[]){
     if(p.kind==='stall'){stall.push(p);continue}
     if(p.kind!=='spot')continue;
-    if(p.kin)kin.push(p);else if(p.named)named.push(p);else if(p.act==='keep'){if(!p.who)keep.push(p)}else if(p.act==='royal')royal.push(p);else if(p.act==='play')play.push(p);
+    if(p.kin)kin.push(p);else if(p.named)named.push(p);else if(p.act==='keep'){if(!p.who)(P.storeAt?.(p.x,p.z)?.village?out:keep).push(p)}else if(p.act==='royal')royal.push(p);else if(p.act==='play')play.push(p);
     else if(p.act==='guard'||p.who==='guard')guard.push(p);
   }
-  return {stall,keep,guard,royal,play,named,kin};
+  return {stall,keep,out,guard,royal,play,named,kin};
 }
 const nearest=(list,o,ok)=>{let best=null,bd=Infinity;for(const q of list){if(ok&&!ok(q))continue;const d=d2(q,o);if(d<bd){bd=d;best=q}}return best};
 const byPlace=(a,b)=>a.x-b.x||a.z-b.z;
@@ -367,6 +369,7 @@ const districtOf=(P,x,z)=>P.districtAt?.(x,z)||'common';
 const storeName=s=>s.sign?.startsWith('t')?TAVERNS[+s.sign.slice(1)]?.[0]:s.sign?.startsWith('f.')?SHOPS[s.trade]?.[1]:undefined;
 const factionFor=(kind,district,trade,tavern)=>{
   if(tavern)return district==='slum'?'low':'taverns';
+  if(district==='village')return trade==='fish'||trade==='rope'?'harbor':'market';
   if(district==='harbor'||district==='shipyard')return 'harbor';
   if(district==='slum'||district==='south')return 'low';
   if(district==='college')return 'college';
@@ -383,9 +386,10 @@ export function cityBook(P){
 
   /* the places to be filled: {id (life id), x, z, kind, district, trade?, store?, tavern?, hours?} */
   const seats=[];
+  const keeper=(p,s)=>{const tavern=s.kind==='tavern';return {life:idAt(p),x:p.x,z:p.z,kind:'keeper',district:s.district,trade:s.trade,store:storeName(s),tavern,family:!!s.sign?.startsWith('f.'),hours:'day and night'}};
   for(const p of S.keep){
     const s=P.storeAt?.(p.x,p.z);
-    if(s){const tavern=s.kind==='tavern';seats.push({life:idAt(p),x:p.x,z:p.z,kind:'keeper',district:s.district,trade:s.trade,store:storeName(s),tavern,family:!!s.sign?.startsWith('f.'),hours:'day and night'});continue}
+    if(s){seats.push(keeper(p,s));continue}
     const stall=nearest(S.stall,p),m=nearest(P.markets||[],p),trade=stall&&d2(stall,p)<9?stall.trade:m?.trade||'food';
     seats.push({life:idAt(p),x:p.x,z:p.z,kind:'stall',district:districtOf(P,p.x,p.z),trade,hours:'by day'});
   }
@@ -458,6 +462,8 @@ export function cityBook(P){
     bind(id,c,{name,short,role:K.role[n]+' on '+isle,work:K.work?.[n],details:details.map(d=>d.replaceAll('{n}',short)),faction:part==='child'?'kids':'harbor',base:Math.round(2+R()*20),
       traits:N(2+((R()+R())*2|0),1+((R()+R())*2.5|0),1+((R()+R())*2.5|0),1+((R()+R())*2.5|0),2+((R()+R())*2|0))});
   };
+  // the village's keepers come after everybody of the city's, so that nobody there is called something else for it (nor is any of them one of the hand-written)
+  for(const p of S.out)seats.push(keeper(p,P.storeAt(p.x,p.z)));
   for(const c of seats){
     if(taken.has(c))continue;
     const id=c.life,R=diceFor(id);if(c.kin){kinsman(c,id,R);continue}
@@ -513,13 +519,13 @@ export function cityBook(P){
     for(const q of near(id,keepers,2)){const [l,b]=pick(R,NEIGHBOR);tie(id,q,l,b,1+((R()*2)|0))}}
   for(const id of keepers.filter(id=>people[id].kind==='keeper'&&people[id].role.includes('tavern'))){const R=diceFor('pub:'+id);
     for(const q of near(id,keepers,4)){const [l,b]=pick(R,PUB);tie(id,q,l,b,2)}
-    for(const q of near(id,guards,1))tie(id,q,'slips a warm cup to','gets a warm cup from',2)}
+    if(people[id].district!=='village')for(const q of near(id,guards,1))tie(id,q,'slips a warm cup to','gets a warm cup from',2)}
   // suppliers, across the quarters
   const SUPPLY=[['fish','fish','buys the morning catch from','sells the morning catch to'],['cloth','cloth','buys bolts from','sells bolts to'],['rope','rope','gets coil from','sends coil to'],
     ['flowers','flowers','gets stems from','sends stems to'],['books','books','trades old volumes with'],['armor','smith','gets rivets from','forges rivets for']];
   for(const [shop,from,label,back] of SUPPLY){
     const sellers=of(p=>p.trade===from&&(from==='smith'?p.kind==='keeper':p.kind==='stall'));
-    for(const id of of(p=>p.kind==='keeper'&&p.trade===shop))for(const q of near(id,sellers,1))tie(id,q,label,back,2);
+    for(const id of of(p=>p.kind==='keeper'&&p.trade===shop&&!(p.district==='village'&&shop==='fish')))for(const q of near(id,sellers,1))tie(id,q,label,back,2);
   }
   // a few families: now and then two who live within a walk of each other
   for(const id of keepers){const R=diceFor('kin:'+id);if(R()<0.07){const [q]=near(id,keepers,1,q=>d2(people[q],people[id])>2500);tie(id,q,'is a cousin of','',3)}}

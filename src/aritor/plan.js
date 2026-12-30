@@ -1329,7 +1329,7 @@ export function planQueries(P){
   P.coverAt=(x,z,out=[0,0,0,0])=>{for(let k=0;k<4;k++)out[k]=bilinear(cover,x,z,4,k)/255;return out};
   countryQueries(P);if(P.country)P.growth=countryGrowth(P);   // (every tree, vine and hedge out there: country/growth.js)
   P.place=id=>P.places.find(p=>p.id===id);
-  P.districtAt=(x,z)=>T_.districtAt(P.seed,x,z);
+  const V=P.country?.village;P.districtAt=(x,z)=>V&&Math.hypot(x-V.x,z-V.z)<V.r+30?'village':T_.districtAt(P.seed,x,z);   // (no quarter of the city's: only the words for it are the same kind)
   P.lotsIn=c=>{const [start,count]=P.lotsOf[c]||[0,0];return P.lots.subarray(start*LOT,(start+count)*LOT)};
 
   // oriented boxes and posts, filed under every chunk they touch

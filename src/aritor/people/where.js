@@ -1,7 +1,7 @@
 // What somebody in Aritor can be asked the way to (docs/aritor.md "Asking the way"): the kinds of place, the words people use for them, and where
 // each one is. Everything is read from the plan and the signs, and only what the journal's map may name is known (journal/maps/aritor-facts.js):
 // nobody tells of anything hidden. Pure.
-//   asksWay(text) -> does this ask the way at all        createPlaces(P) -> {find(text), want(key), menu(name), closest(want,x,z,n)}
+//   asksWay(text) -> does this ask the way at all        createPlaces(P) -> {find(text), want(key), menu(name,me), closest(want,x,z,n)}
 //   a want: {key, a:'a barber' (what is asked for), the:"the barber's" (how it is spoken of), sites:[{x,z,name,store?,r,reach,near,rough}], one}
 //     x,z: where one stands in front of it; one: there is only the one of them
 import {storePlan,storeToWorld} from '../stores.js';
@@ -27,6 +27,7 @@ const TRADES=[
   ['rope','a ropemaker',"the ropemaker's",'rope ?makers?|rope'],
   ['secondhand','a secondhand shop','the secondhand shop','second ?-?hand|junk|used things|odds and ends|pawn ?(?:shop|broker)'],
   ['flowers','a flower shop','the flower shop','florists?|flower ?shop|flowers'],
+  ['general','a general store','the general store','general (?:store|goods|shop)|store ?keepers?|supplies|candles|lamp ?oil'],
 ];
 const MARKETS=[
   ['food','the Food Market','hot food|food|something to eat'],['fish','the Fish Market','fish'],['veg','the Vegetable Market','vegetables?|fruits?|green ?grocers?|greens|gobum'],['cloth','the Cloth Market','cloth'],
@@ -119,11 +120,14 @@ export function createPlaces(P){
     // the nearest few as the dragon flies; which of them is nearest on foot the streets decide (ways.js)
     closest(w,x,z,n=3){const L=w.sites.map(q=>[Math.hypot(q.x-x,q.z-z),q]).sort((a,b)=>a[0]-b[0]),far=(L[0]?.[0]||0)*1.7+60;return L.filter(q=>q[0]<=far).slice(0,n).map(q=>q[1])},
     // the pages of "Where can I find…?" in the talk list: [{key,label}]; a key that starts with '>' opens another page (menu(key.slice(1)))
-    menu(page=''){
+    // me: where one asks. In the village on the island its own come first, and the general store, which the city has none of, is only named there
+    menu(page='',me=null){
+      const village=!!me&&P.districtAt?.(me.x,me.z)==='village';
+      if(village&&!page)return [...['tavern','shop:general','shop:baker','shop:fish','shop:rope','water'].map(k=>want(k)&&{key:k,label:cap(want(k).a)}),{key:'>city',label:'Somewhere in the city…'}].filter(Boolean);
       const [name,from=0]=page.split('@');
       const go=(key,label)=>want(key)&&{key,label:label||cap(want(key).a)};
       const L=(name==='temple'?[go('temple','The nearest temple'),...GODS.map(g=>go('temple:'+g,'The Temple of '+cap(g)))]
-        :name==='shop'?TRADES.filter(t=>t[0]!=='barber').map(t=>go('shop:'+t[0]))
+        :name==='shop'?TRADES.filter(t=>t[0]!=='barber'&&t[0]!=='general').map(t=>go('shop:'+t[0]))
         :name==='market'?[...MARKETS].map(t=>go('market:'+t[0]))
         :name==='more'?['bathhouse','inn','guard','carriage','ferry','water','square','harbor','palace','library','barbitseum','tega','playhouse','gate'].map(k=>go(k))
         :[go('shop:barber'),go('restroom'),go('tavern'),go('healer'),{key:'>temple',label:'A temple…'},{key:'>shop',label:'A shop…'},{key:'>market',label:'A market…'},{key:'>more',label:'Somewhere else…'}]).filter(Boolean);
