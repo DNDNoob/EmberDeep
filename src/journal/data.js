@@ -14,8 +14,8 @@ import {BODIES} from '../aritor/self/look.js';
 import {extraOf} from '../aritor/self/extras.js';
 import {cityTrade} from './city-trade.js';
 import {cleanNews,SAVE_KEY as NEWS_KEY} from '../aritor/news-book.js';
+import {headStart,createSkills,SKILLS as ARI_SKILLS,MAX_RANK as ARI_MAX,xpAt} from '../aritor/skills.js';
 import {cleanTalks,SAVE_KEY as TALKS_KEY} from '../aritor/people/talk-book.js';
-import {headStart} from '../aritor/skills.js';
 import {STATS,STAT_NAMES,raceOf,jobOf,stat,mod,LEVEL_XP,MAX_LEVEL,BACKSTORY_QUESTIONS,QUESTS,PERSONAS,cleanQuest,itemOf} from '../bazaar-rules.js';
 import {cleanItem,itemBonus} from '../market-library.js';
 import {upgraded} from '../market-forge.js';
@@ -223,7 +223,10 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
   const visited=safe(()=>place?.id==='aritor'||!!tideWalk||!!bardNight||!!kirodon||!!mapById('aritor')?.visited(read)||nature.length>0||!!city||!!trade||!!(news&&(news.stories.length||news.town.length))||!!(talks&&(talks.talks.length||talks.ways.length)),false);
   // what the city's own saves say of the player (the You page)
   you.city=safe(()=>({standing:reputation.find(p=>p.id==='aritor')?.view.standing||null,purse:trade?.purse||'',met:city?.people.length||0,
-    sketched:nature.length,visits:cleanAccount(read('aritorTrade')).visits}),null);
+    sketched:nature.length,visits:cleanAccount(read('aritorTrade')).visits,
+    // the crafts they have tried their hand at (aritor/craft/)
+    crafts:(k=>Object.keys(ARI_SKILLS).filter(id=>ARI_SKILLS[id].craft&&k.xp(id)>0).map(id=>{const s=ARI_SKILLS[id],r=k.rank(id);
+      return {name:s.name,rank:r,title:s.ranks[r],xp:k.xp(id),next:r<ARI_MAX?{at:xpAt(r+1),shows:s.shows[r+1]}:null}}))(createSkills({saved:read('ariSkills')}))}),null);
 
   // who knows whom, with whole names where two would be drawn under the same first one
   const nodes=[...(known?.web.nodes||[]),...(city?.web.nodes||[])],shared=new Set(nodes.map(n=>n.name).filter((n,i,all)=>all.indexOf(n)!==i));

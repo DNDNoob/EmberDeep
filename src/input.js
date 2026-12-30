@@ -85,6 +85,20 @@ export const ACTIONS={
   bagAll:row(K('KeyF'),[PAD.RT],null,['F','RT',''],['bag']),
   bagSide:row(K('Tab'),[PAD.BACK],null,['Tab','Back',''],['bag']),
 
+  // ---- the workbench in Aritor (src/aritor/craft/screen.js): the press opens it at a bench, and these work inside it ----
+  craftClose:row(K('Escape','KeyI'),[PAD.B,PAD.START],null,['Esc','B','Close'],['craft']),
+  craftUp:row(K('ArrowUp','KeyW'),[PAD.UP],null,['↑','D-pad ↑',''],['craft']),
+  craftDown:row(K('ArrowDown','KeyS'),[PAD.DOWN],null,['↓','D-pad ↓',''],['craft']),
+  craftPlainer:row(K('ArrowLeft','KeyA'),[PAD.LEFT],null,['←','D-pad ←',''],['craft']),
+  craftFiner:row(K('ArrowRight','KeyD'),[PAD.RIGHT],null,['→','D-pad →',''],['craft']),
+  craftTagPrev:row(K('KeyQ'),[PAD.LB],null,['Q','LB',''],['craft']),
+  craftTagNext:row(K('KeyE'),[PAD.RB],null,['E','RB',''],['craft']),
+  craftDo:row(K('Enter','NumpadEnter','Space'),[PAD.A],null,['Enter','A',''],['craft']),   // make it, buy one, and each stroke
+  craftStuff:row(K('KeyR'),[PAD.Y],null,['R','Y',''],['craft']),
+  craftWant:row(K('KeyG'),[PAD.X],null,['G','X',''],['craft']),
+  craftWear:row(K('KeyF'),[PAD.RT],null,['F','RT',''],['craft']),
+  craftSide:row(K('Tab'),[PAD.BACK],null,['Tab','Back',''],['craft']),
+
   // ---- lobby ----------------------------------------------------------------------------------
   titleUse:row(K('KeyE','Enter'),[PAD.X,PAD.RT],'tFlash',['E','X','USE'],['title']),
   studyExit:row(K('KeyQ','Escape','Backspace'),[],null,['Q','',''],['title']),   // leave the planet/orrery study view

@@ -60,7 +60,7 @@ const seen=new Set(),names=new Set(),stories=new Set(),used={f:new Set(),m:new S
   }
 }
 assert.ok(seen.size>N*0.99,'hardly ever the same twice: '+seen.size);assert.ok(names.size>N*0.5,'names: '+names.size);assert.ok(stories.size>N*0.6,'stories: '+stories.size);
-for(const [k,T] of [['f',FORMS],['m',STUFF],['k',MARKS],['o',ORIGINS]])for(const id in T)assert.ok(used[k].has(id),'never came up: '+id);
+for(const [k,T] of [['f',FORMS],['m',STUFF],['k',MARKS],['o',ORIGINS]])for(const id in T)assert.ok(used[k].has(id)!==!!T[id].own,'never came up: '+id);
 // how many different ones there could be, by what they do and are made of
 let kinds=0n;for(const f in FORMS)for(const m in STUFF)for(let r=0;r<5;r++)if(fits(f,m,r))kinds+=BigInt(1+marksFor(f,m).length**2);
 assert.ok(kinds>5000n);

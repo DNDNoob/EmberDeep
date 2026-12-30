@@ -92,6 +92,13 @@ export const GOODS={
   pots:G('Clay pots, set',8,'potter','clay',15,0.62,{from:{kosha:1}}),
   jars:G('Storage jars, pair',11,'potter general','clay',15,0.45,{from:{kosha:1},season:{summer:{demand:1.2},winter:{demand:0.85}}}),
   bowls:G('Glazed bowls, set',19,'potter','clay',20,0.65,{from:{braskil:.5,kosha:.5}}),
+
+  // what a crafter works with that nobody else asks for by the measure (../craft/). At the end, so that every other good keeps its own run of luck
+  tonac:G('Tonac, bar',38,'smith','metal',22,0.65,{from:{braskil:.6,maja:.4}}),
+  trostium:G('Trostium, bar',46,'armor tools','metal',22,0.65,{from:{north:.8,city:.2},say:'trostium'}),
+  tomatite:G('Tomatite, bar',72,'armor','metal',26,0.65,{from:{braskil:.7,maja:.3},say:'tomatite'}),
+  silver:G('Silver, small bar',58,'jewels','metal luxury',22,0.85,{from:{kosha:.6,maja:.4}}),
+  wiverlump:G('Wiver, lump',64,'jewels','reshav luxury',26,0.65,{from:{reshav:1}}),
 };
 
 const own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
