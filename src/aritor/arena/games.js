@@ -24,7 +24,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   peers=()=>[],id:mine=()=>'me',lead=()=>true,strength=()=>({hp:110,dmg:26,soak:0.85,arm:null}),put=()=>{},jump=()=>{},hurt=()=>{},gore=()=>false,rumble=()=>{},watching:spectator=false,rng=Math.random}){
   const A=P.arena,H=P.civic?.find(b=>b.id==='arenacells'),kept=load(SAVE_KEY),rec=kept&&typeof kept==='object'&&kept.v===1?{...kept}:{v:1,fights:0,stood:0,best:0,debt:0};
   const keep=()=>{if(!spectator)save(SAVE_KEY,rec)};
-  let run=null,done=-1,gone=false,me={x:0,y:0,z:0,fx:0,fz:-1},sky=null,day=0,f=0,label='',aimed=false,used=false,clock=0,watching=false,fade=0,early=null,signed=-1,arm=null,cheer=0,roll=false,said=0,speaking=0,said_='',clash=0,answer=null,quiet=0,again=6,greeted=-1;
+  let run=null,done=-1,gone=false,me={x:0,y:0,z:0,fx:0,fz:-1},sky=null,day=0,f=0,label='',aimed=false,used=false,clock=0,watching=false,fade=0,early=null,signed=-1,arm=null,cheer=0,roll=false,said=0,speaking=0,said_='',clash=0,answer=null,quiet=0,again=3,greeted=-1;
   const sheets=new Map(),guards=new Map(),folk=new Map(),line=new Map();   // sheets: who has put their name down, {n,hp,dmg,soak,arm}
   const me_={sw:-1,struck:false,block:0,wait:0,out:null,shown:0,walk:0,lx:0,lz:0},bearers=[];
   const off=(x,z)=>Math.hypot(x-A.x,z-A.z);
@@ -216,11 +216,14 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     // the rack of arms, and one's own cell
     if(signed===day&&before){
       const cos=Math.cos(H.yaw),sin=Math.sin(H.yaw),ahead=me.fx*sin+me.fz*cos;   // toward local +z
-      if(lz>17.6&&Math.abs(lx)<6.2&&ahead>0.45){const i=RACK.indexOf(arm),to=RACK[(i+1)%RACK.length];return offer('put back '+ARMS[arm].label+' and take '+ARMS[to].label,()=>{arm=to;sheets.get(String(mine())).arm=arm;tellSheet();snd('aritorBlades',{vol:0.5});things?.arm(arm)})}
+      if(lz>17.6&&Math.abs(lx)<6.2&&ahead>0.45){const i=RACK.indexOf(arm),to=RACK[(i+1)%RACK.length];return offer('put back '+ARMS[arm].label+' and take '+ARMS[to].label,()=>{arm=to;racked=true;sheets.get(String(mine())).arm=arm;tellSheet();snd('aritorBlades',{vol:0.5});things?.arm(arm)})}
       const c=cellOf('self');if(c&&Math.hypot(me.x-c.x,me.z-c.z)<1.7)return offer('wait here for the horn',()=>leap(day+WHEN.at-0.0012))}
   }
   const leap=t=>{hush=1;jump(t)};let hush=0;
-  function sign(){const s=strength();arm=arm&&ARMS[arm]?arm:s.arm||'sword';signed=day;sheets.set(String(mine()),{n:day,hp:s.hp,dmg:s.dmg,soak:s.soak,arm});tellSheet();things?.arm(arm);say('You are on the roll of the Tega School. '+ARMS[arm].label[0].toUpperCase()+ARMS[arm].label.slice(1)+' is yours; there are others on the wall. Your cell is on the left as you go out, the third from the light.',7)}
+  // the sheet as it stands: what the crawler wears (the bag may change it until the horn), and the weapon last chosen, worn or off the rack
+  let worn=null,racked=false;
+  function fit(){const s=strength();if(s.arm!==worn){worn=s.arm;racked=false}const to=racked?arm:s.arm||'sword';if(to!==arm){arm=to;things?.arm(arm)}sheets.set(String(mine()),{n:signed,hp:s.hp,dmg:s.dmg,soak:s.soak,arm});tellSheet()}
+  function sign(){signed=day;fit();things?.arm(arm);say('You are on the roll of the Tega School. '+ARMS[arm].label[0].toUpperCase()+ARMS[arm].label.slice(1)+' is yours; there are others on the wall. Your cell is on the left as you go out, the third from the light.',7)}
   const tellSheet=()=>{const s=sheets.get(String(mine()));if(s)send({op:'sign',...s})};
 
   /* ---------- every frame ---------- */
@@ -244,7 +247,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       const occupied=game&&story()&&f>=WHEN.morning&&f<WHEN.at&&!run&&done<day;if(occupied!==!!api.locked&&near<130){api.locked=occupied;shutCells(occupied)}
       offers(game);
       // (said again now and then, for whoever leads by then)
-      if(signed===day&&!run&&(again-=dt)<0){again=6;tellSheet()}
+      if(signed===day&&!run&&(again-=dt)<0){again=3;fit()}
       const full=game&&f>WHEN.crowd&&f<WHEN.after&&(done<day||run||f<WHEN.at+0.16)?Math.min(1,(f-WHEN.crowd)/0.07):f>0.3&&f<0.8?0.02:0;
       seated?.update(dt,{eye:me.eye||me,on:near<700,share:full,cheer:run?cheer:full>0.5?0.03:0,roll});sit(full);
       if(run&&near<260&&(quiet-=dt)<0){quiet=3.5;heard('aritorSeats',A.x,A.z,300,{vol:0.3+cheer*0.7})}

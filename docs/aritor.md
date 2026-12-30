@@ -322,6 +322,31 @@ author's map; roads, hills and sites are ours, and **nothing out there has a nam
 `node tools/aritor_country_test.mjs` checks land, fields, buildings, every road on foot both ways, growth, the draw and the dragon; with a file name it
 also paints the whole island from above (PPM, a pixel a cell).
 
+## The animals (`src/aritor/fauna/`)
+
+What lives on Setil and in Aritor's back streets, besides the beasts in harness (`herd.js`), the padayipms and the tidewalkers. **There are no birds on
+Setil, by the author's word**: only dragons and vine bugs fly there. (`plan.js` still draws the places of the old flocks, so nothing after them moves, and
+then takes them out.) Setil's own small dragon died out long ago, so the wild ones are strays from elsewhere, in every color.
+
+- **`places.js`** (pure): who lives where. A *haunt* is `{id,kind,x,z,r,reach,beasts}`; `around(x,z,out)` lists those near enough to be awake. They
+  come from what is already there (pasture parcels, farm yards and pens, estate paddocks, the village, beaches, the city's lots by district, single tree
+  trunks in the woods) or from a hashed grid (`wild`: deer glades, rabbit warrens, dragon roosts). Always the same; nothing is saved or sent, so in a
+  party each player sees their own animals about the same places.
+- **`minds.js`** (pure): `KINDS` has a row a kind: clips, speeds, how near one may come at a stand, a walk and a run (`shy`), what it does by day and by
+  night. `onFoot` walks, grazes and bolts; `race` runs a band of horses along the beach; `roost` flies the dragons; `climber` and `bugs` live on trunks.
+- **`index.js`** draws them in life.js's batches, a near and a far shape a kind (`DRAW`: how many, how far). A kind is sculpted the first time one is
+  near, a couple of milliseconds a frame, so nobody waits for it and an idle kind costs nothing.
+- **Models**: `src/assets/aritor-fauna.js` (goat, dog, cat, skotter, flomgogem, tree osk, vine bug, hive) and `aritor-fauna-wild.js` (pig, rabbit, deer,
+  donkey, dragon), on the workshop of `aritor-beasts.js`. Colors are rows of `PELTS` there; `PELT[kind]` says which are whose.
+- **Regions**: when the lands around Koran Lake are built, each gets **subspecies of its own**, at the author's wish: variants of these animals that fit
+  the region. Give one its rows in `PELTS`, an option to the maker for a different shape (as `antlers` makes a stag), a row in `KINDS` and `DRAW`, and
+  its haunts. The kinds here are Setil's.
+- A new kind also needs: `ASSETS`, a Mob Archive case (`src/room-mob-exhibits.js`), `SIGHT` in life.js, `SEEN` in room.js, a row in
+  `src/journal/nature-species.js` with its `REACH` and `WILD` in nature.js, and its call in `VOICES` and `src/sfx/rooms.js`.
+
+`node tools/aritor_fauna_test.mjs` checks who there is, that they keep to open ground and out of the lake, who runs from whom, the dragons' flights and
+what a frame costs.
+
 ## Greenery (trees.js, greenery.js)
 
 `createTrees` also plants a small tree in every planter and market ring (the props draw only the stone) and owns
@@ -423,7 +448,7 @@ evenings and is held back until this has been seen (`allow` of `createEvents`).
 The arena is walked into, and on game days a Kirodon is fought in it: a hundred fighters of five schools until half are down. Everything is in the arena's own frame (`shape.js`): the middle at 0,0, the chief gate toward local -z, angles as cos a on x and sin a on z.
 - `shape.js` (pure): the numbers of the place, and `openArena(P)` -> `P.arena`, which takes the plan's one solid disc away and puts in walls, five gates with a flight each up into the seats, aisles, the nobles' box, the wall round the sand with ten mouths and their bars, four hills with one ramp each and the hundred stone circles. `walk.js` asks it first for ground and solids inside the outer wall. Townsfolk stay out (`off` boxes in the gateways).
 - `kirodon.js` (pure): the fight as numbers. The leader steps it at 20 Hz; `K.ev` says what happened, `K.pack()` is about 1.1 kB and goes to the party four times a second. The story Kirodon (the first one anybody sees) also plays the book's own turn on the hill; those it names do not go down before it is over.
-- `script.js` (pure): days (`FIRST_DAY` the 18th of Sufin at midday; after the first has been seen, every other day), weapons (`ARMS`), a crawler's strength from their desert market sheet (`strengthOf`), prize, the school's cut, the healer's bill, everybody's lines and looks.
+- `script.js` (pure): days (`FIRST_DAY` the 18th of Sufin at midday; after the first has been seen, every other day), weapons (`ARMS`), a crawler's strength from their sheet and what they wear (`strengthOf`, read from the bag until the horn sounds; docs/aritor-bag.md), prize, the school's cut, the healer's bill, everybody's lines and looks.
 - `games.js`: puts it together: the trainer, the cells and who is in them, names and weapons, the horn that frees the cells (`civic/arenacells.js` is the building), one's own fighting, what is heard and shown, being carried out or standing to the end, the stretcher bearers, the box, and the wait for the next game. Save key `ariKirodon`.
 - `crowd.js` (thousands of seated people in two draws; the seats nearest the eye go to the lifelike crowd), `things.js` (bars, flags, the red light, the rolls, dust, stretchers, the weapon in one's hand), models in `src/assets/aritor-arena.js`.
 - Points: one for each fighter put down, three for whoever the tower's red light is on, two if they are of one's own school. Whoever keeps out of the fighting for some twenty seconds is named by the tower. Press strikes, Alternate blocks (it stops nearly all of a blow from the front).
@@ -637,7 +662,8 @@ Everybody can be talked with, through `src/conversation.js` (`docs/conversations
 `attend(id,x,z,seconds)` (turn to whoever is talking) and `personOf`. `node tools/aritor_society_test.mjs` lives a visit headless.
 
 ## Jobs (`src/aritor/jobs/`)
-Work for a visitor, apart from the desert market's quests (nothing calls `useQuests`, and the desert crawler sheet stays closed here).
+Work for a visitor, apart from the desert market's quests (nothing calls `useQuests`; of the desert crawler only the gear is shared, see
+`docs/aritor-bag.md`).
 
 - **A job is data.** `ready/<id>.js` (14, in the Dirt, Copper, Silver and Gold tiers) and `quests/<id>.js` (the six side quests): `{id,title,tier,giver,paper,steps,rewards,lang?,note?,folk?}`; register it in that folder's `index.js`. The step kinds and fields are listed at the top of `rules.js`. The game sets pay by tier (`PAY`): setil through `trade/account.js`, XP to a skill in `../skills.js`.
 - `rules.js` (pure: state, checks, deadlines), `engine.js` (actors, things, presses, pay; no THREE, no page), `places.js` (names to spots), `spots.js` (the side quests' places, read from `quest-places.js`), `places-state.js` (below).
@@ -652,7 +678,7 @@ Work for a visitor, apart from the desert market's quests (nothing calls `useQue
 ## Who the crawler is (`src/aritor/self/`)
 
 Who one was in Ari before Aritor, saved under `ariCrawler` (`SELF_KEY`, in the save slot like other progress). It is not the desert market's
-crawler: no stats and no gear. `{v:1, made, at, name, people, sex, answers:{home,work,family,why,want}, language, skill, history,
+crawler: no stats and no gear (what one wears and carries is `docs/aritor-bag.md`). `{v:1, made, at, name, people, sex, answers:{home,work,family,why,want}, language, skill, history,
 ties:[{name,who,note}], secret, by:'ai'|'lines', look}` (plus `seed`, its own starting look, and `own`, the name was typed). A draft is the
 same with `made:false`. `cleanSelf` is the only way in: whatever a save holds comes out safe or not at all.
 

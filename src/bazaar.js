@@ -25,6 +25,7 @@ import {speak,stopSpeaker,droidSay} from './npc-voice.js';
 import {createExchange,cleanWords,suggest,mergeChoices,greeting,EARSHOT_FT,WORDS_MAX} from './conversation.js';
 import {personaFor} from './market-talk.js';
 import {CRAWLER_KEY,cleanCrawler} from './crawler.js';
+import {wareOf} from './aritor/bag/wares.js';
 import {DEFAULT_LANGUAGE,DEAD,LANGUAGE_TOMES,DEAD_QUESTIONS,languageName,languageOf,cleanPicks,cyclePick,crawlerLanguages,
   knowsTome,learnTome,presetLine,splitLine,seen,heardAs as soundOf,isGesture,isReal,LANGUAGES} from './market-languages.js';
 import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MAX,pointsLeft,shiftPoint,baseFromPoints,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
@@ -687,6 +688,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const C=D.crawler;
   if(!C.made&&!C.points){C.points=Object.fromEntries(STATS.map(s=>[s,2]));C.base=baseFromPoints(C.points);delete C.rerolls}   // an unsigned page from before ability points
   const save=()=>{if(A.watching)return;o.save?.(SAVE_KEY,D);o.save?.(CRAWLER_KEY,C)};
+  // this street may have been built some time before anybody walked in (docs/strange-doors.md "Preloading"), and the crawler has been elsewhere since:
+  // what they wear and carry is as Aritor left it (src/aritor/bag/gear.js)
+  function freshCrawler(){const q=cleanCrawler(o.load?.(CRAWLER_KEY,null),{signed:false});if(q&&(q.name===C.name||!C.made)){C.gear=q.gear||{};C.pack=Array.isArray(q.pack)?q.pack:[];C.stats=q.stats??C.stats}}
   let GW=null;   // the market's gossip (set up once the stations and any episode are in place)
   let REP=null,repBook=null;   // and its reputation, right after
   // gifts and trouble: when each person was last given to, stolen from or roughed up (ms)
@@ -1549,7 +1553,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         {label:'Close the ledger',act:close},
         {label:S.confirmNew?'Really start over? Use again to tear out the page':'Start a new crawler',act:()=>{
           if(!S.confirmNew){S.confirmNew=true;return}
-          D.crawler=newCrawler(dice);Object.assign(C,D.crawler);D.crawler=C;S.confirmNew=false;S.line='';o.snd('key');save();drawBoard();
+          D.crawler=newCrawler(dice);
+          // what was bought in Aritor is not the page's to tear out (src/aritor/bag/)
+          D.crawler.pack.push(...[...Object.values(C.gear||{}),...(C.pack||[])].filter(wareOf));
+          Object.assign(C,D.crawler);D.crawler=C;S.confirmNew=false;S.line='';o.snd('key');save();drawBoard();
         }},
       ]};
   }
@@ -2163,6 +2170,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   S.update=(dt,input)=>{
     S.t+=dt;
     const b=walker.b;
+    if(!S.walkedIn){S.walkedIn=true;if(!A.watching)freshCrawler()}
     if(!A.watching){
       // the crawler's voice is listened for only once the room is really walked in (never from a preload or a watcher)
       if(!S.voiceOff)S.voiceOff=o.onVoice?.({near,hear:spoken,saying:()=>S.ex?.speaking&&S.saying?[S.saying]:[]})||(()=>{});

@@ -39,17 +39,18 @@ export function herdJobs(batch){
 }
 const CART_TURN=TAU*PROPS.CART_AXLE[0],COACH_TURN=TAU*PROPS.CARRIAGE_WHEELS.back[1]*2;   // meters to one round of the clip
 
-const fresh=()=>({clip:'stand',f:0,was:null,wf:0,k:1,ph:0});
+export const fresh=()=>({clip:'stand',f:0,was:null,wf:0,k:1,ph:0});
+// spend ds meters on the ground in the clip asked for (S: meters to a stride of each gait, F: frames of each clip), or stand in it at `rest`
+// seconds a frame; from one clip to the next in 0.4 s. For everything that walks on hooves or paws (fauna/ too)
+export function spend(o,S,F,want,ds,dt,rest=REST){
+  if(want!==o.clip){const walks=S[want]&&S[o.clip];o.was=o.clip;o.wf=o.f;o.k=0;o.clip=want;if(!walks){if(S[want])o.ph=0.12;else o.f=(o.seed||0)*F[want]}}
+  if(S[o.clip]){o.ph=(o.ph+ds/S[o.clip])%1;o.f=o.ph*F[o.clip]}else o.f=(o.f+dt/rest)%F[o.clip];
+  if(o.k<1){o.k=Math.min(1,o.k+dt/0.4);if(o.was&&S[o.was]&&ds>0)o.wf=(o.wf+ds/S[o.was]*F[o.was])%F[o.was];if(o.k>=1)o.was=null}
+}
 export function createHerd({P,quality,R,put,batches,ground,free,roads,along,stationsNear,actor,streets,inView,rand,ra,hourOf}){
   const list=[];   // everything with hooves drawn this frame: {x,y,z,yaw,kind,on}
   let n=0;const seen=(x,y,z,yaw,kind)=>{const o=list[n]||(list[n]={});n++;o.x=x;o.y=y;o.z=z;o.yaw=yaw;o.kind=kind;o.on=true};
-  // spend ds meters (or stand, in the rest clip asked for)
-  function go(o,kind,ds,v,dt,still='stand'){
-    const moving=v>0.05,want=moving?gaitFor(kind,v,o.clip):still,S=STRIDES[kind];
-    if(want!==o.clip){const walks=S[want]&&S[o.clip];o.was=o.clip;o.wf=o.f;o.k=0;o.clip=want;if(!walks){if(S[want])o.ph=0.12;else if(!S[want])o.f=(o.seed||0)*FRAMES[kind][want]}}
-    if(S[o.clip]){o.ph=(o.ph+ds/S[o.clip])%1;o.f=o.ph*FRAMES[kind][o.clip]}else o.f=(o.f+dt/(o.clip==='toss'?1.34/16:REST))%FRAMES[kind][o.clip];
-    if(o.k<1){o.k=Math.min(1,o.k+dt/0.4);if(o.was&&S[o.was]&&ds>0)o.wf=(o.wf+ds/S[o.was]*FRAMES[kind][o.was])%FRAMES[kind][o.was];if(o.k>=1)o.was=null}
-  }
+  const go=(o,kind,ds,v,dt,still='stand')=>{const want=v>0.05?gaitFor(kind,v,o.clip):still;spend(o,STRIDES[kind],FRAMES[kind],want,ds,dt,want==='toss'?1.34/16:REST)};
   const LED={walk:'led',stand:'idle'};   // (a drover's beast has no reins on)
   function show(o,kind,x,z,yaw,eye,tint,gate,led){
     const fx=-Math.sin(yaw),fz=-Math.cos(yaw),L=0.75,a=ground(x+fx*L,z+fz*L),b=ground(x-fx*L,z-fz*L),flat=Math.abs(a-b)>0.6?ground(x,z):null,y=flat??(a+b)/2,rise=flat===null?(b-a)/(2*L):0;

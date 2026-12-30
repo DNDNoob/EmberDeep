@@ -43,6 +43,7 @@ import {RESEARCH_UNLOCKS,RESEARCH_MOBS,ROOM_RESEARCH,hallArchiveId,newResearchAr
 import {createPhone} from './phone.js';
 import {UPG,levelFrom} from './upgrades.js';
 import {createJournal,JOURNAL_TABS} from './journal/index.js';
+import {createBagScreen} from './aritor/bag/screen.js';
 import {createLeaveAsk} from './leave-ask.js';
 import {speciesById} from './journal/nature-species.js';
 import {createSketcher} from './journal/studio.js';
@@ -8660,6 +8661,25 @@ function journalWatch(){
     (h.from==='title'?state!=='title'||!lobbyPaused||!!activeStation:h.from==='play'||h.from==='pause'?state!=='pause'||R.depth!==h.depth:state!=='room'||!roomPaused||ROOMS.kind!==h.kind);
   if(gone)journal.close('auto');
 }
+/* ---------- the bag in a room that has one (the room's `bag`, see docs/aritor-bag.md): held open the way the journal is ---------- */
+let bagHeld=null;
+const roomBag=()=>state==='room'&&ROOMS.active&&ROOMS.state()?.bag||null;
+const bagScreen=createBagScreen(document.body,{bag:roomBag,sfx:n=>sfx(n),
+  canUse:()=>state==='room'&&!roomPaused&&!loading&&!activeStation&&!chatOpen&&!phone.open&&!journal.isOpen&&!leaveAsk.isOpen&&!P.down&&!P.ko,
+  onOpen(){
+    bagHeld={kind:ROOMS.kind,lock:!!document.pointerLockElement};
+    roomPaused=true;pausedAt=performance.now();freeInput();initAudio();
+    if(document.pointerLockElement){usingLock=false;document.exitPointerLock()}
+  },
+  onClose(why){
+    const h=bagHeld;bagHeld=null;if(!leaveAsk.isOpen)roomPaused=false;
+    pausedAt=performance.now();pad.settle=performance.now()+600;
+    if(why==='user'&&h?.lock&&!touch.on&&state==='room')lock();
+  }});
+function bagWatch(){
+  if(!bagHeld)return;
+  if(loading||P.down||P.ko||state!=='room'||!roomPaused||ROOMS.kind!==bagHeld.kind)bagScreen.close('auto');else bagScreen.watch();
+}
 $('journalBtn').addEventListener('click',()=>journal.open());
 (window.requestIdleCallback||(f=>setTimeout(f,800)))(()=>journal.build());
 /* ---------- "Leave the game?" ----------
@@ -8693,7 +8713,7 @@ function leaveText(){
 }
 // lostLock: the mouse was captured until this very press, so it is taken back if the player stays
 function askLeave(lostLock=false){
-  if(leaveAsk.isOpen||loading||journal.isOpen||!['play','room','pause','talk'].includes(state))return;
+  if(leaveAsk.isOpen||loading||journal.isOpen||bagScreen.isOpen||!['play','room','pause','talk'].includes(state))return;
   phone.close();if(activeStation==='lift')closeStation();
   leaveHeld={lock:lostLock};
   leaveAsk.open(leaveText());
@@ -8713,7 +8733,7 @@ function leaveWatch(){
   if(loading||state!==now||archiveRun!==h.run||R.depth!==h.depth||now==='room'&&(!roomPaused||ROOMS.kind!==h.kind)||now==='pause'&&!h.down&&(P.down||P.ko)){leaveAsk.close();leaveRelease()}
 }
 // The scene the binding table is asked about: the game state, with the lobby and room pause overlays as their own scenes.
-const inputScene=()=>leaveAsk.isOpen?'leaveAsk':journal.isOpen?'journal':lobbyPaused?'lobbyPause':roomPaused?'roomPause':state;
+const inputScene=()=>leaveAsk.isOpen?'leaveAsk':journal.isOpen?'journal':bagScreen.isOpen?'bag':lobbyPaused?'lobbyPause':roomPaused?'roomPause':state;
 const ap=(id,e)=>actionPressed(id,e,inputScene());
 addEventListener('keydown',e=>{
   if(shipNameDone){
@@ -8770,6 +8790,7 @@ addEventListener('keydown',e=>{
   if(roomMode==='table'&&['Backspace','Enter','NumpadEnter','Escape'].includes(e.code))e.preventDefault();
   if(e.repeat)return;
   if(actionPressed('journal',e,state)&&journal.open()){e.preventDefault();return}
+  if(state==='room'&&actionPressed('bag',e,state)&&bagScreen.open()){e.preventDefault();return}
   if(state==='room'&&actionPressed('journalMapKey',e,state)&&roomPlace()&&journal.open('map')){e.preventDefault();return}
   if(actionPressed('pause',e)&&openIntroSettings()){e.preventDefault();return}
   if(!e.repeat&&actionPressed('doorParty',e)){
@@ -9003,7 +9024,7 @@ document.addEventListener('touchstart',()=>{if(P.hug)grannyMash()},{capture:true
   btn('tPick',()=>{usePick()});
   {const st=document.createElement('style');st.textContent='#tAtk{right:calc(210px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:74px;height:74px;font-size:12px}body:not(.hasweapon):not(.haunted-combat) #tAtk{display:none}';document.head.appendChild(st);
    const b=document.createElement('div');b.id='tAtk';b.className='tbtn';b.textContent='ATTACK';$('touch').appendChild(b);btn('tAtk',()=>{touch.atk=true;if(F.haunted&&!wHeld())wPunch();else wAttack()},()=>{touch.atk=false})}
-  {const b=document.createElement('div');b.id='tInv';b.className='tbtn';b.textContent='BAG';$('touch').appendChild(b);btn('tInv',()=>{if(state==='play')invOpen();else if(talk&&talk.inv)closeTalk()})}
+  {const b=document.createElement('div');b.id='tInv';b.className='tbtn';b.textContent='BAG';$('touch').appendChild(b);btn('tInv',()=>{if(bagScreen.open())return;if(state==='play')invOpen();else if(talk&&talk.inv)closeTalk()})}
   {const st=document.createElement('style');st.textContent='#tPrize{left:calc(86px + env(safe-area-inset-left));top:calc(150px + env(safe-area-inset-top));width:54px;height:54px;font-size:10px}body:not(.hasprize) #tPrize{display:none}';document.head.appendChild(st);
    const b=document.createElement('div');b.id='tPrize';b.className='tbtn';b.textContent='PRIZE';$('touch').appendChild(b);btn('tPrize',()=>{if(state==='play')PZ.press()})}
   btn('tMoose',()=>{useMoose()});
@@ -9058,6 +9079,11 @@ function pollPad(){
   if(journal.isOpen){
     const axes={lx:pad.lx/(sens||1),ly:pad.ly/(sens||1),zoomIn:padMatch('journalZoomIn',B)?1:0,zoomOut:padMatch('journalZoomOut',B)?1:0};
     pad.mx=pad.my=pad.lx=pad.ly=0;pad.roomButtons.length=0;journal.pad(hit,axes);
+    for(let i=0;i<gp.buttons.length;i++)pad.prev[i]=B(i);
+    return;
+  }
+  if(bagScreen.isOpen){
+    pad.mx=pad.my=pad.lx=pad.ly=0;pad.roomButtons.length=0;bagScreen.pad(ph,gp.axes[0]||0,gp.axes[1]||0);
     for(let i=0;i<gp.buttons.length;i++)pad.prev[i]=B(i);
     return;
   }
@@ -9119,6 +9145,7 @@ function pollPad(){
   }
   else if(state==='room'&&archiveRun&&ph('finishArchive'))askLeave();
   else if(state==='room'&&ph('pause'))roomPauseShow(true);
+  else if(state==='room'&&ph('bag')&&roomBag())bagScreen.open();
   else if(state==='room'&&ph('mash'))ROOMS.mash();
   else if(state==='talk'&&talk&&talk.inv)invPad(hit,gp);
   else if(state==='talk'){
@@ -10296,7 +10323,7 @@ function step(now){
   const raw=Math.max(0,(now-last)/1000);last=now;
   const dt=Math.min(raw,0.05);
   pollPad();
-  journalWatch();
+  journalWatch();bagWatch();
   leaveWatch();
   if(mobRecorder&&(mobRecorder.until!==null&&mobRecorder.until<=R.time||P.down||P.ko||state==='dead'||state==='title'))showMobRecorder(null);
   phoneCalls.tick();
@@ -10312,7 +10339,7 @@ function step(now){
   const moving=state==='play'||state==='room'||state==='title';
   if(moving!==wasPlaying){wasPlaying=moving;document.body.classList.toggle('playing',wasPlaying)}
   roomWatch();
-  if(state==='room'){prepareDoorRoom();if(!roomPaused)ROOMS.update(dt,roomInput());else if(MP.on)ROOMS.update(dt,NOIN);if(state==='room'){if(roomDef(ROOMS.kind)?.cinematic)document.body.classList.toggle('room-cinematic',ROOMS.controlMode()==='none');$('fade').style.opacity=ROOMS.fade();$('roomCross').classList.toggle('on',ROOMS.aimed());mirrorBtns();if(touch.on)document.body.classList.toggle('room-map',!!ROOMS.state()?.journalMap)}}
+  if(state==='room'){prepareDoorRoom();if(!roomPaused)ROOMS.update(dt,roomInput());else if(MP.on)ROOMS.update(dt,NOIN);if(state==='room'){if(roomDef(ROOMS.kind)?.cinematic)document.body.classList.toggle('room-cinematic',ROOMS.controlMode()==='none');$('fade').style.opacity=ROOMS.fade();$('roomCross').classList.toggle('on',ROOMS.aimed());mirrorBtns();if(touch.on){document.body.classList.toggle('room-map',!!ROOMS.state()?.journalMap);document.body.classList.toggle('room-bag',!!roomBag())}}}
   else if(ROOMS.watching){ROOMS.update(dt,NOIN);$('fade').style.opacity=ROOMS.fade()}
   const live=()=>!archiveRun?.mastery&&!archiveParty()&&(state==='play'||(MP.on&&(state==='pause'||state==='talk'||state==='room'&&!lobbyVisit)));   // a lobby room has no floor to simulate
   // a fake hang: nothing moves for you, though the room carries on
@@ -12325,6 +12352,6 @@ const MP_CTX={
   get sharedFieldwork(){return sharedFieldwork},set sharedFieldwork(v){sharedFieldwork=v},
   get state(){return state}
 };
-window.__game={mazePiece,mazeMob,mazeBoss,PZ,prizeView,prizeDef,journal,leaveAsk,startArchive,archiveDoorEnd,get archiveRun(){return archiveRun},get doorVisit(){return doorVisit},npcTalk,doorPreload,npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={bagScreen,mazePiece,mazeMob,mazeBoss,PZ,prizeView,prizeDef,journal,leaveAsk,startArchive,archiveDoorEnd,get archiveRun(){return archiveRun},get doorVisit(){return doorVisit},npcTalk,doorPreload,npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);

@@ -19,12 +19,12 @@ export const ARMS={sword:{label:'a sword',reach:2.5,dmg:1.12,wait:0.72,wide:1,st
 export const RACK=Object.keys(ARMS);
 // the arena's weapon nearest to one a crawler wears ({weaponData:{weaponType},name}), or null
 export function armFor(item){
-  if(!item)return null;const s=((item.weaponData?.weaponType||'')+' '+(item.name||'')).toLowerCase();
+  if(!item)return null;const s=((item.look||'')+' '+(item.weaponData?.weaponType||'')+' '+(item.name||'')).toLowerCase();
   return /hammer|mace|maul|club|mallet/.test(s)?'warhammer':/axe|hatchet|cleaver/.test(s)?'axe':/spear|staff|pole|lance|trident|halberd|glaive/.test(s)?'battlespear':/scimitar|saber|sabre|dagger|knife/.test(s)?'scimitar':/sword|blade|rapier/.test(s)?'sword':null;
 }
 // hit points out of the hundred everybody has, how hard they strike, and how much of a blow gets through to them. No sheet: a stranger, middling
 export function strengthOf(saved){
-  const c=cleanCrawler(saved);if(!c)return {hp:110,dmg:26,soak:0.85,arm:null};
+  const c=cleanCrawler(saved,{signed:false});if(!c)return {hp:110,dmg:26,soak:0.85,arm:null};
   let hp,ac,d=4;try{hp=maxHp(c);ac=armorClass(c);const w=weaponOf(c)?.weaponData;if(w?.damageDice)d=w.damageDice.reduce((n,q)=>n+q.count*(q.sides+1)/2,0);d+=Math.max(statMod(c,'STR'),statMod(c,'DEX'))}catch{return {hp:110,dmg:26,soak:0.85,arm:null}}
   const lim=(v,a,b)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:a));
   return {hp:Math.round(lim(88+hp*2.2,90,190)),dmg:Math.round(lim(19+d*1.7,20,48)),soak:+lim(1-(ac-9)*0.035,0.5,1).toFixed(2),arm:armFor(weaponOf(c))};

@@ -13,6 +13,7 @@ import {createCrowd} from '../assets/crowd-person.js';
 import {createHerd,herdJobs} from './herd.js';
 import {createPadayipm,PADY_CLIPS} from './padayipm.js';
 import {createUrchins} from './urchins.js';
+import {createFauna} from './fauna/index.js';
 import {layStreetLife,noStreetLife} from './street-life.js';
 import {aritorLook,ARITOR_BODIES} from '../assets/aritor-people.js';
 import * as PROPS from '../assets/aritor-props.js';
@@ -141,10 +142,11 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   /* ---------- batches ---------- */
   const batches={},jobs=[];
   // (a job: hand it to `jobs`, a few milliseconds at a time)
-  function* batch(name,cap,lists,clips,shadow,hair=false){
-    const G=yield*weld(lists),{tex,L}=clips?yield*bake(lists,clips):{tex:identity(),L:{rows:1}},pair=materials.rigged(tex,L.rows,hair);
+  // (like: a batch of the same parts and clips, whose baked motion serves this one too)
+  function* batch(name,cap,lists,clips,shadow,hair=false,like=null){
+    const G=yield*weld(lists),{tex,L}=like&&like.parts===Math.max(...lists.map(l=>l.length))?like:clips?yield*bake(lists,clips):{tex:identity(),L:{rows:1}},pair=materials.rigged(tex,L.rows,hair);
     const at=(n,k)=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(cap*k),k);a.setUsage(THREE.DynamicDrawUsage);G.setAttribute(n,a);return a};
-    const B={L,cap,n:0,A:at('iA',4),B:at('iB',4),C:at('iC',1),meshes:[new THREE.Mesh(G,pair.mat)]};group.add(B.meshes[0]);
+    const B={L,tex,parts:Math.max(...lists.map(l=>l.length)),cap,n:0,A:at('iA',4),B:at('iB',4),C:at('iC',1),meshes:[new THREE.Mesh(G,pair.mat)]};group.add(B.meshes[0]);
     // (a list for `shadow`: the simpler shape that casts)
     let S=G;if(Array.isArray(shadow)){S=yield*weld(shadow);for(const [n,a] of [['iA',B.A],['iB',B.B],['iC',B.C]])S.setAttribute(n,a);own.push(S);B.S=S}
     if(shadow){B.meshes.push(new THREE.Mesh(S,pair.shadow));B.meshes[1].layers.set(3);shadowGroup.add(B.meshes[1]);crowd.casters.push({m:B.meshes[1],A:B.A,r:name.startsWith('near')?1.5:6,y:1})}
@@ -536,6 +538,9 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   jobs.push(()=>batch('loot',4,[still(EVENT_MODELS.loaf())],null,false));
   jobs.push(()=>batch('bowl',12,[still(PROPS.almsBowl())],null,false));
 
+  // the animals of the country and the back streets (fauna/)
+  const fauna=P.fauna=createFauna({P,quality,batch,batches,put,still,free,ground,kindAt});
+
   const hits=[];   // hammer blows struck this frame, for the ear
 
   /* ---------- tidewalkers: at the edge of the tide on the north shore ---------- */
@@ -573,7 +578,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     const leapt=(W?.state?.jumps??0)!==jumps,halt=!!W?.state?.total;jumps=W?.state?.jumps??0;
     shadowGroup.visible=W?.night===undefined?hour!==2:W.night<0.95;   // at night nothing of theirs shows on the ground, and it is a third of their draws
     if(prev.distanceTo(eye)>30)first=true;prev.copy(eye);
-    if(first){for(const L of [walkers,padys,tides,squadMen])for(const o of L)o.on=false;herd.reset();urchins.reset();pady.reset();gather(eye)}
+    if(first){for(const L of [walkers,padys,tides,squadMen])for(const o of L)o.on=false;herd.reset();urchins.reset();fauna.reset();pady.reset();gather(eye)}
     else if(Math.hypot(eye.x-fixedAt[0],eye.z-fixedAt[1])>12||hour!==gathered||leapt||P.stale){P.stale=false;gather(eye,hour!==gathered&&!leapt)}
     for(const k in batches)batches[k].n=0;
     folk.length=0;const lifelike=crowd.ready;
@@ -633,6 +638,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     if(lifelike){for(const g of guests)if(g.on)folk.push(g);crowd.update(dt,folk,eye,look,edge);near0+=crowd.stats.full+crowd.stats.mid}
     pool.material.color.setScalar(lit);pool.count=pools;pool.visible=pools>0;pool.instanceMatrix.needsUpdate=true;
     herd.update(dt,eye,{halt,dark:night()||hour===1,share,leapt,first,gate});
+    fauna.update(dt,eye,{look,night:night(),halt,leapt,first,gate});
     // padayipms, out mostly after dark
     if(!halt)pady.update(dt,eye,{out:[6,8,9,6,5,5,5][hour]??5,leapt,first,day:!night()});
     for(const p of padys){if(!p.on||gate&&!gate.person(p.x,p.y,p.z))continue;const d=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z),lod=d<18&&batches.pady0.n<batches.pady0.cap?'pady0':'pady1';
@@ -651,7 +657,8 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   }
 
   /* ---------- the Mob Archive: has the player really spotted one? ---------- */
-  const SIGHT={tidewalker:[7,()=>tides,0.06],padayipm:[30,()=>padys,0.2],bruskav:[35,()=>herd.list.filter(o=>o.on&&o.kind==='bruskav'),1.2],horse:[30,()=>herd.list.filter(o=>o.on&&o.kind==='horse'),1.3]},to=[0,0,0];
+  const SIGHT={tidewalker:[7,()=>tides,0.06],padayipm:[30,()=>padys,0.2],bruskav:[35,()=>[...herd.list.filter(o=>o.on&&o.kind==='bruskav'),...fauna.of('bruskav')],1.2],horse:[30,()=>[...herd.list.filter(o=>o.on&&o.kind==='horse'),...fauna.of('horse')],1.3],
+    ...Object.fromEntries([['goat',16,.5],['dog',14,.4],['cat',10,.2],['skotter',35,1],['pig',18,.4],['donkey',24,.8],['deer',40,.9],['rabbit',11,.12],['dragon',45,.3],['flomgogem',18,.3],['treeosk',18,.3],['vinebug',6,0]].map(([k,reach,h])=>[k,[reach,()=>fauna.of(k),h]]))},to=[0,0,0];
   const roofed=(x,y,z)=>{const c=chunkAt(x,z);if(c<0)return false;const L=P.solidsOf(c);
     for(let i=0;i<L.length;i++){const s=L[i],dx=x-s.x,dz=z-s.z;if(y>s.top)continue;
       if(s.r!==undefined){if(s.r>1&&dx*dx+dz*dz<s.r*s.r)return true;continue}
@@ -667,7 +674,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     return false;
   }
   const addTo=(scene,shadowScene)=>{scene.add(group);shadowScene?.add(shadowGroup)};
-  function dispose(){group.traverse(o=>{if(o.isInstancedMesh)o.dispose()});herd.dispose();urchins.dispose();P.herd=null;actors.clear();borrowed.clear();attended.clear();crowd.dispose();group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
-  const api={standing,group,shadowGroup,casters:crowd.casters,addTo,warm,update,seen,roofed,actor,near:nearby,lookOf,seedOf,retire,borrow,attend,glad,personOf:null,dispose,stats,crowd,guests,lists:{walkers,fixed,beasts:herd.beasts,padys,tides,guards:squadMen,hits},streets,herd,urchins,pady,onTheft:null,zone:null};   // zone: {x,z,r} kept clear (events)
+  function dispose(){group.traverse(o=>{if(o.isInstancedMesh)o.dispose()});herd.dispose();urchins.dispose();P.herd=P.fauna=null;actors.clear();borrowed.clear();attended.clear();crowd.dispose();group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
+  const api={standing,group,shadowGroup,casters:crowd.casters,addTo,warm,update,seen,roofed,actor,near:nearby,lookOf,seedOf,retire,borrow,attend,glad,personOf:null,dispose,stats,crowd,guests,lists:{walkers,fixed,beasts:herd.beasts,padys,tides,guards:squadMen,hits},streets,herd,urchins,pady,fauna,onTheft:null,zone:null};   // zone: {x,z,r} kept clear (events)
   return api;
 }

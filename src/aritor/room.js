@@ -40,6 +40,7 @@ import {NATURE_KEY} from '../journal/nature-data.js';
 import {FACES_KEY} from '../journal/faces-data.js';
 import {createTrade,validSalt,validDay,SAVE_KEY as TRADE_KEY} from './trade/trade.js';
 import {createSkills,headStart,SAVE_KEY as SKILLS_KEY} from './skills.js';
+import {createVisitBag} from './bag/visit.js';   // the crawler's bag
 import {createClock,createCityTime,validTime,visitStart} from './clock.js';
 import {cityBook} from './people/book.js';
 import {posterFace} from '../art/wanted-poster.js';
@@ -76,6 +77,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   let seats=null,aimedSeat=null;   // sitting
   let tide=null,tideStage=null,tideSaid=null,bard=null,bardStage=null,bardSaid=null,games=null,arenaThings=null,gamesSaid=null;
   let jobs=null,jobStage=null,sharedJobs=null,events=null,society=null,trade=null,curios=null,curioStage=null,nature=null,zoom=1,sharedEv=null,sharedSalt=null,sharedBase=null;
+  let bag=null,sellIn=0,sells=false;   // what the crawler wears and carries (bag/), and whether the keeper here would buy any of it
   let coach=null;   // the carriages on the ring (carriage-ride.js)
   let ferry=null,heave=0;   // the lake ferries (ferry-ride.js), and how much the ground underfoot moves
   let bodies=null;const selves=new Map();   // the players as they made themselves (self/bodies.js), and what the party has said of itself
@@ -157,7 +159,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       const seated=createSeated({arena:P.arena,light:W.light,quality});W.scene.add(seated.group);
       games=createGames({P,life:C.life,things:arenaThings,seated,say:(t,s)=>o.say?.(t,s),voice:o.voice&&((t,q)=>o.voice(t,q)),snd,send:m=>o.roomEvent?.('games',m),watching:!!A.watching,
         load:k=>o.load?.(k,null),save:(k,v)=>{if(!A.watching)o.save?.(k,v)},purse:()=>trade,achieve:id=>o.achieve?.(id),news:id=>{const [x,z]=P.arena.world(118,-Math.PI/2);society?.news(id,x,z)},gore:()=>!!o.load?.(GORE_KEY,false),
-        id:()=>o.roomMe?.()??'me',lead:()=>!o.party?.()||!!o.party().isLead,strength:()=>strengthOf(o.load?.(CRAWLER_KEY,null)),
+        id:()=>o.roomMe?.()??'me',lead:()=>!o.party?.()||!!o.party().isLead,strength:()=>strengthOf(bag?.crawler||o.load?.(CRAWLER_KEY,null)),
         put:(x,z,yaw,y)=>{put(x,z,yaw,0);if(y!==undefined)walker.b.y=y},hurt:()=>o.hurtFx?.(),rumble:(...a)=>o.rumble?.(...a),
         jump:t=>{if(city_.set(t)){leapt();o.roomEvent?.('time',{t:+city_.t.toFixed(6),step:S.step,jump:true})}},
         peers:()=>[...(o.roomPeers?.()||[])].filter(([,q])=>q.pose&&performance.now()-q.at<4000).map(([id,{pose:p}])=>({id,x:p[0],y:p[1],z:p[2],yaw:p[3]}))});
@@ -185,6 +187,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   // the townsfolk, the market and the nature finder, once there is somebody for them to know (never while the threshold is up)
   function settle(P,snd){bodies=createBodies({life:C.life,self:()=>S.self,doing:id=>games?.actOf(id==='me'?o.roomMe?.()??'me':id)||null,send:q=>o.roomEvent?.('self',q)});for(const [id,q] of selves)bodies.learn(id,q);bodies.tell();
     society=townsfolk(P,snd);trade=market(P,snd);
+    if(!A.watching)bag=createVisitBag({trade,load:(k,d)=>o.load?.(k,d),save:(k,v)=>o.save?.(k,v),me:()=>({x:walker.b.x,y:walker.b.y,z:walker.b.z})});
     jobStage=createStage({scene:C.W.scene,shadowScene:C.W.shadowScene,materials:C.materials});
     jobs=createVisit({P,C,o,A,self:S.self,book,stage:jobStage,society:()=>society,trade:()=>trade,skills:()=>trade?.skills,
       clock:()=>{const day=Math.floor(city_.t),d=dateOf(city_.t);return {hour:sky.hour,day,quarter:d.quarter,year:d.year}}});
@@ -296,6 +299,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     const busy=P.roadAt(b.x,b.z)>150;
     return night?'aritor-city-night':busy?'aritor-busy':'aritor-city';
   };
+  const VOICE={aritorHowl:260,aritorBark:70,aritorDragon:120,aritorBleat:45,aritorBray:90,aritorFlutter:10};   // how far off one is heard (m)
   // bells, carts and the small calls of whatever is close
   const voices=dt=>{
     if(below())return;
@@ -303,6 +307,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if((bellAt-=dt)<0){bellAt=45+Math.random()*60;let d=1e9;for(const t of bells)d=Math.min(d,Math.hypot(t.x-b.x,t.z-b.z));if(d<700)o.snd('aritorBell',{vol:ss(700,40,d),n:1+(Math.random()*3|0)})}
     if((cartAt-=dt)<0){cartAt=0.45;let d=30;for(const q of C.life.lists.beasts)if(q.on&&q.moving)d=Math.min(d,Math.hypot(q.x-b.x,q.z-b.z));if(d<30)o.snd('aritorCart',{vol:ss(30,4,d)});
       let h=26,v=0;for(const m of C.life.herd?.mounts||[])if(m.on&&m.v>0.3){const q=Math.hypot(m.x-b.x,m.z-b.z);if(q<h){h=q;v=m.v}}if(h<26)o.snd('aritorTrot',{vol:ss(26,3,h),fast:v>2.2})}
+    // the animals' own (fauna/minds.js says when)
+    {const F=C.life.fauna?.calls;if(F?.length){for(const q of F){const v=ss(VOICE[q.name]||30,3,Math.hypot(q.x-b.x,q.z-b.z));if(v>.02)o.snd(q.name,{vol:v})}F.length=0}}
     if((chirpAt-=dt)<0){chirpAt=4+Math.random()*9;let d=22;for(const q of C.life.lists.padys)if(q.on)d=Math.min(d,Math.hypot(q.x-b.x,q.z-b.z));if(d<22)o.snd('aritorChirp',{vol:ss(22,4,d)})}
   };
   // what the people nearby are up to: smiths' hammers, the guard's boots, a lute and laughter at a tavern, a hawker's wordless call
@@ -315,12 +321,13 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if((laughAt-=dt)<0){laughAt=4+Math.random()*9;let v=0;for(const q of L.fixed)if(q.shown&&q.clip==='drink')v=Math.max(v,far(q,18));if(v)o.snd('aritorLaugh',{vol:v})}
     if((hawkAt-=dt)<0){hawkAt=5+Math.random()*8;if(!inside&&sky.night<0.6){let v=0;for(const m of P.markets||[])v=Math.max(v,far(m,45));if(v)o.snd('aritorHawker',{vol:v})}}
   };
+  const SEEN=['aritor-tidewalker','aritor-padayipm','aritor-bruskav','aritor-horse','aritor-skotter','aritor-goat','aritor-dog','aritor-cat','aritor-pig','aritor-donkey','aritor-deer','aritor-rabbit','aritor-dragon','aritor-flomgogem','aritor-treeosk','aritor-vinebug'];
   // the Mob Archive keeps each kind the first time it is seen well
   const sight=()=>{
     if(below())return;
     const b=walker.b,e={x:b.x,y:EYE+b.y,z:b.z},cp=Math.cos(S.pitch),d=forward.set(Math.sin(S.yaw)*cp,Math.sin(S.pitch),-Math.cos(S.yaw)*cp);
     const see=(id,yes)=>{if(!met.has(id)&&yes()){met.add(id);o.mob?.(id,SEED)}};
-    for(const id of ['aritor-tidewalker','aritor-padayipm','aritor-bruskav','aritor-horse'])see(id,()=>C.life.seen(id,e,d));
+    for(const id of SEEN)see(id,()=>C.life.seen(id,e,d));
     // the basodors swim under their boats, where only places.js knows them
     see('aritor-jecooth',()=>(C.ferries?.fish()||[]).some(f=>spotted([e.x,e.y,e.z],[d.x,d.y,d.z],[f.x,f.y,f.z],9,0.9)));
     see('aritor-basodor',()=>[...C.places.beasts||[],...C.ferries?.beasts||[]].some(q=>q?.g.visible&&spotted([e.x,e.y,e.z],[d.x,d.y,d.z],[q.g.matrix.elements[12],q.g.matrix.elements[13]+1,q.g.matrix.elements[14]],70,0.85)));
@@ -338,6 +345,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   // a ferry's plank within reach, from either end
   const plank=()=>aloft()||leaving?null:ferry?.reach(Math.sin(S.yaw),-Math.cos(S.yaw));
   const carriageAt=()=>aloft()||leaving?null:coach?.aimed(Math.sin(S.yaw),-Math.cos(S.yaw));
+  // the bag, for the screen (game.js) and for whatever reads what is worn; null while there is nobody to carry it
+  Object.defineProperty(S,'bag',{get:()=>gate||leaving||!S.world||A.watching?null:bag});
   S.aimed=()=>gate?!leaving&&gate.aimed():!!S.world&&!leaving&&(!!aimedSeat/* sitting */||!!tide?.aimed||!!bard?.aimed||!!games?.aimed||atDoor()||atDial()||!ride?.riding&&!!ride?.near(S.yaw)||curious||!!events?.aimed||!!jobs?.aimed||!!trade?.aimed||!!society?.aimed||!!plank()||!!carriageAt());
   // whether the reply list has the press (society.js holds): then it picks a row, and sits nobody down, boards nothing and stops nobody
   const listHolds=()=>!!society?.holds({x:walker.b.x,y:walker.b.y,z:walker.b.z,fx:Math.sin(S.yaw),fz:-Math.cos(S.yaw),crouch:(walker.b.crouchBlend||0)>0.5});
@@ -426,6 +435,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if((look-=dt)<0){look=0.25;S.ambience=soundscape();
       if(!A.watching&&!leaving){const e=(sight3||main).matrixWorld.elements;nature?.check(0.25,e[12],e[13],e[14],-e[8],-e[9],-e[10]);sight();if(!ring.done&&!below()&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
     voices(dt);folk(dt);
+    if((sellIn-=dt)<=0){sellIn=0.4;const k=S.bag&&!ride.riding&&bag.keeper();sells=!!k&&bag.buys(k)}
     const under=words(!A.watching&&!!society?.list.id);
     if(A.watching||!society?.list.draw(o,under))o.hud(under);
   };
@@ -435,8 +445,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const words=open=>{
     if(A.watching)return '<small>'+(A.label||'')+'</small>';
     if(leaving)return '';
-    const key=id=>o.control?.(id)||'',press=t=>t&&key('press')+' '+t,label=ride.label||press(tide?.label||bard?.label||games?.label||events?.label||jobs?.label()||(aimedSeat?'sit':open?'':society?.offer));   // sitting
-    const by=o.inputDevice?.(),keys=by==='touch'||by==='controller'&&o.archiving?.()?'':by==='controller'?`<b>${key('pause')}</b> journal and map`:`<b>${key('journal')}</b> journal <b>${key('journalMapKey')}</b> map`;
+    const key=id=>o.control?.(id)||'',press=t=>t&&key('press')+' '+t,label=ride.label||press(tide?.label||bard?.label||games?.label||events?.label||jobs?.label()||(aimedSeat?'sit':open?'':society?.offer))||(sells&&!open?'Sell in bulk: '+key('bag'):'');   // sitting
+    const by=o.inputDevice?.(),keys=by==='touch'||by==='controller'&&o.archiving?.()?'':by==='controller'?`<b>${key('bag')}</b> bag <b>${key('pause')}</b> journal and map`:`<b>${key('bag')}</b> bag <b>${key('journal')}</b> journal <b>${key('journalMapKey')}</b> map`;
     const G=games?.hud,bout=G?'<span class="ari-bout">'+(G.hp!==undefined?'<i class="ari-life'+(G.hurt>0.4?' hit':'')+'"><u style="width:'+Math.round(G.hp*100)+'%"></u></i>':'')+'<b>'+G.standing+'</b> standing'+(G.over||G.t<0?'':' · <b>'+Math.max(0,G.standing-G.left)+'</b> to go')+(G.points!==undefined?' · <b>'+G.points+'</b> '+(G.points===1?'point':'points'):'')+(G.hp!==undefined&&G.t>0&&!G.over?'<br><b>'+key('press')+'</b> strike · <b>'+key('alternate')+'</b> block':'')+(G.marked?'<br><em>The red light is on you</em>':'')+'</span>':'';
     if(G)return bout+(label&&!open?'<span class="ari-prompt">'+label+'</span>':'');
     return (label?open?'<small>'+label+'</small>':'<span class="ari-prompt">'+label+'</span>':'')+(keys?'<span class="ari-keys">'+keys+'</span>':'');
@@ -470,6 +480,6 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     ride?.poseAvatar(avatar,id)};
   S.apply=q=>{for(const k of ['x','z','y','a','p'])if(!Number.isFinite(q[k]))return;if(Math.abs(q.x)>24000||Math.abs(q.z)>24000)return;walker.watch(0.1,q.x,q.z,clamp(q.y,-3,700));S.yaw=q.a;S.pitch=clamp(q.p,-1.3,1.3);S.st=!!q.st;/* sitting */last.x=walker.b.x;last.z=walker.b.z;if(validTime(q.ct))follow(q.ct,q.h,true);else setStep(q.h,true);S.fb=ferry?.apply(q.fb)?q.fb:null;S.cb=coach?.apply(q.cb)?q.cb:null;ride?.apply(q.dr)};
   S.test={get seats(){return seats},/* sitting */event:id=>events?.direct(sky.hour,id),get sky(){return sky},get tide(){return tide},get bard(){return bard},get games(){return games},time:t=>{if(city_.set(t))leapt()},save,get events(){return events},get society(){return society},get jobs(){return jobs},get trade(){return trade},step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get air(){return air},get ride(){return ride},get ferry(){return ferry},get coach(){return coach},get ring(){return ring},met};
-  onClear(()=>{save();gone=true;rush=false;hush();gate?.dispose();gate=null;freeBodies?.();freeBodies=null;events?.dispose();tide?.dispose();tideStage?.dispose();bard?.dispose();bardStage?.dispose();games?.dispose();games=arenaThings=null;jobs?.dispose();jobStage?.dispose();jobs=jobStage=null;trade?.dispose();society?.dispose();bodies?.dispose();bodies=null;curios?.dispose();ride?.dispose();ride=sight3=ferry=coach=null;curioStage?.dispose();events=society=trade=curios=curioStage=tide=tideStage=bard=bardStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
+  onClear(()=>{save();gone=true;rush=false;hush();gate?.dispose();gate=null;freeBodies?.();freeBodies=null;events?.dispose();tide?.dispose();tideStage?.dispose();bard?.dispose();bardStage?.dispose();games?.dispose();games=arenaThings=null;jobs?.dispose();jobStage?.dispose();jobs=jobStage=null;trade?.dispose();bag=null;society?.dispose();bodies?.dispose();bodies=null;curios?.dispose();ride?.dispose();ride=sight3=ferry=coach=null;curioStage?.dispose();events=society=trade=curios=curioStage=tide=tideStage=bard=bardStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
   return S;
 }

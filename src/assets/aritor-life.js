@@ -15,6 +15,8 @@ import {adaptPose,sway,bob,blink} from '../lib/anim.js';
 import {sdEllipsoid,sdRoundCone,smin,smax,noise,setSeed,getSeed,sculptGen,simplifyGen} from '../sculpt.js';
 import {FUR_GLSL} from '../lib/glsl.js';
 import {bruskav,horse,poseBruskav,poseHorse} from './aritor-beasts.js';   // (which takes its mesh helpers from here)
+import {FAUNA,FAUNA_POSE} from './aritor-fauna.js';   // (as do the animals of the country and the back streets)
+import {WILD,WILD_POSE} from './aritor-fauna-wild.js';
 
 /* ---------- mesh building ---------- */
 const rgb=h=>{const c=new THREE.Color(h);return [c.r,c.g,c.b]};
@@ -531,11 +533,12 @@ function jecooth(p,r,lod){
 
 const MAKE={tidewalker,padayipm,basodor,bruskav,jecooth,horse};
 export const LIFE_KINDS=Object.keys(MAKE);
+const make=kind=>MAKE[kind]||FAUNA[kind]||WILD[kind];   // (asked for late: the two files take from each other)
 const CACHE=new Map();
 const cached=(key,f)=>{let v=CACHE.get(key);if(!v){v=f();CACHE.set(key,v)}return v};
 const kindName=k=>k.replace(/^aritor-/,'');
-const lifeKey=(kind,{seed=0,lod=0,coat}={})=>`${kindName(kind)}/${seed|0}/${lod}/${coat??''}`;
-export function* lifePartsJob(kind,o={}){const {seed=0,lod=0}=o,key=lifeKey(kind,o);let v=CACHE.get(key);if(v)return v;kind=kindName(kind);v=MAKE[kind](partSet((seed%97)/97,!!lod),mulberry32((seed|0)*7919+kind.length),lod?1:0,o);if(v.next)v=yield*v;CACHE.set(key,v);return v}
+const lifeKey=(kind,{seed=0,lod=0,coat,bare,antlers}={})=>`${kindName(kind)}/${seed|0}/${lod}/${coat??''}${bare?'/bare':''}${antlers?'/antlers':''}`;
+export function* lifePartsJob(kind,o={}){const {seed=0,lod=0}=o,key=lifeKey(kind,o);let v=CACHE.get(key);if(v)return v;kind=kindName(kind);v=make(kind)(partSet((seed%97)/97,!!lod),mulberry32((seed|0)*7919+kind.length),lod?1:0,o);if(v.next)v=yield*v;CACHE.set(key,v);return v}
 export const lifeParts=(kind,o={})=>{const it=lifePartsJob(kind,o);for(;;){const r=it.next();if(r.done)return r.value}};   // (all at once)
 export function* citizenPartsJob({role,seed=0,lod=0,sex}={}){
   const ro=role&&CITIZEN_ROLES.includes(role)?role:CITIZEN_ROLES[Math.floor(mulberry32((seed|0)+5)()*CITIZEN_ROLES.length)],key=`citizen/${ro}/${seed|0}/${lod}/${sex||''}`;let v=CACHE.get(key);if(v)return v;
@@ -692,7 +695,7 @@ const POSE={
 };
 export function poseParts(parts,t,{speed=0,state}={}){
   const P={},sp=state==='walk'&&!speed?0.6:state==='idle'||state==='sit'?0:clamp(speed,0,1);
-  POSE[parts.kind](P,t,sp,state,parts.info);return P;
+  (POSE[parts.kind]||FAUNA_POSE[parts.kind]||WILD_POSE[parts.kind])(P,t,sp,state,parts.info);return P;
 }
 const _e=new THREE.Euler(),_q=new THREE.Quaternion(),_v=new THREE.Vector3(),_s=new THREE.Vector3(),ZERO=[0,0,0],ONE=[1,1,1];
 const local=(q,base,m)=>{const p=q?.p||ZERO,r=q?.r||ZERO,s=q?.s||ONE;_q.setFromEuler(_e.set(r[0],r[1],r[2]));return m.compose(_v.set(base[0]+p[0],base[1]+p[1],base[2]+p[2]),_q,_s.set(s[0],s[1],s[2]))};

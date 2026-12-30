@@ -10,6 +10,7 @@ import {createLife} from '../src/aritor/life.js';
 import {createKirodon,TOTAL,LEFT,POINTS,FILE_IN,CEREMONY,hillAt} from '../src/aritor/arena/kirodon.js';
 import {CIRCLES,HILLS,GATES,AISLES,MOUTHS,SAND,TOWER_R,TEGA,seatList} from '../src/aritor/arena/shape.js';
 import {createGames} from '../src/aritor/arena/games.js';
+import {createGear} from '../src/aritor/bag/gear.js';
 import {ARMS,LINES,FIRST_DAY,WHEN,HEALING,isGameDay,nextGame,settle,strengthOf,armFor,SAVE_KEY} from '../src/aritor/arena/script.js';
 import {skyAtTime} from '../src/aritor/hours.js';
 import {newCrawler} from '../src/bazaar-rules.js';
@@ -53,7 +54,10 @@ const run=(o,play)=>{const K=createKirodon(o),log=[];for(let i=0;i<16000&&(K.ove
   assert.equal(skyAtTime(FIRST_DAY+0.5).title.includes('18'),true,'the 18th: '+skyAtTime(FIRST_DAY+0.5).title);assert.ok(isGameDay(FIRST_DAY,false)&&isGameDay(FIRST_DAY+1,false)&&!isGameDay(FIRST_DAY+1,true)&&isGameDay(FIRST_DAY+2,true));
   assert.ok(nextGame(FIRST_DAY+0.7,true)>FIRST_DAY+2&&nextGame(FIRST_DAY+0.2,true)<FIRST_DAY+1);
   const none=strengthOf(null),c=strengthOf({...newCrawler(mulberry32(3)),made:true});assert.ok(c.hp>=90&&c.hp<=190&&c.dmg>=20&&c.dmg<=48&&c.soak<=1&&c.soak>=0.5,JSON.stringify(c));assert.ok(none.hp===110);
-  assert.equal(armFor({name:'Iron Mace'}),'warhammer');assert.equal(armFor({name:'Long Spear'}),'battlespear');assert.equal(armFor(null),null);const s=settle(5,true);assert.equal(s.all,s.keeps+s.yours);assert.ok(s.yours>0);
+  assert.equal(armFor({name:'Iron Mace'}),'warhammer');assert.equal(armFor({name:'Long Spear'}),'battlespear');assert.equal(armFor(null),null);
+  // the bag's own gear counts: a hammer worn is a hammer on the sand, and a mail shirt takes more of a blow
+  const g=createGear({rng:mulberry32(5)}),bare=strengthOf(g.crawler);for(const id of ['ari-hammer','ari-mail']){g.add(id);assert.ok(g.wear(id))}const clad=strengthOf(g.crawler);assert.equal(clad.arm,'warhammer');assert.ok(clad.soak<bare.soak&&clad.dmg>bare.dmg-1);
+  const s=settle(5,true);assert.equal(s.all,s.keeps+s.yours);assert.ok(s.yours>0);
   for(const L of [LINES.offer,LINES.plain,LINES.signed,LINES.noGame,...Object.values(LINES.cells)].flat())assert.ok(L.length<150&&!/[—–]/.test(L),L);
 }
 

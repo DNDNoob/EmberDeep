@@ -1139,7 +1139,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     else if(p.id==='belltower')scatter(p,['bench','barrel'],2,1.5);
     else if(p.id==='square'){
       scatter(p,['bench','bench','stall','banner'],26,4);
-      // beds and flags, little fountains in the four quarters, vendors' carts, birds off the lake, people talking
+      // beds and flags, little fountains in the four quarters, vendors' carts, people talking
       const at=(kind,a,b,yaw=0,r=0,h=2)=>{const [x,z]=toWorld(p,a,b);if(occAt(x,z)&(ROAD|WET))return;prop(kind,x,z,p.yaw+yaw);if(r)post(x,z,r,h)},w=p.w/2,d=p.d/2;
       for(const sx of [-1,1])for(const sz of [-1,1]){at('fountain',sx*w*.52,sz*d*.45,0,2.6,1.4);at('flagpole',sx*(w-5),sz*(d-5),0,.45,9);at('figure',sx*w*.3,sz*(d-6),sz>0?0:Math.PI,1,3.5);
         for(const [a,b] of [[.52,.1],[.36,.45],[.68,.45]]){at('planter',sx*w*a,sz*d*b,0,1.15,.7)}
@@ -1305,6 +1305,8 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     for(let c=0;c<props.length;c++)if(props[c].length)props[c]=props[c].filter(p=>!on(p.x,p.z));
     P.solids=P.solids.filter(q=>!on(q.x,q.z));
     const L_=P.lanterns,l=[];for(let i=0;i<L_.length;i+=4)if(!on(L_[i],L_[i+2],-1))l.push(L_[i],L_[i+1],L_[i+2],L_[i+3]);P.lanterns=Float32Array.from(l)}
+  // (no birds on Setil, for now: what was put down for them is taken up again, so that all that was drawn after them stays where it is)
+  for(let c=0;c<props.length;c++)if(props[c].some(p=>p.kind==='flock'))props[c]=props[c].filter(p=>p.kind!=='flock');
   layPriceBoards();   // last of what stands on the ground (town.js)
   await tick(.995);
   for(const q of P.stairs)deck({...q,kind:'stair'});
