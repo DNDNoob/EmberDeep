@@ -90,6 +90,8 @@ export default {
     else if(m.kind==='quest'){if(!d||!Array.isArray(d.c)||d.c.length!==6||JSON.stringify(d).length>200)return}
     // who sits where, and who rides which ferry and where on its deck (sit.js, ferry-ride.js): passed on, not kept, as each is told again and again
     else if(m.kind==='seat'){if(d!==null&&(!d||!Number.isFinite(d.x)||!Number.isFinite(d.z)||d.fb!==undefined&&!(Array.isArray(d.fb)&&d.fb.length===2&&d.fb.every(Number.isInteger))))return}
+    // who is at work at a bench (src/aritor/craft/): passed on, not kept
+    else if(m.kind==='work'){if(d!==null&&d?.act!=='hammer'&&d?.act!=='mend')return}
     else if(m.kind==='aboard'){if(d!==null&&!validAboard(d))return}
     else return;
     // (handed to whoever walks in later)

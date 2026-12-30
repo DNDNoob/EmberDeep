@@ -189,6 +189,8 @@ export const ORIGINS={
   lb:O('Lebrinath','cloth paper wood leather metal',['Bought off a ship from Lebrinath, no questions asked or answered.','Made in Lebrinath, at the bottom of the peninsula, where everything is for sale.']),
   sf:O('Saph','cloth wood leather clay',['Made in Saph, a village with one street and strong opinions.','A farmer in Saph made it one winter to pass the dark hours.']),
   bz:O('Arena','metal leather bone',['It has been on the sand of the Barbitseum, and came off it again.','Out of the cells under the Barbitseum, by way of a guard.']),
+  // (the crawler's own bench, ../craft/: never rolled for anybody else)
+  me:{...O('Aritor-made','',['Your own work.']),own:true},
 };
 
 /* ---------- plain words ---------- */
@@ -196,7 +198,8 @@ export const RARITIES=['Common','Uncommon','Rare','Epic','Legendary'];
 // what a plain one is called, by the state it is in: new, used, or out of the lake
 export const PLAIN={n:['Plain','Sturdy','Neat','Honest','Simple','Good','Solid','New','Well-made','Everyday','Handy','Trim'],
   u:['Worn','Patched','Old','Mended','Faded','Scratched','Borrowed','Dented','Hand-me-down','Tired','Twice-sold','Weathered'],
-  d:['Drowned','Lake-worn','Waterlogged','Washed-up','Barnacled','Bleached','Drifting','Weed-hung']};
+  d:['Drowned','Lake-worn','Waterlogged','Washed-up','Barnacled','Bleached','Drifting','Weed-hung'],
+  h:['Plain','Honest','Home-made','Sturdy','Simple','Hand-worked','Careful','Straightforward']};
 export const DYES=['madder red','moss green','ink blue','ocher','plum','smoke gray','saffron','undyed cream','chestnut','lake green','black','dusk violet'];
 // the last line of a thing that has no mark on it, or that has room for one more
 export const QUIRKS={
@@ -211,7 +214,22 @@ export const QUIRKS={
 QUIRKS.light=QUIRKS.curio;QUIRKS.clay=QUIRKS.curio;
 // and what is said of a thing by the state it is in
 export const STATES={n:{x:1},u:{x:0.72,tag:'old',say:['It has had other owners.','It came in with the contents of a house.','Second-hand, or fifth.']},
-  d:{x:0.5,tag:'lake find',say:['The lake had it for a while.','It came in with the tide.','There is still sand in it.']}};
+  d:{x:0.5,tag:'lake find',say:['The lake had it for a while.','It came in with the tide.','There is still sand in it.']},
+  // the crawler's own work. (A keeper pays a little less for it than for a guild stamp.)
+  h:{x:0.8,tag:'own work',say:['You made it yourself.','Your own work, from the first cut to the last.','Made with your own two hands.','It has your thumbprint on the inside.']}};
+// what is told of the crawler's own work, by what sets it apart (a mark's fx) and by what kind of thing it is: MARKS and QUIRKS speak of earlier owners
+export const OWN={
+  'stat:STR':['It sits so that the back does the lifting.','It is made for carrying more than one should.'],'stat:DEX':['You kept taking weight off it until it stopped feeling like anything.','It moves when you do, and not after.'],
+  'stat:CON':['You made it to be used in bad weather and never thought about.','It will outlast you, which was the idea.'],'stat:INT':['Every line on it is there for a reason, and you can give the reason.','You measured it three times, and it seems to have stuck.'],
+  'stat:CHA':['People ask where you had it made.','You spent an extra hour on the part that everybody looks at.'],
+  ar:['You made it thicker where it counts.','There is a second layer where nobody would look for one.'],red:['You lined it so that a knock dies in it.','It hums when it is struck, and that is the end of the matter.'],
+  'resist:Fire':['You tempered it until it stopped minding the fire.'],'resist:Electric':['You left the sparks nowhere to go.'],'resist:Poison':['You sealed every seam with wax and patience.'],'resist:Spiritual':['You sang while you made it, and it is quiet around it now.'],
+  hit:['You filed at the balance until it pointed by itself.','It goes where you look.'],dice:['You put the weight where it hurts.','It lands harder than it looks, which is how you wanted it.'],
+  'type:Fire':['You folded a thread of faddras into it, and it never quite cools.'],'type:Electric':['It crackles. You are almost sure you meant it to.'],'type:Poison':['The green came off a beetle flower. You wore gloves.'],'type:Spiritual':['You were thinking of somebody while you made it.'],
+  weapon:['The grip took you two tries.','You tried it on a fence post. The post lost.','There is one tool mark you left in on purpose.'],armor:['The first strap was too short. This is the second.','It fits, because you kept getting up to check.','You hit it with a mallet to be sure.'],
+  clothing:['One seam wanders a little, and comes back.','The best part was an afterthought.','You unpicked the hem twice.'],jewelry:['You lost it on the workbench once, and found it with your sleeve.','It has a flaw that only you know.','You held your breath for most of it.'],
+  other:['It took longer than you would tell anybody.','The second one would be easier.','It works, and you know why.'],
+};
 // a keepsake does nothing, so a fine one has a tale instead: names for it (before the shape), and what is told of it
 export const TALES={pre:['Broken-hearted','Prizewinning','Royal','Seven-times-stolen','Haunted','Lucky','Famous','Forbidden','Wedding','Midnight','Founder\'s','Pilgrim\'s','Orphan\'s','Second Son\'s','Smuggler\'s','Lighthouse'],
   of:['the lost ferry','the last feast','the long night','the empty throne','the first eclipse','the drowned bell','the two brothers','the good year','the sleeping queen','the wrong bride','the locked room','the ninth guest'],

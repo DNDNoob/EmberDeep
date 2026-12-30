@@ -5,9 +5,10 @@
 // story of its own (words.js), which are kept beside it and are no part of what it does.
 // Pure: no page, no THREE, no clock.
 //   roll(rng,{trade,kind,forms,rarity,state,origin}) -> id          madeOf(id) -> the item (market shape) or null, cached
+//   craftOne(rng,{form,stuff,rarity,want}) -> the id of a thing the crawler makes themselves (../craft/), state 'h'; wants(form,stuff,rarity) -> what it can be made good at
 //   isMade(id)   read(id) -> its parts or null   priceOf(it), sellPrice(it) -> setil   setWords(map)   wordsOf(id)
 //   the item: {id,name,rarity,lootTier:'none',equipSlot,description,tags,kind,trades,value,made:true,look?,weaponData?,armorData?,statModifiers?}
-import {FORMS,STUFF,MARKS,NO_MARK,ORIGINS,RARITIES,PLAIN,DYES,QUIRKS,STATES,NAMED,TALES} from './parts.js';
+import {FORMS,STUFF,MARKS,NO_MARK,ORIGINS,RARITIES,PLAIN,DYES,QUIRKS,STATES,NAMED,TALES,OWN} from './parts.js';
 import {hashStr,mulberry32} from '../../lib/rng.js';
 
 const own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
@@ -59,7 +60,7 @@ function shares(f,m,r,a,b){
 }
 
 /* ---------- an id, and what it stands for ---------- */
-const ID=/^ari1-([a-z]{2})([a-z]{2})([a-z]{2})([a-z]{2})([0-4])([nud])([a-z]{2})-([0-9a-z]{1,4})$/;
+const ID=/^ari1-([a-z]{2})([a-z]{2})([a-z]{2})([a-z]{2})([0-4])([nudh])([a-z]{2})-([0-9a-z]{1,4})$/;
 export const isMade=id=>typeof id==='string'&&ID.test(id);
 // an id that could never have been made is nothing: a save is not to be trusted
 export function read(id){
@@ -69,7 +70,7 @@ export function read(id){
   const ok=marksFor(form,stuff),x=a===NO_MARK?null:a,y=b===NO_MARK?null:b;
   if(x&&!ok.includes(x)||y&&(!x||!ok.includes(y)||String(MARKS[x].fx)===String(MARKS[y].fx)||MARKS[x].fx[0]!=='stat'&&MARKS[x].fx[0]===MARKS[y].fx[0]))return null;
   const o=ORIGINS[origin],f=FORMS[form],m=STUFF[stuff];
-  if(o.k&&!o.k.includes(m.g))return null;
+  if(o.k&&!o.k.includes(m.g)||(state==='h')!==!!o.own||o.own&&!f.s)return null;
   const s=shares(f,m,r,x,y);if(!s)return null;
   return {form,stuff,a:x,b:y,r,state,origin,seed,f,m,o,marks:[[x,s[0]],[y,s[1]]].filter(q=>q[0]&&q[1]),plain:s[2]};
 }
@@ -87,7 +88,7 @@ export function roll(R,{trade='',kind='',forms=null,rarity=0,state='',origin=''}
     const form=pick(R,list),f=FORMS[form],stuffs=Object.keys(STUFF).filter(k=>fits(form,k,r));if(!stuffs.length)continue;
     // the better the thing, the likelier it is to be of something better
     const stuff=[0,1].map(()=>pick(R,stuffs)).sort((x,y)=>r>1?STUFF[y].min-STUFF[x].min:0)[0],m=STUFF[stuff];
-    const from=origin?[origin]:Object.keys(ORIGINS).filter(k=>!ORIGINS[k].k||ORIGINS[k].k.includes(m.g));
+    const from=origin?[origin]:Object.keys(ORIGINS).filter(k=>!ORIGINS[k].own&&(!ORIGINS[k].k||ORIGINS[k].k.includes(m.g)));
     const o=pick(R,from),marks=marksFor(form,stuff),left=spare(f,m,r);
     const s=state||(trade==='secondhand'?'u':'n'),seed=Math.floor(R()*46656).toString(36);
     for(let i=0;i<8;i++){
@@ -99,6 +100,24 @@ export function roll(R,{trade='',kind='',forms=null,rarity=0,state='',origin=''}
   return null;
 }
 
+/* ---------- the crawler's own work ---------- */
+// what a mark does, in one word ('stat:STR', 'hit', 'type:Fire'); the blessed ones are a priest's to give
+export const doing=k=>MARKS[k].fx.join(':');
+const mine=(form,stuff)=>marksFor(form,stuff).filter(k=>MARKS[k].tag!=='blessed');
+const OWN_ORIGIN=Object.keys(ORIGINS).find(k=>ORIGINS[k].own);
+// one of these with that rarity, good at `want` where it can be ('' or something it cannot be: whatever comes of it), or null when it cannot be made
+export function craftOne(R,{form,stuff,rarity=0,want=''}){
+  if(!fits(form,stuff,rarity)||!FORMS[form].s)return null;
+  const mix=l=>l.map(k=>[R(),k]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]),all=mix(mine(form,stuff)),first=all.filter(k=>doing(k)===want),seed=Math.floor(R()*46656).toString(36),alone=R()<0.5;
+  for(const list of [first,[null],all])for(const a of list)for(const b of !a?[null]:alone?[null,...all]:[...all,null]){
+    const id=make(form,stuff,a,b,rarity,'h',OWN_ORIGIN,seed);if(read(id))return id}
+  return null;
+}
+// whether there is such a thing at all (a small shield has no use for four points)
+const can=new Map();
+export function craftable(form,stuff,rarity){const k=form+stuff+rarity;if(!can.has(k))can.set(k,own(FORMS,form)&&own(STUFF,stuff)&&!!craftOne(()=>0.5,{form,stuff,rarity}));return can.get(k)}
+export const wants=(form,stuff,rarity)=>[...new Set(mine(form,stuff).map(doing))].filter(w=>{const q=read(craftOne(()=>0.5,{form,stuff,rarity,want:w})||'');return !!q&&q.marks.some(([k])=>doing(k)===w)});
+
 /* ---------- names and stories ---------- */
 // the first of these that is short enough
 const short=(...l)=>l.find(t=>t.length<=NAME_MAX)||l[l.length-1].slice(0,NAME_MAX);
@@ -109,17 +128,19 @@ function nameOf(q,R){
   if(!A){
     const w=R();
     if(w<0.4)return short(pick(R,PLAIN[state])+' '+thing,cap(thing));
-    if(w<0.75&&!/^[A-Z]/.test(m.n))return short(o.a+' '+thing,o.a+' '+f.n);   // (Nandooran silk is Nandooran enough)
-    return state==='n'?cap(thing):short(pick(R,PLAIN[state])+' '+thing,cap(thing));
+    if(w<0.75&&!o.own&&!/^[A-Z]/.test(m.n))return short(o.a+' '+thing,o.a+' '+f.n);   // (Nandooran silk is Nandooran enough)
+    return state==='n'||o.own?cap(thing):short(pick(R,PLAIN[state])+' '+thing,cap(thing));
   }
   const w=R(),poss=A.pre.endsWith('\'s');
   if(B&&w<0.35)return short(A.pre+' '+thing+' of '+B.of,A.pre+' '+f.n+' of '+B.of,A.pre+' '+thing,A.pre+' '+f.n);
   if(w<0.6)return short(A.pre+' '+thing,A.pre+' '+f.n);
   if(w<0.85)return short(cap(thing)+' of '+A.of,cap(f.n)+' of '+A.of);
-  return poss?short(A.pre+' '+thing,A.pre+' '+f.n):short(o.a+' '+f.n+' of '+A.of,cap(f.n)+' of '+A.of);
+  return poss||o.own?short(A.pre+' '+thing,A.pre+' '+f.n):short(o.a+' '+f.n+' of '+A.of,cap(f.n)+' of '+A.of);
 }
 function aboutOf(q,R){
-  const {f,m,o,marks,state}=q,out=[pick(R,o.say)];
+  const {f,m,o,marks,state}=q;
+  if(o.own)return [pick(R,STATES[state].say),...marks.map(([k])=>pick(R,OWN[doing(k)])),...(marks.length<2?[pick(R,OWN[f.k]||OWN.other)]:[])].join(' ');
+  const out=[pick(R,o.say)];
   if(m.g==='cloth'&&R()<0.6)out.push(cap(pick(R,DYES))+(state==='n'?'.':', once.'));
   for(const [k] of marks)out.push(pick(R,MARKS[k].say));
   if(q.r>=2&&!f.s)out.push(pick(R,TALES.say));

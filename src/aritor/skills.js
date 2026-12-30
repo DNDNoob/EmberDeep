@@ -21,6 +21,14 @@ export const SKILLS={
     ['medicine','Medicine','seeing to hurts'],['nature','Nature','what grows and swims'],['history','History','old accounts'],['survival','Survival','making do outdoors'],
     ['science','Science','the sky and its workings'],['religion','Religion','the temples and their hymns']].map(([id,name,what])=>[id,{name,plain:true,
     ranks:['Untried','Learner','Able','Practiced','Expert','Master'],shows:[0,1,2,3,4,5].map(r=>'that you add '+r+' to checks of '+what)}])),
+  // making things at a bench (craft/): the rank is added to the d20, and finer things and harder materials wait for it (craft/recipes.js)
+  ...Object.fromEntries([['smithing','Smithing',['Never held a hammer','Striker','Journeyman smith','Smith','Fine smith','Master Smith'],'trostium','tomatite','firesteel'],
+    ['leatherwork','Leatherwork',['Never held an awl','Cutter','Stitcher','Leatherworker','Fine leatherworker','Master leatherworker'],'codov scales'],
+    ['tailoring','Tailoring',['Never threaded a needle','Hemmer','Seamster','Tailor','Fine tailor','Master tailor'],'Nandooran silk'],
+    ['woodwork','Woodwork',['Never held a drawknife','Whittler','Carver','Woodworker','Fine woodworker','Master woodworker']],
+    ['finework','Fine work',['Never held a file','Polisher','Setter','Goldsmith','Fine goldsmith','Master goldsmith'],'silver, faddras and frolt','wiver']]
+    .map(([id,name,ranks,...stuff])=>[id,{name,plain:true,craft:true,ranks,shows:['how to make plain things','how to make Uncommon things','how to make Rare things','how to keep a steadier hand','how to make Epic things','how to make Legendary things']
+      .map((t,r)=>t+(stuff[r-1]?', and how to work '+stuff[r-1]:''))}])),
 };
 const MOST_XP=1e7;
 const own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
