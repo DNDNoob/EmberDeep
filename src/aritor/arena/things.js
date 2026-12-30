@@ -16,7 +16,7 @@ import {TAU,smoothstep as ss} from '../../lib/math.js';
 const PUFFS=48,STAINS=90,FLAGS=60;
 export function createThings({arena,materials,light,scene,quality='high'}){
   const A=arena,group=new THREE.Group(),own=[],solid=materials.solid;group.name='arena-things';scene?.add(group);
-  const mesh=(g,m=solid)=>{own.push(g);const q=new THREE.Mesh(g,m);group.add(q);return q},many=(g,n)=>{own.push(g);const q=new THREE.InstancedMesh(g,solid,n);q.count=0;q.frustumCulled=false;group.add(q);return q};
+  const mesh=(g,m=solid)=>{own.push(g);const q=new THREE.Mesh(g,m);group.add(q);return q},many=(g,n)=>{own.push(g);const q=new THREE.InstancedMesh(g,solid,n);own.push(q);q.count=0;q.frustumCulled=false;group.add(q);return q};
   const at=(q,r,a,y)=>{const [x,z]=A.world(r,a);q.position.set(x,A.y+y,z);q.rotation.y=A.face(a);return q};
   const M=new THREE.Matrix4(),Q=new THREE.Quaternion(),P=new THREE.Vector3(),S=new THREE.Vector3(),E=new THREE.Euler();
   const set=(q,i,x,y,z,yaw,sx=1,sy=sx,sz=sx,pitch=0,roll=0)=>q.setMatrixAt(i,M.compose(P.set(x,y,z),Q.setFromEuler(E.set(pitch,yaw,roll,'YXZ')),S.set(sx,sy,sz)));
