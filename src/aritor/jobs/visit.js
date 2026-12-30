@@ -3,6 +3,7 @@
 // room.js makes one visit's worth and calls update before the market and the townsfolk (a job's press comes first) and after them (the crowd).
 //   createVisit({P,C,o,A,S,book,self,society,trade,skills,clock,stage,document}) ->
 //     {update(dt,me,ctx),after(dt,me,ctx),aimed,used,label,onDay(day),recv(list),onHeard(key),speech(id,line),engine,dispose}
+//   made() -> what a job pays with besides coin (../items/): {prize(job) -> id|null, name(id), seen(ids), award(id) -> name}, or null
 //   me: {x,y,z,yaw,pitch,fx,fz,press}   ctx: {busy,aloft,hold}
 import {createJobs} from './engine.js';
 import {placeState,changed,cleanPlaces,merge,showPlaces,blank} from './places-state.js';
@@ -41,11 +42,11 @@ const PERSONA={id:'teller',name:'Ysolde Tidewater',short:'Ysolde',role:'a storyt
   story:'Has sat by this fire for years, trading tales for suppers. Makes a new one out of anything anybody says.',manner:'Warm, unhurried, a little theatrical.',
   opinions:'A story should have somebody to help in it.',knows:'The harbor, the ferries, the floating farm islands and who drinks where.',talk:4,aliases:['storyteller'],everyday:{}};
 
-export function createVisit({P,C,o,A,self=null,book,society=()=>null,trade=()=>null,skills=()=>null,clock,stage=null,document:doc=globalThis.document}){
+export function createVisit({P,C,o,A,self=null,book,society=()=>null,trade=()=>null,skills=()=>null,clock,stage=null,made=()=>null,document:doc=globalThis.document}){
   const life=C.life,load=(k,d=null)=>o.load?.(k,d),save=(k,v)=>{if(!A.watching)o.save?.(k,v)};
   const say=(t,s)=>o.say?.(t,s??secs(t)),snd=(n,q)=>o.snd?.(n,q);
   const tongues=createTongues({saved:load(TONGUES_KEY),save:v=>save(TONGUES_KEY,v),self});
-  const jobs=createJobs({P,life,book,stage,saved:load(SAVE_KEY),save:v=>save(SAVE_KEY,v),say,snd,trade,skills,clock,tongues,deed:d=>society()?.deed(d)});
+  const jobs=createJobs({P,life,book,stage,saved:load(SAVE_KEY),save:v=>save(SAVE_KEY,v),say,snd,trade,skills,clock,tongues,deed:d=>society()?.deed(d),award:j=>{const id=made()?.prize(j);return id&&made().award(id)||''}});
   const places=jobs.places;
   let t=0,used=false,aimed='',gone=false;
 
@@ -75,9 +76,10 @@ export function createVisit({P,C,o,A,self=null,book,society=()=>null,trade=()=>n
   const sheetAt=(q,lift=0.14)=>({x:q.x,y:q.y-0.04,z:q.z,yaw:q.yaw,w:SHEET.w,h:SHEET.h,lift});
   const view=j=>{
     const r=rewardOf(j),taken=jobs.active(j.id),giver=j.giver.startsWith('f:')?j.folk[j.giver.slice(2)].name:book.people[j.giver]?.name||'somebody';
+    const id=r.good?null:made()?.prize(j),thing=id?made().name(id):'';if(id)made().seen([id]);
     const read=j.lang?tongues.read(j.paper,j.lang):null,step=taken?j.steps[jobs.state.active[j.id].i]:null;
     return {title:j.title,tier:j.tier,body:read?read.line:j.paper,note:read&&!read.understood?(j.note||'In a tongue you do not follow.'):step?'Now: '+step.text+'.':'',
-      foot:['Ask for '+giver,'Pays '+r.setil+' setil'],action:taken?(armed===j.id?'Use again to give it up':'Taken. Use to give it up'):'Use to take it'};
+      foot:['Ask for '+giver,'Pays '+r.setil+' setil'+(thing?', and this:':''),...(thing?[thing]:[])],action:taken?(armed===j.id?'Use again to give it up':'Taken. Use to give it up'):'Use to take it'};
   };
   function drawRows(){
     rows=jobs.offers().slice(0,SLOTS);

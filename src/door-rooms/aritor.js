@@ -74,6 +74,12 @@ export default {
     }
     // the day's jobs (src/aritor/jobs/): the leader's list is everybody's
     else if(m.kind==='jobs'){if(io.leader&&io.leader(room)!==id||!d||!Array.isArray(d.ai)||d.ai.length>3||JSON.stringify(d).length>9000)return;room.shared={step:now,...room.shared,jobs:{day:d.day,ai:d.ai}}}
+    // a name somebody's AI has given a made thing (src/aritor/items/words.js): the first one stands, and is kept for late comers
+    else if(m.kind==='named'){
+      if(!d||typeof d.id!=='string'||d.id.length>40||typeof d.name!=='string'||typeof d.about!=='string'||JSON.stringify(d).length>420)return;
+      const kept=room.shared?.named||[];if(kept.some(q=>q.id===d.id))return;
+      room.shared={step:now,...room.shared,named:[...kept,{id:d.id,name:d.name,about:d.about}].slice(-24)};
+    }
     // what a side quest has changed at its place (jobs/places-state.js): passed on, not kept, as it is told again and again
     else if(m.kind==='quest'){if(!d||!Array.isArray(d.c)||d.c.length!==6||JSON.stringify(d).length>200)return}
     // who sits where, and who rides which ferry and where on its deck (sit.js, ferry-ride.js): passed on, not kept, as each is told again and again

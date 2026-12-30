@@ -54,7 +54,7 @@ export function drawSheet(g,view){
   g.font='bold 36px Georgia,serif';for(const t of wrap(g,view.title,W-70).slice(0,2)){ink(g,t,W/2,y,36,'#2a1a0c',{bold:true});y+=42}
   y+=8;g.font='28px Georgia,serif';for(const t of wrap(g,view.body,W-76).slice(0,9)){ink(g,t,40,y,28,'#2a1a0c',{align:'left'});y+=34}
   if(view.note){y+=6;g.font='24px Georgia,serif';for(const t of wrap(g,view.note,W-76).slice(0,4)){ink(g,t,40,y,24,'#5a4020',{align:'left'});y+=29}}
-  let f=H-44-(view.foot.length)*30;for(const t of view.foot){ink(g,t,W/2,f,24,'#3a2a14');f+=30}
+  let f=H-44-(view.foot.length)*30;for(const t of view.foot){ink(g,t,W/2,f,24,'#3a2a14',{max:W-60});f+=30}
   ink(g,view.action,W/2,H-36,26,'#8a1212',{bold:true,max:W-60});
 }
 

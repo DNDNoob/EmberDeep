@@ -1,5 +1,5 @@
 // The bag's screen (docs/aritor-bag.md "The screen"): what is worn on the left, what is carried on the right, sorted by tags, and beside a keeper a second
-// side for selling, one, a whole stack, or everything a tag covers. game.js says when it may open and holds the player the way the journal does
+// side for selling, one, a whole stack, or everything a tag covers, and a third for the made things they have out today (../items/). game.js says when it may open and holds the player the way the journal does
 // (alone the city waits, a shared game goes on). Every binding is a row in src/input.js, scene 'bag'. All text is escaped here.
 //   createBagScreen(parent,{bag(),canUse(),onOpen(),onClose(why),sfx}) -> {isOpen, open(), close(why), pad(hit,x,y), watch(), refresh(), el}
 import {actionPressed,controlLabel,currentDevice,noteDevice} from '../../input.js';
@@ -13,7 +13,7 @@ import {icon} from './icons.js';
 const ARM=6000,SHOW=240;   // how long a second press is waited for; how many rows are drawn (a tag narrows a longer list)
 const things=n=>n===1?'1 thing':n+' things';
 const lower=s=>s.charAt(0).toLowerCase()+s.slice(1);
-const WHY={full:'There is no room among your goods for what you would take off.',none:'That will not go on.',noTrade:'The keeper will not trade with you.',shut:'No trading just now.',away:'There is nobody here to sell to.'};
+const WHY={full:'There is no room among your goods for what you would take off.',none:'That will not go on.',noTrade:'The keeper will not trade with you.',shut:'No trading just now.',away:'There is nobody here to trade with.',poor:'You have not enough coin for it.',gone:'Somebody has had it already.'};
 
 const CSS=`
 #bag{position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;background:#07060899;font:500 14px 'Segoe UI',sans-serif;color:#efe4d0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
@@ -94,20 +94,25 @@ export function createBagScreen(parent,{bag,canUse,onOpen=()=>{},onClose=()=>{},
   let el=null,open=false,B=null,side='carry',zone='list',row=0,slot=0,tag='',armed=null,said='',keeper=null,list=[],tags=[],stick=[0,0],again=0,device='';
 
   const slots=()=>B.slots(),current=()=>list[row]||null;
-  const selling=()=>side==='sell';
+  const selling=()=>side==='sell',buying=()=>side==='buy';
+  let wares=[];   // what the keeper here has out
   // what "sell all" would take: everything shown but what is being kept
   const free=()=>list.filter(r=>!r.kept).map(r=>({key:r.key,n:r.n}));
   const line=t=>{said=t};
 
+  // the pieces on the counter go by the same order as the bag
+  const sorted=l=>{const by=B.sort;return [...l].sort((a,b)=>by==='name'?a.name.localeCompare(b.name):by==='worth'?b.price-a.price:a.price-b.price)};
   function read(){
     keeper=B.keeper();
-    if(side==='sell'&&!keeper)side='carry';
-    const all=B.rows({keeper:selling()?keeper:null});
+    wares=keeper?B.wares():[];
+    if(side==='sell'&&!keeper||buying()&&!wares.length)side='carry';
+    const all=buying()?sorted(wares):B.rows({keeper:selling()?keeper:null});
+    if(buying())B.look();
     tags=B.tags(all);
     if(tag&&!tags.some(t=>t.tag===tag))tag='';
     list=tag?all.filter(r=>r.tags.includes(tag)):all;
     row=Math.max(0,Math.min(row,list.length-1));
-    if(selling())zone='list';
+    if(selling()||buying())zone='list';
   }
 
   /* ---------- drawing ---------- */
@@ -120,12 +125,12 @@ export function createBagScreen(parent,{bag,canUse,onOpen=()=>{},onClose=()=>{},
   }
   function rowHtml(r,i){
     const on=zone==='list'&&i===row,note=[r.rarity,r.kept?'keeping':'',r.left!==null&&r.left<=2?keeps(r):''].filter(Boolean).join(' · ');
-    return '<div role="button" class="bg-row'+(on?' on':'')+(r.rarity?' r-'+esc(r.rarity):'')+'" data-row="'+i+'">'+icon(r.kind)+'<div><b>'+esc(r.name)+'</b>'+(note?'<small>'+esc(note)+'</small>':'')+'</div><div class="'+(selling()?'p':'n')+'">'+
-      (selling()?esc(coinWords(r.price))+(r.n>1?'<small>× '+r.n+'</small>':''):r.n>1?'× '+r.n:'')+'</div></div>';
+    return '<div role="button" class="bg-row'+(on?' on':'')+(r.rarity?' r-'+esc(r.rarity):'')+'" data-row="'+i+'">'+icon(r.kind)+'<div><b>'+esc(r.name)+'</b>'+(note?'<small>'+esc(note)+'</small>':'')+'</div><div class="'+(selling()||buying()?'p':'n')+'">'+
+      (buying()?esc(coinWords(r.price)):selling()?esc(coinWords(r.price))+(r.n>1?'<small>× '+r.n+'</small>':''):r.n>1?'× '+r.n:'')+'</div></div>';
   }
   function listHtml(){
     if(!list.length)return '<div class="bg-none">'+(selling()?'You carry nothing this keeper buys.':tag?'Nothing of that kind.':'Your bag is empty. What you buy at the stalls and what you win goes in here.')+'</div>';
-    let out='',kind=null;const heads=B.sort==='kind'&&!tag;
+    let out='',kind=null;const heads=B.sort==='kind'&&!tag&&!buying();
     list.slice(0,SHOW).forEach((r,i)=>{if(heads&&r.kind!==kind){kind=r.kind;out+='<h4>'+esc(B.kindName(kind))+'</h4>'}out+=rowHtml(r,i)});
     if(list.length>SHOW)out+='<div class="bg-none">And '+(list.length-SHOW)+' more. Pick a tag to narrow it down.</div>';
     return out;
@@ -143,6 +148,7 @@ export function createBagScreen(parent,{bag,canUse,onOpen=()=>{},onClose=()=>{},
     const text='<div class="nm">'+esc(r.name)+(r.n>1?' × '+r.n:'')+'</div>'+r.lines.map(l=>'<p class="hi">'+esc(l)+'</p>').join('')+
       (r.wear?'<p>'+esc(B.slotName(r.wear))+(worn?.item?': you wear '+esc(worn.item.name)+(itemLines(worn.item).length?' ('+esc(itemLines(worn.item).join('; '))+')':''):': nothing on')+'</p>':'')+
       (r.about?'<p>'+esc(r.about)+'</p>':'')+'<p>'+esc([...r.tags.map(tagName),keeps(r),r.kept?'You are keeping this, so it is never sold with the rest':''].filter(Boolean).join(' · '))+'</p>';
+    if(buying())return [text,btn('pick',(armed?.act==='buy'?'Press again: ':'Buy for ')+coinWords(r.price),{id:'bagPick'})+(r.wear?btn('stack',armed?.act==='wear'?'Press again':'Buy and put on',{id:'bagStack'}):'')];
     if(!selling())return [text,(r.wear?btn('pick','Put on',{id:'bagPick'}):'')+(r.unknown?'':kept)];
     const all=r.n>1?B.sale(keeper,[{key:r.key,n:r.n}]).setil:0;
     return [text,btn('pick',(armed?.act==='one'?'Press again: ':'Sell 1 for ')+coinWords(r.price),{id:'bagPick',off:r.kept})+
@@ -155,7 +161,7 @@ export function createBagScreen(parent,{bag,canUse,onOpen=()=>{},onClose=()=>{},
     const sort=btn('sort','Sort: '+SORTS.find(([k])=>k===B.sort)[1],{id:'bagSort'});
     const what=tag?lower(tagName(tag)):'everything shown';
     el.innerHTML='<div class="bg-box" role="dialog" aria-modal="true" aria-label="Your bag" tabindex="-1"><header><h3>Your bag</h3><div class="bg-facts">Purse <b>'+esc(B.purse)+'</b> · Goods <b>'+B.used+' of '+B.capacity+'</b></div>'+
-      btn('carry','Carried',{pressed:!selling()})+(keeper?btn('sell','Sell here: '+keeper.title,{pressed:selling()}):'')+btn('close','×',{cls:'bg-x'})+'</header>'+
+      btn('carry','Carried',{pressed:side==='carry'})+(keeper?btn('sell','Sell here: '+keeper.title,{pressed:selling()}):'')+(wares.length?btn('buy','For sale here: '+wares.length,{pressed:buying()}):'')+btn('close','×',{cls:'bg-x'})+'</header>'+
       '<div class="bg-body"><div class="bg-worn"><h4>Worn <span>Armor '+w.armor+(w.less?', '+w.less+' less a hit':'')+(arms?' · '+esc(diceText(arms.dice)):'')+'</span></h4>'+slots().map(slotHtml).join('')+'</div>'+
       '<div class="bg-main"><div class="bg-bar bg-tags">'+(tags.length?(device==='touch'?sort:'')+btn('tag:','All',{pressed:!tag})+tags.map(t=>'<button type="button" tabindex="-1" data-bag="tag:'+esc(t.tag)+'" aria-pressed="'+(t.tag===tag)+'">'+esc(t.name)+' '+t.n+'</button>').join('')+'<span class="bg-gap"></span>'+(device==='touch'?'':sort):'')+'</div>'+
       '<div class="bg-list">'+listHtml()+'</div>'+
@@ -165,7 +171,7 @@ export function createBagScreen(parent,{bag,canUse,onOpen=()=>{},onClose=()=>{},
       '<div class="bg-hint">'+(device==='touch'?'':hints())+'</div></div>';
     const L=el.querySelector('.bg-list');L.scrollTop=pads;el.firstChild.scrollTop=whole;el.querySelector('.bg-tags').scrollLeft=along;
   }
-  const hints=()=>[['arrows',device==='controller'?'Stick or D-pad':'Arrows','choose'],['',key('bagTagPrev')+' '+key('bagTagNext'),'tag'],['',key('bagSort'),'sort'],...(keeper?[['',key('bagSide'),selling()?'carried':'sell here']]:[]),['',key('bagClose'),'close']]
+  const hints=()=>[['arrows',device==='controller'?'Stick or D-pad':'Arrows','choose'],['',key('bagTagPrev')+' '+key('bagTagNext'),'tag'],['',key('bagSort'),'sort'],...(keeper?[['',key('bagSide'),{sell:'sell here',buy:'for sale here',carry:'carried'}[nextSide()]]]:[]),['',key('bagClose'),'close']]
     .map(([,k,t])=>'<b>'+esc(k)+'</b> '+esc(t)).join(' &nbsp; ');
   const show=()=>{el.querySelector('.on')?.scrollIntoView?.({block:'nearest'})};
   const draw=()=>{build();show()};
@@ -183,6 +189,7 @@ export function createBagScreen(parent,{bag,canUse,onOpen=()=>{},onClose=()=>{},
       sfx('key');line(r.destroyed?r.name+' comes apart in your hands.':'You take off '+r.name+'.');return;
     }
     const r=current();if(!r)return;
+    if(buying())return buy(r,false);
     if(!selling()){
       if(!r.wear){sfx('seal');line(r.name+' is not something you wear.');return}
       const q=B.put(r.key);if(!q.ok)return refuse(q);
@@ -190,7 +197,16 @@ export function createBagScreen(parent,{bag,canUse,onOpen=()=>{},onClose=()=>{},
     }
     sale([{key:r.key,n:1}],'one',r);
   }
-  function stack(){const r=current();if(selling()&&r&&r.n>1)sale([{key:r.key,n:r.n}],'stack',r)}
+  function stack(){const r=current();if(buying()){if(r?.wear)buy(r,true)}else if(selling()&&r&&r.n>1)sale([{key:r.key,n:r.n}],'stack',r)}
+  // there is one of each, and a keeper gives less than half of it back: so it is asked for twice
+  function buy(r,on){
+    if(!twice(on?'wear':'buy',(on?'Press again to buy it and put it on, for ':'Press again to buy it, for ')+coinWords(r.price)+'.'))return;
+    const q=B.buy(r.key);if(!q.ok)return refuse(q);
+    sfx('ding');line('You buy '+q.name+' for '+coinWords(q.price)+'.');
+    if(!on)return;
+    const p=B.put('gear:'+q.id);if(!p.ok){refuse(p);line(said+' It is in your bag.');return}
+    line(said+' You put it on.'+(p.old?' '+p.old+' goes back in the bag.':''));
+  }
   function sale(picks,act,r){
     if(r?.kept){sfx('seal');line('You are keeping that. Stop keeping it first.');return}
     if(!picks.length)return;
@@ -201,19 +217,20 @@ export function createBagScreen(parent,{bag,canUse,onOpen=()=>{},onClose=()=>{},
     if(!q.ok)return refuse(q);
     sfx('ding');line('Sold '+(q.n===1&&r?r.name:things(q.n))+' for '+coinWords(q.setil)+'.');
   }
+  // the sides of the bag, in the order one key goes round them
+  const sides=()=>['carry',...(keeper?['sell']:[]),...(wares.length?['buy']:[])],nextSide=()=>{const l=sides();return l[(l.indexOf(side)+1)%l.length]};
+  function turnTo(to){disarm();if(side===to||!sides().includes(to))return;side=to;row=0;tag='';line('');sfx('pick')}
   const DO={
     close:()=>close('user'),pick,stack,all:()=>{if(selling())sale(free(),'all')},
-    keep(){const r=zone==='list'&&current();if(!r||r.unknown)return;disarm();const on=B.keep(r.key);sfx('pick');line(on?'Keeping '+r.name+'. It will not be sold with the rest.':r.name+' may be sold again.')},
+    keep(){const r=zone==='list'&&!buying()&&current();if(!r||r.unknown)return;disarm();const on=B.keep(r.key);sfx('pick');line(on?'Keeping '+r.name+'. It will not be sold with the rest.':r.name+' may be sold again.')},
     sort(){disarm();B.nextSort();sfx('pick');row=0},
-    carry(){disarm();if(selling()){side='carry';row=0;tag='';line('');sfx('pick')}},
-    sell(){disarm();if(!selling()&&keeper){side='sell';row=0;tag='';line('');sfx('pick')}},
-    side:()=>selling()?DO.carry():DO.sell(),
+    carry:()=>turnTo('carry'),sell:()=>turnTo('sell'),buy:()=>turnTo('buy'),side:()=>turnTo(nextSide()),
   };
   function setTag(t){disarm();tag=t;row=0;zone='list';line('');sfx('pick')}
   const nextTag=d=>{const ids=['',...tags.map(t=>t.tag)];if(ids.length>1)setTag(ids[(ids.indexOf(tag)+d+ids.length)%ids.length])};
   function move(dx,dy){
     disarm();line('');
-    if(dx&&!selling()){if(dx<0&&zone==='list')zone='slots';else if(dx>0&&zone==='slots'&&list.length)zone='list'}
+    if(dx&&!selling()&&!buying()){if(dx<0&&zone==='list')zone='slots';else if(dx>0&&zone==='slots'&&list.length)zone='list'}
     if(dy){if(zone==='slots')slot=Math.max(0,Math.min(slots().length-1,slot+dy));else row=Math.max(0,Math.min(Math.min(list.length,SHOW)-1,row+dy))}
   }
   const act=id=>{
@@ -233,11 +250,11 @@ export function createBagScreen(parent,{bag,canUse,onOpen=()=>{},onClose=()=>{},
       const b=e.target.closest('[data-bag]'),r=e.target.closest('[data-row]'),s=e.target.closest('[data-slot]');
       if(b){const a=b.dataset.bag;if(b.disabled)return;if(a.startsWith('tag:'))setTag(a.slice(4));else DO[a]?.();if(open)build();return}
       if(r){disarm();line('');zone='list';row=+r.dataset.row;build();return}
-      if(s){if(selling())DO.carry();disarm();line('');zone='slots';slot=+s.dataset.slot;build();return}
+      if(s){if(side!=='carry')DO.carry();disarm();line('');zone='slots';slot=+s.dataset.slot;build();return}
       if(e.target===el)close('user');
     });
     for(const t of ['touchstart','touchmove','touchend','mousedown','mouseup','pointerdown','wheel'])el.addEventListener(t,e=>e.stopPropagation(),{passive:true});
-    el.addEventListener('dblclick',e=>{if(e.target.closest('[data-row],[data-slot]')&&!selling()){pick();if(open)build()}});
+    el.addEventListener('dblclick',e=>{if(e.target.closest('[data-row],[data-slot]')&&side==='carry'){pick();if(open)build()}});
   }
   // first in line for every key press while it is up
   win.addEventListener('keydown',e=>{
@@ -255,7 +272,7 @@ export function createBagScreen(parent,{bag,canUse,onOpen=()=>{},onClose=()=>{},
     B=bag();if(!B)return false;
     if(!el)make();
     open=true;armed=null;said='';tag='';row=0;stick=[1,1];   // (a stick still pushed from walking does not move the choice)
-    keeper=B.keeper();side=keeper&&B.buys(keeper)?'sell':'carry';
+    keeper=B.keeper();side=keeper&&B.buys(keeper)?'sell':keeper&&B.wares().length?'buy':'carry';
     zone='list';slot=0;
     onOpen();el.classList.remove('hidden');draw();el.firstChild.focus({preventScroll:true});sfx('voxelLeaf');
     return true;

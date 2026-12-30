@@ -3,6 +3,7 @@
 //   createJobs({P,life,book,stage,saved,save,say,snd,trade,skills,clock,tongues,deed,rng}) ->
 //     {update(dt,me,ctx),hear(key),lead(name),take(id),giveUp(id),offers(),job(id),targets(),addMade(job),state,aimed,used,carrying}
 //   clock() -> {hour,day,quarter,year}    trade() and skills() -> the market's (they may not be there yet)    stage: events/stage.js, or null
+//   award(job) -> the name of a made thing given with its pay (../items/), or ''
 //   me: {x,y,z,fx,fz,press}   ctx: {busy (the press is wanted by something else),aloft}
 import {cleanState,open,stepOf,barred,check,complete,expire,take,giveUp,rewardOf,parts,PRESSED,TIERS} from './rules.js';
 import {jobDef,JOBS} from './index.js';
@@ -14,7 +15,7 @@ const SEE=70,REACH=2.7,STALL=3.4,THING=2.3;
 const WHY={hour:'This is not the hour for it.',quarter:'Not yet. This waits for Wedan, the fourth quarter.',day:'You have done that for today. Come back another day.'};
 const secs=t=>Math.max(3.5,Math.min(11,2.4+t.length*0.06));
 
-export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()=>{},snd=()=>{},trade=()=>null,skills=()=>null,clock,tongues=null,deed=()=>{},rng=Math.random}){
+export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()=>{},snd=()=>{},trade=()=>null,skills=()=>null,clock,tongues=null,deed=()=>{},award=()=>'',rng=Math.random}){
   
   const places=createPlaces(P,book),S=cleanState(saved,jobDef,cleanJob);
   const job=id=>jobDef(id)||S.ai.find(a=>a.job.id===id)?.job||null;
@@ -84,8 +85,8 @@ export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()
   function pay(j){
     const r=rewardOf(j),T=trade(),K=skills();
     T?.earn(r.setil);K?.earn(r.skill,r.xp);
-    const got=r.good&&T?.gift(r.good);
-    tell('Job done: '+j.title+'. '+r.setil+' setil, '+r.xp+' '+r.skill+' experience'+(got?', and a measure of '+r.good:'')+'.',7);snd('levelUp');
+    const got=r.good&&T?.gift(r.good),thing=r.good?'':award(j);
+    tell('Job done: '+j.title+'. '+r.setil+' setil, '+r.xp+' '+r.skill+' experience'+(got?', and a measure of '+r.good:'')+'.'+(thing?' And this, for your trouble: '+thing+'.':''),thing?9:7);snd('levelUp');
     const who=j.giver.startsWith('f:')?'':j.giver;
     deed({kind:'help',to:who,text:'{name} saw a job through: '+j.title,witnesses:who?[who]:[]});
   }

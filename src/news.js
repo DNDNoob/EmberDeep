@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-30',title:'No two alike',body:'Keepers in the great city on the lake have started putting out things you will not see twice, each with a name and a story of its own. Open your bag beside a stall to look them over. And if you like long walks and honest work, keep your eyes open: not everything worth having is on a counter.'},
   {date:'2026-12-29',title:'The horns at midday',body:'The great arena in the city on the lake has opened its gates. Climb up, find a seat and see what the noise is about, or ask around under the stands if watching is not enough for you. Fights there are clean unless you say otherwise: there is a new Blood in fights choice in Settings, and it starts switched off.'},
   {date:'2026-12-29',title:'Something growing in the walls',body:'The great city on the lake has shown us its plumbing, and it is alive. Follow the pale roots along walls and ceilings from the baths to the back streets, and stop for a drink where one ends in a tap. The locals say the water tastes sweeter that way.'},
   {date:'2026-12-29',title:'A seat for everyone',body:'The great city on the lake now has public restrooms in the grand old style: marble benches, running water, painted walls and an open roof. Step in, have a seat, wash your hands and catch up on the gossip. A coin for the attendant is always appreciated.'},
