@@ -18,6 +18,8 @@ export default {
   onSwing: (st, X) => { sfx('swingSteel'); },
   onHit: (hits, X) => { sfx('hitSteel'); },
   // Returns the point the censer's glow is drawn at.
+  // the end of the chain is in the fist
+  hold: ({h}) => ({p: h, d: [0.15, 1, 0.1]}),
   draw: (D) => {
     const {t, f, h, p, e, seg, ball, fpt, brass} = D;
     const sa=Math.sin(t*2.2)*0.25+(1-2*e)*0.9*(p>0?1:0),L=0.06,c=[h[0]+Math.sin(sa)*0.05,h[1]-L*Math.cos(sa*0.5),h[2]+Math.sin(sa)*0.06];

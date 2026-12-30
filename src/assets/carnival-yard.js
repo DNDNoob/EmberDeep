@@ -5,6 +5,7 @@ import {adaptPose,sway} from '../lib/anim.js';
 import {TAU} from '../lib/math.js';
 import {glow,painted} from '../lib/materials.js';
 import {pivot} from './siege-kit.js';
+import {classicHandModel} from './classic-hand.js';
 import {shape,lone,rot,bulbs,frameDots,signArt,board,canvasArt,showText,RED,CREAM,GOLD,BLUE,GREEN,PURPLE,PINK,WOOD,DARK,STEEL} from './carnival-kit.js';
 
 const flat=()=>rot(-Math.PI/2,0,0);
@@ -269,7 +270,8 @@ const sail=(pts,tris,colors)=>{const pos=[],col=[],c=new THREE.Color();tris.forE
 /** What you see of your own wingsuit, held to the camera at the origin looking -z: two arms and the cloth behind them. pose(t,{wind,bank,fold}): fold 1 tucks it away. */
 export function wingsuitArmsModel(){
   const g=new THREE.Group(),arms=[-1,1].map(s=>{const a=new THREE.Group();a.position.set(s*0.26,-0.36,0.12);g.add(a);
-    a.add(shape('suitarm'+s,b=>{b.limb(RED,[0,0,0],[s*0.26,0.06,-0.46],0.062);b.limb(RED,[s*0.26,0.06,-0.46],[s*0.52,0.11,-0.88],0.05);b.limb(GOLD,[s*0.505,0.107,-0.86],[s*0.54,0.114,-0.91],0.054);b.ball(0x2a2430,s*0.57,0.12,-0.96,0.05,0.042,0.065);for(let i=0;i<4;i++)b.limb(0x2a2430,[s*(0.548+i*0.02),0.125,-0.99+i*0.01],[s*(0.565+i*0.028),0.12,-1.07+i*0.016],0.012)}));
+    a.add(shape('suitarm'+s,b=>{b.limb(RED,[0,0,0],[s*0.26,0.06,-0.46],0.062);b.limb(RED,[s*0.26,0.06,-0.46],[s*0.52,0.11,-0.88],0.05);b.limb(GOLD,[s*0.505,0.107,-0.86],[s*0.54,0.114,-0.91],0.054);}));
+    const hand=classicHandModel({pose:'open',side:-s,skin:0x2a2430,sleeve:null,glove:true,scale:1.15});hand.position.set(s*0.545,0.112,-0.915);hand.quaternion.copy(rot(0,Math.PI/2-s*0.42,0));a.add(hand);
     const cloth=sail([[0,0,0],[s*0.27,0.05,-0.44],[s*0.54,0.1,-0.88],[s*1.1,0.0,-0.1],[s*0.62,-0.05,0.35],[s*0.1,-0.1,0.5]],[[0,1,4],[0,4,5],[1,2,3],[1,3,4]],[BLUE,0x1d4a80,GOLD,BLUE]);a.add(cloth);return a});
   g.userData.pose=(t,wind=1,bank=0,fold=0)=>{arms.forEach((a,i)=>{const s=i?1:-1;a.rotation.set(sway(t*23+i,0.012*wind)-fold*0.5,sway(t*17+i*2,0.012*wind)-s*fold*1.1,s*(0.06+0.02*Math.sin(t*2.1))-bank*0.25+sway(t*31+i,0.01*wind),'YXZ');a.position.y=-0.36-0.5*fold})};
   return adaptPose(g,['wind','bank','fold']);

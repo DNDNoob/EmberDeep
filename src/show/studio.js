@@ -1,6 +1,7 @@
 // The studio, as it looks and where everybody stands: a round stage with the wheel in the middle, the letter board at the back (-z), the robots' side on the left, the players'
 // on the right, and seats all the way round but for the way in (+z). Its own space: the middle of the stage at the origin. Built in steps, like the rest of what is down here.
 import * as THREE from 'three';
+import {handOn} from '../assets/classic-hand.js';
 import {glow,painted} from '../lib/materials.js';
 import {hash2} from '../lib/rng.js';
 import {lone,canvasArt,board,showText,bulbs,rot} from '../assets/carnival-kit.js';
@@ -54,7 +55,7 @@ export function planStudio({low=false,o}){
       for(const s of [-1,1]){const art=canvasArt(512,160,()=>{}),m=board(art,2.6,0.81),q=polar(s*0.62,9.6);m.position.set(q.x,5.3,q.z);m.rotation.y=-s*0.62;let was='';const say=(text,on)=>{const k=text+on;if(k===was)return;was=k;art.redraw((c,w,h)=>{c.fillStyle='#0c080e';c.fillRect(0,0,w,h);c.strokeStyle=on?text==='BOO'?'#ff3a2a':'#3aff8a':'#33282c';c.lineWidth=10;c.strokeRect(6,6,w-12,h-12);showText(c,text,w/2,h/2+4,96,on?text==='BOO'?'#ff5a4a':'#aaffc0':'#4a3a40',{max:w*0.86,edge:'#000'})})};say('APPLAUSE',false);g.add(m,lone(b=>{b.box(0x15181c,q.x-Math.sin(s*0.62)*-0.06,5.3,q.z-Math.cos(s*0.62)*0.06,2.75,0.95,0.1,rot(0,-s*0.62,0));b.bar(0x15181c,[q.x,5.75,q.z-0.05],[q.x,6.7,q.z],0.04)}));out.signs.push(say)}
     },
     ()=>{out.wheel=misfortuneWheelModel({wedges:WEDGES,fates:TRIALS});g.add(out.wheel)},
-    ()=>{out.host=showHostModel();g.add(out.host);out.hammer=showHammerModel();out.hammer.visible=false;g.add(out.hammer);out.mallet=showMalletModel();out.mallet.scale.setScalar(0.72);out.mallet.visible=false},
+    ()=>{out.host=showHostModel();g.add(out.host);out.hammer=showHammerModel();out.hammer.visible=false;g.add(out.hammer);out.mallet=showMalletModel();out.mallet.scale.setScalar(0.72);out.mallet.add(handOn({at:[0,0.12,0],dir:[0,1,0],along:[-1,0.15,-0.15],scale:1/0.72,me:o?.avatarColors?.()}));out.mallet.visible=false},
     ...[0,1,2].map(i=>()=>{const r=showRobotModel({n:i}),q=place(0,i,3),s=showStandModel({color:[0x7a1626,0x23477a,0x8a641a][i]});r.position.set(q.x,0,q.z);r.rotation.y=-q.yaw;s.position.set(q.stand.x,0,q.stand.z);s.rotation.y=Math.PI-q.yaw;g.add(r,s);out.robots.push(r);out.stands[i]=s}),
     ()=>{out.nurse=showRobotModel({n:1});out.nurse.visible=false;out.cap=headCapModel();out.cap.visible=false;g.add(out.nurse,out.cap)},
     // the audience: five Delvers, each once asleep and once applauding

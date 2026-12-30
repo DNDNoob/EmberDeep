@@ -10,14 +10,14 @@ import {carnivalPersonModel} from '../assets/carnival-people.js';
 import {BULL,CANNON,cannon,ROPE,POLE,BUMP} from './rules-yard.js';
 
 const place=(root,m,x=0,y=0,z=0)=>{m.position.set(x,y,z);root.add(m);return m};
-const gloves=(root,o)=>[-1,1].map(s=>{const g=place(root,gloveModel(o));g.scale.x=-s;g.visible=false;return g});
+const gloves=(root,o={},second=o)=>[-1,1].map(s=>{const g=place(root,gloveModel(s<0?o:second));g.scale.x=-s;g.visible=false;return g});
 const person=(root,o,x,y,z,ry=0)=>{const m=place(root,carnivalPersonModel(o),x,y,z);m.rotation.y=ry;m.userData.noAO=true;return m};
 
 // arms and backs of your own avatar, seen from outside (the shapes of src/emotes.js)
 const HELD={turn:0,lean:0,bend:0,crouch:0,lift:0,legs:[0,0],bare:true},WHOOP=t=>({...HELD,lift:0.05*Math.abs(Math.sin(t*6)),L:[0.02,0.5,-0.2],R:[0.02,0.5,0.2]}),FLAT={...HELD,L:[0.05,0.42,-0.24],R:[0.05,0.42,0.24]},DRIVE=(s,dizzy)=>({...HELD,crouch:0.75,bend:0.05,lean:dizzy?0.2*Math.sin(dizzy*20):0,L:[0.24,0.14+0.05*s,-0.08],R:[0.24,0.14-0.05*s,0.08]});
 const TIP=new THREE.Quaternion(),TURN=new THREE.Euler();
 export function bullStage(root){
-  const Z=-2.55,bull=place(root,bullModel(),0,0,Z),{saddle,tilt}=bull.userData,hands=gloves(tilt),v=new THREE.Vector3();let yaw=0,roll=0,pitch=0;
+  const Z=-2.55,bull=place(root,bullModel(),0,0,Z),{saddle,tilt}=bull.userData,hands=gloves(tilt,{},{pose:'open'}),v=new THREE.Vector3();let yaw=0,roll=0,pitch=0;
   const base=G=>Math.PI+(G?G.spin:0);
   return {
     enter(){roll=pitch=0},
@@ -43,7 +43,7 @@ export function bullStage(root){
 
 export function cannonStage(root,{self}){
   const gun=place(root,cannonModel()),marks=CANNON.targets.map(q=>place(root,landingModel(q.id),0,0,q.z)),hoops=[0,1,2].map(i=>place(root,skyHoopModel(),i*3-3,6,-12-i*4)),sock=place(root,windsockModel(),2.1,0,-6.4);
-  const you=self(root),hands=gloves(root,{bare:true}),dots=Array.from({length:16},()=>{const m=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,6),glow({color:0xffe070,transparent:true,opacity:0.8,unique:true,fog:false}));m.visible=false;root.add(m);return m});
+  const you=self(root),hands=gloves(root,{pose:'open'}),dots=Array.from({length:16},()=>{const m=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,6),glow({color:0xffe070,transparent:true,opacity:0.8,unique:true,fog:false}));m.visible=false;root.add(m);return m});
   const idle=CANNON.targets.map((q,i)=>[0,3.6,-1.5][i]);marks.forEach((m,i)=>{m.position.x=idle[i]});let kick=0,cloud=0;
   const puffs=Array.from({length:14},(_,i)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(0.3,8,6),glow({color:0xe8e0d8,transparent:true,opacity:0.7,depthWrite:false,unique:true}));m.visible=false;m.userData.d=[Math.sin(i*2.4)*0.6,Math.cos(i*1.7)*0.5,(i%5)*0.25];root.add(m);return m}),fwd=new THREE.Vector3();
   return {
@@ -69,7 +69,7 @@ export function cannonStage(root,{self}){
 }
 
 export function tugStage(root){
-  const pit=place(root,tugPitModel()),z0=pit.userData.z0,man=person(root,{role:'strong',seed:1},0,0.05,z0-2.7),hands=gloves(root);let lean=0,y=0;
+  const pit=place(root,tugPitModel()),z0=pit.userData.z0,man=person(root,{role:'strong',seed:1},0,0.05,z0-2.7),hands=gloves(root,{pose:'cup'}),hold=[-1,1].map(s=>{const f=new THREE.Vector3(0.8,0.42,-0.42).normalize(),x=new THREE.Vector3(0,0,-1).addScaledVector(f,f.z).normalize(),q=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,f,x.clone().cross(f)));return s<0?q:q.set(q.x,-q.y,-q.z,q.w)});let lean=0,y=0;
   return {
     enter(){y=0},
     draw(G,t,dt){
@@ -78,7 +78,7 @@ export function tugStage(root){
       lean+=((heave?-0.42:tell?-0.2:G?.phase==='pull'?0.3:0)-lean)*Math.min(1,dt*9);
       const flop=ended&&G.won?ease(Math.min(1,(G.ft??1)/0.6)):0;man.visible=!G?.duel;man.position.set(0,0.05,z0-2.75+p*1.7+flop*1.5);man.rotation.set(lean+flop*(1.45-lean),0,0);man.userData.pose(t,{state:ended?(G.won?'':'cheer'):heave||tell?'heave':'haul'});
       const on=!!G&&!ended;y+=((G?.pulled!==undefined&&G.t-G.pulled<0.16?-0.16:0)-y)*Math.min(1,dt*16);
-      hands.forEach((g,i)=>{g.visible=on;if(on){g.position.set(i?0.07:-0.05,0.98,z0+2.75+p*1.7-(i?0.25:0)-y+(G.dig?0.12:0)+(heave&&!G.dig?-0.2:0));g.rotation.set(-1.35,0,i?0.35:-0.35)}});
+      hands.forEach((g,i)=>{g.visible=on;if(on){g.position.set(0,1.02,z0+2.75+p*1.7-(i?0.25:0)-y+(G.dig?0.12:0)+(heave&&!G.dig?-0.2:0));g.quaternion.copy(hold[i])}});
     },
     z0,body(G){return {x:0,y:0,z:z0+3.4+G.p*1.7}},
     cam(G,c,t){
@@ -135,7 +135,7 @@ export function ropeStage(root){
 }
 
 export function poleStage(root){
-  const rig=place(root,greasedPoleModel({h:POLE.height})),{turn,ham}=rig.userData,hands=gloves(root),H=POLE.height/POLE.rows,streaks=Array.from({length:POLE.rows*4},(_,i)=>{const m=greaseModel();m.visible=false;m.position.y=Math.floor(i/4)*H+1.0;m.rotation.y=(i%4)*Math.PI/2;m.scale.y=H;turn.add(m);return m});
+  const rig=place(root,greasedPoleModel({h:POLE.height})),{turn,ham}=rig.userData,hands=gloves(root,{pose:'cup'}),H=POLE.height/POLE.rows,streaks=Array.from({length:POLE.rows*4},(_,i)=>{const m=greaseModel();m.visible=false;m.position.y=Math.floor(i/4)*H+1.0;m.rotation.y=(i%4)*Math.PI/2;m.scale.y=H;turn.add(m);return m});
   let a=0,reach=0,which=0,seen=0,eye=0;
   return {
     enter(G){streaks.forEach((m,i)=>{m.visible=G.grease[Math.floor(i/4)][i%4]});a=0;reach=0;seen=0;eye=0;ham.visible=true},
