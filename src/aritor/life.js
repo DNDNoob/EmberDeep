@@ -337,6 +337,8 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     if(q<0.6&&q>1e-3){w.ox+=dx/q*(0.6-q);w.oz+=dz/q*(0.6-q)}
     // off the road when a carriage is coming
     const out=P.coaches?.aside(w.x+w.ox,w.z+w.oz);if(out){const k=Math.min(1,dt*3.5),nx=w.ox+out[0]*k,nz=w.oz+out[1]*k;if(free(w.x+nx,w.z+nz,0.2)){w.ox=nx;w.oz=nz}}
+    // or somebody at a gallop (mounts/)
+    const by=P.mounts?.aside(w.x+w.ox,w.z+w.oz);if(by){const k=Math.min(1,dt*6),nx=w.ox+by[0]*k,nz=w.oz+by[1]*k;if(free(w.x+nx,w.z+nz,0.2)){w.ox=nx;w.oz=nz}}
     // and round a street event's ground
     if(api.zone){const ax=w.x+w.ox-api.zone.x,az=w.z+w.oz-api.zone.z,d=Math.hypot(ax,az);if(d<api.zone.r&&d>1e-3){const push=Math.min(api.zone.r-d,dt*2)/d;w.ox+=ax*push;w.oz+=az*push}}
     if((w.ox||w.oz)&&!free(w.x+w.ox,w.z+w.oz,0.2)){w.ox*=0.5;w.oz*=0.5}

@@ -135,7 +135,7 @@ export function createDirections(P,{places,ways,village=null}){
   const named=found=>{const {want:w,site:s}=found,own=s.name&&(s.store?.kind==='tavern'||/,/.test(s.name)||/^the Temple/.test(s.name)||/Market$/.test(s.name))?s.name.split(',')[0]:'';return own&&!w.one?own.replace(/^The /,'the '):''};
 
   // the picture that hangs over its door, for whoever cannot read the name (signs.js); where the board is not to be seen from, nothing
-  const HUNG=/^(?:restroom|bathhouse|healer|inn|guard|barracks|dungeon|mint|customs|embassy|granary|cemetery|playhouse|slavemarket|slavequarters)$/,signed=found=>{const {want:w,site:s}=found,god=/^the Temple of (\w+)/.exec(s.name||'')?.[1]?.toLowerCase();
+  const HUNG=/^(?:restroom|bathhouse|healer|inn|guard|barracks|dungeon|mint|customs|embassy|granary|cemetery|playhouse|slavemarket|slavequarters|stables)$/,signed=found=>{const {want:w,site:s}=found,god=/^the Temple of (\w+)/.exec(s.name||'')?.[1]?.toLowerCase();
     return tellSign(s.store?s.store.sign:god?'temple.'+god:HUNG.test(w.key)?w.key:w.key==='scholars'?'scholarsguild':w.key==='smiths'?'smithsguild':w.key.startsWith('market:')?(w.key==='market:fish'?'fishmarket':w.key.replace('market:','m.')):'')};
   function tell(found,{who=null,me=null,voice='plain',curt=false,rng=Math.random}={}){
     const {want:w,site:s,way,from,out}=found,quarter=(x,z)=>w.key.startsWith('quarter:')?'':inQuarter(x,z),pick=l=>l[Math.floor(rng()*l.length)%l.length],own=named(found);

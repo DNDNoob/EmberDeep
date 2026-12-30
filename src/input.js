@@ -85,6 +85,9 @@ export const ACTIONS={
   bagAll:row(K('KeyF'),[PAD.RT],null,['F','RT',''],['bag']),
   bagSide:row(K('Tab'),[PAD.BACK],null,['Tab','Back',''],['bag']),
 
+  // ---- a mount of one's own in Aritor (src/aritor/mounts/): the whistle that brings it ----
+  mount:row(K('KeyR'),[PAD.UP],'tMount',['R','D-pad ↑','CALL'],['room']),
+
   // ---- the workbench in Aritor (src/aritor/craft/screen.js): the press opens it at a bench, and these work inside it ----
   craftClose:row(K('Escape','KeyI'),[PAD.B,PAD.START],null,['Esc','B','Close'],['craft']),
   craftUp:row(K('ArrowUp','KeyW'),[PAD.UP],null,['↑','D-pad ↑',''],['craft']),
