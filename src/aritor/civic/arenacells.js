@@ -17,7 +17,7 @@ for(const s of [-1,1])for(let i=0;i<N;i++){
   if(named.has(String([s,i])))continue;
   const as={role:'fighter',body:(i+s)%3?'fighter':'brute'},q=(i*3+(s>0?1:0))%4;
   if(q===0){items.push({k:'stool',x:s*(X+2.4),z:z+0.5});spots.push({act:'sit',x:s*(X+2.4),z:z+0.5,yaw:s*PI/2,who:'carter',as,chance:DAY})}
-  else spots.push({act:q===1?'stand':q===2?'lean':'watch',x:s*(X+1+q*0.3),z:z-0.2,yaw:s*PI/2+(q-2)*0.3,who:'carter',as,chance:MORN});
+  else spots.push({act:q===1?'stand':q===2?(i%2?'pray':'lean'):'watch',x:s*(X+1+q*0.3),z:z-0.2,yaw:s*PI/2+(q-2)*0.3,who:'carter',as,chance:MORN});
 }
 const FURN={
   // a beam along the ceiling, a wheel over each door with its rope down to the lock, and the windlass that pulls them all

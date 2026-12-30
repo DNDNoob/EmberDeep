@@ -12,25 +12,28 @@ import {hillAt} from '../src/aritor/arena/steps.js';
 import {CIRCLES,HILLS,GATES,AISLES,MOUTHS,SAND,TOWER_R,TEGA,seatList} from '../src/aritor/arena/shape.js';
 import {createGames} from '../src/aritor/arena/games.js';
 import {createGear} from '../src/aritor/bag/gear.js';
-import {ARMS,LINES,FIRST_DAY,WHEN,HEALING,isGameDay,nextGame,settle,strengthOf,armFor,SAVE_KEY} from '../src/aritor/arena/script.js';
+import {ARMS,LINES,MORNING,FIRST_DAY,WHEN,HEALING,isGameDay,nextGame,settle,strengthOf,armFor,SAVE_KEY} from '../src/aritor/arena/script.js';
 import {skyAtTime} from '../src/aritor/hours.js';
 import {newCrawler} from '../src/bazaar-rules.js';
 import {mulberry32} from '../src/lib/rng.js';
 import aritor from '../src/door-rooms/aritor.js';
 
 /* ---- the fight by itself ---- */
-const run=(o,play)=>{const K=createKirodon(o),log=[];for(let i=0;i<16000&&(K.over===null||K.t<K.over+3);i++){play?.(K);K.step(1/20);log.push(...K.ev.splice(0).map(e=>[...e,K.t]))}return {K,log}};
+const run=(o,play)=>{const K=createKirodon(o),log=[];for(let i=0;i<16000&&(K.over===null||K.t<K.over+6);i++){play?.(K);K.step(1/20);log.push(...K.ev.splice(0).map(e=>[...e,K.t]))}return {K,log}};
 {
   assert.equal(CIRCLES.length,TOTAL);for(let k=0;k<5;k++)assert.equal(CIRCLES.filter(c=>c.school===k).length,20,'twenty of each school');
   const times=[];
   for(const story of [false,true])for(let seed=1;seed<=4;seed++){
-    const {K,log}=run({seed,story},K=>{if(K.t<0||K.F.length!==100)return;for(const f of K.F){assert.ok(Number.isFinite(f.x+f.z+f.a+f.hp),'numbers');if(K.up(f)){const r=Math.hypot(f.x,f.z);assert.ok(r<SAND-0.9&&r>TOWER_R+0.3,'on the sand: '+r.toFixed(1)+' '+f.state+' at '+K.t.toFixed(1))}}});
+    const {K,log}=run({seed,story},K=>{if(K.t<0||K.F.length!==100)return;for(const f of K.F){assert.ok(Number.isFinite(f.x+f.z+f.a+f.hp),'numbers');if(K.up(f)){const r=Math.hypot(f.x,f.z);assert.ok(r<SAND-0.9&&r>TOWER_R+0.3,'on the sand: '+r.toFixed(1)+' '+f.state+' at '+K.t.toFixed(1))}}
+      if(story&&K.tale===4&&K.t-K.taleAt>1.5&&K.t-K.taleAt<8){const h=HILLS[K.hill],u=n=>{const f=K.who(n);return (f.x-h.x)*Math.cos(h.yaw)+(f.z-h.z)*Math.sin(h.yaw)};if(K.t-K.taleAt<3)assert.ok(u('ezonai')<u('teg')-1&&u('teg')<u('barna')-1,'the boy, Teg, and Barna on the ramp behind him: '+[u('ezonai'),u('teg'),u('barna')].map(v=>v.toFixed(1)));
+        for(const f of K.F)if(K.up(f)&&!['ezonai','teg','barna'].includes(f.name))assert.ok(Math.hypot(f.x-h.x,f.z-h.z)>h.top-0.3,'nobody else is up there');assert.ok(K.standing>LEFT,'and it is not over')}});
     assert.equal(K.standing,LEFT,'it stops when forty-eight stand');assert.equal(K.F.filter(f=>K.up(f)).length,LEFT);times.push(K.over);
     assert.ok(K.over>100&&K.over<330,'two to five minutes: '+K.over);
     const downs=log.filter(e=>e[0]==='down');assert.equal(downs.length,TOTAL-LEFT);assert.equal(downs.reduce((n,e)=>n+e[3],0),K.F.reduce((n,f)=>n+f.got,0),'every point is somebody\'s');
     assert.deepEqual(log.filter(e=>e[0]==='horn').map(e=>e[1]),[1,2,3,4]);assert.ok(Math.min(...[0,1,2,3,4].map(k=>K.F.filter(f=>f.school===k&&K.up(f)).length))>=0);
     if(story){for(const n of ['ezonai','barna','teg','vandian'])assert.ok(K.up(K.who(n)),n+' is standing');assert.ok(!K.up(K.who('rystaff')),'the man with the Rystaff is not');
-      assert.deepEqual(log.filter(e=>e[0]==='say').map(e=>e[2]),['defies','enough']);assert.ok(log.some(e=>e[0]==='mark'&&K.F[e[1]].name==='ezonai'),'the boy is named by the tower')}
+      assert.deepEqual(log.filter(e=>e[0]==='say'&&e[2]!=='keeper').map(e=>e[2]),['no','howl','howl','howl','defies']);assert.deepEqual(log.filter(e=>['crush','snap','stuck','twist','horn','rip'].includes(e[0])).map(e=>e[0]).slice(3),['crush','snap','stuck','twist','twist','horn','rip'],'as it goes on the hill, till the horns');
+      assert.ok(!K.up(K.who('bookkeeper')),'and the bookkeeper is not');assert.equal(K.scene(K.who('teg')).arm,'warhammer');assert.ok(log.some(e=>e[0]==='mark'&&K.F[e[1]].name==='ezonai'),'the boy is named by the tower')}
   }
   console.log('ok  eight Kirodons, '+Math.min(...times).toFixed(0)+' to '+Math.max(...times).toFixed(0)+' s');
 }
@@ -59,7 +62,7 @@ const run=(o,play)=>{const K=createKirodon(o),log=[];for(let i=0;i<16000&&(K.ove
   // the bag's own gear counts: a hammer worn is a hammer on the sand, and a mail shirt takes more of a blow
   const g=createGear({rng:mulberry32(5)}),bare=strengthOf(g.crawler);for(const id of ['ari-hammer','ari-mail']){g.add(id);assert.ok(g.wear(id))}const clad=strengthOf(g.crawler);assert.equal(clad.arm,'warhammer');assert.ok(clad.soak<bare.soak&&clad.dmg>bare.dmg-1);
   const s=settle(5,true);assert.equal(s.all,s.keeps+s.yours);assert.ok(s.yours>0);
-  for(const L of [LINES.offer,LINES.plain,LINES.signed,LINES.noGame,...Object.values(LINES.cells)].flat())assert.ok(L.length<150&&!/[—–]/.test(L),L);
+  for(const L of [LINES.offer,LINES.plain,LINES.signed,LINES.noGame,...Object.values(LINES.cells)].flat())assert.ok(L.length<230&&!/[—–]/.test(L),L);
 }
 
 /* ---- the building ---- */
@@ -99,7 +102,7 @@ const brawl=o=>{const K=o.G.test.K,h=K.hero(o.id);if(!h||!K.up(h)||K.t<=0)return
   const o=player('me');toFayodan(o);o.use(/put your name down/);assert.ok(o.G.signed);assert.ok(o.said[0].startsWith('Fayodan: "'),'he speaks first');assert.ok(!H.cells[7+3].door.open&&H.cells[7+2].door.open,'the others are locked in, never the crawler');
   // another weapon off the wall, a word with Barna, then to the cell
   {const [x,z]=H.world(0,18.6),[ax,az]=H.world(0,20);o.at(x,z,H.F);o.look(ax,az)}o.use(/take a scimitar/);assert.equal(o.G.test.me_.out,null);
-  {const c=H.cells[7+4],[x,z]=H.world(1.9,H.local(c.x,c.z)[1]);o.at(x,z,H.F);o.look(c.x,c.z)}o.use(/talk with Barna/);assert.ok(o.said.at(-1).startsWith('Barna: "First time?'));
+  {const c=H.cells[7+4],[x,z]=H.world(1.9,H.local(c.x,c.z)[1]);o.at(x,z,H.F);o.look(c.x,c.z)}o.use(/talk with Barna/);assert.ok(o.said.at(-1).startsWith('Barna: "I won\'t lie'));
   {const c=H.cells[7+2];o.at(c.x,c.z,H.F)}o.use(/wait here for the horn/);assert.equal(o.jumps.length,1);for(let i=0;i<80&&!o.G.state;i++)o.tick();assert.ok(o.G.state,'the horn');
   assert.ok(H.cells.every(c=>c.door.open),'every lock drops');assert.ok(o.G.test.K.hero('me'));assert.equal(o.G.test.K.hero('me').arm,'scimitar');for(let i=0;i<30;i++)o.tick();assert.ok(A.bars[TEGA*2].solid.off,'the way out is open');
   toSand(o);let t=0;while(o.G.test.K.t<0){o.tick();if(++t>2000)break}o.tick();assert.ok(!A.bars[TEGA*2].solid.off,'and shut behind him');assert.ok(o.G.fighting);
@@ -109,6 +112,12 @@ const brawl=o=>{const K=o.G.test.K,h=K.hero(o.id);if(!h||!K.up(h)||K.t<=0)return
   assert.ok(P.civicAt(o.me.x,o.me.z)===H,'back under the seats');assert.equal(o.G.record.fights,1);assert.equal(o.setil-before,settle(pts,stood).yours-(stood?0:HEALING));assert.ok(o.G.fade<0.05);
   console.log(`ok  fought: ${pts} points, ${stood?'stood to the end':'carried out'}, ${o.setil-before} setil`);
   while(o.G.state)o.tick();assert.ok(o.G.record.seen===FIRST_DAY||!stood);o.G.dispose();assert.equal(life.guests.size,guests0,'nobody left behind');
+}
+{
+  // the morning under the seats, as the first chapter tells it: all of it said, one after another, and he is behind the bars at the end of it
+  const o=player('me'),[x,z]=H.world(0,3),g=k=>o.G.test.folk.get(k);o.t=FIRST_DAY+0.285;o.at(x,z,H.F);let bars=0;for(let i=0;i<20*340&&(i<9||o.G.speaking||o.G.test.morning);i++){o.tick();if(g('huska')?.on){const [a,b]=H.local(g('huska').x,g('huska').z);assert.ok(Math.abs(a)<6.4&&b<15.5);if(Math.abs(Math.abs(a)-2.4)<0.3&&Math.abs(b-0.34)>0.65)bars++}}
+  const said=o.said.filter(t=>/^(Ezonai|Fayodan|Teg|Barna|Vandian|The bookkeeper): /.test(t)),want=MORNING.filter(Array.isArray).map(q=>q[1]);assert.equal(bars,0,'nobody goes through the bars');
+  assert.deepEqual(want.filter(t=>!said.some(q=>q.includes(t))),[],'every line of it');assert.ok(o.t<FIRST_DAY+WHEN.at,'before the horn');assert.ok(g('ezonai').on&&!g('huska').on&&!H.cells[7+3].door.open);assert.equal(o.G.record.morning,FIRST_DAY);console.log('ok  the morning, '+((o.t-FIRST_DAY-0.285)*1800).toFixed(0)+' s of it');o.G.dispose();
 }
 {
   // stands there and does nothing: goes down, wakes in the sick bay, and owes what the purse has not got

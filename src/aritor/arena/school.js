@@ -8,7 +8,7 @@
 import {createDuel,BEATS} from './duel.js';
 import {createBout} from './bout.js';
 import {SUFFER,ECLIPSE} from './later-lines.js';
-import {SAVE_KEY,PRE,FOLK,NAMED,FEAST,seat as seatAt,partOf,placeFor,LADDER,TERMS,canSpar,foeOf,RING_LINES,DUEL_LINES,LINES} from './school-script.js';
+import {SAVE_KEY,PRE,FOLK,NAMED,FEAST,EVENING,WOKE,NIGHT,seat as seatAt,partOf,placeFor,LADDER,TERMS,canSpar,foeOf,RING_LINES,DUEL_LINES,LINES} from './school-script.js';
 import {isGameDay,nextGame,WHEN} from './script.js';
 import {CELLS,CORNER,HALL,POLES,ROPE,RING,WELL,SPARE} from '../civic/tegaschool.js';
 import {aritorLook} from '../../assets/aritor-people.js';
@@ -65,11 +65,11 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
       const T=2.5,n=Math.floor(clock/T),t=clock%T,L=PAIRS.sword.filter(q=>!q.end),q=L[(n*5+3)%L.length],first=n%2===w.to,m=first?q.by:q.to,d=STYLES.sword.moves[m].dur;g.at=t<d?momentOf('sword',m,t):momentOf('sword','guard',(t-d)%2.4);
       if(first&&t>=HIT&&t-dt_<HIT)heard('aritorStaves',g.lx,g.lz,17,{vol:0.55})}
     else if(w.act==='pell'){const T=2.1,n=Math.floor(clock/T),t=clock%T,m=['cutHigh','cutLow','cutBack'][n%3];g.arm='woodsword';g.act='sword';g.at=t<1.25?momentOf('sword',m,t):momentOf('sword','guard',t-1.25);if(t>=HIT&&t-dt_<HIT)heard('aritorStaves',g.lx,g.lz,20,{hard:true,vol:0.7})}
-    else{g.arm=null;g.act=w.act||null;g.at=undefined}
+    else{g.arm=w.arm||null;g.carry=w.carry||null;g.act=w.act||null;g.at=undefined}
   }
   function move(g,dt){
     if(!g.path)return false;let left=dt*(g.fast||PACE);while(left>0&&g.path.length){const [x,z]=g.path[0],dx=x-g.lx,dz=z-g.lz,d=Math.hypot(dx,dz);if(d>1e-3){const to=Math.atan2(-dx,-dz);g.ly+=Math.atan2(Math.sin(to-g.ly),Math.cos(to-g.ly))*Math.min(1,dt*9)}if(d<=left){g.lx=x;g.lz=z;left-=d;g.path.shift()}else{g.lx+=dx/d*left;g.lz+=dz/d*left;left=0}}
-    if(!g.path.length)g.path=null;[g.x,g.z]=at(g.lx,g.lz);const y=floorY(g.lx,g.lz)+0.02;g.y+=clamp(y-g.y,-dt*1.2,dt*1.2);g.yaw=H.yaw+g.ly;g.walk=g.fast?0:PACE;g.act=g.fast?'run':null;g.at=undefined;g.arm=null;return true}
+    if(!g.path.length)g.path=null;[g.x,g.z]=at(g.lx,g.lz);const y=floorY(g.lx,g.lz)+0.02;g.y+=clamp(y-g.y,-dt*1.2,dt*1.2);g.yaw=H.yaw+g.ly;g.walk=g.fast?0:PACE;g.act=g.fast?'run':null;g.at=undefined;g.arm=g.want?.arm||null;g.carry=g.want?.carry||null;return true}
   function people(dt){
     const part=partOf(f),st=stage();
     for(const k of NAMED){
@@ -80,13 +80,13 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
       if(bout&&Math.hypot(w.x-RING.x,w.z-RING.z)<RING.r+0.4){const a=[2.6,0.5,3.6,-0.4,1.6][NAMED.indexOf(k)%5],x=RING.x+Math.sin(a)*(RING.r+0.8),z=RING.z+Math.cos(a)*(RING.r+0.8);w={x,z,yaw:Math.atan2(x-RING.x,z-RING.z),act:'watch'};
         if(!g.out){g.out=true;g.path=null;set(g,x,z,w.yaw)}}   // (at once, while the picture is dark)
       else if(!bout)g.out=false;
-      const same=g.want&&g.want.x===w.x&&g.want.z===w.z&&g.want.act===w.act;
+      const same=g.want&&g.want.x===w.x&&g.want.z===w.z;
       if(!g.on||first){g.on=true;g.path=null;set(g,w.x,w.z,w.yaw)}else if(!same&&Math.hypot(g.lx-w.x,g.lz-w.z)>0.12)g.path=way(g.lx,g.lz,w.x,w.z);
       g.want=w;g.fast=w.run?4.4:0;if(move(g,dt))continue;
       g.walk=0;if(Math.hypot(g.lx-w.x,g.lz-w.z)>0.02||g.act===null&&!g.facing)set(g,w.x,w.z,g.facing?g.ly:w.yaw);busy_(g,w);
       // somebody spoken to stands easy and turns round; the seated only listen
       const mind=listed()===g.id||g.talkFor>0&&!st,d=Math.hypot(g.x-me.x,g.z-me.z);g.facing=false;
-      if((mind||!g.act&&d<3)&&d<5&&!['sit','drink','lie','floor','lean'].includes(g.act)&&Math.abs(g.y-me.y)<1.6){if(mind&&g.act==='sword'){g.act=null;g.at=undefined}if(!g.act){g.yaw=Math.atan2(g.x-me.x,g.z-me.z);g.facing=true}}
+      if((mind||!g.act&&d<3)&&!scene?.at[k]&&d<5&&!['sit','drink','lie','floor','lean'].includes(g.act)&&Math.abs(g.y-me.y)<1.6){if(mind&&g.act==='sword'){g.act=null;g.at=undefined}if(!g.act){g.yaw=Math.atan2(g.x-me.x,g.z-me.z);g.facing=true}}
       else if(!g.path)g.yaw=H.yaw+w.yaw;
     }
     first=false;
@@ -120,7 +120,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
     }else if(D.b>=1&&D.b<4&&d0<30)hint=D.b<2?'Stay close. Somebody might have to help him.':'There is a pile of rope by the pole near the outdoor tables.';
     if(D.over){
       if(Math.hypot(lx,lz)<60&&!watching){const n=D.count;rec.duel=day;rec.helped=n;rec.took=D.helps['11behind']!==undefined&&struck===mine();keep();achieve('aritorKeda');news('tega')}
-      endDuel();sick=true;fade=1;later(0.2,()=>say('Barna and Vandian carry Ezonai to his cell.',4))}
+      endDuel();sick=true;fade=1;first=true;later(0.2,()=>say('Barna and Vandian carry Ezonai to his cell.',4))}
   }
   function event(n,a){
     const p=a[0]?.length?a[0]:[D.ez.x,D.ez.z];
@@ -143,7 +143,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
     if(watching||waits.length||speaking>0)return;const n=kirodon()?.suffer,e=kirodon()?.eclipse,[cx,cz]=cellSpot();
     if(n!==undefined&&day===n+1&&rec.wake!==n&&f>0.50&&Math.hypot(lx-cx,lz-cz)<3.4&&folk.get('barna')?.on){rec.wake=n;woken=day;keep();hush=chat(SUFFER.wake,0.6)+40}
     else if(e===day&&rec.supper!==day&&f>=0.785&&f<0.93&&inRoom(lx,lz)?.id==='mess'){rec.supper=day;keep();chat(ECLIPSE.after,0.5)}}
-  let woken=-1;
+  let woken=-1;const bedOf=()=>({...placeFor('ezonai','night')});
   const feasting=()=>{const k=kirodon();return !!k&&k.vrehAt===day&&f>=0.775&&f<0.925&&!D};
   const guests_=[];   // who fills the last seats that evening
   function fill(on){if(on===guests_.length>0)return;if(!on){for(const g of guests_)life?.guests?.delete(g);guests_.length=0;return}
@@ -153,15 +153,29 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
     fill(feasting());if(!feasting()){teg_='';return}
     if(rec.feast===day||watching||!inRoom(lx,lz)||inRoom(lx,lz).id!=='mess'||waits.length)return;rec.feast=day;keep();const F=FEAST,rode=kirodon().rode===day;
     heard('aritorCheer',-4,14,40,{vol:0.6});let t=chat(rode?[...F.toast,...F.rode]:F.toast);later(F.at,()=>heard('aritorCheer',-4,14,40,{vol:0.8}));
-    const L=[[F.tales,0.9],[F.teg,1.2],[F.after,1.6]];const run=i=>{if(i>=L.length||!feasting()){teg_=teg_&&'gone';return}if(i===1){teg_='door';later(5,()=>{later(chat(L[1][0]),()=>{teg_='gone';later(2,()=>run(2))})});return}later(chat(L[i][0]),()=>run(i+1))};later(t,()=>run(0))}
-  function stage(){
+    const L=[[F.tales,0.9],[F.teg,1.2]];const run=i=>{if(i>=L.length){teg_='gone';play(NIGHT.say,0.34);return}if(!feasting()){teg_=teg_&&'gone';return}if(i===1){teg_='door';later(5,()=>{later(chat(L[1][0]),()=>{teg_='gone';later(2,()=>run(2))})});return}later(chat(L[i][0]),()=>run(i+1))};later(t,()=>run(0))}
+  /* ---------- the scenes that are played through (school-script.js EVENING, WOKE, NIGHT) ---------- */
+  let scene=null;const eve=()=>{const k=kirodon();return !!k&&k.seen===day&&rec.eve===undefined&&rec.duel===undefined&&f>=0.79&&f<0.93};
+  const play=(L,span,at={})=>{scene={L,i:0,t:0,did:-1,at:{...at},until:sky.t+span}};
+  function acts(dt){
+    const p=scene;if(!p)return;const q=p.L[p.i];if(!q||sky.t>p.until||D){scene=null;return}
+    if(Array.isArray(q)){if(speaking>0)return;const g=folk.get(q[0]);if(!g?.on||Math.hypot(g.x-me.x,g.z-me.z)>14)return;hush=Math.max(hush,1);talk(...q);p.i++;p.t=0;return}
+    if(p.did!==p.i){if(speaking>0&&!q.send)return;p.did=p.i;p.t=0;for(const [k,w] of Object.entries({...q.send,...q.go}))p.at[k]=w;for(const k in q.act||{})p.at[k]={...p.at[k],act:q.act[k],arm:null,carry:null};if(q.plate)yard?.plate(NIGHT.plate);if(q.tell)say(q.tell,3)}
+    if(q.near&&Math.hypot(lx-q.near[0],lz-q.near[1])>q.near[2])return;
+    for(const k in q.go||{}){const g=folk.get(k),w=q.go[k];if(g?.path||g&&Math.hypot(g.lx-w.x,g.lz-w.z)>0.15){p.t=0;return}}
+    if((p.t+=dt)>=(q.wait||0)){p.i++;p.t=0}
+  }
+  function evening(){if(!scene&&eve()&&!watching&&!waits.length&&speaking<=0&&inRoom(lx,lz)?.id==='barracks'&&lz>-3){rec.eve=day;keep();play(EVENING.say,0.3,EVENING.at)}}
+  const stage=()=>{const s=staged();return scene?{...s,...scene.at}:s};
+  function staged(){
+    if(eve())return EVENING.at;
     if(feasting())return {barna:seatAt(2,'drink'),ezonai:seatAt(3),chosk:seatAt(0,'drink'),brosk:seatAt(1,'drink'),sangi:seatAt(4,'drink'),vandian:seatAt(5,'drink'),fayodan:{x:-23.55,z:-12.4,yaw:-Math.PI/2,act:'sit',in:true},teg:teg_==='door'?{x:2.6,z:12.0,yaw:-Math.PI+0.7,act:null,in:true}:{x:3.4,z:4.6,yaw:0.4,act:'floor'}};
     if(D){const b=D.b,out={},w=(k,x,z,act='watch',o={})=>{out[k]={x,z,yaw:Math.atan2(x-(D.ez.x+D.teg.x)/2,z-(D.ez.z+D.teg.z)/2),act:mood==='watch'?act:mood,...o}};
       if(b<11||b===11&&D.t<2.7){for(const k of ['chosk','brosk','sangi','barna'])w(k,...SPOTS[k],null);w('vandian',...SPOTS.vandian,'lean');out.vandian.act='lean';out.vandian.yaw=Math.PI*0.25;out.fayodan={x:-23.55,z:-12.4,yaw:-Math.PI/2,act:'sit',in:true}}
       else{for(const k of ['chosk','brosk','sangi'])w(k,...SPOTS[k],null);const T=D.teg,held=b===12&&D.t>1.4,s=[-1,1];['barna','vandian'].forEach((k,i)=>{const a=T.yaw+s[i]*1.25;out[k]={x:held?T.x-Math.sin(a)*0.72:T.x-Math.sin(a)*0.8,z:held?T.z-Math.cos(a)*0.72:T.z-Math.cos(a)*0.8,yaw:Math.atan2(-Math.sin(a+Math.PI),-Math.cos(a+Math.PI)),act:held?'point':null,run:!held}});out.fayodan={x:-15.2,z:-12.2,yaw:-Math.PI/2-0.6,act:null}}
       return out}
     // till the meal after it Ezonai lies in his cell, Barna by him
-    if(sick||rec.duel===day&&f<0.475&&f>0.25){const [s,i]=CELLS.ezonai,w=(HALL.z1-HALL.z0)/7,z=HALL.z0+w*(i+0.5),x=HALL.x+s*4.05;return {ezonai:{x,z:z+w/2-0.62,yaw:Math.PI/2,act:'lie',in:true},barna:{x:x-0.9,z:z-0.25,yaw:-2.2,act:null,in:true},vandian:{x:HALL.x+0.35,z:z+0.2,yaw:-Math.PI/2,act:null,in:true},teg:{x:CELLS.teg[0]*4.05+HALL.x,z:HALL.z0+w*(CELLS.teg[1]+1)-0.62,yaw:Math.PI/2,act:'lie',in:true}}}
+    if(sick||rec.duel===day&&f<0.475&&f>0.25){const [s,i]=CELLS.ezonai,w=(HALL.z1-HALL.z0)/7,z=HALL.z0+w*(i+0.5),x=HALL.x+s*4.05;return {ezonai:rec.sat===day?{x:x-s*0.25,z:z+w/2-0.95,yaw:-s*Math.PI/2,act:'sit',in:true}:{x,z:z+w/2-0.62,yaw:Math.PI/2,act:'lie',in:true},barna:{x:x-0.9,z:z-0.25,yaw:-2.2,act:null,in:true},vandian:{x:HALL.x+0.35,z:z+0.2,yaw:-Math.PI/2,act:null,in:true},teg:{x:CELLS.teg[0]*4.05+HALL.x,z:HALL.z0+w*(CELLS.teg[1]+1)-0.62,yaw:Math.PI/2,act:'lie',in:true}}}
     if(spent()||woken===day&&f<0.735){const [s,i]=CELLS.ezonai,w=(HALL.z1-HALL.z0)/7,z=HALL.z0+w*(i+0.5),x=HALL.x+s*4.05,up=woken===day;return {ezonai:{x:up?x-s*0.25:x,z:up?z+w/2-0.95:z+w/2-0.62,yaw:up?-s*Math.PI/2:Math.PI/2,act:up?'sit':'lie',in:true},barna:{x:x-0.9,z:z-0.25,yaw:-2.2,act:null,in:true},vandian:{x:HALL.x+0.35,z:z+0.2,yaw:-Math.PI/2,act:null,in:true}}}
     if(letter===2||letter===3)return {fayodan:{x:2.6,z:12.3,yaw:Math.PI,act:null,in:true}};
     if(L?.on)return {barna:null};return null}
@@ -170,7 +184,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
   // the table talks, Fayodan walks over from his office and reads, and the table talks again. 0 nothing, 1 the table, 2 he is on his way, 3 he reads, 4 it is done
   function meal(){
     const here=lz>11&&lz<17.6&&lx>-16&&lx<7.6;
-    if(letter===2){const g=folk.get('fayodan');if(g?.on&&Math.hypot(g.lx-2.6,g.lz-12.3)<0.3&&!g.path){letter=3;later(0.8,()=>{const u=chat(LINES.letter.map(x=>['fayodan',x]),0.5);later(u,()=>{letter=4;const v=chat(LINES.after);later(v,()=>{if(!here_())return;rec.letter=day;keep();say('The next battle: Vreh\'s Valley. The game masters have yet to name the day.',5)})})})}}
+    if(letter===2){const g=folk.get('fayodan');if(g?.on&&Math.hypot(g.lx-2.6,g.lz-12.3)<0.3&&!g.path){letter=3;later(0.4,()=>{const u=chat([...LINES.bastard,...LINES.letter.map(x=>['fayodan',x])],0.5);later(u,()=>{letter=4;const v=chat(LINES.after);later(v,()=>{if(!here_())return;rec.letter=day;keep();say('The next battle: Vreh\'s Valley. The game masters have yet to name the day.',5)})})})}}
     else if(!letter&&rec.duel!==undefined&&rec.letter===undefined&&partOf(f)==='meal'&&here&&!watching&&speaking<=0){letter=1;later(chat(LINES.table)*0.6,()=>{letter=2;heard('aritorHouseDoor',2.6,11,30)})}
     else if(!here&&Math.hypot(lx,lz)>40)letter=0;   // (gone off in the middle of it: another day, then)
   }
@@ -200,7 +214,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
     if(swing.t>=0){swing.t+=dt/0.7;if(!swing.struck&&swing.t>0.44){swing.struck=true;mineHit=d<2.9&&((g.x-me.x)*me.fx+(g.z-me.z)*me.fz)/(d||1)>0.7}if(swing.t>=1)swing.t=-1}
     const S_=L.step,A=(n)=>LINES.lesson[n];
     if(S_==='open'){hint='Barna holds out a wooden sword. You take it.';if(L.t>3.6)stepTo('sweep')}
-    else if(S_==='sweep'){if(!L.mv&&!L.n){L.slow=false;strikeBy('cutLow');L.n=1}if(struckNow){heard('aritorStrike',lx,lz,20,{hard:true});hurt();rumble(0.9,300);L.down=1;later(0.7,()=>talk('barna',A('guard')));later(4.4,()=>L&&talk('barna',A('price')))}if(L.t>10)stepTo('stand',A('stand'))}
+    else if(S_==='sweep'){if(!L.mv&&!L.n){L.slow=false;strikeBy('cutLow');L.n=1}if(struckNow){heard('aritorStrike',lx,lz,20,{hard:true});hurt();rumble(0.9,300);L.down=1;later(0.7,()=>talk('barna',A('guard')));later(4.6,()=>L&&talk('barna',A('free')));later(12.6,()=>L&&talk('barna',A('price')))}if(L.t>20)stepTo('stand',A('stand'))}
     else if(S_==='stand'){hint='Crouch, and hold it: knees bent, on the balls of your feet';if(me.crouch)L.n+=dt;else if(L.n>0.2&&!L.more&&L.t>5){L.more=true;talk('barna',A('more'))}if(L.n>2.2)stepTo('block',A('block'),1.2)}
     else if(S_==='block'||S_==='both'){
       hint=S_==='block'?'Raise your guard before the blow lands: '+Math.min(3,L.n)+' of 3':'Guard, then strike back at once: '+Math.min(3,L.n)+' of 3';
@@ -267,18 +281,18 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
 
   const api={
     update(dt,m,state,{watching:w=false,aloft=false}={}){
-      if(gone||!H)return;me=m;sky=state;watching=w;dt_=dt;clock+=dt;aimed=used=false;label='';hint='';speaking=Math.max(0,speaking-dt);hush=Math.max(0,hush-dt);if(Math.abs(sky.t-was)>0.008)first=true;was=sky.t;const nd=Math.floor(sky.t);   // (a leap of the clock: everybody is where they would be)
+      if(gone||!H)return;me=m;sky=state;watching=w;dt_=dt;clock+=dt;aimed=used=false;label='';hint='';speaking=Math.max(0,speaking-dt);hush=Math.max(0,hush-dt);if(Math.abs(sky.t-was)>0.008){first=true;scene=null}was=sky.t;const nd=Math.floor(sky.t);   // (a leap of the clock: everybody is where they would be)
       if(nd!==day){day=nd;sick=false}f=sky.t-day;[lx,lz]=H.local(me.x,me.z);
       for(let i=waits.length-1;i>=0;i--)if((waits[i].t-=dt)<=0)waits.splice(i,1)[0].fn();
       if(fade>0&&!held)fade=Math.max(0,fade-dt*0.9);if(held&&waits.length===0)held=false;if(held&&(quiet+=dt)>1){held=false;quiet=0}
       const near=Math.hypot(lx,lz)<NEAR;
-      if(!near&&!D){if(!first){for(const g of folk.values()){g.on=false;g.busy=false}first=true;fill(false);if(L)L=null;if(bout){bout.close();bout=null}}yard?.update(dt,me.eye||me);return}
+      if(!near&&!D){if(!first){for(const g of folk.values()){g.on=false;g.busy=false}first=true;scene=null;fill(false);if(L)L=null;if(bout){bout.close();bout=null}}yard?.update(dt,me.eye||me);return}
       if(early){const q=early;early=null;api.recv(q)}
       if(sick&&f>=0.475)sick=false;
       // it begins when the lesson is over, or when somebody is about and the sun is well up
       if(!L&&!D&&!bout&&!aloft&&lead()&&!w&&pendingDuel()&&(f>0.33||rec.lesson===day)&&Math.hypot(lx,lz)<34&&speaking<=0&&!waits.length)begin();
-      if(D)duel(dt);people(dt);if(L)teach(dt);if(bout)sparring(dt);meal();feast();aftermath();offers();
-      if(sick&&!rec.cell&&!watching&&Math.hypot(lx-(HALL.x+1.4),lz-(HALL.z0+(HALL.z1-HALL.z0)/7*4.5))<3.2){rec.cell=true;chat(LINES.cell)}
+      if(D)duel(dt);people(dt);if(L)teach(dt);if(bout)sparring(dt);meal();feast();aftermath();evening();acts(dt);if(!scene)yard?.plate(null);offers();
+      if(sick&&!rec.cell&&!watching&&Math.hypot(lx-(HALL.x+1.4),lz-(HALL.z0+(HALL.z1-HALL.z0)/7*4.5))<3.2){rec.cell=true;rec.sat=day;keep();play(WOKE,0.2,{ezonai:bedOf()})}
       // a word about the yard to whoever comes in for the first time
       if(!signed()&&!rec.met0&&Math.hypot(lx,lz+13)<4&&folk.get('fayodan')?.on&&!D&&!w&&partOf(f)==='train'){rec.met0=1;talk('fayodan',LINES.offer[0])}
       if(!D)yard?.rope({lie:ROPE});yard?.well(f<0.30||f>0.93);yard?.update(dt,me.eye||me);
@@ -297,7 +311,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
     get hud(){return hint?{hint}:null},get bout(){return bout?.on?bout:null},get busy(){return !!(L||bout||D&&!watching&&Math.hypot(lx-D.ez.x,lz-D.ez.z)<18)},get training(){return !!L},
     get aimed(){return aimed},get used(){return used},get label(){return label},get fade(){return fade},get speaking(){return speaking>0||hush>0},
     get terms(){return signed()?TERMS[Math.min(5,rec.rank||0)]:TERMS[0]},get skill(){return Math.min(3,rec.lessons||0)},get record(){return rec},
-    test:{folk,extras,get D(){return D},get L(){return L},get bout(){return bout},spar,lesson,begin,way,free,event,BEATS,get stage(){return stage()},H,fresh:()=>{first=true}},
+    test:{folk,extras,get scene(){return scene},get D(){return D},get L(){return L},get bout(){return bout},spar,lesson,begin,way,free,event,BEATS,get stage(){return stage()},H,fresh:()=>{first=true}},
     dispose(){if(gone)return;gone=true;endDuel();fill(false);for(const g of folk.values())life?.guests?.delete(g);folk.clear();bout?.close();yard?.dispose()},
   };
   return api;

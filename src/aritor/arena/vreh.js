@@ -228,11 +228,11 @@ export function createVreh({seed=1,crawlers=[]}={}){
     if(is('march')){
       W.v=1.35;W.ang=Math.min(FIELD-0.05,W.ang+dt*1.35/32.6*(K.t>1.5?1:0));V.ang=Math.max(FIELD+0.185,V.ang-dt*1.05/32.6*(K.t>1.5?1:0));wallAt();if(K.t>4&&!K.s1){K.s1=1;say(T,'rotate')}
       if(W.ang>=FIELD-0.052){next('clash');W.v=0.4}}
-    else if(is('clash')){W.v=0.5;W.ang=FIELD-0.05+Math.sin(K.t*0.5)*0.008;wallAt();if(s>9&&!K.s2){K.s2=1;say(T,'press')}if(s>20){next('pact');for(const f of bandits)f.trail=K.t+f.fan*3}}
+    else if(is('clash')){if(s>13&&!K.k1){K.k1=1;const g=theirs.filter(up).filter(f=>f.name!=='militia').sort((a,b)=>dist(a,BA)-dist(b,BA))[0];if(g&&dist(g,BA)<4.5&&up(BA)){start(BA,'thrust');K.ev.push(['hit',g.i,BA.i],['tell',BA.i,'barna']);down(g,BA)}}W.v=0.5;W.ang=FIELD-0.05+Math.sin(K.t*0.5)*0.008;wallAt();if(s>9&&!K.s2){K.s2=1;say(T,'press')}if(s>20){next('pact');for(const f of bandits)f.trail=K.t+f.fan*3}}
     else if(is('pact')){
       if(!K.told&&(s>9||K.warned!==null)){K.told=K.t;say(E,'pact')}const u=K.told?K.t-K.told:-1,line=(k,at,f,key)=>{if(u>at&&!K[k]){K[k]=1;say(f,key)}};
-      line('p1',3.2,T,'forbidden');line('p2',6.2,who('vandian'),'prove');line('p3',9.2,who('sangi'),'sangi');if(u>11){next('twist');K.sprung=K.t;K.ev.push(['trap'])}}
-    else if(is('twist')){const line=(k,at,f,key)=>{if(s>at&&!K[k]){K[k]=1;say(f,key)}};line('t1',2.6,BA,'thing');line('t2',5,E,'majan');line('t3',8,E,'plan');line('t4',12,T,'holdline');line('t5',14.4,who('chosk'),'chosk');if(s>16.4){say(E,'punch');next('push')}}
+      line('p1',6.8,T,'forbidden');line('p2',9.6,who('vandian'),'prove');line('p3',13,who('sangi'),'sangi');line('p4',16.4,E,'slaughter');if(u>25.4){next('twist');K.sprung=K.t;K.ev.push(['trap'])}}
+    else if(is('twist')){const line=(k,at,f,key)=>{if(s>at&&!K[k]){K[k]=1;say(f,key)}};line('t1',2.6,BA,'thing');line('t2',5.4,E,'majan');line('t3',11,E,'plan');line('t31',16.4,E,'bull');line('t4',25.6,T,'holdline');line('t5',29.2,who('chosk'),'chosk');if(s>32.2){say(E,'punch');next('push')}}
     else if(is('push')){W.push=Math.min(1,W.push+dt/2.2);
       if(s>2.4){for(const f of [E,BA])if(!f.out){f.out=true;stale=true;const [x,z]=spot(W,wallSlot(EZ).u+(f===BA?0.5:-0.5),-8.5);f.job=()=>{f.state='move';to(f,x,z,5.2)}}}
       if(s>5.2){W.push=0;W.ring=1;stale=true;next('three');for(const f of bandits)f.near=true;
@@ -240,7 +240,7 @@ export function createVreh({seed=1,crawlers=[]}={}){
         const L=theirs.filter(up).filter(f=>f.name!=='militia').sort((a,b)=>dist(a,E)-dist(b,E)).slice(0,3);L.forEach((f,i)=>{chase.push(f);f.hp=f.max=i===0?46:60;f.job=dt=>{const h=F.filter(g=>g.hero!==null&&up(g)&&dist(g,E)<9),g=f.i===chase[2].i&&h[0]||(i===0?E:BA);duel(f,g,dt)}});
         E.job=dt=>duel(E,chase[0],dt);BA.job=dt=>duel(BA,chase[1],dt)}}
     else if(is('three')){
-      const [a,b,c]=chase;if(s>5.5&&up(a)&&!a.mv&&dist(a,E)<3.4){K.ev.push(['hit',a.i,E.i]);down(a,E)}if(s>7&&up(b)&&dist(b,BA)<3.4){K.ev.push(['hit',b.i,BA.i]);down(b,BA)}if(s>12)for(const q of [a,b])if(up(q))down(q,q===a?E:BA);
+      const [a,b,c]=chase;if(s>5.5&&up(a)&&!a.mv&&dist(a,E)<3.4){K.ev.push(['hit',a.i,E.i],['tell',E.i,'bled']);down(a,E)}if(s>7&&up(b)&&dist(b,BA)<3.4){K.ev.push(['hit',b.i,BA.i]);down(b,BA)}if(s>12)for(const q of [a,b])if(up(q))down(q,q===a?E:BA);
       if(!up(a)&&!up(b)){if(up(c)){c.job=null}next('panther');say(E,'look');for(const f of [E,BA]){f.job=null}}}
     else if(is('panther')){
       const two=(f,o)=>{const d=Math.hypot(f.x-cat.x,f.z-cat.z);if(f.mv)return;if(cat.st==='hurt'){f.v=0;turn(f,heading(f,cat.x,cat.z),dt,8);if(f===BA&&d>2.3)to(f,cat.x,cat.z,4,{into:2});return}
@@ -253,13 +253,14 @@ export function createVreh({seed=1,crawlers=[]}={}){
     else if(is('head')){
       const g=heading(E,bull.x,bull.z);if(Math.hypot(E.x-bull.x,E.z-bull.z)>1.5&&E.state!=='cut'){E.state='move';to(E,bull.x,bull.z,3.4,{into:1.2})}else if(E.state!=='cut'){E.state='cut';E.v=0;E.mv=null;E.a=g;K.cutAt=K.t}
       if(Math.hypot(BA.x-cat.x,BA.z-cat.z)>1.6)to(BA,cat.x,cat.z,2.6,{into:1.4});else{BA.v=0;BA.state='fight';turn(BA,heading(BA,E.x,E.z),dt,4)}
-      if(K.cutAt&&K.t-K.cutAt>3.4){K.cutOff=true;E.arm='bullspear';E.state='raise';next('call');say(BA,'hope')}}
+      if(K.cutAt&&K.t-K.cutAt>3.4){K.cutOff=true;E.arm='bullspear';E.state='raise';next('call');say(E,'work')}}
     else if(is('call')){
-      if(s>2&&!K.c1){K.c1=1;BA.state='call';K.ev.push(['beast',0,'call']);
+      if(s>3&&!K.c0){K.c0=1;say(BA,'hope')}
+      if(s>7.6&&!K.c1){K.c1=1;BA.state='call';K.ev.push(['beast',0,'call']);
         // the nearest take the nearest places, those of the two who lead first
         const left=new Set(herd);for(let i=0;i<HERD;i++){const [x,z]=gather(i),b=[...left].sort((p,q)=>Math.hypot(p.x-x,p.z-z)-Math.hypot(q.x-x,q.z-z))[0];left.delete(b);b.slot=i;b.st='come'}}
       const front=[0,1].map(i=>herd.find(b=>b.slot===i)),near_=!!front[0]&&front.every((b,i)=>Math.hypot(b.x-gather(i)[0],b.z-gather(i)[1])<2.2);
-      if((s>7.5&&near_||s>14)&&!K.c2){K.c2=K.t;for(const [f,i] of [[E,0],[BA,1]]){f.state='ride';f.v=0;f.mv=null;f.beast=front[i].i;front[i].by=f.i;K.ev.push(['ride',f.i,front[i].i])}}
+      if((s>13&&near_||s>19.6)&&!K.c2){K.c2=K.t;for(const [f,i] of [[E,0],[BA,1]]){f.state='ride';f.v=0;f.mv=null;f.beast=front[i].i;front[i].by=f.i;K.ev.push(['ride',f.i,front[i].i])}}
       if(K.c2&&K.t-K.c2>4.5){for(const b of herd)b.st='ride';S=0;pace=0;next('ride');say(BA,'hold')}}
     else if(is('ride')){pace=Math.min(11.4,pace+dt*4);S+=pace*dt;if(S>ENTER){next('through');K.ev.push(['cry',0])}}
     else if(is('through')){S+=pace*dt;
@@ -289,7 +290,7 @@ export function createVreh({seed=1,crawlers=[]}={}){
           if(go(f,x,z,f.school===FRAYA?3.6:2.4,dt,{into:0.1,room:0.74})||from>FILE_IN+3){f.x=x;f.z=z;f.state='stand';f.v=0}else f.state='file'}
         else{turn(f,a,dt,4);f.v=0}}
       const n=from>FILE_IN-34&&K.horns<1?1:from>FILE_IN&&K.horns<2?2:0;if(n){K.horns=n;K.ev.push(['horn',n])}
-      if(from>FILE_IN-13&&!K.s0){K.s0=1;say(T,'surprise')}if(from>FILE_IN-6&&!K.s01){K.s01=1;say(who('vandian'),'how')}
+      for(const [k,at,n,line] of [['s0',30,'teg','surprise'],['s01',23.2,'teg','threat'],['s02',14.2,'vandian','howdo'],['s03',11.4,'teg','withthis'],['s04',9,'vandian','how']])if(from>FILE_IN-at&&!K[k]){K[k]=1;say(who(n),line)}
       return}
     if(K.horns<3){K.horns=3;K.ev.push(['horn',3]);for(const f of F)if(f.hero===null&&f.state!=='down'){f.state='move';f.cool=ra(0,2)}}
     if(K.over!==null){after(dt);return}

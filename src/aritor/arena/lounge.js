@@ -19,7 +19,7 @@ export function createLounge({P,cast=()=>null,talk=()=>{},glass=null}){
   const spot=(k,x,z,yaw,o={})=>{const [wx,wz]=H.world(x,z);return cast(k,{x:wx,y:H.F,z:wz,yaw:H.yaw+yaw,...o})};
   const say=(...L)=>{for(const q of L)queue.push(q)};
   // what they have to say about what the mirror shows, each thing once a battle
-  const on=(k,when)=>{if(when&&!said.has(k)){said.add(k);say(...L[k])}};
+  const on=(k,when)=>{if(when&&!said.has(k)){said.add(k);while(queue.length&&!queue[0][2])queue.shift();say(...L[k].map(q=>[...q,true]))}};
   function watch(K){
     if(K.tale!==tale){tale=K.tale;since=K.t}const t=K.t-since,at=n=>K.tale===after(n),cat=K.B?.at(-1);
     on('loop',at('pact')&&t>4);on('cat',cat&&cat.st!=='under'&&cat.st!=='dead'&&K.tale>=after('twist'));
@@ -43,7 +43,7 @@ export function createLounge({P,cast=()=>null,talk=()=>{},glass=null}){
       if(in_&&early&&!greet){greet=true;say(...(dark?GRIM:L).before)}
       if(dark){if(in_&&K&&K.t>0)grieve(K)}else if(in_&&K&&K.t>0)watch(K);else if(K&&K.tale>after('panther')&&!gone)gone=1e3;
       // one line, then the next
-      if(speaking<=0){who='';if(in_&&queue.length){const [k,text]=queue.shift(),c=seats()[k]||COMPANY[k];if(!(k==='kalri'&&gone)){who=k;const [x,z]=H.world(c[0],c[1]);talk(NAMES[k],text,{at:{x,z},...(K?.t>0&&{hold:queue.length?3.2:5})});if(L.leaving===text)gone=0.001}}else if(!in_)queue.length=0}
+      if(speaking<=0){who='';if(in_&&queue.length){const [k,text,brief]=queue.shift(),c=seats()[k]||COMPANY[k];if(!(k==='kalri'&&gone)){who=k;const [x,z]=H.world(c[0],c[1]);talk(NAMES[k],text,{at:{x,z},...(K?.t>0&&(brief||bleak)&&{hold:queue.length?3.2:5})});if(L.leaving===text)gone=0.001}}else if(!in_)queue.length=0}
       const busy=!!K&&K.t>0&&K.over===null,tense=busy&&K.tale>=after('panther');
       for(const k in seats()){const [x,z,yaw,seat]=seats()[k];
         if(k==='kalri'&&gone){

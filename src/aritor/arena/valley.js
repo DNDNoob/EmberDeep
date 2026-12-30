@@ -14,15 +14,19 @@ import {clamp} from '../../lib/math.js';
 export {createVreh,SCHOOL_NAMES};
 // in the order of vreh.js's schools: the militia of Spadilla in red, bandits of the forest, rebels of Attar in black
 export const CLOTHS=[[0.30,0.030,0.020],[0.070,0.105,0.040],[0.050,0.048,0.052]],INKS=['#8c1c14','#4d6a2a','#1c1a18'];
+// (word for word the seventh chapter's; a line too long for one breath is cut in two)
 export const SAYS={
-  surprise:'Be on the lookout for surprises. Fayodan says the game masters have a twist planned. And whoever steps out of line, I will cut down myself.',
-  how:'How will you tell, Teg? You have such a hard time thinking yourself.',
+  surprise:'Be on the lookout for any surprises. Fayodan warned me the game orchestrators have a twist planned,',threat:"and if any of you filthy, stinking skotters thinks for even just one second about stepping out of line, I'll cut you down myself.",
+  howdo:'How will you do that?',withthis:'With this.',how:"No, no. I mean how will you tell if we're thinking about breaking rank? I mean, seeing as you have such a hard time thinking yourself.",
   rotate:'Rotate right! Hold the wall, and come in on the outside of Kalon!',press:'Press! Shields up, spears out! We are winning this!',
-  pact:'They made a deal! Fraya and Kalon! They are teaming up on us!',forbidden:'Nonsense. That is forbidden.',prove:'It is only forbidden if they can prove it!',sangi:'I think we should listen to Ezonai.',
-  thing:'What is that thing?',majan:'A Majan panther! Barna, can you ride one of those skizats?',plan:'I have a plan! If Barna and I can reach the skizats, we drive them into the bandits!',
-  holdline:'We are doing no such thing. Hold the line!',chosk:'I say we listen to Ezonai!',punch:'Punch us a hole through the militia! Now!',
-  look:'Look, it has killed the bull. They follow the bull wherever it goes. We have to kill the panther first.',knife:'Barna, hand me your knife. Quickly!',hope:'Do you think this will really work? We had better hope, lad.',hold:'Hold the yacaks, and hold on!',sick:'I feel sick.',
+  pact:'Fraya School and Kalon School made some sort of deal. Fraya is going to pin us against them!',forbidden:"Nonsense. That's forbidden.",prove:"It's only forbidden if they can prove it!",sangi:'I think we should listen to Ezonai.',
+  slaughter:"Listen, we don't have much time to come up with another plan. If we stand here debating, they'll get around us and we'll be slaughtered, we have to act now!",
+  thing:'What is that thing?',majan:"It's a Majan Panther. Barna, do you know how to ride one of those?",plan:'Men! I have a plan to save us, but I need your help.',bull:'If Barna and I can reach the skizats, we can use the bull to drive them into the bandits, scattering them and preventing them from striking at us.',
+  holdline:"We're doing no such thing. Hold the line.",chosk:'I say we listen to Ezonai.',punch:'Punch us a hole through the Spadillite Militia!',
+  look:'Look, it has killed the bull. They follow the bull wherever it goes. We have to kill the panther first.',knife:'Barna, hand me your knife.',work:'Do you think this will really work?',hope:"We'd better hope lad, or Tega School's going to suffer a massacre.",hold:'Hold the yacaks, and hold on!',sick:'I feel sick.',
 };
+// what whoever stands near enough sees of the killing (games.js: told, not spoken)
+export const TELLS={barna:'Barna strikes his spear through the shield wall, killing a man.',bled:'The man drops. Ezonai feels his lifeforce bleed out and vanish into the Celestial Realm.'};
 const OPEN={
   warn:'shout: they are coming round the back!',mount:'climb on, and hold the yacaks',
 };
@@ -87,6 +91,6 @@ export function createValley({arena:A,life,things=null,heard=()=>{}}){
       return null;
     },
     goal:(q,K)=>K.over!==null||!K.up(q)?'':GOAL(K,q),
-    says:SAYS,
+    says:SAYS,tells:TELLS,
   };
 }

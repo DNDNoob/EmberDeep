@@ -111,6 +111,9 @@ function blade(sheath){
 }
 // the same sword in firesteel, which never goes cold: only what is steel in it glows. And a knife
 const firesteel=()=>{const g=blade(),C=g.attributes.color;for(let i=0;i<C.count;i++)if(g.attributes.position.getZ(i)>0.06)C.setXYZ(i,1.8,0.10,0.025);return g};
+// a wooden plate from the feast: brushkav meat, a heel of bread
+function platter(){const g=new THREE.LatheGeometry([[0.001,0],[0.10,0.002],[0.155,0.02],[0.15,0.026],[0.10,0.012],[0.001,0.012]].map(p=>new THREE.Vector2(...p)),20),m=new THREE.SphereGeometry(1,10,7),b=new THREE.SphereGeometry(1,10,7),c=new THREE.SphereGeometry(1,8,6);m.scale(0.062,0.022,0.045);b.scale(0.05,0.032,0.036);c.scale(0.03,0.018,0.026);return built([[g,0x6a4526,0,0,0],[m,0x6e2f1c,-0.035,0.028,0.02],[b,0xb98a4e,0.06,0.034,-0.02],[c,0x7c3a22,0.01,0.026,0.07]])}
+const snapped=()=>built([[box(0.007,0.042,0.20),0xc4cad2,0,0,0.145],[box(0.005,0.026,0.05),0xc4cad2,0,0.006,0.262],[box(0.022,0.19,0.018),0x7a7f86,0,0,0.045],[along(rod(0.0135,0.0125,0.11,8)),0x3c2618,0,0,-0.018],[ball(0.021),0x7a7f86,0,0,-0.085]]);
 const knife=()=>built([[box(0.005,0.030,0.15),0xb8bec6,0,0,0.115],[box(0.012,0.05,0.012),0x55585c,0,0,0.036],[along(rod(0.0125,0.012,0.10,8)),0x3c2618,0,0,-0.018]]);
 const shaft=()=>{const c=(STAFF.front-STAFF.back)/2-HANDS.r,l=STAFF.front+STAFF.back,L=[[along(rod(0.0165,0.0165,l,8)),0x7a5630,0,0,c]];
   for(const z of [c-l/2+0.05,c+l/2-0.05])L.push([along(rod(0.0195,0.0195,0.09,8)),0x55585c,0,0,z]);for(const h of [0,HANDS.l-HANDS.r])L.push([along(rod(0.0185,0.0185,0.15,8)),0x4a3220,0,0,h]);return built(L)};
@@ -213,6 +216,10 @@ export const HELD={
   sword:{make:()=>toFist(blade(),'sword'),bone:'hand_r',act:'sword'},
   quarterstaff:{make:()=>toFist(shaft(),'staff'),bone:'hand_r',act:'quarterstaff'},
   scimitar:{make:()=>toFist(curved(),'sword'),bone:'hand_r',act:'sword'},
+  // (broken off a hand's breadth above the guard; and the Tega hammer in the fist of one with a spear in the back of his shoulder)
+  brokensword:{make:()=>toFist(snapped(),'sword'),bone:'hand_r',act:'sword'},
+  spearedhammer:{make:()=>toFist(warhammer(),'sword'),bone:'hand_r',act:'sword',with:'stuckspear'},
+  stuckspear:{make:()=>levelspear(1.35,0.15).translate(0,0,-1.22).rotateX(-0.28),bone:'spine_03',at:['upperarm_r'],lift:0,act:'stand'},
   firesteel:{make:()=>firesteel().rotateZ(Math.PI/2),bone:'hand_r',act:'slap',t:0.42},
   knife:{make:()=>toFist(knife(),'sword'),bone:'hand_r',act:'sword'},
   axe:{make:()=>toFist(axe(),'sword'),bone:'hand_r',act:'sword'},
@@ -221,6 +228,7 @@ export const HELD={
   rystaff:{make:()=>toFist(rystaff(),'staff'),bone:'hand_r',act:'quarterstaff'},
   woodsword:{make:()=>toFist(woodsword(),'sword'),bone:'hand_r',act:'sword'},
   blades:{make:blades,bone:'spine_03',at:['hand_r','hand_l'],lift:0.02,act:'bread'},
+  platter:{make:platter,bone:'spine_03',at:['hand_r','hand_l'],lift:0.02,act:'bread'},
   staves:{make:staves,bone:'hand_r',act:'spear'},
   longspear:{make:()=>levelspear(1.75,0.75),bone:'hand_r',act:'spearwall',with:'roundshield'},
   roundshield:{make:roundshield,bone:'lowerarm_l',at:['lowerarm_l','hand_l'],lift:0,act:'spearwall'},
@@ -234,7 +242,7 @@ export const HELD={
 };
 export const HELD_NAMES=Object.keys(HELD);
 // a weapon as it is modeled, before a hand has turned it: the grip at the origin, z ahead, y up (a view of one's own, aritor/arena/things.js)
-export const armModel=name=>({sword:blade,scimitar:curved,axe,warhammer,battlespear,quarterstaff:shaft,rystaff,woodsword,longspear:()=>levelspear(1.75,0.75),roundshield,bow}[name]||blade)();
+export const armModel=name=>({sword:blade,scimitar:curved,axe,warhammer,battlespear,quarterstaff:shaft,rystaff,woodsword,platter,longspear:()=>levelspear(1.75,0.75),roundshield,bow}[name]||blade)();
 
 export function heldThing(name){
   const H=HELD[name];if(H?.make)return {at:y=>H.make(y),bone:H.bone,holds:H.at||[H.bone],lift:H.lift||0,act:H.act,t:H.t||0,with:H.with,along:H.along,worn:false,dispose(){}};
