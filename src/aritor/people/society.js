@@ -461,7 +461,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   }
 
   /* ---------- arriving, and every frame ---------- */
-  const here={x:0,z:0},at={x:0,z:0,fx:0,fz:-1};let hourNow=0,attendIn=0;
+  const here={x:0,z:0},at={x:0,z:0,fx:0,fz:-1};let hourNow=0,attendIn=0,backed=false;
   // the list shuts when the player walks off, gives chase or takes flight, or they are gone; back closes it, and nav picks a row
   function listUpdate(dt,me,off){
     if(!list.id)return;
@@ -469,7 +469,9 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     const o=life.near(me.x,me.z,LEAVE+2).find(q=>q.id===list.person.id),gone=!o||o.asleep||list.id.startsWith(MARK)&&passers.known(o)!==list.id;
     if(off||watch.W.chase||gone||dist(o,me)>LEAVE||shut()){list.close();return}
     if((attendIn-=dt)<=0&&t>=showing){attendIn=0.4;life.attend?.(o.id,me.x,me.z,1.5)}
-    if(me.back){if(list.inMenu)list.menu([]);else list.close()}
+    // (once a press: held down, it does not go on from the list within the list to shut the whole of it)
+    const back=me.back&&!backed;backed=!!me.back;
+    if(back){if(list.inMenu)list.menu([]);else list.close()}
     else if(me.nav)list.move(me.nav);
     else if(me.tap&&!me.press)list.close();   // the press went to something else
   }

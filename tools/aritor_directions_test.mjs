@@ -91,7 +91,9 @@ function world({gems=0,setil=9}={}){
   V.me={x:V.start.x,z:V.start.z,y:0,fx:0,fz:-1};
   const stand=(id)=>{V.who.length=0;const o={id:'atX',person:id,kind:'keeper',x:V.me.x+1.5,z:V.me.z,yaw:0};V.who.push(o);V.S.list.close();V.face(o);V.step();V.step(2,{press:true});assert.equal(V.S.list.id,id);return o};
   stand(plain[0]);V.pick('way');assert.ok(V.S.list.rows().some(r=>r.label==='A barber'));assert.equal(V.S.list.rows().at(-1).label,'Never mind');
-  V.pick('back');assert.ok(V.S.list.rows().some(r=>r.kind==='bye'),'back to the list');V.pick('way');V.pick('way>temple');assert.ok(V.S.list.rows().some(r=>/Kalon/.test(r.label)));V.pick('back');V.pick('way');V.pick('way:shop:barber');V.wait();
+  V.pick('back');assert.ok(V.S.list.rows().some(r=>r.kind==='bye'),'back to the list');
+  // the back button, held a while: out of the list within the list, and no farther
+  V.pick('way');V.me.back=true;V.step(6);assert.ok(V.S.list.id&&!V.S.list.inMenu);V.me.back=false;V.step();V.pick('way');V.pick('way>temple');assert.ok(V.S.list.rows().some(r=>/Kalon/.test(r.label)));V.pick('back');V.pick('way');V.pick('way:shop:barber');V.wait();
   assert.match(V.S.list.line,/paces|right|left/);assert.equal(V.shown.length,1,'they point');assert.ok(V.S.list.rows().some(r=>r.kind==='bye'));
   // walking off: the words stay with the player
   V.says.length=0;V.me.x-=6;V.step(2);assert.equal(V.S.list.id,'');assert.ok(V.says.some(s=>/paces|right|left/.test(s)),'said once more as they set off');V.me.x+=6;
