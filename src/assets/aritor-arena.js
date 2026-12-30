@@ -5,7 +5,7 @@
 //   mouthWay(k,open)            one mouth in the sand's wall and the dark behind it; open: a real way (Tega's), its dark is a mesh of its own
 //   arenaFloor({seed})          hills, circles, tracks, banners round the wall: one geometry, origin at the middle on the ground
 //   arenaBars() arenaPlug() arenaFlag() arenaRoll()
-//   spectator(lod)              a seated figure of a few boxes: position, normal, color, aDye (0 own color, 1 skin, 2 cloth, 3 hair), aArm
+//   spectator(lod)              a seated figure: position, normal, color, aDye (0 own color, 1 skin, 2 cloth, 3 hair), aArm
 import * as THREE from 'three';
 import {Kit} from './aritor-kit.js';
 import {COL,stone,marble,gold,dark,paint,banner,archPanel} from './aritor-masonry.js';
@@ -97,17 +97,21 @@ export function arenaFlag(){const k=new Kit();paint(k,[0.42,0.012,0.012]);k.id=6
 export function arenaRoll(){const k=new Kit();k.mat(4,{color:[0.12,0.07,0.035]});k.box(-3.3,0,-0.12,3.3,0.16,0.12);k.box(-3.3,3.44,-0.12,3.3,3.6,0.12);for(const s of [-1,1])k.box(s*3.2-0.1,0,-0.12,s*3.2+0.1,3.6,0.12);k.mat(6,{color:[0.40,0.33,0.22],y:0});k.box(-3.1,0.16,-0.02,3.1,3.44,0.05);gold(k);for(const s of [-1,1])k.sphere(s*3.2,3.72,0,0.17,0.17,0.17,{seg:8,rings:6});return k.build()}
 
 /* ---------- one of thousands ---------- */
-// lod 0: about 90 triangles, 1: about 34. Sits with the hips on y 0.5, feet at y 0, facing -z; the arms' own weight lets a shader raise them
+// lod 0: about 420 triangles, rounded, 1: about 26 (no backs or undersides). Sits with the hips on y 0.5, feet at y 0, facing -z; the arms' own weight lets a shader raise them
 export function spectator(lod=0){
   const P=[],N=[],C=[],D=[],A=[],I=[];let n=0;
-  const box=(x0,y0,z0,x1,y1,z1,c,dye,arm=0,skew=0)=>{const g=new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0),p=g.attributes.position,q=g.attributes.normal;for(let i=0;i<p.count;i++){const t=p.getY(i)>0?1:0;P.push(p.getX(i)*(t?1-skew:1)+(x0+x1)/2,p.getY(i)+(y0+y1)/2,p.getZ(i)*(t?1-skew*0.6:1)+(z0+z1)/2);N.push(q.getX(i),q.getY(i),q.getZ(i));C.push(...c);D.push(dye);A.push(arm)}for(const i of g.index.array)I.push(n+i);n+=p.count;g.dispose()};
+  const box=(x0,y0,z0,x1,y1,z1,c,dye,arm=0,skew=0,faces=null)=>{const g=new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0),p=g.attributes.position,q=g.attributes.normal;for(let i=0;i<p.count;i++){const t=p.getY(i)>0?1:0;P.push(p.getX(i)*(t?1-skew:1)+(x0+x1)/2,p.getY(i)+(y0+y1)/2,p.getZ(i)*(t?1-skew*0.6:1)+(z0+z1)/2);N.push(q.getX(i),q.getY(i),q.getZ(i));C.push(...c);D.push(dye);A.push(arm)}const X=g.index.array;for(let i=0;i<X.length;i++)if(!faces||faces.includes(i/6|0))I.push(n+X[i]);n+=p.count;g.dispose()};
   const W=[1,1,1];
-  if(lod){box(-0.2,0.5,-0.1,0.2,1.05,0.14,W,2,0,0.15);box(-0.19,0.05,-0.5,0.19,0.62,-0.05,[0.55,0.5,0.45],2);box(-0.085,1.1,-0.1,0.085,1.34,0.1,W,1)}
+  // (faces of a box: +x -x +y -y +z -z; they look along -z)
+  if(lod){box(-0.23,0.5,-0.1,0.23,1.07,0.14,W,2,0,0.15,[0,1,2,5]);box(-0.19,0.05,-0.5,0.19,0.62,-0.05,[0.55,0.5,0.45],2,0,0,[2,5]);box(-0.09,1.08,-0.1,0.09,1.29,0.08,W,1,0,0,[0,1,5]);box(-0.1,1.24,-0.09,0.1,1.38,0.11,W,3,0,0.1,[0,1,2,5])}
   else{
-    box(-0.19,0.48,-0.11,0.19,0.78,0.13,W,2,0,0.06);box(-0.205,0.78,-0.11,0.205,1.06,0.12,W,2,0,0.22);box(-0.055,1.04,-0.05,0.055,1.12,0.05,W,1);
-    box(-0.082,1.10,-0.105,0.082,1.33,0.075,W,1,0,0.12);box(-0.092,1.22,-0.085,0.092,1.36,0.105,W,3,0,0.2);
-    for(const s of [-1,1]){const q=s*0.105;box(q-0.075,0.46,-0.46,q+0.075,0.61,0.02,[0.5,0.45,0.42],2);box(q-0.06,0.03,-0.52,q+0.06,0.5,-0.38,[0.42,0.38,0.35],2);box(q-0.055,0,-0.62,q+0.055,0.08,-0.38,[0.05,0.035,0.025],0);
-      const x=s*0.245;box(x-0.05,0.72,-0.06,x+0.05,1.03,0.06,[0.92,0.92,0.92],2,1);box(x-0.042,0.62,-0.28,x+0.042,0.74,0.03,[0.92,0.92,0.92],2,1);box(x-0.038,0.63,-0.36,x+0.038,0.72,-0.27,W,1,1)}}
+    // (rounded: a ring of eight round the trunk, a ball for the head, tubes for the limbs)
+    const add=(g,c,dye,arm=0)=>{const p=g.attributes.position,q=g.attributes.normal;for(let i=0;i<p.count;i++){P.push(p.getX(i),p.getY(i),p.getZ(i));N.push(q.getX(i),q.getY(i),q.getZ(i));C.push(...c);D.push(dye);A.push(arm)}for(const i of g.index.array)I.push(n+i);n+=p.count;g.dispose()};
+    const tube=(a,b,r0,r1,seg=6)=>{const u=new THREE.Vector3(...a),v=new THREE.Vector3(...b),l=u.distanceTo(v),g=new THREE.CylinderGeometry(r1,r0,l,seg,1,true);g.translate(0,l/2,0);g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),v.clone().sub(u).normalize()));return g.translate(...a)},ball=(x,y,z,rx,ry,rz,seg=8,rings=6,top=0)=>{const g=new THREE.SphereGeometry(1,seg,rings,0,TAU,0,top||Math.PI);return g.scale(rx,ry,rz).translate(x,y,z)};
+    const trunk=new THREE.LatheGeometry([[0.20,0.46],[0.185,0.62],[0.195,0.82],[0.205,0.96],[0.15,1.06],[0.05,1.09]].map(q=>new THREE.Vector2(...q)),8);trunk.scale(1,1,0.68);trunk.computeVertexNormals();add(trunk,W,2);add(tube([0,1.06,0],[0,1.15,-0.01],0.052,0.048),W,1);
+    add(ball(0,1.215,-0.015,0.078,0.105,0.092),W,1);add(ball(0,1.235,0.004,0.088,0.108,0.1,8,4,1.75),W,3);
+    for(const s of [-1,1]){const q=s*0.1;add(tube([q,0.53,0],[q*1.1,0.54,-0.42],0.088,0.066),[0.6,0.55,0.5],2);add(tube([q*1.1,0.54,-0.42],[q*1.1,0.05,-0.47],0.064,0.046),[0.45,0.4,0.36],2);box(q*1.1-0.045,0,-0.62,q*1.1+0.045,0.08,-0.42,[0.05,0.035,0.025],0);
+      const x=s*0.225;add(ball(x*0.96,0.985,0,0.062,0.062,0.062,6,4),[0.94,0.94,0.94],2,1);add(tube([x,1.0,0],[x*1.12,0.73,-0.02],0.052,0.043),[0.92,0.92,0.92],2,1);add(tube([x*1.12,0.73,-0.02],[x*0.85,0.66,-0.26],0.042,0.032),[0.92,0.92,0.92],2,1);add(ball(x*0.83,0.655,-0.3,0.034,0.03,0.05,6,4),W,1,1)}}
   const g=new THREE.InstancedBufferGeometry();for(const [k,a,s] of [['position',P,3],['normal',N,3],['color',C,3],['aDye',D,1],['aArm',A,1]])g.setAttribute(k,new THREE.Float32BufferAttribute(a,s));g.setIndex(I);return g;
 }
 

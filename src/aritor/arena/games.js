@@ -6,7 +6,7 @@
 //   me: {x,y,z,yaw,fx,fz,press,guard,fly}. Everybody runs it from the same news (kind 'games'); the leader's fight is the one that counts, and the
 //   others tell it of their blows (door-rooms/aritor.js passes on what each may say)
 import {createKirodon,FILE_IN,CEREMONY,SALUTE,LEFT,TOTAL} from './kirodon.js';
-import {SAVE_KEY,WHEN,isGameDay,nextGame,ARMS,RACK,PEOPLE,LINES,NOBLE_SEATS,HEALING,settle,ACHIEVEMENTS} from './script.js';
+import {SAVE_KEY,WHEN,isGameDay,nextGame,ARMS,RACK,PEOPLE,LINES,NOBLE_SEATS,HEALING,settle} from './script.js';
 import {MOUTHS,HILLS,SAND,TEGA,GATES,floorAt,standAt} from './shape.js';
 import {CELL} from '../civic/arenacells.js';
 import {coinWords} from '../trade/coins.js';
@@ -61,7 +61,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       const g=cast(k,Math.hypot(q[0]-me.x,q[1]-me.z)<70&&{x:q[0],y:A.y,z:q[1],yaw:A.face(a+Math.PI/2)+(side>0?0:Math.PI)});if(g?.on){face(g,4);talkers.push({k,g})}}
     // the box over the sand
     const box=game&&f>WHEN.crowd&&(f<WHEN.at||run||done===day&&f<WHEN.at+0.13)&&off(me.x,me.z)<200;
-    for(const [k,a] of NOBLE_SEATS){const r=56.0,[x,z]=A.world(r,a);cast(k,box&&{x,y:A.y+standAt(r),z,yaw:A.face(Math.PI+a)+(run?.K?gazeTo(x,z,A.face(Math.PI+a)):0),act:run?.K&&run.K.t>0?(cheer>0.75&&k!=='aritea'?'clap':'watch'):null,talk:said_===k&&speaking>0?1:0})}
+    for(const [k,a] of NOBLE_SEATS){const r=57.7,[x,z]=A.world(r,a);cast(k,box&&{x,y:A.y+standAt(r),z,yaw:A.face(Math.PI+a)+(run?.K?gazeTo(x,z,A.face(Math.PI+a)):0),act:run?.K&&run.K.t>0?(cheer>0.75&&k!=='aritea'?'clap':'watch'):null,talk:said_===k&&speaking>0?1:0})}
   }
   function gazeTo(x,z,base){const e=run.K.who?.('ezonai');if(!e||!run.K.up(e))return 0;const [wx,wz]=A.at(e.x,e.z),y=Math.atan2(x-wx,z-wz);return clamp(Math.atan2(Math.sin(y-base),Math.cos(y-base)),-0.6,0.6)}
   const face=(g,r)=>{const dx=me.x-g.x,dz=me.z-g.z;if(Math.hypot(dx,dz)<r&&Math.abs(me.y-g.y)<2){const y=Math.atan2(-dx,-dz);g.yaw=y}};
@@ -112,10 +112,10 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   function fell(){if(me_.out)return;me_.out={k:'fell',t:0};me_.sw=-1;rumble(1,400);rec.fights++;rec.best=Math.max(rec.best,run.K.points[mine()]||0);keep()}
   function over(){
     cheer=1;roll=true;later('over',3);things?.bars(0);const my=mySelf();
-    if(run.story&&within()&&!watching){rec.seen=run.n;keep();news('kirodon')}
-    if(my&&run.K.up(my)&&!me_.out){me_.out={k:'stood',t:-SALUTE};rec.fights++;rec.stood++;rec.best=Math.max(rec.best,run.K.points[mine()]||0);keep();achieve(ACHIEVEMENTS.win)}
+    if(run.story&&within()&&!watching){rec.seen=run.n;rec.date=sky.title||'';keep();news('kirodon')}
+    if(my&&run.K.up(my)&&!me_.out){me_.out={k:'stood',t:-SALUTE};rec.fights++;rec.stood++;rec.best=Math.max(rec.best,run.K.points[mine()]||0);keep();achieve('aritorStanding')}
     else if(within())say('Forty-eight still stand. The horn, and it is over.',4);
-    if(my)achieve(ACHIEVEMENTS.fight);
+    if(my)achieve('aritorKirodon');
   }
   // carried out, or walked: the dark, then a bed and a bill, or the trainer and a share
   function away(dt){

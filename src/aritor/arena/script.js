@@ -4,7 +4,7 @@ import {maxHp,armorClass,weaponOf,statMod} from '../../bazaar-rules.js';
 import {cleanCrawler} from '../../crawler.js';
 import {skyState} from '../hours.js';
 
-export const SAVE_KEY='ariKirodon',GORE_KEY='gore',ACHIEVEMENTS={fight:'aritorKirodon',win:'aritorStanding'};
+export const SAVE_KEY='ariKirodon',GORE_KEY='gore';
 // the first Kirodon anybody can see (noon of the 18th), and after the book's own has been held, every other day. at: when they file in; till: the
 // latest it may start; morning: when the cells fill and the trainer takes names; after: when the arena is empty again
 export const FIRST_DAY=Math.floor(skyState(0).t)+1,WHEN={morning:0.27,crowd:0.36,at:0.468,till:0.56,after:0.70};
@@ -41,7 +41,7 @@ const lin=h=>[16,8,0].map(s=>{const c=((h>>s)&255)/255;return c<=0.04045?c/12.92
 export const PEOPLE={
   fayodan:{name:'Fayodan',seed:21,body:'brute',people:'maradell',look:{hair:lin(0x2a2420),beard:true,beardColor:lin(0x3a332e),iris:'#d8dcd8',scale:1.02,smile:0,over:lin(0x3a2416)},face:{heavy:1.3,brow:1.2,jaw:0.9},spot:{x:2.2,z:16.4,yaw:Math.PI*0.9}},
   ezonai:{name:'Ezonai',seed:33,body:'fighter',look:{hair:lin(0x5a2c16),beard:false,iris:'#5f9a58',scale:0.955,smile:0.04,wear:['Vest','Guard'],cloth:lin(0x6a6660)},face:{heavy:-0.8,jaw:-0.7,brow:-0.5},arm:'sword'},
-  barna:{name:'Barna',seed:44,body:'brute',people:'reshavi',look:{hair:lin(0x17110d),beard:true,beardColor:lin(0x2c2622),skin:lin(0x6e4630),iris:'#4a3524',scale:1.0,smile:0.08},face:{heavy:0.4},arm:'battlespear'},
+  barna:{name:'Barna',seed:44,body:'brute',people:'reshavi',look:{hair:lin(0x17110d),beard:true,beardColor:lin(0x2c2622),skin:lin(0x6b4a3a),iris:'#4a3524',scale:1.0,smile:0.08},face:{heavy:0.4},arm:'battlespear'},
   teg:{name:'Teg',seed:52,body:'brute',people:'koshan',look:{beard:true,scale:1.12,smile:0.3,over:lin(0x2a1a10)},face:{heavy:1.2,brow:1.4,jaw:1.3},arm:'warhammer'},
   vandian:{name:'Vandian',seed:61,body:'fighter',look:{hair:lin(0xc9a860),beard:false,iris:'#a9cfe8',scale:0.985,smile:0.25,cloth:lin(0xc99a1e),trouser:[1.2,1.17,1.1],wear:['Guard']},face:{heavy:-0.4,jaw:0.2},arm:'sword'},
   rystaff:{name:'The man with the Rystaff',seed:75,body:'brute',people:'spadillite',look:{wear:['Helm2'],scale:1.05,over:lin(0x2e2a28)},arm:'rystaff'},

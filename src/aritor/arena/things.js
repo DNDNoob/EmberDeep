@@ -51,7 +51,7 @@ export function createThings({arena,materials,light,scene,quality='high'}){
   // one's own hand on the grip
   const armMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.55,metalness:0.25,side:THREE.DoubleSide});if(light)islandLit(armMat,light.U,{taps:4,inside:materials.U&&{U:materials.U,glsl:ROOM_GLSL}});own.push(armMat);
   const hand=new THREE.Group(),turnG=new THREE.Group();hand.add(turnG);hand.visible=false;scene?.add(hand);let held=null,heldName='';const arms=new Map();
-  const fist=(()=>{const g=new THREE.SphereGeometry(0.05,10,8);g.scale(0.9,1.05,1.15);const s=new THREE.CylinderGeometry(0.042,0.06,0.42,10);s.rotateX(Math.PI/2);s.translate(0,-0.02,-0.26);const col=(q,c)=>{const n=q.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set(c,i*3);q.setAttribute('color',new THREE.BufferAttribute(a,3));return q};col(g,[0.52,0.32,0.21]);col(s,[0.10,0.075,0.055]);own.push(g,s);const q=new THREE.Group();q.add(new THREE.Mesh(g,armMat),new THREE.Mesh(s,armMat));return q})();hand.add(fist);
+  const fist=(()=>{const g=new THREE.SphereGeometry(0.041,10,8);g.scale(0.85,1.05,1.2);const s=new THREE.CylinderGeometry(0.034,0.05,0.42,10);s.rotateX(Math.PI/2);s.translate(0,-0.035,-0.25);const col=(q,c)=>{const n=q.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set(c,i*3);q.setAttribute('color',new THREE.BufferAttribute(a,3));return q};col(g,[0.52,0.32,0.21]);col(s,[0.10,0.075,0.055]);own.push(g,s);const q=new THREE.Group();q.add(new THREE.Mesh(g,armMat),new THREE.Mesh(s,armMat));return q})();hand.add(fist);
 
   const api={
     group,hand,

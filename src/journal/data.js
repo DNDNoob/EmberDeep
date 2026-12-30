@@ -195,8 +195,10 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
   const tideWalk=safe(()=>{const r=read('ariTideWalk');return obj(r)&&r.v===1&&Number.isInteger(r.day)?{date:text(r.date,60),answer:r.answer==='right'?'right':''}:null},null);
   // the Bard's first evening, once it has been seen out (aritor/bardshow/)
   const bardNight=safe(()=>{const r=read('ariBard');return obj(r)&&r.v===1&&Number.isInteger(r.day)?{date:text(r.date,60)}:null},null);
+  // the Kirodons of the Barbitseum, watched or fought in (aritor/arena/)
+  const kirodon=safe(()=>{const r=read('ariKirodon');return obj(r)&&r.v===1&&(Number.isInteger(r.seen)||num(r.fights)>0)?{date:text(r.date,60),fights:num(r.fights),stood:num(r.stood),best:num(r.best)}:null},null);
   const discoveries={
-    tide:tideWalk,bard:bardNight,
+    tide:tideWalk,bard:bardNight,kirodon,
     doors:maze(()=>readDoors(read),[]),
     achievements:safe(()=>{const a=read('ach');return obj(a)?Object.entries(a).filter(([id,at])=>own(ACHIEVEMENTS,id)&&at&&earned(id,scope))
       .map(([id,at])=>({title:ACHIEVEMENTS[id].title,desc:ACHIEVEMENTS[id].desc,at:num(at)})).sort((x,y)=>x.at-y.at):[]},[]),
@@ -214,7 +216,7 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
   const people=[...(known?.people||[]),...(city?.people||[])];
   const nature=safe(()=>{const {seen}=cleanNature(read(NATURE_KEY));return SPECIES.filter(s=>seen[s.id]).map(s=>({id:s.id,name:s.name,kind:s.kind,note:s.note,...seen[s.id]}))},[]);
   // has the player been to the city at all
-  const visited=safe(()=>place?.id==='aritor'||!!tideWalk||!!bardNight||!!mapById('aritor')?.visited(read)||nature.length>0||!!city||!!trade||!!(news&&(news.stories.length||news.town.length)),false);
+  const visited=safe(()=>place?.id==='aritor'||!!tideWalk||!!bardNight||!!kirodon||!!mapById('aritor')?.visited(read)||nature.length>0||!!city||!!trade||!!(news&&(news.stories.length||news.town.length)),false);
   // what the city's own saves say of the player (the You page)
   you.city=safe(()=>({standing:reputation.find(p=>p.id==='aritor')?.view.standing||null,purse:trade?.purse||'',met:city?.people.length||0,
     sketched:nature.length,visits:cleanAccount(read('aritorTrade')).visits}),null);

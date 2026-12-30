@@ -45,9 +45,9 @@ export function createKirodon({seed=1,story=false,crawlers=[]}={}){
   const order=[0,0,0,0,0];
   for(const c of CIRCLES){
     const who=named.get(c.i),N=typeof who==='string'?NAMED[who]:null,W=WAY[c.school],arm=N?.arm||ARMS[c.school][Math.floor(R()*4)],skill=ra(0.75,1.2),m=MOUTHS[c.school*2],x=Math.cos(c.a)*c.r,z=Math.sin(c.a)*c.r;
-    const hp=HP*(N?.hp??W.hp)*ra(0.62,1.0)*(N?1/0.8:1);
+    const hp=HP*(N?.hp??W.hp)*(0.34+0.72*R()**0.8)*(N?1.35:1);
     F.push({i:c.i,circle:c,school:c.school,name:typeof who==='string'?who:null,hero:who?.hero??null,arm,style:styleOf(arm),brute:N?!!N.brute:R()<0.34,hold:!!N?.hold,
-      hp,max:hp,str:2.8*(N?.str??W.str)*(0.7+0.3*skill),quick:W.quick*skill,parry:clamp((N?.parry??W.parry)*(0.8+0.2*skill),0.2,0.92),bold:N?.shy?0:ra(0.15,1),shy:!!N?.shy,
+      hp,max:hp,str:2.8*(N?.str??W.str)*(0.7+0.3*skill),quick:W.quick*skill,parry:clamp((N?.parry??W.parry)*(0.8+0.2*skill),0.2,0.92),bold:N?.shy?0:ra(0.15,1),rush:N?0:ra(12,31),shy:!!N?.shy,
       x:Math.cos(m.a)*(SAND+3.5),z:Math.sin(m.a)*(SAND+3.5),a:m.a+Math.PI,hx:x,hz:z,ha:c.a+Math.PI,late:1.2+order[c.school]*0.95+R()*0.2,state:'file',v:0,
       mv:null,mt:0,bx:0,bz:0,ba:0,foe:-1,look:0,cool:ra(0.3,1.6),idle:0,since:0,hits:0,got:0,by:-1,guard:false,flee:0,dn:0,near:0});
     order[c.school]++;
@@ -114,6 +114,7 @@ export function createKirodon({seed=1,story=false,crawlers=[]}={}){
     K.ev.push(['down',g.i,f?f.i:-1,pts]);if(g.i===K.mark){K.mark=-1}
   }
   function fight(f,dt){
+    if(f.rush){const r=Math.hypot(f.x,f.z);let close=r<=f.rush||K.t>7;for(const g of F)if(g!==f&&up(g)&&g.school!==f.school&&dist(f,g)<3.2){close=true;break}if(close)f.rush=0;else{f.state='move';go(f,f.x*0.2,f.z*0.2,3.9,dt);return}}
     const g=f.foe>=0?F[f.foe]:null;f.look-=dt;f.cool-=dt;f.idle+=dt;
     if(f.mv){
       const M=STYLES[f.style].moves[f.mv],was=f.mt;f.mt+=dt;
