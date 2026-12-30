@@ -7,6 +7,7 @@ import {storePlan} from './stores.js';
 import {chunkAt,CHUNK} from './config.js';
 import {PLACE_SIGNS,hangKey,signRect} from './signs.js';
 import {ELBOW} from './map.js';
+import {juts} from './links.js';
 
 export const HANG={shop:1.06,tavern:1.22,street:0.92,quarter:0.82,least:0.58,gap:0.2,hook:0.13,clear:2.45};   // m; clear: headroom under a board
 export const boardTall=(key,w)=>w/signRect(key).aspect;
@@ -54,7 +55,7 @@ export function streetSigns(P,{heightAt,LOT,FLAG,KIND_NAMES,put}){
   // each house at a corner of its row: the end of its front with nothing built beside it
   for(let pass=0;pass<2;pass++)for(let o=0;o<L.length;o+=LOT){
     const flags=L[o+11],style=L[o+7],floors=L[o+6];if(flags&(FLAG.store|FLAG.stair)||floors<2||style===2||style===5)continue;
-    const at={x:L[o],z:L[o+1],yaw:L[o+5]},w=L[o+3],d=L[o+4];if(w<4.5)continue;
+    const at={x:L[o],z:L[o+1],yaw:L[o+5]},w=L[o+3],d=L[o+4];if(w<4.5||juts(style,floors,L[o+8],L[o+9]))continue;
     const front=place(at,0,-d/2-1.5),road=streetAt(...front);if(!pass!==!!road)continue;
     // it must look onto that street, not stand end-on to it
     const fx=-Math.sin(at.yaw),fz=-Math.cos(at.yaw);if(road&&Math.abs(fx*road.tx+fz*road.tz)>0.5)continue;

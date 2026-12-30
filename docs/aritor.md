@@ -392,6 +392,9 @@ king's scepter.) No sign is set in a typeface.
   every house, tree, lamp and board stands: `hangStores` gives each store `s.hang {x,w}` (`storeGround` builds it), `streetSigns` puts a board at the
   corners where named roads meet lanes and where a quarter begins. Both keep off doors, lamps, awnings and the wall across a narrow lane, and leave
   2.35 m or more under a board. Sizes are in `HANG`. Neither draws from the plan's random stream, so the city stays as it was.
+- The open shop fronts of ordinary houses (about 1,950, nobody's in particular) hang out a small round board with a picture and no name (`roundSign`), one
+  for each trade on their shelves, `WARES` in `houses.js`. Houses leave off the door hood or the lowest balcony that would hide a board, and no street's board
+  hangs on a house whose upper floors jut out (`juts` in `links.js`).
 - Public houses hang theirs with `X.hang` or a `hang` row in their descriptor (`aritor-civic.js`), guardhouses and market posts in their models.
 - `nameStores` gives each store its `sign` key (taverns by quarter, no name twice). Store fronts are also lettered flat by `storeGround`; everything else is
   a `sign` prop placed by `signsAndCurios` (`town.js`), which also fills `P.boards [{id,x,y,z,yaw,w,h}]` (blank notice boards; y the panel's middle) and

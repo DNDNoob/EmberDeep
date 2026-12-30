@@ -77,6 +77,7 @@ const SHAPES={
 const HUNG=new Map();   // key -> {text,pic,shape,kind}
 {const KINDS=Object.keys(SHAPES);let n=0;
   for(const [t,[word]] of Object.entries(SHOPS))HUNG.set('h.'+t,{text:word,pic:t,shape:KINDS[n++%3],kind:'trade'});
+  HUNG.set('h.leather',{text:'Leather',pic:'boot',shape:KINDS[1],kind:'trade'});   // (no such store: for the open shop fronts of ordinary houses)
   TAVERNS.forEach(([name,pic],i)=>HUNG.set('h.t'+i,{text:name,pic,shape:KINDS[(i*2+1)%5],kind:'tavern'}));
   for(const k of ['library','barbitseum','tega','k.kalon','k.tomah','k.fraya','guard','harbor','restroom','y.harbor','square','westgate',...Object.keys(PLACE_SIGNS).filter(k=>/^m\.|^fishmarket/.test(k))])HUNG.set('h.'+k,{text:PLACE_SIGNS[k][0],pic:PLACE_SIGNS[k][2],shape:/^m\.|^fishmarket/.test(k)?'notch':'arch',kind:/^m\.|^fishmarket/.test(k)?'market':'house'});
   for(const [k,[text,pic]] of Object.entries(HOUSE_SIGNS))HUNG.set('h.'+k,{text,pic,shape:k.startsWith('temple')?'gable':'arch',kind:k.startsWith('temple')?'temple':'house'});
@@ -96,10 +97,13 @@ export const boardShape=key=>SHAPES[HUNG.get(key)?.shape]||SHAPES.arch;
 export const pictureOf=key=>(HUNG.get(key)||RECT.get(key))?.pic||null;
 const BASES={carved:[0.62,0.58,0.50],painted:[0.20,0.12,0.06],plate:[0.03,0.08,0.10],district:[0.20,0.12,0.06],guard:[0.25,0.02,0.015],tavern:[0.08,0.06,0.04],shop:[0.45,0.36,0.22]};
 // a lettered face of w x h (h may be left out: the lettering's own shape), centered at (x,y,z), looking -z. `color` is the stone under carving
-export function signFace(k,key,x,y,z,w,h,{pic=false,color=null,ao=1}={}){
+// `round`: only the picture of a hanging board, on a disc w across
+export function signFace(k,key,x,y,z,w,h,{pic=false,round=false,color=null,ao=1}={}){
   const q=signRect(key,pic);if(!q)return;h??=w/q.aspect;const r=RECT.get(key),keep=[k.id,k.color,k.y,k.ao],W=k.W;
   k.win(null).mat(SIGN,{color:color||BASES[r.kind]||BASES.painted,y:r.hung?0.8:r.kind==='tavern'||r.kind==='plate'?1:0,ao});
-  if(r.hung){   // cut to the board's own outline, so its corners are air
+  if(r.hung&&round){const at=i=>{const a=i/10*Math.PI*2+0.31,c=Math.cos(a),n=Math.sin(a);return [[x-c*w/2,y+n*w/2,z],[q.u0+(q.u1-q.u0)*(0.5+c*0.39),q.v1-(q.v1-q.v0)*(0.41-n*0.39*q.aspect)]]},m=[x,y,z],mu=[(q.u0+q.u1)/2,q.v1-(q.v1-q.v0)*0.41];
+    for(let i=0;i<10;i++){const a=at(i+1),b=at(i);k.tri(m,a[0],b[0],[mu,a[1],b[1]])}
+  }else if(r.hung){   // cut to the board's own outline, so its corners are air
     const P=boardShape(key).map(([a,b])=>[[x+w/2-a*w,y-h/2+b*h,z],[q.u0+(q.u1-q.u0)*a,q.v0+(q.v1-q.v0)*b]]),m=[[x,y,z],[(q.u0+q.u1)/2,(q.v0+q.v1)/2]];
     for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];k.tri(m[0],a[0],b[0],[m[1],a[1],b[1]])}
   }else k.quad([x+w/2,y-h/2,z],[x-w/2,y-h/2,z],[x-w/2,y+h/2,z],[x+w/2,y+h/2,z],{uv:[[q.u0,q.v0],[q.u1,q.v0],[q.u1,q.v1],[q.u0,q.v1]]});
@@ -126,7 +130,7 @@ export function spareTavern(stores,quarter){
 
 // ---- what to look for, in words: for people who point the way to somebody who may not read ----
 const TOLD={baker:'a pretzel',butcher:'a ham',fish:'a blue fish',cloth:'a blue shirt',potter:'a jug',books:'a red book',smith:'an anvil',lanterns:'a lantern',apothecary:'a mortar and pestle',wine:'grapes',jewels:'a ring',armor:'a breastplate',
-  rope:'a coil of rope',barber:'a comb and shears',secondhand:'an old chair',flowers:'a pink flower',general:'a sack and a lantern',guard:'a red shield and two spears',barracks:'a helmet',dungeon:'a barred door',slavemarket:'shackles and coins',
+  rope:'a coil of rope',boot:'a boot',barber:'a comb and shears',secondhand:'an old chair',flowers:'a pink flower',general:'a sack and a lantern',guard:'a red shield and two spears',barracks:'a helmet',dungeon:'a barred door',slavemarket:'shackles and coins',
   slavequarters:'a shackle under a roof',scholarsguild:'a scroll',smithsguild:'a hammer and tongs',granary:'a sheaf of grain',embassy:'three linked rings',bathhouse:'a steaming tub',healer:'a leaf in a hand',customs:'a key',mint:'a stack of coins',
   cemetery:'a gravestone',playhouse:'two masks',inn:'a bed',carriage:'a carriage',restroom:'three waves and a sponge on a stick',library:'an open book',barbitseum:'two swords over an arch',tega:'a white fist on black',kalonschool:'a flame on red',
   tomahschool:'a moon on purple',frayaschool:'a white bird on green',harbor:'an anchor',ferry:'a boat',westgate:'a gate',square:'a fountain',palace:'a crown',sercie:'a tower with a shining stone',
