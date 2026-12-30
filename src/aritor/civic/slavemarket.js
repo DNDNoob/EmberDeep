@@ -5,7 +5,7 @@ const PI=Math.PI,WALL=[0.33,0.29,0.23],DIM=[0.24,0.21,0.17],DAY=[0.9,0.6,0.1,0.5
 const tired=(act,x,z,yaw,people,o)=>({act,x,z,yaw,who:'pauper',chance:ALL,as:{role:'slave',body:x>1.5?x*3%2<1?'matron':'weaver':'carter',dull:0.55,people},...o});
 const pallets=(xs,z)=>xs.map(x=>({k:'pallet',x,z,yaw:0}));
 export default {
-  id:'slavemarket',name:'Slave Market',size:[36,30],stone:[0.30,0.23,0.18],
+  id:'slavemarket',hang:[[-8.5,4.1,-13,'slavemarket']],name:'Slave Market',size:[36,30],stone:[0.30,0.23,0.18],
   blocks:[{x0:-16,x1:-6,z0:-13,z1:-5,h:4.2,roof:'flat'},{x0:6,x1:16,z0:-13,z1:-5,h:5.4,roof:'crenel'},{x0:-16,x1:16,z0:5,z1:13,h:3.5,roof:'flat'}],
   rooms:[
     {id:'office',x0:-15.4,x1:-6.6,z0:-12.4,z1:-5.6,h:3.4,floor:'plank',see:'front',wall:WALL},
@@ -46,7 +46,6 @@ export default {
   exterior(X,lod){
     X.gateArch(0,-13,4.6,3.8);
     for(const x of [-16,-11,-6,6,11,16])X.buttress(x,-13,0,3.2,0.7);
-    X.sign(0,5,-13.45,'chains');
     if(!lod){for(const s of [-1,1]){X.lantern(s*3,3,-13.6);X.bars(s*3.4,s*5.4,1.2,2.8,-13.45)}
       // the gates of the pens, standing open against the wall
       X.B.iron();for(const x of [-9,9])for(const s of [-1,1]){X.k.push({x:x+s*1.05,z:4.95,yaw:s>0?0.25:Math.PI-0.25});X.bars(0,0.95,0.15,2.4,0);X.k.pop()}}

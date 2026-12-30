@@ -78,6 +78,7 @@ import {fireShowModel} from './aritor-fireshow.js';
 import {metalDragon} from './metal-dragon.js';
 import {adaptPose} from '../lib/anim.js';
 import {storeModel,barberModel} from './aritor-interiors.js';
+import {hungSign} from './aritor-signs.js';
 import {houseInside} from './aritor-homes.js';
 import {housewaresModel} from './aritor-housewares.js';
 
@@ -328,6 +329,7 @@ export const ASSETS = {
   'aritor-nimroot': {group: 'prop', build: () => adaptPose(nimrootModel(), () => {}), note: 'nimroot, the living pipes of Aritor: the seed in its cupboard with spike and wiver stone, a trained run with bronze rings and brackets, a graft, spouts, a street tap over a basin (aritor-nimroot.js)'},
   'aritor-civic-furniture': {group: 'prop', build: () => adaptPose(civicFurnitureModel(), () => {}), note: 'every piece of the civic buildings furniture in rows (aritor-civic.js, aritor-civic-kit.js)'},
   'aritor-sign': {group: 'prop', build: ({key='square', form='stele'} = {}) => adaptPose(aritorMesh(AR.citySign({key, form})), () => {}), note: 'a written sign: form stele (carved marble), post (painted board on two posts) or plate (street plate); key from PLACE_SIGNS'},
+  'aritor-hanging-sign': {group: 'prop', build: ({key='h.baker', w=1.06, lamp=false} = {}) => adaptPose(aritorMesh(hungSign({key, w, lamp})), () => {}), note: 'a painted board on an iron arm out over the street, its picture and name on both faces (aritor-signs.js); key h.<trade, tavern, house, road or quarter> from signs.js'},
   'aritor-noticeboard': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AR.noticeBoard({seed})), () => {}), note: 'blank wooden notice board under a little roof, scraps at its edges'},
   'aritor-price-slate': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AT.priceSlate({seed})), () => {}), note: 'blank chalk price slate in a timber frame on a little easel, face 0.95 x 0.75 m (aritor/trade/slates.js writes on it)'},
   'aritor-price-board': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AT.priceBoard({seed})), () => {}), note: 'weathered market price board on two posts under a little tiled roof, face 2.2 x 1.5 m'},

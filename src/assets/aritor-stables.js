@@ -1,10 +1,10 @@
 // The yard where mounts are sold in Aritor (src/aritor/mounts/yards.js says where): an open lean-to over a row of stalls, the animals' heads over a
-// rail to the street (-z), the painted board and an iron horseshoe over it for those who cannot read, a rack of hay, a trough and a lantern.
+// rail to the street (-z), a painted board hung out on a post and an iron horseshoe over the eave, a rack of hay, a trough and a lantern.
 // The mesh format of docs/aritor.md: front -z, y 0 the ground, meters. lod 0 close by, 1 across the square.
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {Matrix4} from 'three';
 import {Kit,MAT} from './aritor-kit.js';
-import {signFace} from '../aritor/signs.js';
+import {hangingSign} from './aritor-signs.js';
 import {hayStack,trough} from './setil-buildings.js';
 import {lantern,LANTERN} from './aritor-props.js';
 import {TAU,lerp} from '../lib/math.js';
@@ -43,10 +43,11 @@ export function mountYard({n=4,stall=2.3,seed=1,lod=0,board=true}={}){
     k.mat(TILE,{color:ROOF,seed:.2});k.quad([b,y0,z0],[a,y0,z0],[a,y1,z1],[b,y1,z1],{uv:[[0,len],[b-a,len],[b-a,0],[0,0]]});
     k.mat(TIMBER,{color:DARK});k.quad([a,y0-t,z0],[b,y0-t,z0],[b,y1-t,z1],[a,y1-t,z1]);k.quad([b,y0-t,z0],[a,y0-t,z0],[a,y0,z0],[b,y0,z0]);k.quad([a,y1-t,z1],[b,y1-t,z1],[b,y1,z1],[a,y1,z1]);k.quad([a,y0-t,z0],[a,y1-t,z1],[a,y1,z1],[a,y0,z0]);k.quad([b,y1-t,z1],[b,y0-t,z0],[b,y0,z0],[b,y1,z1]);
     if(!L)for(let i=0;i<=n*3;i++){const x=lerp(a+.2,b-.2,i/(n*3));k.tube([[x,y0-t-.03,z0+.05],[x,y1-t-.03,z1-.05]],.032,{seg:4})}
-    // the board on the eave, and a horseshoe on each side of it
-    if(board){const z=z0-.06,w=2.9,h=.5,B=y0+.36;k.mat(TIMBER,{color:WOOD,seed:.7});k.box(-w/2,B-h/2-.04,z,w/2,B+h/2+.04,z+.07);for(const s of [-1,1])k.box(s*(w/2-.3)-.03,y0-.02,z+.07,s*(w/2-.3)+.03,B+h/2,z+.13);
-      signFace(k,'stables',0,B,z-.012,w-.12,(w-.12)/5.95);
-      for(const s of [-1,1]){const x=s*(w/2+.42),pts=[];for(let i=0;i<=14;i++){const q=-.72*Math.PI+i/14*1.44*Math.PI;pts.push([x+Math.sin(q)*.24,B-.02-Math.cos(q)*.27,z+.02])}k.mat(PAINT,{color:tint(IRON,2.2)});k.tube(pts,.042,{seg:L?4:7});k.tube([[x,B-.29,z+.05],[x,y0-.02,z+.1]],.018,{seg:4})}}}
+    // a great iron horseshoe over the eave, to be seen from across the street
+    if(board){const z=z0-.02,B=y0+.5,pts=[];for(let i=0;i<=16;i++){const q=-.76*Math.PI+i/16*1.52*Math.PI;pts.push([Math.sin(q)*.4,B-Math.cos(q)*.45,z])}k.mat(PAINT,{color:tint(IRON,2.2)});k.tube(pts,.062,{seg:L?5:8});k.tube([[0,y0-.04,z+.08],[0,B-.45,z]],.03,{seg:4})}}
+  // the board hangs out over the street from a post of its own, high enough to ride under
+  if(board){const x=-W-1.1,z=-.1,H=4.5;k.mat(TIMBER,{color:tint(DARK,1.3),seed:.35});k.box(x-.085,-.6,z,x+.085,H+.55,z+.17,L?{}:{bevel:.016});k.box(x-.13,H+.55,z-.05,x+.13,H+.62,z+.22);if(!L)k.tube([[x,.0,z+.62],[x,1.5,z+.12]],.045,{seg:5});
+    k.push({x,y:H,z});hangingSign(k,'h.stables',{w:1.06,gap:.16,lean:.02,plain:L>0,seed:.4});k.pop()}
   const g=[k.build(),placed([hayStack({seed,lod:Math.max(1,lod)}),W+1.1,0,2.05,.4,.56]),placed([trough({seed,lod}),-W-1.0,0,2.05,Math.PI/2,.88])];
   g.push(placed([lantern({seed:seed+2,lod}),W+S.lamp[0],0,S.lamp[1]]));
   const all=mergeGeometries(g);for(const q of g)q.dispose();return all;

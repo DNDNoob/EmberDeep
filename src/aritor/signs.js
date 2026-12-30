@@ -1,12 +1,18 @@
-// Every written sign in Aritor: what the signs say, where each lettering lies on the one shared atlas, and the painting of that atlas at load
+// Every sign in Aritor: what the signs say and show, where each lies on the one shared atlas, and the painting of that atlas at load
 // time (docs/aritor.md "Signs"). Pure but for signCanvas(), which needs a page: the plan's worker reads the names, material.js wraps the
 // canvas in a texture, and signFace() lays a lettered face into any mesh of the city's format (material id SIGN).
 //   signRect(key) -> {u0,v0,u1,v1,aspect}      signFace(kit,key,x,y,z,w,h,{pic})  a face at (x,y,z) looking -z, never mirrored
-//   nameStores(stores)   gives each store record its `sign` key                  signCanvas(document) -> the painted atlas
+//   nameStores(stores)   gives each store record its `sign` key                  signCanvas(document,scale) -> the painted atlas
+//   hangKey(key) -> the hanging board for a store's sign, a trade, a place      boardShape(key) -> its outline [[u,v]..], both on the atlas
+//   pictureOf(key) -> the picture that stands for it (sign-art.js)               tellSign(key) -> "a pretzel": what to look for, in words
+// Most people here cannot read, so whatever has a name has a picture too, the same one everywhere. The lettering is painted stroke by stroke
+// (sign-hand.js), never set in type.
 import {mulberry32} from '../lib/rng.js';
+import {write} from './sign-hand.js';
+import {paintSymbol} from './sign-art.js';
 
 export const SIGN=16;
-const SIZE=2048,TALL=2656;
+const SIZE=4096,TALL=3072,LEFT=2048;   // lettering in the left half, hanging boards in the right
 // name, picture, the quarters it belongs in
 export const TAVERNS=[
   ['The Fifth Horn','horn','arena'],['The Skotter and Spear','spear','arena'],['The Dented Shield','shield','arena'],
@@ -17,57 +23,91 @@ export const TAVERNS=[
   ['The Twelfth Barrel','barrel'],['The Lucky Trestocur','tree'],['The Old Wiverwell','well'],['The Last Eclipse','eclipse'],['The Seven Stairs','stairs'],['The Warm Hearth','fire'],
   ['The Two Bridges','bridge'],['The Copper Kettle','kettle'],['The Long Table','table'],['The Dancing Goose','goose'],['The Patched Sail','sail'],['The Lamplighter','lamp'],['The Eighth Day','sun'],['The Leaning Mast','mast'],
 ];
-// each trade: the short word, and the one family that has its name over the door
+// each trade: the short word, and the one family that has its name on the board
 export const SHOPS={baker:['Baker','Orrin Brothers, Bakers'],butcher:['Butcher','Haddo & Sons, Butchers'],fish:['Fishmonger',"Sela's Daughters, Fish"],cloth:['Cloth','Dorvan & Daughters, Cloth'],
   potter:['Potter','The Vesh Family, Pots'],books:['Bookbinder','Amarel & Son, Bookbinders'],smith:['Smith','Brakka & Daughter, Smiths'],lanterns:['Lanterns','Iloro & Sons, Lanterns'],
   apothecary:['Apothecary',"Mother Quill's Remedies"],wine:['Vintner','Castavel & Daughters, Wine'],jewels:['Jeweler','Tamsin Sisters, Jewels'],armor:['Armorer','Korr & Sons, Armorers'],
   rope:['Ropemaker','Nyland & Daughters, Rope'],barber:['Barber','Ilvane & Sons, Barbers'],secondhand:['Secondhand',"Old Pim's Odds and Ends"],flowers:['Flowers','The Liriel Sisters, Flowers'],
   general:['General Store','']};   // (no family has one yet)
 // key: [words, how it is made]. carved: cut into stone (only the letters are on the atlas); painted: a board; plate: enamel
+// [words, how it is made, its picture]
 export const PLACE_SIGNS={
-  library:['Library of Aritor','carved'],barbitseum:['Barbitseum','carved'],tega:['Tega School','carved'],westgate:['West Gate','carved'],square:['Public Square','carved'],
-  guard:['City Guard','guard'],harbor:['Harbor','painted'],fishmarket:['Fish Market','painted'],
-  'm.food':['Food Market','painted'],'m.veg':['Vegetable Market','painted'],'m.cloth':['Cloth Market','painted'],'m.books':['Book Market','painted'],'m.jewels':['Jewel Market','painted'],
-  'm.arms':['Arms Market','painted'],'m.tools':['Tool Market','painted'],'m.rope':['Rope Market','painted'],'m.secondhand':['Secondhand Market','painted'],'m.flowers':['Flower Market','painted'],
-  ring:["Gado's Thoroughfare",'plate'],flips:['Flip Books','painted'],
-  'd.old':['Old Town','district'],'d.college':['College Quarter','district'],'d.market':['Market Quarter','district'],'d.smith':["Smiths' Quarter",'district'],'d.harbor':['Harbor','district'],
-  'd.shipyard':['Shipyards','district'],'d.arena':['Arena Quarter','district'],'d.noble':['Noble Quarter','district'],'d.villa':['Villas','district'],'d.south':['Southside','district'],
+  library:['Library of Aritor','carved','library'],barbitseum:['Barbitseum','carved','barbitseum'],tega:['Tega School','carved','tega'],westgate:['West Gate','carved','westgate'],square:['Public Square','carved','square'],
+  guard:['City Guard','guard','guard'],harbor:['Harbor','painted','harbor'],fishmarket:['Fish Market','painted','mfish'],
+  'm.food':['Food Market','painted','mfood'],'m.veg':['Vegetable Market','painted','mveg'],'m.cloth':['Cloth Market','painted','mcloth'],'m.books':['Book Market','painted','mbooks'],'m.jewels':['Jewel Market','painted','mjewels'],
+  'm.arms':['Arms Market','painted','marms'],'m.tools':['Tool Market','painted','mtools'],'m.rope':['Rope Market','painted','mrope'],'m.secondhand':['Secondhand Market','painted','msecond'],'m.flowers':['Flower Market','painted','mflowers'],
+  ring:["Gado's Thoroughfare",'plate','ringroad'],flips:['Flip Books','painted','flips'],
+  'd.old':['Old Town','district','old'],'d.college':['College Quarter','district','college'],'d.market':['Market Quarter','district','market'],'d.smith':["Smiths' Quarter",'district','smith'],'d.harbor':['Harbor','district','harbor'],
+  'd.shipyard':['Shipyards','district','shipyard'],'d.arena':['Arena Quarter','district','barbitseum'],'d.noble':['Noble Quarter','district','noble'],'d.villa':['Villas','district','villa'],'d.south':['Southside','district','south'],
   // where the lake ferries call (ferry.js)
-  'y.harbor':['Island Ferry','painted'],'y.basket':['Basket Farm','painted'],'y.raft':['Little Raft','painted'],'y.old':['The Old Island','painted'],'y.rows':['Long Rows','painted'],
-  'y.purple':['Purple Hill','painted'],'y.lantern':['Lantern Isle','painted'],'y.weaver':["Weaver's Isle",'painted'],
+  'y.harbor':['Island Ferry','painted','ferry'],'y.basket':['Basket Farm','painted','basket'],'y.raft':['Little Raft','painted','raft'],'y.old':['The Old Island','painted','stump'],'y.rows':['Long Rows','painted','rows'],
+  'y.purple':['Purple Hill','painted','purplehill'],'y.lantern':['Lantern Isle','painted','lanternisle'],'y.weaver':["Weaver's Isle",'painted','weaver'],
   // where the carriages call on the ring (carriages.js)
-  'c.palace':['Palace Steps','plate'],'c.tower':['Tower Avenue','plate'],'c.south':['South Reach','plate'],'c.east':['East Avenue','plate'],'c.hill':['Arena Hill','plate'],
-  'c.arena':['Arena Gate','plate'],'c.college':['College Gate','plate'],'c.market':['Market Gate','plate'],'c.middle':['Middle Avenue','plate'],'c.harbor':['Harbor Road','plate'],'c.noble':['Noble Gate','plate'],
-  restroom:['Public Restroom','carved'],
+  'c.palace':['Palace Steps','plate','palace'],'c.tower':['Tower Avenue','plate','sercie'],'c.south':['South Reach','plate','southreach'],'c.east':['East Avenue','plate','east'],'c.hill':['Arena Hill','plate','hill'],
+  'c.arena':['Arena Gate','plate','arena'],'c.college':['College Gate','plate','college'],'c.market':['Market Gate','plate','market'],'c.middle':['Middle Avenue','plate','middle'],'c.harbor':['Harbor Road','plate','harbor'],'c.noble':['Noble Gate','plate','noble'],
+  restroom:['Public Restroom','carved','restroom'],
   // the other fighting schools (arena/)
-  'k.kalon':['Kalon School','carved'],'k.tomah':['Tomah School','carved'],'k.fraya':['Fraya School','carved'],
-  // where mounts are sold (mounts/yards.js)
-  stables:['Stables','painted'],
+  'k.kalon':['Kalon School','carved','kalonschool'],'k.tomah':['Tomah School','carved','tomahschool'],'k.fraya':['Fraya School','carved','frayaschool'],
+  // the streets that have a name of their own ('road.' + the road's id in map.js), on the corners of their houses (street-signs.js) and on the
+  // journal's map. The ring and the Elbow are named in the books; the rest are called after where they go
+  'road.elbow':['The Elbow','plate','elbow'],'road.harbor':['Harbor Road','plate','harbor'],'road.middle':['Middle Avenue','plate','middle'],'road.east':['East Avenue','plate','east'],'road.sercie':['Tower Avenue','plate','sercie'],
+  'road.gate':['Gate Road','plate','westgate'],'road.north':['North Road','plate','north'],'road.vista':['Vista Road','plate','vista'],'road.south':['South Reach','plate','southreach'],'road.upper':['Upper Road','plate','upper'],
+  'road.market':['Market Road','plate','market'],'road.arena':['Arena Road','plate','arena'],'road.noble':['Noble Road','plate','noble'],
 };
+// the public houses that only have a board hung out over their door (civic/*.js `hang`): [words, picture]
+export const HOUSE_SIGNS={barracks:['Barracks','barracks'],dungeon:['Dungeon','dungeon'],slavemarket:['Slave Market','slavemarket'],slavequarters:['Slave Quarters','slavequarters'],scholarsguild:['Scholars Guild','scholarsguild'],
+  smithsguild:['Smithing Guild','smithsguild'],granary:['Grain Stores','granary'],embassy:['Embassy','embassy'],bathhouse:['Bathhouse','bathhouse'],healer:['Healer','healer'],customs:['Customs House','customs'],mint:['Mint','mint'],
+  cemetery:['Cemetery','cemetery'],playhouse:['Playhouse','playhouse'],inn:['Inn','inn'],carriage:['Carriages','carriage'],
+  'temple.gado':['Temple of Gado','gado'],'temple.tega':['Temple of Tega','tega_'],'temple.kalon':['Temple of Kalon','kalon'],'temple.ari':['Temple of Ari','ari'],'temple.vando':['Temple of Vando','vando'],'temple.tomah':['Temple of Tomah','tomah'],'temple.fraya':['Temple of Fraya','fraya'],
+  stables:['Stables','stables']};   // (where mounts are sold: mounts/yards.js)
 
-// ---- where each lies: taverns (with a square picture at the left), shops, then places ----
-const RECT=new Map(),cell=(key,i,cols,y0,w,h,o)=>RECT.set(key,{x:(i%cols)*w,y:y0+(i/cols|0)*h,w,h,...o});
-const TH=96,SH=80,PH=88;
-TAVERNS.forEach(([name,pic],i)=>cell('t'+i,i,4,0,512,TH,{kind:'tavern',text:name,pic}));
-const LATE=['barber','general'];   // trades added since: their boards go under everything else, so no other lettering moves on the atlas
-const boards=(t,i,y0)=>{const [word,family]=SHOPS[t];cell('s.'+t,i*2,5,y0,408,SH,{kind:'shop',text:word,trade:t});if(family)cell('f.'+t,i*2+1,5,y0,408,SH,{kind:'shop',text:family,trade:t,family:true})};
-Object.keys(SHOPS).filter(t=>!LATE.includes(t)).forEach((t,i)=>boards(t,i,9*TH));
-Object.entries(PLACE_SIGNS).forEach(([key,[text,form]],i)=>cell(key,i,4,9*TH+6*SH,512,PH,{kind:form,text}));
-LATE.forEach((t,i)=>boards(t,i,9*TH+6*SH+Math.ceil(Object.keys(PLACE_SIGNS).length/4)*PH));
-export const atlasFits=()=>[...RECT.values()].every(r=>r.x+r.w<=SIZE&&r.y+r.h<=TALL);
+// ---- where each lies: the lettering of places at the left, the hanging boards at the right ----
+const RECT=new Map(),cell=(key,i,cols,x0,y0,w,h,o)=>RECT.set(key,{x:x0+(i%cols)*w,y:y0+(i/cols|0)*h,w,h,...o});
+const PH=88,BW=186,BH=236;
+Object.entries(PLACE_SIGNS).forEach(([key,[text,form,pic]],i)=>cell(key,i,4,0,0,512,PH,{kind:form,text,pic}));
+// a hanging board: the picture large, the name small under it. h.<trade>, h.f.<trade> (a family's shop), h.t<n> (taverns), h.<place>
+const SHAPES={
+  arch:[[0,0],[1,0],[1,.80],[.95,.89],[.83,.955],[.67,.99],[.5,1],[.33,.99],[.17,.955],[.05,.89],[0,.80]],
+  ogee:[[0,0],[1,0],[1,.80],[.87,.835],[.76,.92],[.64,.98],[.5,1],[.36,.98],[.24,.92],[.13,.835],[0,.80]],
+  gable:[[0,0],[1,0],[1,.83],[.5,1],[0,.83]],
+  notch:[[.09,0],[.91,0],[1,.07],[1,.93],[.91,1],[.09,1],[0,.93],[0,.07]],
+  tongue:[[0,.13],[.12,.05],[.3,.01],[.5,0],[.7,.01],[.88,.05],[1,.13],[1,1],[0,1]],
+};
+const HUNG=new Map();   // key -> {text,pic,shape,kind}
+{const KINDS=Object.keys(SHAPES);let n=0;
+  for(const [t,[word]] of Object.entries(SHOPS))HUNG.set('h.'+t,{text:word,pic:t,shape:KINDS[n++%3],kind:'trade'});
+  // the shops of the families that everybody knows by name
+  for(const [t,[,family]] of Object.entries(SHOPS))if(family)HUNG.set('h.f.'+t,{text:family.split(',')[0],pic:t,shape:HUNG.get('h.'+t).shape,kind:'trade'});
+  HUNG.set('h.leather',{text:'Leather',pic:'boot',shape:KINDS[1],kind:'trade'});   // (no such store: for the open shop fronts of ordinary houses)
+  TAVERNS.forEach(([name,pic],i)=>HUNG.set('h.t'+i,{text:name,pic,shape:KINDS[(i*2+1)%5],kind:'tavern'}));
+  for(const k of ['library','barbitseum','tega','k.kalon','k.tomah','k.fraya','guard','harbor','restroom','y.harbor','square','westgate',...Object.keys(PLACE_SIGNS).filter(k=>/^m\.|^fishmarket/.test(k))])HUNG.set('h.'+k,{text:PLACE_SIGNS[k][0],pic:PLACE_SIGNS[k][2],shape:/^m\.|^fishmarket/.test(k)?'notch':'arch',kind:/^m\.|^fishmarket/.test(k)?'market':'house'});
+  for(const [k,[text,pic]] of Object.entries(HOUSE_SIGNS))HUNG.set('h.'+k,{text,pic,shape:k.startsWith('temple')?'gable':'arch',kind:k.startsWith('temple')?'temple':'house'});
+  // the streets' and the quarters' own, all of one make, so that nobody takes them for a shop's
+  for(const k of Object.keys(PLACE_SIGNS).filter(k=>/^road\.|^ring$|^d\./.test(k)))HUNG.set('h.'+k,{text:PLACE_SIGNS[k][0],pic:PLACE_SIGNS[k][2],shape:'notch',kind:k.startsWith('d.')?'quarter':'street'});
+  let i=0;for(const [k,o] of HUNG)cell(k,i++,11,LEFT,0,BW,BH,{...o,hung:true})}
+export const atlasFits=()=>[...RECT.values()].every(r=>r.x+r.w<=(r.hung?SIZE:LEFT)&&r.y+r.h<=TALL);
 export const signKeys=()=>[...RECT.keys()];
 
 export function signRect(key,pic=false){
-  const r=RECT.get(key);if(!r)return null;const w=pic?r.h:r.w;
+  const r=RECT.get(key);if(!r)return null;const w=pic?r.h:r.w,e=r.hung?2:1;
   // a pixel inside the cell, so the mip levels do not pull the neighbor in
-  return {u0:(r.x+1)/SIZE,u1:(r.x+w-1)/SIZE,v0:1-(r.y+r.h-1)/TALL,v1:1-(r.y+1)/TALL,aspect:(w-2)/(r.h-2)};
+  return {u0:(r.x+e)/SIZE,u1:(r.x+w-e)/SIZE,v0:1-(r.y+r.h-e)/TALL,v1:1-(r.y+e)/TALL,aspect:(w-2*e)/(r.h-2*e)};
 }
-const BASES={carved:[0.62,0.58,0.50],painted:[0.20,0.12,0.06],plate:[0.03,0.08,0.10],district:[0.20,0.12,0.06],guard:[0.25,0.02,0.015],tavern:[0.08,0.06,0.04],shop:[0.45,0.36,0.22]};
+export const hangKey=key=>{const k='h.'+(/^s\./.test(key)?key.slice(2):key);return HUNG.has(k)?k:null};
+export const boardShape=key=>SHAPES[HUNG.get(key)?.shape]||SHAPES.arch;
+export const pictureOf=key=>(HUNG.get(key)||RECT.get(key))?.pic||null;
+const BASES={carved:[0.62,0.58,0.50],painted:[0.20,0.12,0.06],plate:[0.03,0.08,0.10],district:[0.20,0.12,0.06],guard:[0.25,0.02,0.015]};
 // a lettered face of w x h (h may be left out: the lettering's own shape), centered at (x,y,z), looking -z. `color` is the stone under carving
-export function signFace(k,key,x,y,z,w,h,{pic=false,color=null,ao=1}={}){
+// `round`: only the picture of a hanging board, on a disc w across
+export function signFace(k,key,x,y,z,w,h,{pic=false,round=false,color=null,ao=1}={}){
   const q=signRect(key,pic);if(!q)return;h??=w/q.aspect;const r=RECT.get(key),keep=[k.id,k.color,k.y,k.ao],W=k.W;
-  k.win(null).mat(SIGN,{color:color||BASES[r.kind],y:r.kind==='tavern'||r.kind==='plate'?1:0,ao});
-  k.quad([x+w/2,y-h/2,z],[x-w/2,y-h/2,z],[x-w/2,y+h/2,z],[x+w/2,y+h/2,z],{uv:[[q.u0,q.v0],[q.u1,q.v0],[q.u1,q.v1],[q.u0,q.v1]]});
+  k.win(null).mat(SIGN,{color:color||BASES[r.kind]||BASES.painted,y:r.hung?0.8:r.kind==='plate'?1:0,ao});
+  if(r.hung&&round){const at=i=>{const a=i/10*Math.PI*2+0.31,c=Math.cos(a),n=Math.sin(a);return [[x-c*w/2,y+n*w/2,z],[q.u0+(q.u1-q.u0)*(0.5+c*0.39),q.v1-(q.v1-q.v0)*(0.41-n*0.39*q.aspect)]]},m=[x,y,z],mu=[(q.u0+q.u1)/2,q.v1-(q.v1-q.v0)*0.41];
+    for(let i=0;i<10;i++){const a=at(i+1),b=at(i);k.tri(m,a[0],b[0],[mu,a[1],b[1]])}
+  }else if(r.hung){   // cut to the board's own outline, so its corners are air
+    const P=boardShape(key).map(([a,b])=>[[x+w/2-a*w,y-h/2+b*h,z],[q.u0+(q.u1-q.u0)*a,q.v0+(q.v1-q.v0)*b]]),m=[[x,y,z],[(q.u0+q.u1)/2,(q.v0+q.v1)/2]];
+    for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];k.tri(m[0],a[0],b[0],[m[1],a[1],b[1]])}
+  }else k.quad([x+w/2,y-h/2,z],[x-w/2,y-h/2,z],[x-w/2,y+h/2,z],[x+w/2,y+h/2,z],{uv:[[q.u0,q.v0],[q.u1,q.v0],[q.u1,q.v1],[q.u0,q.v1]]});
   [k.id,k.color,k.y,k.ao]=keep;k.W=W;
 }
 
@@ -89,97 +129,71 @@ export function spareTavern(stores,quarter){
   return (free.find(([,q])=>q?.split(' ').includes(quarter))||free.find(([,q])=>!q)||free[0]||['t0'])[0];
 }
 
+// ---- what to look for, in words: for people who point the way to somebody who may not read ----
+const TOLD={baker:'a pretzel',butcher:'a ham',fish:'a blue fish',cloth:'a blue shirt',potter:'a jug',books:'a red book',smith:'an anvil',lanterns:'a lantern',apothecary:'a mortar and pestle',wine:'grapes',jewels:'a ring',armor:'a breastplate',
+  rope:'a coil of rope',boot:'a boot',barber:'a comb and shears',secondhand:'an old chair',flowers:'a pink flower',general:'a sack and a lantern',guard:'a red shield and two spears',barracks:'a helmet',dungeon:'a barred door',slavemarket:'shackles and coins',
+  slavequarters:'a shackle under a roof',scholarsguild:'a scroll',smithsguild:'a hammer and tongs',granary:'a sheaf of grain',embassy:'three linked rings',bathhouse:'a steaming tub',healer:'a leaf in a hand',customs:'a key',mint:'a stack of coins',
+  cemetery:'a gravestone',playhouse:'two masks',inn:'a bed',carriage:'a carriage',stables:'a horse in a horseshoe',restroom:'three waves and a sponge on a stick',library:'an open book',barbitseum:'two swords over an arch',tega:'a white fist on black',kalonschool:'a flame on red',
+  tomahschool:'a moon on purple',frayaschool:'a white bird on green',harbor:'an anchor',ferry:'a boat',westgate:'a gate',square:'a fountain',palace:'a crown',sercie:'a tower with a shining stone',
+  gado:'the sun',tega_:'two hands holding up a rock',kalon:'a flame and a sword',ari:'a green bowl of water',vando:'an eye in a crystal ball',tomah:'a moon on a purple shield',fraya:'a white bird',
+  horn:'a horn with five marks',spear:'a skotter and a spear',shield:'a dented shield',oar:'an oar',wave:'waves',net:'a net',anchor:'an anchor lying down',pearl:'a pearl',book:'an open book',quill:'a quill',anvil:'an anvil',hammer:'a hammer and a loaf',
+  cup:'a gold cup',flat:'an empty purse',step:'a crooked step',heart:'a red heart',gobum:'a blue gobum',bruskav:'a sleeping bruskav',purse:'a padayipm\'s purse',bough:'a flowering bough',moon:'a winking moon',wheel:'a wheel',barrel:'a barrel',
+  tree:'a tree',well:'a well',eclipse:'an eclipse',stairs:'seven stairs',fire:'a hearth',bridge:'two bridges',kettle:'a copper kettle',table:'a long table',goose:'a goose',sail:'a patched sail',lamp:'a lamp',sun:'a sun with an eight in it',mast:'a leaning mast',
+  mfood:'a steaming bowl under an awning',mveg:'carrots under an awning',marms:'crossed swords under an awning',mtools:'a hammer and a saw under an awning',mfish:'two fish under an awning',mcloth:'rolls of cloth under an awning',
+  mbooks:'three books under an awning',mjewels:'three jewels under an awning',mrope:'a coil of rope under an awning',msecond:'an old chair under an awning',mflowers:'flowers under an awning'};
+export const tellSign=key=>{const h=hangKey(key);return h&&TOLD[pictureOf(h)]||''};
+
 /* ---------- the painting ---------- */
-const FONT="Georgia,'Palatino Linotype','Book Antiqua','DejaVu Serif',serif";
-const BOARDS=['#1d3a2c','#4a1712','#182648','#141110','#6b4310','#3a1d35','#123a3c'];
-export function signCanvas(doc=document){
-  const c=doc.createElement('canvas');c.width=SIZE;c.height=TALL;const g=c.getContext('2d'),R=mulberry32(33);
-  const words=(text,x,y,w,size,fill,{weight=700,italic=false,shadow=null,light=null,spread=0}={})=>{
-    g.save();g.font=`${italic?'italic ':''}${weight} ${size}px ${FONT}`;g.textAlign='center';g.textBaseline='alphabetic';if('letterSpacing' in g)g.letterSpacing=spread+'px';
-    const m=g.measureText(text),k=Math.min(1,w/m.width),up=m.actualBoundingBoxAscent??size*0.7;g.translate(x,y+size*0.34);g.scale(k,Math.min(1,0.4+k*0.6));
-    if(shadow){g.fillStyle=shadow;g.fillText(text,size*0.035,size*0.05)}if(light){g.fillStyle=light;g.fillText(text,size*0.022,size*0.038)}
-    g.fillStyle=typeof fill==='function'?fill(-up,0):fill;g.fillText(text,0,0);g.restore();
-  };
-  const gilt=(a,b)=>{const q=g.createLinearGradient(0,a,0,b);q.addColorStop(0,'#ffe9a8');q.addColorStop(0.45,'#e8b84a');q.addColorStop(0.55,'#b9842a');q.addColorStop(1,'#f0c860');return q};
-  // a painted board: ground, brush strokes, a ruled border
-  const board=(r,col,line)=>{g.fillStyle=col;g.fillRect(r.x,r.y,r.w,r.h);
-    for(let i=0;i<40;i++){g.fillStyle=R()<0.5?'rgba(255,240,210,0.035)':'rgba(0,0,0,0.07)';g.fillRect(r.x,r.y+R()*r.h,r.w,1+R()*3)}
-    g.strokeStyle=line;g.lineWidth=3;g.strokeRect(r.x+6,r.y+6,r.w-12,r.h-12)};
-  // weather: flecks where the paint is gone, scratches, grime along the foot
+const BOARDS=['#1d3a2c','#4a1712','#182648','#141110','#5a370f','#3a1d35','#123a3c'];
+// light grounds a picture stands out on, and the few pictures that are pale themselves and want a deep one
+const FIELDS=['#e2d2a4','#e6c98a','#cfd9d0','#e0c0a2','#c8d4dc','#e8dcc0'],DEEP={goose:'#3f7288',sail:'#44758c',apothecary:'#4b7a68',college:'#47708a',playhouse:'#6d2c36',inn:'#4b5f8c',fraya:'#5a86a4',barber:'#35707a',library:'#4f7690',north:'#5d8456',
+  palace:'#7a2a24',moon:'#d8c48e',vista:'#5d8456',villa:'#6f97a8',tega_:'#dcc79a'};
+// `scale` 1 paints it full size (4096 x 3072); smaller for weaker cards
+export function signCanvas(doc=document,scale=1){
+  const c=doc.createElement('canvas');c.width=SIZE*scale;c.height=TALL*scale;const g=c.getContext('2d',{willReadFrequently:true})||c.getContext('2d'),R=mulberry32(33);g.scale(scale,scale);
+  const gilt=(a,b)=>{const q=g.createLinearGradient(0,a,0,b);q.addColorStop(0,'#ffe9a8');q.addColorStop(0.45,'#ecc05a');q.addColorStop(0.6,'#c8943a');q.addColorStop(1,'#f0c860');return q};
+  // the painter of a sign: its own brush, slant and steadiness
+  let hand=0.3;const words=(text,x,y,w,h,color,o={})=>{hand=(hand+0.381966)%1;write(g,text,x,y,w,h,{color,hand,R,...o})};
+  // a painted board: planks, their grain, the ground laid over them with a broad brush, a line round the edge put on by eye
+  const board=(r,col,line,grain=1)=>{g.fillStyle=col;g.fillRect(r.x,r.y,r.w,r.h);
+    for(let i=0;i<r.h*0.45*grain;i++){g.fillStyle=R()<0.5?'rgba(255,240,210,0.05)':'rgba(0,0,0,0.075)';const x=r.x+(R()*1.3-0.3)*r.w;g.fillRect(Math.max(r.x,x),r.y+R()*r.h,Math.min(r.x+r.w-Math.max(r.x,x),r.w*(0.2+R()*0.7)),0.8+R()*2.6)}
+    if(line)rim([[r.x+6,r.y+6],[r.x+r.w-6,r.y+6],[r.x+r.w-6,r.y+r.h-6],[r.x+6,r.y+r.h-6]],line,3)};
+  const rim=(pts,color,w)=>{g.strokeStyle=color;g.lineJoin=g.lineCap='round';const n=pts.length;for(let i=0;i<n;i++){const a=pts[i],b=pts[(i+1)%n],l=Math.hypot(b[0]-a[0],b[1]-a[1]),k=Math.max(1,Math.round(l/26));g.beginPath();g.lineWidth=w*(0.75+R()*0.5);g.moveTo(a[0]+(R()-0.5),a[1]+(R()-0.5));
+      for(let q=1;q<=k;q++)g.lineTo(a[0]+(b[0]-a[0])*q/k+(R()-0.5)*1.5,a[1]+(b[1]-a[1])*q/k+(R()-0.5)*1.5);g.stroke()}};
+  // weather: flecks where the paint has let go along the grain, scratches, grime along the foot
   const wear=(r,n=1)=>{g.save();g.beginPath();g.rect(r.x,r.y,r.w,r.h);g.clip();
-    for(let i=0;i<90*n*r.w/400;i++){const edge=R()<0.6,x=r.x+R()*r.w,y=r.y+(edge?(R()<0.5?R()*R()*14:r.h-R()*R()*14):R()*r.h);g.fillStyle=R()<0.65?`rgba(96,74,50,${0.25+R()*0.45})`:`rgba(20,14,8,${0.2+R()*0.3})`;g.beginPath();g.ellipse(x,y,0.6+R()*R()*5,0.5+R()*R()*2.4,R()*3,0,7);g.fill()}
-    for(let i=0;i<5*n;i++){const x=r.x+R()*r.w,y=r.y+R()*r.h;g.strokeStyle='rgba(230,210,170,0.14)';g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(x+(R()-0.5)*50,y+(R()-0.5)*16);g.stroke()}
+    for(let i=0;i<100*n*r.w*r.h/36000;i++){const edge=R()<0.55,x=r.x+R()*r.w,y=r.y+(edge?(R()<0.5?R()*R()*16:r.h-R()*R()*16):R()*r.h),long=R()*R()*7;g.fillStyle=R()<0.7?`rgba(112,84,54,${0.3+R()*0.5})`:`rgba(24,16,8,${0.2+R()*0.3})`;g.beginPath();g.ellipse(x,y,0.7+long,0.5+R()*1.5,(R()-0.5)*0.25,0,7);g.fill()}
+    for(let i=0;i<4*n;i++){const x=r.x+R()*r.w,y=r.y+R()*r.h;g.strokeStyle='rgba(230,210,170,0.16)';g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(x+(R()-0.5)*50,y+(R()-0.5)*16);g.stroke()}
     const q=g.createLinearGradient(0,r.y,0,r.y+r.h);q.addColorStop(0,'rgba(0,0,0,0)');q.addColorStop(1,'rgba(30,18,6,0.28)');g.fillStyle=q;g.fillRect(r.x,r.y,r.w,r.h);g.restore()};
+  // the picture in its light square at the left end of a lettered board
+  const square=(r,pic,n)=>{const m=7,s=r.h-2*m,q={x:r.x+m+2,y:r.y+m,w:s,h:s};g.save();g.beginPath();g.rect(q.x,q.y,q.w,q.h);g.clip();board(q,DEEP[pic]||FIELDS[n%FIELDS.length],null,0.7);g.restore();paintSymbol(g,pic,q.x+s/2,q.y+s/2,s*0.97,{R})};
   let n=0;
   for(const r of RECT.values()){
-    const {x,y,w,h,kind,text}=r,cy=y+h/2;
-    if(kind==='tavern'){
-      const col=BOARDS[n%BOARDS.length];board(r,col,'#b98d3c');picture(g,r.pic,x,y,h,col);
-      words(text,x+h+(w-h)/2-4,cy,w-h-34,h*0.56,gilt,{shadow:'rgba(0,0,0,0.75)'});wear(r,0.7);n++;
-    }else if(kind==='shop'){
-      const i=(r.x/w+r.y/h|0)%4,dark=i<2;board(r,['#1c2f3a','#3b140f','#d9c79c','#cdb27a'][i],dark?'#c9a860':'#4a2a10');
-      words(text,x+w/2,cy,w-32,h*(r.family?0.5:0.66),dark?'#f0dfae':'#2a150a',{italic:r.family,shadow:dark?'rgba(0,0,0,0.7)':null,spread:r.family?0:2});wear(r,0.8);
-    }else if(kind==='carved'){
-      // only the cut: a dark face with the light catching its lower edge
-      words(text.toUpperCase(),x+w/2,cy,w-24,h*0.66,'#3b3022',{light:'rgba(255,250,235,0.95)',spread:4});
+    const {x,y,w,h,kind,text,pic}=r,cy=y+h/2,tx=x+h+(w-h)/2-3,tw=w-h-32;n++;
+    if(r.hung){hangingBoard(r,n);continue}
+    if(kind==='carved'){
+      // only the cut: a dark hollow with the light catching its lower edge
+      const o={heavy:0.92,steady:1.05,hand:0.62};paintSymbol(g,pic,x+h/2,cy,h*0.94,{R,carved:true});
+      const seed=n*77+5;write(g,text,tx+1.6,cy+2.2,tw,h*0.66,{...o,R:mulberry32(seed),color:'rgba(255,250,235,0.95)'});write(g,text,tx,cy,tw,h*0.66,{...o,R:mulberry32(seed),color:'#3b3022'});
     }else if(kind==='plate'){
-      board(r,'#143a40','#e8ddb8');words(text,x+w/2,cy,w-44,h*0.56,'#f2e8c4',{shadow:'rgba(0,0,0,0.6)'});wear(r,0.5);
+      board(r,'#143a40','#e8ddb8',0.5);square(r,pic,0);words(text,tx,cy,tw,h*0.6,'#f2e8c4',{shade:'rgba(0,0,0,0.6)',steady:0.75});wear(r,0.6);
     }else{
-      board(r,kind==='guard'?'#6a120c':kind==='district'?'#d6c396':'#2c2414',kind==='district'?'#4a2a10':kind==='guard'?'#b9bcc0':'#c9a860');
-      words(text,x+w/2,cy,w-40,h*0.62,kind==='district'?'#26140a':kind==='guard'?'#e6e6e2':gilt,{shadow:kind==='district'?null:'rgba(0,0,0,0.75)',spread:1});wear(r,0.6);
+      const light=kind==='district';board(r,kind==='guard'?'#6a120c':light?'#d6c396':'#2c2414',light?'#4a2a10':kind==='guard'?'#b9bcc0':'#c9a860');square(r,pic,light?5:n);
+      words(text,tx,cy,tw,h*0.64,light?'#26140a':kind==='guard'?'#e6e6e2':gilt,{shade:light?null:'rgba(0,0,0,0.75)',steady:0.6});wear(r,0.7);
     }
   }
   return c;
-}
-// a tavern's picture in the h x h square at (x,y): flat shapes, a light ground, a painter's plain hand
-function picture(g,pic,x,y,h,col){
-  g.save();g.translate(x+h/2,y+h/2);const s=h/100;g.scale(s,s);
-  g.fillStyle='#d9c490';g.beginPath();g.arc(0,0,40,0,7);g.fill();g.strokeStyle='#8a6420';g.lineWidth=4;g.stroke();
-  g.lineCap=g.lineJoin='round';
-  const fill=(c,pts)=>{g.fillStyle=c;g.beginPath();pts.forEach(([a,b],i)=>i?g.lineTo(a,b):g.moveTo(a,b));g.closePath();g.fill()};
-  const line=(c,w,pts)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();pts.forEach(([a,b],i)=>i?g.lineTo(a,b):g.moveTo(a,b));g.stroke()};
-  const dot=(c,a,b,rx,ry=rx,rot=0)=>{g.fillStyle=c;g.beginPath();g.ellipse(a,b,rx,ry,rot,0,7);g.fill()};
-  const arc=(c,w,a,b,r,a0=0,a1=7)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.arc(a,b,r,a0,a1);g.stroke()};
-  const dk='#2b1a0c',red='#8e2416',blue='#1f4a86',green='#2d5c2a',wood='#6e431c',iron='#4a4a50',gold='#b8861e',cream='#f2e8cc';
-  switch(pic){
-    case 'horn':line(wood,13,[[-24,14],[-6,18],[12,8],[22,-14]]);line(wood,7,[[-24,14],[-30,8]]);dot(gold,23,-16,11,6,-0.4);for(let i=0;i<5;i++)line(dk,3,[[-26+i*8,30],[-26+i*8,24]]);break;
-    case 'spear':line(wood,5,[[-28,28],[20,-20]]);fill(iron,[[16,-24],[31,-31],[24,-16]]);dot(green,-4,8,15,11);dot(green,-18,-2,8,7);dot(dk,-21,-4,2);line(green,4,[[-8,16],[-10,28]]);line(green,4,[[5,14],[9,27]]);line(green,5,[[8,6],[24,12],[30,4]]);break;
-    case 'shield':fill(red,[[-22,-24],[22,-24],[20,6],[0,30],[-20,6]]);line(gold,4,[[-22,-24],[22,-24],[20,6],[0,30],[-20,6],[-22,-24]]);dot(dk,7,-4,7,5,0.5);line(dk,2,[[7,-4],[17,-12]]);break;
-    case 'oar':line(wood,7,[[-24,-26],[12,10]]);dot(wood,19,18,9,17,-0.79);for(const [a,b] of [[-12,22],[24,-10],[-26,8],[6,-24]])fill(cream,[[a,b-6],[a+5,b],[a,b+6],[a-5,b]]);break;
-    case 'wave':for(let i=0;i<3;i++){arc(blue,6,-20,8+i*10,13,3.4,6);arc(blue,6,6,8+i*10,13,3.4,6)}dot(dk,4,-10,16,10,-0.2);dot(dk,18,-20,7);dot(cream,20,-22,2);break;
-    case 'net':for(let i=-24;i<=24;i+=12){line(dk,2.5,[[i-12,-28],[i+12,28]]);line(dk,2.5,[[i+12,-28],[i-12,28]])}dot(blue,0,0,13,7);fill(blue,[[11,0],[22,-7],[22,7]]);break;
-    case 'anchor':line(iron,7,[[0,-22],[0,26]]);line(iron,6,[[-14,-12],[14,-12]]);arc(iron,4,0,-27,6);arc(iron,7,0,4,23,0.35,2.8);fill(iron,[[-27,14],[-17,9],[-18,21]]);fill(iron,[[27,14],[17,9],[18,21]]);break;
-    case 'pearl':fill(blue,[[-30,6],[0,-16],[30,6],[18,22],[-18,22]]);fill('#8aa9c8',[[-26,8],[0,-4],[26,8],[14,18],[-14,18]]);dot(cream,0,5,12);dot('#fff',-4,1,4);break;
-    case 'book':fill(red,[[-30,-12],[0,-4],[30,-12],[30,18],[0,28],[-30,18]]);fill(cream,[[-26,-18],[0,-8],[0,22],[-26,14]]);fill(cream,[[26,-18],[0,-8],[0,22],[26,14]]);for(let i=0;i<4;i++){line(dk,1.5,[[-21,-9+i*6],[-5,-3+i*6]]);line(dk,1.5,[[21,-9+i*6],[5,-3+i*6]])}break;
-    case 'quill':dot(dk,-10,16,15,13);fill(iron,[[-18,6],[-2,6],[-4,0],[-16,0]]);dot(cream,14,-12,8,22,0.7);line(wood,3,[[-8,6],[26,-28]]);break;
-    case 'anvil':fill(iron,[[-26,-8],[24,-8],[24,2],[10,4],[8,14],[18,24],[-18,24],[-8,14],[-10,4],[-30,-2]]);dot(gold,12,-20,7,9);line(cream,2,[[-22,-5],[20,-5]]);break;
-    case 'hammer':dot(gold,4,14,26,14);for(let i=-1;i<2;i++)line(wood,3,[[i*11-4,6],[i*11+4,16]]);line(wood,6,[[-22,6],[10,-20]]);fill(iron,[[1,-30],[24,-8],[16,0],[-7,-22]]);break;
-    case 'cup':fill(gold,[[-20,-22],[20,-22],[13,4],[3,10],[3,20],[15,26],[-15,26],[-3,20],[-3,10],[-13,4]]);line(cream,3,[[-13,-18],[-9,-2]]);dot(red,0,-22,19,4);break;
-    case 'flat':fill(wood,[[-22,4],[-4,-10],[18,-6],[26,10],[6,18],[-18,16]]);line(dk,3,[[-4,-10],[-10,-22],[2,-18]]);line(dk,2,[[-12,4],[-6,10]]);dot(dk,16,26,5,3);break;
-    case 'step':fill(iron,[[-30,26],[-30,12],[-10,12],[-12,-4],[10,-2],[8,-20],[30,-18],[30,26]]);line(cream,3,[[-30,12],[-10,12]]);line(cream,3,[[-12,-4],[10,-2]]);line(cream,3,[[8,-20],[30,-18]]);break;
-    case 'heart':dot(red,-10,-8,13);dot(red,10,-8,13);fill(red,[[-22,-3],[22,-3],[0,26]]);dot(cream,-12,-13,4);break;
-    case 'gobum':dot(blue,0,6,22,19);dot(blue,-14,-14,8);dot(blue,14,-14,8);dot(cream,-8,0,6);dot(cream,8,0,6);dot(dk,-7,1,3);dot(dk,9,1,3);arc(dk,3,0,8,9,0.3,2.8);dot(blue,-18,24,8,5);dot(blue,18,24,8,5);break;
-    case 'bruskav':dot(wood,4,10,26,15);dot(wood,-22,12,11,10);arc(cream,4,-24,0,9,1.8,4.2);arc(dk,2,-25,11,4,0.2,2.9);for(const a of [-6,8,20])line(dk,5,[[a,22],[a,27]]);words(g,'z z',8,-14,cream);break;
-    case 'purse':dot(wood,0,9,23,20);fill(wood,[[-11,-8],[-17,-24],[0,-17],[17,-24],[11,-8]]);line(gold,4,[[-13,-9],[13,-9]]);dot(gold,0,10,8);dot(dk,-20,-6,8,5);dot(cream,-23,-7,2);break;
-    case 'bough':line(wood,7,[[-30,16],[-4,2],[28,-14]]);for(const [a,b] of [[-14,-4],[6,-18],[10,8],[24,2],[-24,6]]){for(let i=0;i<5;i++)dot('#c4527a',a+Math.cos(i*1.26)*6,b+Math.sin(i*1.26)*6,4.5);dot(gold,a,b,3)}break;
-    case 'moon':dot(blue,0,0,33);dot(cream,0,0,22);dot(blue,11,-6,17);dot(cream,-14,-4,2.5);arc(dk,2.5,-12,-5,5,0.2,2.9);break;
-    case 'wheel':arc(wood,8,0,0,26);for(let i=0;i<8;i++){const a=i*0.785;line(wood,4,[[0,0],[Math.cos(a)*24,Math.sin(a)*24]])}dot(iron,0,0,7);arc(iron,2,0,0,31);break;
-    case 'barrel':dot(wood,0,0,23,30);for(const b of [-17,0,17])line(iron,4,[[-21,b],[21,b]]);words(g,'XII',0,-6,cream);break;
-    case 'tree':line(wood,9,[[0,28],[0,0]]);dot(green,0,-12,22,18);dot(green,-17,0,13);dot(green,17,0,13);for(const [a,b] of [[-10,-16],[8,-20],[14,-4],[-18,2],[0,-4]])dot(gold,a,b,3.5);break;
-    case 'well':fill(iron,[[-26,6],[26,6],[22,26],[-22,26]]);dot(blue,0,6,26,8);arc(cream,2,0,6,16,0,3.1);line(wood,4,[[-22,6],[-22,-18]]);line(wood,4,[[22,6],[22,-18]]);fill(red,[[-30,-16],[0,-32],[30,-16]]);break;
-    case 'eclipse':dot(dk,0,0,32);for(let i=0;i<14;i++){const a=i*0.449;line(gold,3,[[Math.cos(a)*17,Math.sin(a)*17],[Math.cos(a)*29,Math.sin(a)*29]])}dot(gold,0,0,19);dot(dk,2,-1,17);break;
-    case 'stairs':for(let i=0;i<7;i++)fill(i&1?wood:iron,[[-28+i*8,26],[-28+i*8,20-i*7],[-20+i*8,20-i*7],[-20+i*8,26]]);break;
-    case 'fire':fill(iron,[[-30,28],[-30,-20],[30,-20],[30,28],[20,28],[20,-8],[-20,-8],[-20,28]]);fill(red,[[-16,24],[-10,2],[-4,10],[2,-6],[8,10],[13,4],[16,24]]);fill(gold,[[-8,24],[-2,10],[2,16],[6,8],[10,24]]);line(wood,6,[[-17,26],[17,26]]);break;
-    case 'bridge':for(const b of [-10,18]){line(wood,7,[[-32,b],[32,b]]);for(const a of [-16,16])arc(wood,5,a,b+12,11,3.3,6.1)}line(blue,3,[[-24,4],[24,4]]);break;
-    case 'kettle':dot('#a8521c',0,6,22,18);fill('#a8521c',[[-16,-6],[16,-6],[10,-14],[-10,-14]]);dot(dk,0,-17,4);line('#a8521c',7,[[18,4],[32,-10]]);arc(dk,4,0,-6,20,3.5,5.9);dot('#e8a060',-9,0,5,7);break;
-    case 'table':fill(wood,[[-32,-4],[32,-4],[28,6],[-28,6]]);for(const a of [-22,22])line(wood,5,[[a,6],[a,26]]);for(const a of [-16,0,16])fill(gold,[[a-4,-18],[a+4,-18],[a+4,-5],[a-4,-5]]);break;
-    case 'goose':dot(cream,2,10,21,13,-0.2);line(cream,8,[[-10,4],[-18,-10],[-12,-22]]);dot(cream,-12,-22,7);fill(gold,[[-18,-24],[-31,-19],[-17,-18]]);dot(dk,-12,-24,1.8);line(gold,4,[[-2,21],[-8,30]]);line(gold,4,[[9,20],[18,25],[24,18]]);fill(cream,[[8,2],[30,-12],[22,10]]);break;
-    case 'sail':line(wood,4,[[-4,-30],[-4,16]]);fill(cream,[[-1,-28],[26,10],[-1,10]]);fill(cream,[[-7,-20],[-26,10],[-7,10]]);fill(red,[[4,-8],[13,-5],[11,4],[2,2]]);fill(wood,[[-30,14],[30,14],[18,28],[-20,28]]);break;
-    case 'lamp':fill(gold,[[-18,-14],[0,-30],[18,-14]]);fill(red,[[-13,-12],[13,-12],[13,18],[-13,18]]);dot('#ffb060',0,4,6,10);for(const a of [-13,0,13])line(gold,3,[[a,-12],[a,18]]);line(gold,7,[[-17,21],[17,21]]);break;
-    case 'sun':for(let i=0;i<8;i++){const a=i*0.785;line(gold,7,[[Math.cos(a)*20,Math.sin(a)*20],[Math.cos(a)*32,Math.sin(a)*32]])}dot(gold,0,0,18);words(g,'8',0,0,dk);break;
-    case 'mast':line(wood,6,[[-14,24],[10,-30]]);line(wood,3,[[-12,-16],[20,-2]]);fill(cream,[[-10,-14],[18,-2],[8,14],[-16,2]]);for(const b of [24,30])line(blue,4,[[-28,b],[-10,b-4],[10,b],[28,b-4]]);break;
-    default:dot(col,0,0,20);
+  function hangingBoard(r,n){
+    const {x,y,w,h,pic,text,kind}=r,shape=SHAPES[r.shape].map(([a,b])=>[x+a*w,y+(1-b)*h]),cx=x+w/2,cy=y+h/2,inset=d=>shape.map(([a,b])=>[a+(a<cx-1?d:a>cx+1?-d:0),b+(b<cy?d:-d)]);
+    const way=kind==='street',band=way?'#123f47':kind==='quarter'?'#3a2412':kind==='temple'?'#2a2018':kind==='house'?['#4a1712','#182648','#1d3a2c'][n%3]:kind==='market'?'#5a1a12':BOARDS[n%BOARDS.length],by=y+h*(r.shape==='tongue'?0.70:0.745);
+    // bare wood at the edge, the ground, the dark band for the name
+    board(r,'#4a2f18',null);g.save();g.beginPath();inset(7).forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.clip();
+    board({x,y,w,h},way?'#1b5560':kind==='quarter'?'#7d5a34':DEEP[pic]||(kind==='temple'?'#efe6cc':FIELDS[(n*5+2)%FIELDS.length]),null);g.fillStyle=band;g.fillRect(x,by,w,h);for(let i=0;i<14;i++){g.fillStyle=R()<0.5?'rgba(255,240,210,0.06)':'rgba(0,0,0,0.12)';g.fillRect(x,by+R()*h*0.26,w,1+R()*3)}
+    // a street's or a quarter's picture stands in a round of light ground
+    const line=way?'#efe3bd':kind==='tavern'||kind==='temple'||kind==='quarter'?'#d2a24a':'#2b190b';
+    if(way||kind==='quarter'){g.fillStyle=way?'#efe3bd':'#e2cf9c';g.beginPath();for(let i=0;i<40;i++){const t=i/40*Math.PI*2,q=h*0.352+(R()-0.5)*1.6;g.lineTo(cx+Math.cos(t)*q*1.04,y+h*0.375+Math.sin(t)*q)}g.fill();for(let i=0;i<16;i++){g.fillStyle='rgba(90,60,20,0.07)';g.fillRect(cx-h*0.25+R()*h*0.1,y+h*(0.12+R()*0.5),h*0.4,1+R()*3)}}
+    g.restore();rim(inset(9),line,4);rim([[x+9,by],[x+w-9,by]],line,3.4);
+    const top=r.shape==='gable'?0.055:r.shape==='arch'||r.shape==='ogee'?0.03:0;paintSymbol(g,pic,cx,y+h*(r.shape==='tongue'?0.36:0.385+top),h*(way||kind==='quarter'?0.56:r.shape==='gable'?0.60:0.655),{R});
+    words(text,cx,(by+y+h*(r.shape==='tongue'?0.955:0.965))/2,w*(r.shape==='tongue'?0.76:0.84),h*0.185,'#f3e2b2',{shade:'rgba(0,0,0,0.7)',lines:2,steady:0.7,heavy:0.95});wear(r,0.8);
   }
-  g.restore();
 }
-function words(g,t,x,y,c){g.fillStyle=c;g.font=`700 18px ${FONT}`;g.textAlign='center';g.textBaseline='middle';g.fillText(t,x,y)}

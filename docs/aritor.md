@@ -144,7 +144,7 @@ the two people who sell from them (`DEALERS`).
 
 (On foot it is 7, and 11 for the three seconds one can sprint.) A good or bad name moves the price as it moves every other (`trade.standing`).
 
-- **Where** (`yards.js`): two yards under the board "Stables" (`src/assets/aritor-stables.js`), one where the road from the beach enters the city, one by
+- **Where** (`yards.js`): two yards, each with a hanging board ("Stables", a horse in a horseshoe) on a post and an iron horseshoe on its roof (`src/assets/aritor-stables.js`), one where the road from the beach enters the city, one by
   the Barbitseum's stables. They are looked for on the finished plan, the nearest clear ground that faces a road, so nothing in the plan moves;
   they are on the journal's map (`places()`) and people can be asked the way (`where.js`, `stables`).
 - **Buying**: the use key at a stall names the price, a second press pays it. One of each kind; at the stall of a kind one owns, the press takes one's
@@ -413,11 +413,27 @@ journal line, Update Log post or remark may speak of it.
 
 ## Signs, notice boards, curiosities
 
-`src/aritor/signs.js` (pure but for the painting) holds every name and lays them all on one canvas atlas painted at load; `material.js` draws
-a face with material id `SIGN` (16) from it, so a sign is just a quad in whatever mesh it belongs to (`signFace(kit,key,x,y,z,w,h)`, facing -z).
-`nameStores` gives each store its `sign` key (taverns by quarter, no name twice). Store fronts are lettered by `storeGround`, gateways and
-guardhouses by their models, everything else by `sign` props placed by `signsAndCurios` (`town.js`), which also fills
-`P.boards [{id,x,y,z,yaw,w,h}]` (blank notice boards; y the panel's middle) and `P.curios [{id,kind,x,y,z,yaw}]`.
+Most people in the city cannot read, so everything with a name also has a picture of its own, and the picture is the same wherever the thing is
+named. (The books say nothing about signs: the pictures are made up here, apart from the gods' marks, which follow the temple windows, and the
+king's scepter.) No sign is set in a typeface.
+
+- `src/aritor/signs.js` (pure but for the painting) holds every name and its picture, and lays them all on one canvas atlas painted at load: flat
+  lettering on the left half, hanging boards on the right. `material.js` draws a face with material id `SIGN` (16) from it, so a sign is just a quad
+  in whatever mesh it belongs to (`signFace(kit,key,x,y,z,w,h)`, facing -z). `hangKey(key)` is the board for a name (`h.baker`), `tellSign(key)` what
+  somebody giving directions says to look for ("a pretzel").
+- `sign-art.js` draws the pictures, `sign-hand.js` the lettering, stroke by stroke. A new trade or house needs a row in `signs.js` with a picture, and a
+  few words in `TOLD`. The atlas is a `willReadFrequently` canvas on purpose: thousands of small strokes are far slower on the accelerated one.
+- `src/assets/aritor-signs.js` `hangingSign` builds a board on its iron arm, the same on both faces, into any kit. `street-signs.js` says where they go once
+  every house, tree, lamp and board stands: `hangStores` gives each store `s.hang {x,w}` (`storeGround` builds it), `streetSigns` puts a board at the
+  corners where named roads meet lanes and where a quarter begins. Both keep off doors, lamps, awnings and the wall across a narrow lane, and leave
+  2.35 m or more under a board. Sizes are in `HANG`. Neither draws from the plan's random stream, so the city stays as it was.
+- The open shop fronts of ordinary houses (about 1,950, nobody's in particular) hang out a small round board with a picture and no name (`roundSign`), one
+  for each trade on their shelves, `WARES` in `houses.js`. Houses leave off the door hood or the lowest balcony that would hide a board, and no street's board
+  hangs on a house whose upper floors jut out (`juts` in `links.js`).
+- Public houses hang theirs with `X.hang` or a `hang` row in their descriptor (`aritor-civic.js`), guardhouses and market posts in their models.
+- `nameStores` gives each store its `sign` key (taverns by quarter, no name twice). Nothing is lettered over a door: the hanging board is the only sign a house has. Everything else is
+  a `sign` prop placed by `signsAndCurios` (`town.js`), which also fills `P.boards [{id,x,y,z,yaw,w,h}]` (blank notice boards; y the panel's middle) and
+  `P.curios [{id,kind,x,y,z,yaw}]`.
 
 ## The climb, the cliffs and the gardens
 

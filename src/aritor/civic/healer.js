@@ -3,7 +3,7 @@
 import {kit,plaque,hip,awning,vine} from '../../assets/aritor-civic-kit.js';
 const PI=Math.PI,WALL=[0.52,0.45,0.30],DAY=[0.9,0.7,0.2,0.6,1,1],ALL=[1,1,1,1,1,1];
 export default {
-  id:'healer',name:"Healer's House",size:[19,17],stone:[0.46,0.24,0.17],
+  id:'healer',hang:[[6.9,3.6,-7,'healer',{w:0.9}]],name:"Healer's House",size:[19,17],stone:[0.46,0.24,0.17],
   blocks:[{x0:-9,x1:9,z0:-2.7,z1:8,h:3.8,roof:'flat'},{x0:0,x1:9,z0:-7,z1:-2.7,h:3.6,roof:'flat'}],
   rooms:[
     {id:'ward',x0:-8.4,x1:0,z0:-2.4,z1:7.4,h:3.2,floor:'plank',see:'front',wall:WALL},

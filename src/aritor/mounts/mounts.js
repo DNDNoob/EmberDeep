@@ -43,7 +43,7 @@ const cap=s=>s[0].toUpperCase()+s.slice(1);
 export function raiseYards(P){
   const list=yardsOf(P),solids=[];
   const add=(y,u,v,w,d,top)=>{const [x,z]=toWorld(y,u,v),o={x,z,yaw:y.yaw,w,d,top:P.heightAt(x,z)+top};P.addSolid(o);solids.push(o)};
-  for(const y of list){const W=y.w/2,S=STALLS;add(y,0,(S.rail-0.1+S.back)/2,y.w+0.3,S.back-S.rail+0.2,2.6);add(y,W+1.1,2.05,1.5,1.5,1.5);add(y,-W-1,2.05,0.8,2.3,0.65);add(y,W+S.lamp[0],S.lamp[1],0.2,0.2,3)}
+  for(const y of list){const W=y.w/2,S=STALLS;add(y,0,(S.rail-0.1+S.back)/2,y.w+0.3,S.back-S.rail+0.2,2.6);add(y,W+1.1,2.05,1.5,1.5,1.5);add(y,-W-1,2.05,0.8,2.3,0.65);add(y,W+S.lamp[0],S.lamp[1],0.2,0.2,3);add(y,-W-1.1,-0.02,0.2,0.2,4.5)}
   return {list,dispose(){for(const s of solids)P.removeSolid(s)}};
 }
 
