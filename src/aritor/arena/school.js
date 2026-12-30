@@ -7,6 +7,7 @@
 //   door-rooms/aritor.js); lessons, bouts and places in the yard are each crawler's own.
 import {createDuel,BEATS} from './duel.js';
 import {createBout} from './bout.js';
+import {SUFFER,ECLIPSE} from './later-lines.js';
 import {SAVE_KEY,PRE,FOLK,NAMED,FEAST,seat as seatAt,partOf,placeFor,LADDER,TERMS,canSpar,foeOf,RING_LINES,DUEL_LINES,LINES} from './school-script.js';
 import {isGameDay,nextGame,WHEN} from './script.js';
 import {CELLS,CORNER,HALL,POLES,ROPE,RING,WELL,SPARE} from '../civic/tegaschool.js';
@@ -20,7 +21,7 @@ const NEAR=110,PACE=1.45,TELL=0.5,FORMS=['guard','cutHigh','parryRight','cutBack
 const RINGSIDE=[[-10.2,-7.4],[-10.8,-4.4],[-10.7,-1.2],[-9.6,6.0],[-5.0,6.4],[-1.4,6.6],[3.4,6.3],[10.4,3.6],[10.9,-0.6],[10.2,-3.9],[2.7,-11.4],[-2.4,-11.6],[-6.6,-10.9]];
 const SPOTS={vandian:[POLES[0][0]-0.42,POLES[0][1]-0.12],barna:[9.4,1.4],chosk:RINGSIDE[4],brosk:RINGSIDE[5],sangi:RINGSIDE[8]};
 
-export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},send=()=>{},load=()=>null,save=()=>{},achieve=()=>{},news=()=>{},peers=()=>[],lead=()=>true,mine=()=>'me',kirodon=()=>null,
+export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},send=()=>{},load=()=>null,save=()=>{},achieve=()=>{},news=()=>{},peers=()=>[],lead=()=>true,mine=()=>'me',kirodon=()=>null,games=d=>isGameDay(d,true),next:next_=()=>undefined,
   crawler=()=>null,kind=()=>'kirodon',put=()=>{},jump=()=>{},hurt=()=>{},rumble=()=>{},arm=()=>{},enroll=()=>{},listed=()=>'',watching:spectator=false,rng=Math.random}){
   const H=P.civic?.find(b=>b.id==='tegaschool'),kept=load(SAVE_KEY),rec=kept&&typeof kept==='object'&&kept.v===1?{...kept}:{v:1,lessons:0,rank:0};
   const keep=()=>{if(!spectator)save(SAVE_KEY,rec)};
@@ -29,7 +30,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
   const at=(x,z)=>H.world(x,z),heard=(name,x,z,range,o={})=>{const d=Math.hypot(x-lx,z-lz),v=clamp(1-d/range,0,1);if(v>0)snd(name,{...o,vol:v*v*(o.vol??1)})};
   const talk=(k,text,{pos,hold}={})=>{const s=Math.min(hold||9,readTime(text)/1000+0.6),g=folk.get(k);speaking=Math.max(speaking,s);if(g)g.talkFor=s;say(FOLK[k].name+': "'+text+'"',s);
     Promise.resolve(voice?.(text,{speaker:'aritor:m:'+k,pos:pos||g&&{x:g.x,z:g.z}||null})).catch(()=>{})};
-  const chat=(L,gap=0.7)=>{let t=0;for(const [k,text] of L){later(t,()=>{if(Math.hypot((folk.get(k)?.x??1e9)-me.x,(folk.get(k)?.z??1e9)-me.z)<26)talk(k,text)});t+=readTime(text)/1000+0.6+gap}return t};
+  const chat=(L,gap=0.7)=>{let t=0;for(const [k,text] of L){later(t,()=>{if(Math.hypot((folk.get(k)?.x??1e9)-me.x,(folk.get(k)?.z??1e9)-me.z)<26)talk(k,text)});t+=readTime(text)/1000+0.6+gap}hush=Math.max(hush,t);return t};let hush=0;   // (hush: nobody greets the crawler in the middle of it)
 
   /* ---------- the ground, to walk about on ---------- */
   const S=0.5,NX=113,NZ=74,X0=-28.25,Z0=-18.5;let grid=null;
@@ -54,7 +55,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
   const folk=new Map(),looks=new Map(),extras=[];
   function lookOf(k){let L=looks.get(k);if(L)return L;const q=FOLK[k];L=aritorLook(q.seed,{people:q.people,body:q.body,role:'fighter'});Object.assign(L,q.look);if(q.body==='brute')L.cloth=L.skin;L.face={...L.face,...q.face};looks.set(k,L);return L}
   // who can be here: all of them, but for Ezonai before the story has brought him; and on the morning of a game the yard is empty
-  const away=k=>k==='ezonai'&&kirodon()?.seen===undefined||isGameDay(day,kirodon()?.seen!==undefined)&&f>=WHEN.morning-0.01&&f<WHEN.after-0.06;
+  const away=k=>k==='ezonai'&&kirodon()?.seen===undefined||(isGameDay(day,kirodon()?.seen!==undefined)||games(day))&&f>=WHEN.morning-0.01&&f<WHEN.after-0.06;
   const make=k=>{enroll();const g={id:PRE+k,person:PRE+k,k,on:false,x:0,y:0,z:0,lx:0,lz:0,yaw:0,ly:0,look:lookOf(k),walk:0,talk:0,act:null,at:undefined,near:1,arm:null,carry:null,path:null,want:null,talkFor:0};life?.guests?.add(g);folk.set(k,g);return g};
   const set=(g,x,z,yaw)=>{g.lx=x;g.lz=z;g.ly=yaw;[g.x,g.z]=at(x,z);g.y=floorY(x,z)+0.02;g.yaw=H.yaw+yaw};
   // the wooden sword's forms, a pair at practice, one against a pole; each its own clip, on the school's clock
@@ -93,7 +94,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
 
   /* ---------- the day of the duel ---------- */
   let D=null,tell=0,struck='',sick=false,letter=0,quietWell=0;
-  const storyDay=()=>{const s=kirodon()?.seen;return s!==undefined&&rec.duel===undefined&&day>s&&!isGameDay(day,true)};
+  const storyDay=()=>{const s=kirodon()?.seen;return s!==undefined&&rec.duel===undefined&&day>s&&!games(day)};
   const pendingDuel=()=>!D&&storyDay()&&f>=0.255&&f<0.47;
   function startDuel(b=0,t=0,h=[]){
     if(D||watching&&!early)return;D=createDuel();if(b||t)D.jump(b,t,h);struck='';tell=0;if(L)leave('');if(bout){bout.close();foe.busy=false;foe.want=null;bout=foe=over_=null;arm('')}
@@ -136,6 +137,13 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
   }
   // where the others are told to be while something is going on
   /* ---------- the evening after Vreh's Valley: Fayodan pays for a feast ---------- */
+  // after the nameless game Ezonai lies in his cell till somebody is there to hear him wake, the afternoon after; and the talk at the table after the Fourth Battle
+  const spent=()=>{const n=kirodon()?.suffer;return n!==undefined&&(day===n&&f>0.52||day===n+1&&rec.wake!==n)},cellSpot=()=>{const [s,i]=CELLS.ezonai,w=(HALL.z1-HALL.z0)/7;return [HALL.x+s*1.4,HALL.z0+w*(i+0.5)]};
+  function aftermath(){
+    if(watching||waits.length||speaking>0)return;const n=kirodon()?.suffer,e=kirodon()?.eclipse,[cx,cz]=cellSpot();
+    if(n!==undefined&&day===n+1&&rec.wake!==n&&f>0.50&&Math.hypot(lx-cx,lz-cz)<3.4&&folk.get('barna')?.on){rec.wake=n;woken=day;keep();hush=chat(SUFFER.wake,0.6)+40}
+    else if(e===day&&rec.supper!==day&&f>=0.785&&f<0.93&&inRoom(lx,lz)?.id==='mess'){rec.supper=day;keep();chat(ECLIPSE.after,0.5)}}
+  let woken=-1;
   const feasting=()=>{const k=kirodon();return !!k&&k.vrehAt===day&&f>=0.775&&f<0.925&&!D};
   const guests_=[];   // who fills the last seats that evening
   function fill(on){if(on===guests_.length>0)return;if(!on){for(const g of guests_)life?.guests?.delete(g);guests_.length=0;return}
@@ -154,6 +162,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
       return out}
     // till the meal after it Ezonai lies in his cell, Barna by him
     if(sick||rec.duel===day&&f<0.475&&f>0.25){const [s,i]=CELLS.ezonai,w=(HALL.z1-HALL.z0)/7,z=HALL.z0+w*(i+0.5),x=HALL.x+s*4.05;return {ezonai:{x,z:z+w/2-0.62,yaw:Math.PI/2,act:'lie',in:true},barna:{x:x-0.9,z:z-0.25,yaw:-2.2,act:null,in:true},vandian:{x:HALL.x+0.35,z:z+0.2,yaw:-Math.PI/2,act:null,in:true},teg:{x:CELLS.teg[0]*4.05+HALL.x,z:HALL.z0+w*(CELLS.teg[1]+1)-0.62,yaw:Math.PI/2,act:'lie',in:true}}}
+    if(spent()||woken===day&&f<0.735){const [s,i]=CELLS.ezonai,w=(HALL.z1-HALL.z0)/7,z=HALL.z0+w*(i+0.5),x=HALL.x+s*4.05,up=woken===day;return {ezonai:{x:up?x-s*0.25:x,z:up?z+w/2-0.95:z+w/2-0.62,yaw:up?-s*Math.PI/2:Math.PI/2,act:up?'sit':'lie',in:true},barna:{x:x-0.9,z:z-0.25,yaw:-2.2,act:null,in:true},vandian:{x:HALL.x+0.35,z:z+0.2,yaw:-Math.PI/2,act:null,in:true}}}
     if(letter===2||letter===3)return {fayodan:{x:2.6,z:12.3,yaw:Math.PI,act:null,in:true}};
     if(L?.on)return {barna:null};return null}
 
@@ -245,7 +254,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
     const k=K(id);if(!k)return {line:''};
     if(key==='sign'){if(!signed()){rec.signed=day;keep();later(5.5,()=>say('You have signed on with the Tega School. Your cell is in the barracks: in by the door, third on the left.',6));achieve('aritorTega')}return {line:LINES.sign}}
     if(key==='rank')return {line:LINES.rank(Math.min(5,rec.rank||0))};
-    if(key==='game'){const t=Math.floor(nextGame(sky.t,kirodon()?.seen!==undefined));return {line:LINES.game(t-day,kind(t)==='vreh')}}
+    if(key==='game'){const t=Math.floor(next_(sky.t)??nextGame(sky.t,kirodon()?.seen!==undefined));return {line:LINES.game(t-day,kind(t))}}
     if(key==='lesson'){if(rec.lesson===day)return {line:LINES.lesson.done};if(Math.hypot(lx-CORNER.x,lz-CORNER.z)>9)return {line:'Not here. Round the corner, by the skideram tree.'};later(0.05,lesson);return null}
     if(key==='duel'){rec.thanked=true;keep();const T=LINES.thanks;return {line:rec.took?T.took:(rec.helped||0)>=5?T.full:(rec.helped||0)>0?T.some:T.none}}
     if(key==='spar'){
@@ -258,7 +267,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
 
   const api={
     update(dt,m,state,{watching:w=false,aloft=false}={}){
-      if(gone||!H)return;me=m;sky=state;watching=w;dt_=dt;clock+=dt;aimed=used=false;label='';hint='';speaking=Math.max(0,speaking-dt);if(Math.abs(sky.t-was)>0.008)first=true;was=sky.t;const nd=Math.floor(sky.t);   // (a leap of the clock: everybody is where they would be)
+      if(gone||!H)return;me=m;sky=state;watching=w;dt_=dt;clock+=dt;aimed=used=false;label='';hint='';speaking=Math.max(0,speaking-dt);hush=Math.max(0,hush-dt);if(Math.abs(sky.t-was)>0.008)first=true;was=sky.t;const nd=Math.floor(sky.t);   // (a leap of the clock: everybody is where they would be)
       if(nd!==day){day=nd;sick=false}f=sky.t-day;[lx,lz]=H.local(me.x,me.z);
       for(let i=waits.length-1;i>=0;i--)if((waits[i].t-=dt)<=0)waits.splice(i,1)[0].fn();
       if(fade>0&&!held)fade=Math.max(0,fade-dt*0.9);if(held&&waits.length===0)held=false;if(held&&(quiet+=dt)>1){held=false;quiet=0}
@@ -268,7 +277,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
       if(sick&&f>=0.475)sick=false;
       // it begins when the lesson is over, or when somebody is about and the sun is well up
       if(!L&&!D&&!bout&&!aloft&&lead()&&!w&&pendingDuel()&&(f>0.33||rec.lesson===day)&&Math.hypot(lx,lz)<34&&speaking<=0&&!waits.length)begin();
-      if(D)duel(dt);people(dt);if(L)teach(dt);if(bout)sparring(dt);meal();feast();offers();
+      if(D)duel(dt);people(dt);if(L)teach(dt);if(bout)sparring(dt);meal();feast();aftermath();offers();
       if(sick&&!rec.cell&&!watching&&Math.hypot(lx-(HALL.x+1.4),lz-(HALL.z0+(HALL.z1-HALL.z0)/7*4.5))<3.2){rec.cell=true;chat(LINES.cell)}
       // a word about the yard to whoever comes in for the first time
       if(!signed()&&!rec.met0&&Math.hypot(lx,lz+13)<4&&folk.get('fayodan')?.on&&!D&&!w&&partOf(f)==='train'){rec.met0=1;talk('fayodan',LINES.offer[0])}
@@ -286,7 +295,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
     actOf(id){if(id!=='me'&&String(id)!==String(mine())||!(L||bout))return null;return {arm:'woodsword',act:'sword',at:swing.t>=0?momentOf('sword','cutHigh',swing.t*1.1):momentOf('sword',swing.block>0.5?'parryHigh':'guard',swing.block>0.5?0.5:clock%2.4)}},
     get grip(){return (L&&L.t>1.4||L&&L.step!=='open'||bout)&&!watching?{swing:swing.t,block:swing.block,t:clock}:null},
     get hud(){return hint?{hint}:null},get bout(){return bout?.on?bout:null},get busy(){return !!(L||bout||D&&!watching&&Math.hypot(lx-D.ez.x,lz-D.ez.z)<18)},get training(){return !!L},
-    get aimed(){return aimed},get used(){return used},get label(){return label},get fade(){return fade},get speaking(){return speaking>0},
+    get aimed(){return aimed},get used(){return used},get label(){return label},get fade(){return fade},get speaking(){return speaking>0||hush>0},
     get terms(){return signed()?TERMS[Math.min(5,rec.rank||0)]:TERMS[0]},get skill(){return Math.min(3,rec.lessons||0)},get record(){return rec},
     test:{folk,extras,get D(){return D},get L(){return L},get bout(){return bout},spar,lesson,begin,way,free,event,BEATS,get stage(){return stage()},H,fresh:()=>{first=true}},
     dispose(){if(gone)return;gone=true;endDuel();fill(false);for(const g of folk.values())life?.guests?.delete(g);folk.clear();bout?.close();yard?.dispose()},

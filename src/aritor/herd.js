@@ -4,7 +4,7 @@
 //   herdJobs(batch)                      the jobs that sculpt and bake every body and cart, a slice at a time
 //   (team({x,z,yaw,v,cx,cz,cyaw}): a noble's carriage somebody else moves, an event's; it only has to be told where beast and body are)
 //   createHerd(ctx) -> {update(dt,eye,{halt,dark,share,leapt,first,gate}),near(x,z,f),list,beasts,mounts,tied,guests,reset(),dispose()}
-//   guests: saddle horses somebody else moves (mounts/), drawn as fauna/'s guests are: {on,x,y,z,yaw,gait:{clip,f},scale,rise,tint}
+//   guests: saddle horses somebody else moves (mounts/), drawn as fauna/'s guests are: {on,x,y,z,yaw,gait:{clip,f},scale,rise,tint,own: the one ridden here, drawn even with the camera backed into a shop}
 // A hoof stands still because a stride is spent only by ground covered (go()).
 import {lifePartsJob} from '../assets/aritor-life.js';
 import {STRIDES,saddleAt,SEAT} from '../assets/aritor-beasts.js';
@@ -62,7 +62,7 @@ export function createHerd({P,quality,R,put,batches,ground,free,roads,along,stat
 
   const guests=new Set();
   function guest(g,eye,gate){
-    seen(g.x,g.y,g.z,g.yaw,'horse');if(gate&&!gate.person(g.x,g.y,g.z))return;const d=Math.hypot(g.x-eye.x,g.z-eye.z);if(d>260)return;
+    seen(g.x,g.y,g.z,g.yaw,'horse');if(gate&&!g.own&&!gate.person(g.x,g.y,g.z))return;const d=Math.hypot(g.x-eye.x,g.z-eye.z);if(d>260)return;
     const near=batches.horse0;put(d<NEAR_BEAST&&near&&near.n<near.cap?near:batches.horse1,g.x,g.y,g.z,g.yaw,g.gait.clip,g.gait.f,g.scale,Math.round(g.rise*512)+g.tint*0.999,0,g.gait.k<1&&g.gait.was?g.gait:null);
   }
 

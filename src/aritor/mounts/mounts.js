@@ -213,8 +213,8 @@ export function createMounts({P,yards,walk,o,b,last,life,W=null,materials,scene,
     if(st!=='ride'||saddle)return null;
     const K=me.K,cp=Math.cos(S.pitch),q=clamp(M.b.v/26,0,1),far=4.1+K.nose*0.5+q*1.9;dir.set(Math.sin(S.yaw)*cp,Math.sin(S.pitch),-Math.cos(S.yaw)*cp);
     pivot.set(me.g.x,me.g.y+K.tall+0.62,me.g.z);let free=far;
-    // no further back than there is room for it, among walls and under arches
-    for(let s=0.9;s<=far+0.3;s+=0.3){const x=pivot.x-dir.x*s,z=pivot.z-dir.z*s,y=pivot.y-dir.y*s+0.45*s/far;if(walk.blocked(x,z,y-0.35,0.24)||walk.ground(x,z,y-0.3)>y-0.3){free=Math.max(1.3,s-0.55);break}}
+    // no further back than there is room for it, among walls and under arches, and never into a shop
+    for(let s=0.9;s<=far+0.3;s+=0.3){const x=pivot.x-dir.x*s,z=pivot.z-dir.z*s,y=pivot.y-dir.y*s+0.45*s/far;if(barred(x,z,y)||walk.blocked(x,z,y-0.35,0.24)||walk.ground(x,z,y-0.3)>y-0.3){free=Math.max(1.3,s-0.55);break}}
     back=free<back?damp(back,free,22,dt):damp(back,free,2.6,dt);
     cam.copy(main,false);cam.position.copy(pivot).addScaledVector(dir,-back);cam.position.y+=0.45*back/far;cam.position.y=Math.max(cam.position.y,walk.ground(cam.position.x,cam.position.z,cam.position.y)+0.4);
     cam.rotation.set(S.pitch-0.10,-S.yaw,0,'YXZ');cam.updateMatrixWorld();return cam;
@@ -250,7 +250,7 @@ export function createMounts({P,yards,walk,o,b,last,life,W=null,materials,scene,
     // once the rider and everything else has moved, and before the city's animals are drawn
     draw(dt,eye){
       keep(dt,eye);
-      if(me){const on=st==='stand'||st==='come'||st==='ride';me.g.on=on;if(on&&st!=='ride')me.to(M.b,dt,{air:M.b.air,vy:M.b.vy,vol:ss(46,3,Math.hypot(M.b.x-eye.x,M.b.z-eye.z))});else if(!on)me.set=false}
+      if(me){const on=st==='stand'||st==='come'||st==='ride';me.g.on=on;me.g.own=st==='ride';if(on&&st!=='ride')me.to(M.b,dt,{air:M.b.air,vy:M.b.vy,vol:ss(46,3,Math.hypot(M.b.x-eye.x,M.b.z-eye.z))});else if(!on)me.set=false}
       follow(dt,eye);
       if(watched){const w=watched;if(!w.a||w.a.k!==w.k||w.a.c!==w.c){w.a?.remove();w.a=animal(w.k,w.c)}const K=w.a.K;w.a.g.on=true;w.a.to({x:b.x,y:b.y-(K.seat[0]*K.scale-HIP),z:b.z,h:w.h},dt)}
       A.fov=damp(A.fov,st==='ride'?10*ss(9,26,M.b.v):0,3,dt);
