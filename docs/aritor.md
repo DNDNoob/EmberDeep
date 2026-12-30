@@ -556,7 +556,7 @@ The arena is walked into, and on game days there is a fight in it. The first is 
 - A crawler never dies here: they wake in the sick bay and Fayodan pays the healer from their purse, or writes it down (`debt`).
 - Blood is off unless the player turns on "Blood in fights" in Settings (save key `gore`): dust otherwise.
 - A party: kind `games` in `door-rooms/aritor.js`. Only the leader may start it and say how it stands; the others send that they have put their name down, their guard and their blows. The leader's client finds everybody's place from their poses.
-- Two games are held by turns (`GAMES`, `kindOn(day)` in `games.js`): the Kirodon, and once the game masters' letter has come to Tega the Battle of Vreh's Valley. A new one is a pure module with the same face as `kirodon.js` (`F`, `ev`, `pack`, `place`, `strike`, `pose`), a line in `GAMES`, and its own lines.
+- Two games are held by turns (`GAMES`, `kindOn(day)` in `games.js`): the Kirodon, and once the game masters' letter has come to Tega the Battle of Vreh's Valley. Two more are held on days of their own (below). A new one is a pure module with the same face as `kirodon.js` (`F`, `ev`, `pack`, `place`, `strike`, `pose`), a line in `GAMES`, and its own lines.
 - `node tools/aritor_kirodon_test.mjs` walks the building, runs the fights, and plays a whole day alone, watching, and as two.
 
 ### The Battle of Vreh's Valley
@@ -566,6 +566,20 @@ Three schools of forty play an old battle over again: Kalon as the militia, Fray
 - `valley.js` draws it: beasts are `fauna.guests` (animals somebody else moves), fighters are acts of `person-acts.js` (`spearwall`, `wallwalk`, `archer`, `saddle`), `valley-things.js` has the hatch, arrows and feather. Lines in `valley-lines.js`.
 - The panther is `src/assets/aritor-panther.js`, fifteenth of the animals; it lives nowhere on Setil.
 - `node tools/aritor_vreh_test.mjs` plays it for several seeds, with a crawler, and packed and unpacked.
+
+### The game without a name (`suffer.js`)
+Held once, from the second game day after Vreh's Valley (`rec.suffer`). The master of the games wants one battle shown the way the masters tell it: 110 people of the mountains in a wooden valley, and three schools with bows above them. It is no fight, and the game never treats it as one: no points, no prize, no blood even with Blood in fights on, and there are no children on the sand (Andrew's word).
+- Parts (`TALE`): stand, up, bows, press, climb, eyes, flood, end, after. Fifty soldiers live, in every telling; it lasts about 104 seconds.
+- A crawler has a bow, and every arrow of theirs goes wide. They must be seen to shoot now and then (the tower's red light), and they can do two things that matter: `still` (call down to somebody by the wall to lie down and lie still: those are carried in alive, `K.spared`) and `push` (send whoever climbs back down before Kalon's officers see them).
+- That morning Kalri visits Ezonai's cell (`visits()` in `games.js`), Vania and Aritea are outside on the benches, and the lounge has its own talk. `flood` (0 to 1) is the moment Ezonai feels all of them at once; `room.js` dims the screen by it. At the school he sleeps through the next day and wakes when somebody comes to his cell after noon (`aftermath()` in `school.js`).
+
+### The Fourth Battle (`eclipse.js`)
+The day of the total eclipse has a game of its own, once the one above is over: `eclipseOn(day)` and `eclipseDay(t)` in `hours.js` say which (day 312 is the first). Fayodan offers to let the days go by until that morning.
+- It is a Kirodon (`createKirodon` with `cast`, `left`, `floor`, `think`, `spare`, `mark`) with a timber tower on the sand: whoever holds the tower at first light has won. Parts (`PART`): rush, hold, dark, loose, ring, calm, charge, fallen, flag, light, after. The dark lasts as long as the sky says; `games.gloom` is how little one sees at first.
+- Three skotters are let out in the dark. A crawler can hold the rope of the one Ezonai calms (`steady`), and shout to the people on the tower (`warn`) before it comes down. 3 points each, and 1 for every ten seconds on the tower while Tega holds it.
+- `node tools/aritor_later_test.mjs [suffer|eclipse|party]` plays both, for several seeds, with a crawler, packed and unpacked, and as a party of two.
+
+Both stand on something built for the day: `stage.js` (pure: decks, ramps and rails as numbers; `A.setStage(kind)`, `A.stage`, `A.floor(x,z)`) and `stage-things.js` (what it looks like, the tower's fall and the flag). `later.js` draws what is special to either, `later-lines.js` has all their words.
 
 ### The lounge
 Behind the nobles' gate (`GATES[1]`), under their seats: `civic/arenalounge.js`, dark and red (`light:2.24` in `material.js`), with dice, a bar, and Gado mirrors in the tables and on the wall.

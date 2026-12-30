@@ -483,7 +483,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(dialAt!==S.step){dialAt+=(S.step-dialAt)*(1-Math.exp(-dt*2.6));if(Math.abs(S.step-dialAt)<0.002)dialAt=S.step;for(let i=0;i<3;i++)C.places.dial.turn(i,REST[i]+dialAt*TURN[i])}
     pose(main);seats.update(dt);if(A.watching){S.low=clamp((S.low||0)+(S.st?dt:-dt)*2,0,1);main.position.y-=(EYE-1.15)*S.low}if(seats.view(main.position)||S.low)main.updateMatrixWorld();   // sitting
     if(fitting){const cp=Math.cos(S.pitch),e=main.position;fitting.update(dt,{x:b.x,z:b.z,eye:[e.x,e.y,e.z],dir:[Math.sin(S.yaw)*cp,Math.sin(S.pitch),-Math.cos(S.yaw)*cp],watching:!!A.watching,busy:hold||atDoor()||atDial()||!!society?.list.id,aloft:aloft()||!!leaving})}
-    ride.draw(dt,main.position);sight3=ride.camera(dt,S,main);street(dt,input,pressed,hold);if(!leaving&&society)S.fade=Math.max(S.fade,society.fade);if(!leaving&&games)S.fade=Math.max(S.fade,games.fade,games.flood*0.72*(0.8+0.2*Math.sin(S.t*9)));   // (every soul at once)
+    ride.draw(dt,main.position);sight3=ride.camera(dt,S,main);street(dt,input,pressed,hold);if(!leaving&&society)S.fade=Math.max(S.fade,society.fade);if(!leaving&&games)S.fade=Math.max(S.fade,games.fade,games.gloom,games.flood*0.72*(0.8+0.2*Math.sin(S.t*9)));   // (every soul at once)
     if(!leaving&&school)S.fade=Math.max(S.fade,school.fade);
     if(arenaThings){const g=(o.cameraView?.()||'first')==='first'&&!sight3&&(games?.grip||school?.grip);arenaThings.hold(main,{on:!!g,...g,walk:b.bob||0});arenaThings.update(dt,sight3?.position||main.position)}people(dt);C.update(dt,sight3||main);
     if((look-=dt)<0){look=0.25;S.ambience=soundscape();

@@ -12,7 +12,7 @@ import {STRIDES} from '../../assets/aritor-beasts.js';
 export {createSuffer,createEclipse,SCHOOL_NAMES,FEWEST};
 // the uniform of Kosh for the three schools, and what people wear who were taken as they stood
 export const CLOTHS=[[0.075,0.065,0.066],[0.30,0.030,0.020],[0.055,0.17,0.075],[0.30,0.26,0.20]],INKS=['#1c1a18','#8c1c14','#2f6a34','#8a7a56'];
-const SADDLE=[0.30,-0.05];   // how high over the ground a rider's own ground lies, and how far along
+const SADDLE=[1.40,-0.08];   // the hollow of a skotter's back: how high (a rider's own ground lies a meter under it), and how far along
 const GOALS={
   suffer:(K,q)=>{const n=TALE[K.tale];if(K.t<0)return 'Line up behind Barna and Ezonai';if(K.mark===q.i)return 'Shoot, and the light will leave you. Anywhere will do';
     return {up:'Up the ramp, to your place beside Ezonai',bows:'Shoot wide, often enough that the tower sees it',press:'Shoot wide. Tell those by the wall to lie still',climb:'Send whoever climbs up back down. Tell others to lie still',eyes:'',flood:'Stay by them',end:'Shoot wide. Tell those by the wall to lie still',after:''}[n]??''},
@@ -48,7 +48,7 @@ export function createLater({arena:A,life,stage=null,things=null,heard=()=>{}}){
       things?.update(dt);
     },
     // where one who rides sits
-    seat(q,K){if(!K.B)return null;const i=K.B.findIndex(b=>b.by===q.i);if(i<0)return null;const g=beasts[i];if(!g?.on)return null;return {x:g.x-Math.sin(g.yaw)*SADDLE[1],z:g.z-Math.cos(g.yaw)*SADDLE[1],y:g.y+SADDLE[0]*g.scale+0.03*Math.sin(g.gait.f*0.5),yaw:g.yaw}},
+    seat(q,K){if(!K.B)return null;const i=K.B.findIndex(b=>b.by===q.i);if(i<0)return null;const g=beasts[i];if(!g?.on)return null;return {x:g.x-Math.sin(g.yaw)*SADDLE[1],z:g.z-Math.cos(g.yaw)*SADDLE[1],y:g.y+SADDLE[0]*g.scale-1.0+0.03*Math.sin(g.gait.f*0.5),yaw:g.yaw}},
     offer(q,K){
       if(!q||K.over!==null||!K.up(q))return null;
       if(K.kind==='suffer')return K.canPush(q)?{op:'push',label:'catch their arm, and send them back down'}:K.canStill(q)?{op:'still',label:'call down: lie down, lie still'}:null;

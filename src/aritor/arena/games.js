@@ -89,9 +89,9 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     const kind=run?.kind||kindOn(day),box=game&&(kind==='kirodon'||kind==='eclipse')&&f>WHEN.crowd&&(f<WHEN.at||run||done===day&&f<WHEN.at+0.13)&&off(me.x,me.z)<200;
     for(const [k,a] of kind==='eclipse'?[...NOBLE_SEATS,PROUD]:NOBLE_SEATS){const r=57.7,[x,z]=A.world(r,a);cast(k,box&&{x,y:A.y+standAt(r),z,yaw:A.face(Math.PI+a)+(run?.K?gazeTo(x,z,A.face(Math.PI+a)):0),act:run?.K&&run.K.t>0?(cheer>0.75&&k!=='aritea'&&k!=='kalri'?'clap':'watch'):null,talk:said_===k&&speaking>0?1:0})}
     // the company in the lounge below it
-    const by=off(me.x,me.z)<110,held=kind==='vreh'||kind==='suffer';visits(before&&kind==='suffer'&&near);
+    const by=off(me.x,me.z)<110,held=kind==='vreh'||kind==='suffer';
     if(!box)lounge.update(dt_,{me,near:by,tale:kind,bout:run&&held?run:null,early:before&&held&&f>0.40&&!visit,late:game&&!run&&done===day&&(rec.vreh===day||rec.vrehAt===day||rec.suffer===day)&&f<WHEN.at+0.15,speaking});else glass?.star(null);for(const q of lounge.talkers)talkers.push(q);
-    benches();
+    visits(before&&kind==='suffer'&&near);benches();   // (after the lounge, which sends Kalri off when nobody is in it)
   }
   // the morning of the nameless game: somebody comes down the passage to Ezonai's bars, says what he came to say, and goes
   function visits(on){
@@ -165,12 +165,12 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   }
   // the four in the box, to whoever is near enough to hear them
   function box(on){if(!run?.story&&run?.kind!=='eclipse'||run.show&&run.kind!=='eclipse')return;const b=(run.kind==='eclipse'?ECLIPSE:LINES).box.find(q=>q.on===on);if(!b)return;const g=folk.get(b.who);if(!g?.on||Math.hypot(g.x-me.x,g.z-me.z)>30||Math.abs(g.y-me.y)>5)return;later(null,0,()=>{said_=b.who;talk(PEOPLE[b.who].name,b.line,{at:{x:g.x,z:g.z}})})}
-  let flood=0;const waits=[];function later(on,s,fn){waits.push({t:s,fn:fn||(()=>box(on))})}
+  let flood=0,gloom=0;const waits=[];function later(on,s,fn){waits.push({t:s,fn:fn||(()=>box(on))})}
   function fell(){if(me_.out)return;me_.out={k:'fell',t:0};me_.sw=-1;rumble(1,400);rec.fights++;rec.best=Math.max(rec.best,run.K.points[mine()]||0);keep()}
   function over(){
     cheer=1;roll=true;later('over',3);things?.bars(0);const my=mySelf(),valley_=run.kind==='vreh',kind=run.kind,first_=within()&&!watching;
     if(valley_){if(within()&&!watching){const first=rec.vreh===undefined;if(first)rec.vreh=run.n;rec.vrehAt=run.n;if(my?.state==='ride')rec.rode=run.n;keep();if(first)news('vreh')}}   // (vrehAt, rode: that evening's feast at the school)
-    else if(kind==='suffer'){if(first_){if(rec.suffer===undefined)rec.suffer=run.n;rec.spared=run.K.spared;keep();if(my&&run.K.spared)achieve('aritorStill')}}
+    else if(kind==='suffer'){if(first_){if(rec.suffer===undefined){rec.suffer=run.n;news('suffer')}rec.spared=run.K.spared;keep();if(my&&run.K.spared)achieve('aritorStill')}}
     else if(kind==='eclipse'){if(first_){rec.eclipse=run.n;keep();news('eclipse');later(null,2.5,()=>{heard('aritorRoar',A.x,A.z,300);talk('The seats',ECLIPSE.chant,{hold:3,voice:false})});later(null,7,()=>box('point'))}if(my)achieve('aritorEclipse')}
     else if(run.story&&within()&&!watching){rec.seen=run.n;rec.date=sky.title||'';keep();news('kirodon')}
     if(my&&run.K.up(my)&&!me_.out){me_.out={k:'stood',t:-run.rest};rec.fights++;rec.stood++;rec.best=Math.max(rec.best,run.K.points[mine()]||0);keep();if(kind!=='suffer')achieve('aritorStanding')}
@@ -278,7 +278,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
         const t=nextOn(sky.t),d=Math.floor(t)-day;
         if(answer!==k)return offer('ask when the next game is',()=>{answer=k;const what=GAMES[kindOn(Math.floor(t))].title;talk(n,'The next game is '+what+', '+(d<1?'today':d===1?'tomorrow':'in '+d+' days')+' at midday. Fighters go in by the Tega gate, with the black cloth.')});
         return offer('wait until that morning',()=>{answer=null;leap(t)})}
-      return offer('talk with '+(k==='sercie'?'the healer':n),()=>{const L=best.lines||(before&&WORDS[kindOn(day)].cells[k])||(k==='sercie'&&rec.suffer===day&&rec.spared&&SUFFER.sercie)||LINES.cells[k];talk(n,next(k,L),{at:{x:best.g.x,z:best.g.z}});if(!best.lines)best.g.act=null})}
+      return offer('talk with '+(k==='sercie'?'the healer':n.replace(/^(A|Another) /,q=>q.toLowerCase())),()=>{const L=best.lines||(before&&WORDS[kindOn(day)].cells[k])||(k==='sercie'&&rec.suffer===day&&rec.spared&&SUFFER.sercie)||LINES.cells[k];talk(n,next(k,L),{at:{x:best.g.x,z:best.g.z}});if(!best.lines)best.g.act=null})}
     if(!H||!inside())return;const [lx,lz]=H.local(me.x,me.z);
     // the rack of arms, and one's own cell
     if(signed===day&&before&&!armOn(day)){
@@ -318,6 +318,8 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       {const up=run?GAMES[run.kind].stage:game&&f>0.24&&f<0.86?(done<day||rec[kindOn(day)]===day)&&GAMES[kindOn(day)].stage||null:null,flat=up==='tower'&&(run?run.K.fallAt!==null&&run.K.t>run.K.fallAt+0.7:done===day);
         A.setStage(flat?null:up||null);if(stage&&near<700){stage.show(up||null);if(flat&&!run)stage.lean(1,run?.K.side||1);stage.update(dt)}else stage?.show(null)}
       flood=Math.max(0,flood-dt/5);
+      // the light goes, and one's eyes need a while to find what Kalon leaves of it
+      {const K=run?.K,d=run?.kind==='eclipse'&&K.t>K.dark.from-1&&K.t<K.dark.to&&within()?K.t-K.dark.from+1:-1;gloom+=((d<0?0:d<7?0.80:0.10+0.70*Math.exp((7-d)/6))-gloom)*(1-Math.exp(-dt*(d<0?1.2:1.8)))}
       const T=A.bars[TEGA*2],stuck=!run&&!me_.out&&A.onSand(me.x,me.z,me.y)&&!aloft,[mx,mz]=A.world(SAND,T.a),in_=!!my&&!!run&&run.K.t<0;T.shut(!(in_||stuck));if(!run)things?.bars(stuck&&Math.hypot(me.x-mx,me.z-mz)<16?1:0,TEGA*2);
       things?.plug(!(H&&Math.hypot(me.x-H.x,me.z-H.z)<52&&(A.onSand(me.x,me.z,me.y)||inside())));
       if(near<460||run)people(game);else for(const g of folk.values())g.on=false;
@@ -356,7 +358,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     get grip(){const q=mySelf();if(watching||!run||!q||riding_||me_.out?.moved||!run.K.up(q)&&me_.out?.k!=='stood'||run.K.t<run.at0)return null;return {swing:me_.sw,block:me_.block,t:clock}},
     get hud(){const q=mySelf();if(!run||watching&&!q)return within()&&run?{standing:run.K.standing,left:run.G.left(run.K),head:run.show?.head?.(run.K)||''}:null;if(!within())return null;const own=q&&!me_.out?.moved&&(run.K.up(q)||me_.out);return {standing:run.K.standing,left:run.G.left(run.K),head:run.show?.head?.(run.K)||'',verbs:q?.arm==='bow'?['shoot wide','cover']:null,goal:own&&run.show?run.show.goal(q,run.K):'',t:run.K.t,over:run.K.over!==null,...(own&&{hp:clamp(q.hp/q.max,0,1),points:run.K.points[mine()]||0,marked:run.K.mark===q.i,hurt:me_.shown})}},
     get fighting(){const q=mySelf();return !!q&&!!run&&run.K.t>run.at0&&run.K.up(q)&&!me_.out&&(!!riding_||A.onSand(me.x,me.z,me.y))},
-    get aimed(){return aimed},get used(){return used},get label(){return label},get fade(){return fade},get flood(){return flood},get speaking(){return speaking>0},
+    get aimed(){return aimed},get used(){return used},get label(){return label},get fade(){return fade},get flood(){return flood},get gloom(){return gloom},get speaking(){return speaking>0},
     get state(){return run?{n:run.n,t:run.K.t,standing:run.K.standing,over:run.K.over,story:run.story}:null},get record(){return rec},get signed(){return signed===day&&signed>=0},
     test:{get run(){return run},get flood(){return flood},later:later_,sign,begin:(q={})=>begin(day,q),valley,folk,talkers,me_,get K(){return run?.K},finish},
     dispose(){if(gone)return;lower();gone=true;A?.setStage?.(null);stage?.dispose();for(const g of folk.values())life?.guests?.delete(g);folk.clear();for(const s of sitters)life?.guests?.delete(s.g);sitters.length=0;valleyThings?.dispose();things?.dispose();seated?.dispose()},

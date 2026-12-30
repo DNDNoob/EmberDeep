@@ -50,7 +50,7 @@ export default {
       const g=room.shared?.games;if(!d||!Number.isInteger(d.n)||d.n<0||d.n>1e7||JSON.stringify(d).length>4000)return;const boss=!io.leader||io.leader(room)===id;
       if(d.op==='start'){if(!boss||d.n<=(g?.n||0))return;room.shared={step:now,...room.shared,games:{op:'state',n:d.n,kind:d.kind,story:d.story,who:d.who}}}
       else if(d.op==='state'){if(!boss||d.n!==g?.n)return;room.shared={...room.shared,games:{...d,ev:[]}}}
-      else if(!['sign','guard','swing','hit','warn','mount','steer'].includes(d.op))return;
+      else if(!['sign','guard','swing','hit','warn','mount','steer','still','push','steady'].includes(d.op))return;
     }
     // the morning at the Tega School (src/aritor/arena/school.js): the leader says how far the duel has come, the rest how they helped
     else if(m.kind==='tega'){

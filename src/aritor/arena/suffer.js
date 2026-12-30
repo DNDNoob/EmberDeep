@@ -139,7 +139,7 @@ export function createSuffer({seed=1,crawlers=[]}={}){
       if(s>4.4&&!K.b2){K.b2=1;V.mv='thrust';V.mt=0;V.arm='shortspear';V.foe=null;V.x=man.x+0.1;V.z=man.z-1.5;V.a=Math.PI/2}
       if(s>4.85&&!K.b3){K.b3=1;K.ev.push(['hit',man.i,V.i]);man.keep=false;gone++;down(man,V);man.lift=0}
       if(t>AT.flood-4)next('flood')}
-    if(is('flood')){const s=t-K.taleAt;if(!K.f1){K.f1=1;E.state='kneel';K.ev.push(['flood']);say(E,'scream')}if(s>4.6&&!K.f2){K.f2=1;E.state='faint'}if(s>5.6&&!K.f3){K.f3=1;B.state='kneel';B.x=E.x+0.1;B.z=E.z+0.95;B.a=-Math.PI/2;say(B,'stay')}if(t>AT.end)next('end')}
+    if(is('flood')){const s=t-K.taleAt;if(!K.f1){K.f1=1;E.state='kneel';K.ev.push(['flood']);say(E,'scream')}if(s>4.6&&!K.f2){K.f2=1;E.state='faint';E.a=-Math.PI/2;E.x=PEN.x1+0.72}if(s>5.6&&!K.f3){K.f3=1;B.state='kneel';B.x=E.x+0.66;B.z=E.z+0.1;B.a=Math.PI;say(B,'stay')}if(t>AT.end)next('end')}
     line('e1',AT.end+6,V,'soon');
     // what the arrows have not done by its time is done from the other scaffold
     if(t>AT.bows+4){const want=PEOPLE_*fallen(t)-3;if(gone<want&&R()<0.5){const L=people.filter(g=>inPen(g)&&!g.keep);if(L.length){const g=L[Math.floor(R()*L.length)],f=F.filter(f=>f.school===KALON&&up(f))[Math.floor(R()*10)];gone++;K.ev.push(['shoot',f.i,+g.x.toFixed(1),+g.z.toFixed(1),0.4],['hit',g.i,f.i]);down(g,f)}}}
