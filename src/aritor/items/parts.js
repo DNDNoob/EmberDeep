@@ -83,13 +83,28 @@ export const FORMS={
 /* ---------- what it is made of ---------- */
 // n: the word before the shape. g: group. min: the lowest rarity it is used for. x: times the price. gives: what the stuff itself does, for one
 // point of the rarity. not: shapes it is never used for. only: the one kind of shape it is used for
+// Ari's own metals (ari:1) are what the finer weapons and armor are made of (roll in make.js), each with something of its own: by: what it does, by the
+// slot (and it is used for no other). for: the only shapes it is used for. say: what is told of the metal. kept: no longer found, but things of it are
+// owned, so it stays as it was; it names the metal that took its place
+// (which the workbench falls back on, craftOne in make.js). The books' own words for each metal, and what is made up, are in docs/aritor-items.md
 const M=(n,g,x,more={})=>({n,g,x,min:0,...more});
 export const STUFF={
   ir:M('iron','metal',1),cp:M('copper','metal',0.95,{not:'sw sc bs ba bp'}),bz:M('bronze','metal',1.05),
   sv:M('silver','metal',1.35,{min:1,only:'jewelry curio light'}),
-  ts:M('trostium','metal',1.15,{min:1,only:'weapon'}),
-  fs:M('firesteel','metal',1.6,{min:2,only:'weapon',gives:['type','Fire']}),
-  tm:M('tomatite','metal',1.3,{min:2,only:'armor',on:'chest leftHand',gives:['red']}),
+  tt:M('trostium','metal',1.35,{ari:1,min:1,for:'ax ba mc wh mu sp bp bs gv',by:{weapon:['dice'],legs:['stat','STR']},
+    say:['Trostium hits harder than it should, and must never be dropped on stone.','It is trostium, Tega\'s own gray metal, which would sooner shatter than bend.']}),
+  fe:M('festra','metal',1.55,{ari:1,min:1,for:'kn dg sw sc sp bp',by:{weapon:['stat','DEX']},
+    say:['Festra, the light alloy that metal dragons are skinned in.','There is frolt in the metal, and it weighs half of what the hand expects.']}),
+  fs:M('firesteel','metal',2.4,{ari:1,min:2,only:'weapon',gives:['type','Fire'],
+    say:['Firesteel is faddras, tonac and iron, and it never goes cold.','The firesteel glows a dull red, and brighter near an eclipse.']}),
+  tk:M('tomatite','metal',1.5,{ari:1,min:1,for:'cp hm vt ml bt bk rs',by:{head:['ar'],chest:['red'],leftHand:['red']},
+    say:['Tomatite, the shield-metal: it drinks up a blow and hums a little afterward.','The tomatite is gray until the light catches it, and then it is purple.']}),
+  wb:M('wiver-bound','metal',1.3,{ari:1,min:1,for:'cp hm bt bk rs',by:{head:['resist','Fire'],chest:['resist','Fire'],leftHand:['resist','Fire']},
+    say:['A band of wiver runs round it, soft and blue. Water will not stay on it, and sparks go out.','The wiver in it came out of an old well. It still feels wet, and fire does not care for it.']}),
+  gs:M('gadinium-sighted','wood',2.2,{ari:1,min:2,for:'hb lb xb',by:{weapon:['hit']},
+    say:['A ring of gadinium sits above the grip, and what one aims at looks nearer through it.','The pale gold ring on it is gadinium. A scholar would call it half a gadoscope.']}),
+  ts:M('trostium','metal',1.15,{kept:'tt',min:1,only:'weapon'}),
+  tm:M('tomatite','metal',1.3,{kept:'tk',min:2,only:'armor',on:'chest leftHand',gives:['red']}),
   wv:M('wiver','metal',1.25,{min:1,only:'jewelry curio'}),
   fd:M('faddras','metal',1.2,{min:1,only:'light jewelry curio'}),
   fr:M('frolt','metal',1.3,{min:1,only:'jewelry curio'}),

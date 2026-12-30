@@ -1,7 +1,7 @@
 // Ari's made things in the built game (docs/aritor-items.md), in Chromium: what an armorer has out, bought and put on with the keyboard, a controller and
 // a finger; a job's paper and its pay; a crate on the beach; the AI's names, and none; the desert market knowing it all; and a party of two who see the
 // same things and hear one another's names. Needs a built index.html and a playwright.
-// node tools/aritor_items_page_test.mjs [--only shop|ai|pay|controller|touch|party] [--shots <folder>]   (--shots also draws the city and keeps pictures)
+// node tools/aritor_items_page_test.mjs [--only shop|ai|pay|controller|touch|smith|party] [--shots <folder>]   (--how keys|pad|phone|phone-wide: one way at the smith's; --shots also draws the city and keeps pictures)
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
@@ -67,7 +67,7 @@ try{
     if(shots){await run(page,()=>{const S=__game.ROOMS.state();S.test.time(Math.floor(S.time().t)+1.42)});await frames(page,20)}
     await toKeeper(page,'armor');await pic(page,'armorer');
     assert.match(await hud(page),/Look over the wares: I/,'the screen says there is something');
-    await page.keyboard.press('KeyI');assert.match(await text(page,'header [aria-pressed=true]'),/For sale here: [2-4]/,'with nothing they would buy it opens on what they sell');
+    await page.keyboard.press('KeyI');assert.match(await text(page,'header [aria-pressed=true]'),/For sale here: [7-9]/,'with nothing they would buy it opens on what they sell');
     const n=await run(page,()=>document.querySelectorAll('#bag .bg-row').length);assert.ok(n>=2);await pic(page,'for-sale');
     // the finest that can be worn
     await run(page,()=>{const l=[...document.querySelectorAll('#bag .bg-row')],r=['Epic','Rare','Uncommon'].map(c=>l.find(q=>q.classList.contains('r-'+c))).find(Boolean)||l[0];r.click()});await pic(page,'for-sale-fine');
@@ -87,6 +87,26 @@ try{
     // a bag of everything, sorted by its tags
     if(shots){await run(page,async()=>{const S=__game.ROOMS.state(),T=S.test,all=T.trade.slates.spots.filter(q=>q.store).flatMap(s=>T.made.at(s).map(q=>q.id));all.filter((_,i)=>i%5===0).slice(0,26).forEach(id=>S.bag.award(id))});await page.keyboard.press('KeyI');await run(page,()=>document.querySelector('#bag [data-bag=carry]').click());await pic(page,'a-full-bag');await page.keyboard.press('Escape')}
     part('at a counter: seen, bought, worn, taken off, sold');assert.deepEqual(errors,[]);await context.close();
+  }
+  /* ---------- a smith's full counter: the whole of it can be reached and bought from, on a screen, with a controller and on a phone ---------- */
+  for(const [how,width,height] of does('smith')?[['keys',1180,720],['pad',1180,720],['phone',390,780],['phone-wide',800,372]].filter(q=>!arg('--how')||q[0]===arg('--how')):[]){
+    const touch=how.startsWith('phone'),{page,errors,context}=await open({touch,width,height});
+    if(touch){await page.touchscreen.tap(300,200);await frames(page,4)}else if(how==='pad')await pad(page,0);
+    if(shots&&how==='keys'){await run(page,()=>{const S=__game.ROOMS.state();S.test.time(Math.floor(S.time().t)+1.42)});await frames(page,20)}
+    await toKeeper(page,'smith');if(how==='keys')await pic(page,'smith');
+    const wares=await run(page,()=>__game.ROOMS.state().bag.wares().map(r=>[r.name,__game.ROOMS.state().bag.gear.item(r.id).kind]));
+    assert.ok(wares.length>=6&&wares.length<=8&&wares.filter(w=>w[1]==='weapon').length>=3&&wares.filter(w=>w[1]==='armor').length>=3,JSON.stringify(wares));
+    if(touch){const at=await run(page,()=>{const r=document.getElementById('tInv').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]});await page.touchscreen.tap(at[0],at[1])}else if(how==='pad')await pad(page,11);else await page.keyboard.press('KeyI');
+    await frames(page,3);await run(page,()=>document.querySelector('#bag [data-bag=buy]').click());assert.equal(await run(page,()=>document.querySelectorAll('#bag .bg-row').length),wares.length);if(shots)await run(page,()=>[...document.querySelectorAll('#bag .bg-row')].find(r=>/trostium|festra/i.test(r.textContent))?.click());await pic(page,'smith-'+how);
+    // to the last of the list
+    if(shots)await run(page,()=>document.querySelector('#bag .bg-row').click());
+    if(touch)await page.locator('#bag .bg-row').last().tap();else for(let i=1;i<wares.length;i++){if(how==='pad')await pad(page,13);else await page.keyboard.press('ArrowDown')}
+    const last=await run(page,()=>{const l=document.querySelectorAll('#bag .bg-row'),r=l[l.length-1],b=r.getBoundingClientRect(),p=r.parentElement.closest('.bg-list,.bg-rows,.bg-box')?.getBoundingClientRect()||{top:0,bottom:innerHeight},d=document.querySelector('#bag .bg-det').getBoundingClientRect();return {on:r.getAttribute('aria-selected')==='true'||r.classList.contains('on')||r.classList.contains('sel'),cls:r.className,top:b.top,bottom:b.bottom,under:Math.min(p.bottom,d.top>b.top?d.top:1e9),name:document.querySelector('#bag .bg-det .nm').textContent,row:r.textContent}});
+    assert.ok(last.row.startsWith(last.name)||last.row.includes(last.name),'the last is chosen: '+JSON.stringify(last));assert.ok(last.top>=0&&last.bottom<=last.under+2,'and in full view: '+JSON.stringify(last));await pic(page,'smith-'+how+'-last');
+    assert.ok(await run(page,()=>document.querySelector('.bg-box').scrollWidth<=innerWidth),'nothing runs off the side');
+    if(touch){await page.locator('#bag [data-bag=pick]').tap();await page.locator('#bag [data-bag=pick]').tap()}else if(how==='pad'){await pad(page,0);await pad(page,0)}else{await page.keyboard.press('Enter');await page.keyboard.press('Enter')}
+    assert.match(await text(page,'.bg-say'),/^You buy/);assert.equal(await run(page,()=>document.querySelectorAll('#bag .bg-row').length),wares.length-1);
+    part('a smith\'s counter, '+how);assert.deepEqual(errors,[]);await context.close();
   }
   /* ---------- the AI names the finer things ---------- */
   if(does('ai')){

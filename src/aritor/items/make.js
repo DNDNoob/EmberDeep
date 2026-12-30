@@ -31,18 +31,18 @@ const FINE=[0,12,55,170,400];   // what being fine is worth by itself, so that a
 // may this shape be made of this stuff, at this rarity
 export function fits(form,stuff,r){
   const f=FORMS[form],m=STUFF[stuff];
-  return !!f&&!!m&&f.g.includes(m.g)&&r>=m.min&&r>=f.cost+(gives(f,m)?1:0)&&!(m.not||'').split(' ').includes(form)&&(!m.only||m.only.split(' ').includes(f.k));
+  return !!f&&!!m&&f.g.includes(m.g)&&r>=m.min&&r>=f.cost+(gives(f,m)?1:0)&&!(m.not||'').split(' ').includes(form)&&(!m.only||m.only.split(' ').includes(f.k))&&(!m.for||m.for.split(' ').includes(form));
 }
 // (tomatite takes the force out of a blow only where there is enough of it: on the chest and on a shield)
-const gives=(f,m)=>m.gives&&(!m.on||m.on.split(' ').includes(f.s))?m.gives:null;
+const gives=(f,m)=>m.by?m.by[f.s]||null:m.gives&&(!m.on||m.on.split(' ').includes(f.s))?m.gives:null;
 // what is left for the marks to do
 const spare=(f,m,r)=>!f.s?0:(f.st?WORN[r]:POINTS[r])-f.cost-(gives(f,m)?1:0);
 export function marksFor(form,stuff){
-  const f=FORMS[form],m=STUFF[stuff],have=gives(f,m)?.[0];
+  const f=FORMS[form],m=STUFF[stuff],[have,which]=gives(f,m)||[];
   if(!f.s)return [];
   return Object.keys(MARKS).filter(k=>{
     const {fx:[t,v],g}=MARKS[k];
-    if(g&&!g.split(' ').includes(m.g)||t===have)return false;
+    if(g&&!g.split(' ').includes(m.g)||t===have&&(t!=='stat'||v===which))return false;
     return t==='stat'?STATS_AT[f.s].includes(v):FOR[t].includes(f.s)&&(t!=='ar'||(f.ar||0)<ARMOR_AT[f.s]);
   });
 }
@@ -79,15 +79,19 @@ const make=(form,stuff,a,b,r,state,origin,seed)=>'ari1-'+form+stuff+(a||NO_MARK)
 /* ---------- rolling one ---------- */
 export const TRADES=[...new Set(Object.values(FORMS).flatMap(f=>f.t)),'secondhand'].filter((t,i,l)=>l.indexOf(t)===i);
 // trade: only what that keeper deals in ('secondhand' sells anything). kind: only that kind. forms: only these shapes
-export function roll(R,{trade='',kind='',forms=null,rarity=0,state='',origin=''}={}){
+// ari: of one of Ari's own metals for certain, where the shape can be
+export const ARI=[0,0.5,0.7,0.8,0.8];   // how often a weapon or a piece of armor of each rarity is of one
+export function roll(R,{trade='',kind='',forms=null,rarity=0,state='',origin='',ari=false}={}){
   const list=(forms||Object.keys(FORMS)).filter(k=>{const f=FORMS[k];return f&&(!trade||trade==='secondhand'||f.t.includes(trade))&&(!kind||f.k===kind)});
   if(!list.length)return null;
   let r=Math.max(0,Math.min(4,Math.floor(rarity)));
   for(let n=0;n<60;n++){
     if(n===30)r=Math.max(0,r-1);if(n===45)r=0;   // (a shape that cannot be had so fine is had plainer)
-    const form=pick(R,list),f=FORMS[form],stuffs=Object.keys(STUFF).filter(k=>fits(form,k,r));if(!stuffs.length)continue;
+    const form=pick(R,list),f=FORMS[form],can=Object.keys(STUFF).filter(k=>!STUFF[k].kept&&fits(form,k,r)),theirs=can.filter(k=>STUFF[k].ari),rest=can.filter(k=>!STUFF[k].ari);
+    if(!can.length||ari&&!theirs.length&&n<30)continue;
+    const metal=theirs.length>0&&(ari||!rest.length||R()<ARI[r]),stuffs=metal?theirs:rest;
     // the better the thing, the likelier it is to be of something better
-    const stuff=[0,1].map(()=>pick(R,stuffs)).sort((x,y)=>r>1?STUFF[y].min-STUFF[x].min:0)[0],m=STUFF[stuff];
+    const stuff=[0,1].map(()=>pick(R,stuffs)).sort((x,y)=>r>1&&!metal?STUFF[y].min-STUFF[x].min:0)[0],m=STUFF[stuff];
     const from=origin?[origin]:Object.keys(ORIGINS).filter(k=>!ORIGINS[k].own&&(!ORIGINS[k].k||ORIGINS[k].k.includes(m.g)));
     const o=pick(R,from),marks=marksFor(form,stuff),left=spare(f,m,r);
     const s=state||(trade==='secondhand'?'u':'n'),seed=Math.floor(R()*46656).toString(36);
@@ -106,7 +110,10 @@ export const doing=k=>MARKS[k].fx.join(':');
 const mine=(form,stuff)=>marksFor(form,stuff).filter(k=>MARKS[k].tag!=='blessed');
 const OWN_ORIGIN=Object.keys(ORIGINS).find(k=>ORIGINS[k].own);
 // one of these with that rarity, good at `want` where it can be ('' or something it cannot be: whatever comes of it), or null when it cannot be made
+// (a shape that a metal does nothing for, or a plainer thing than it can show its nature in, is still made of it: as it was before it had one)
+const older=k=>Object.keys(STUFF).find(o=>STUFF[o].kept===k);
 export function craftOne(R,{form,stuff,rarity=0,want=''}){
+  if(!fits(form,stuff,rarity)&&older(stuff))stuff=older(stuff);
   if(!fits(form,stuff,rarity)||!FORMS[form].s)return null;
   const mix=l=>l.map(k=>[R(),k]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]),all=mix(mine(form,stuff)),first=all.filter(k=>doing(k)===want),seed=Math.floor(R()*46656).toString(36),alone=R()<0.5;
   for(const list of [first,[null],all])for(const a of list)for(const b of !a?[null]:alone?[null,...all]:[...all,null]){
@@ -141,6 +148,8 @@ function aboutOf(q,R){
   const {f,m,o,marks,state}=q;
   if(o.own)return [pick(R,STATES[state].say),...marks.map(([k])=>pick(R,OWN[doing(k)])),...(marks.length<2?[pick(R,OWN[f.k]||OWN.other)]:[])].join(' ');
   const out=[pick(R,o.say)];
+  // (chosen without R, so that what was told of things made before the metals had a word of their own stays the same)
+  if(m.say)out.push(m.say[hashStr(q.form+q.stuff+q.seed)%m.say.length]);
   if(m.g==='cloth'&&R()<0.6)out.push(cap(pick(R,DYES))+(state==='n'?'.':', once.'));
   for(const [k] of marks)out.push(pick(R,MARKS[k].say));
   if(q.r>=2&&!f.s)out.push(pick(R,TALES.say));
