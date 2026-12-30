@@ -130,7 +130,7 @@ export function districtLabels(P){
 }
 
 const SHOPWORDS={Baker:"a baker's",Butcher:"a butcher's",Fishmonger:"a fishmonger's",Cloth:'a cloth shop',Potter:"a potter's",Bookbinder:"a bookbinder's",Smith:'a smithy',Lanterns:'a lantern shop',
-  Apothecary:"an apothecary's",Vintner:"a vintner's",Jeweler:"a jeweler's",Armorer:"an armorer's",Ropemaker:"a ropemaker's",Secondhand:'a secondhand shop',Flowers:'a flower shop'};
+  Apothecary:"an apothecary's",Vintner:"a vintner's",Jeweler:"a jeweler's",Armorer:"an armorer's",Ropemaker:"a ropemaker's",Secondhand:'a secondhand shop',Flowers:'a flower shop',Barber:"a barber's"};
 const COMPASS=['north','northeast','east','southeast','south','southwest','west','northwest'];
 export const bearing=(dx,dz)=>COMPASS[(Math.round(Math.atan2(dx,-dz)/(Math.PI/4))+8)%8];
 function lineDistance(x,z,pts){

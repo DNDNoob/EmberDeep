@@ -8,10 +8,11 @@
 // Everything is worked out in the files' own rest pose (A-pose, meters). Armor is either the cloth's own surface pushed out (so it can never
 // show through, however the body moves) or a modeled piece skinned to the bones. A piece is a mesh of its own on the full person (named, so a
 // recipe can hide it) and part of the one mesh on a light copy, where _part's high bits say when it is worn: 3 hood, 4 cloak, 5 cap, 6 under-robe,
-// 7 sword, 8 jewels.
+// 7 sword, 8 jewels, and 9: not with an under-robe (the trousers and tunic's skirt it covers).
 import * as THREE from 'three';
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
 import {lerp,smoothstep as ss,TAU} from '../lib/math.js';
+import {run} from '../lib/slices.js';
 
 export const DERIVED={boy:{base:'carter',child:'boy'},girl:{base:'weaver',child:'girl'},guard:{base:'carter',outfit:'guard'},royal:{base:'carter',outfit:'royal'},
   robe:{base:'merchant',outfit:'robe'},gown:{base:'weaver',outfit:'gown'},weaver:{base:'weaver'},matron:{base:'matron'},
@@ -42,7 +43,7 @@ const STEEL=lin(0x9aa0a8),MAIL=lin(0x7c828a),GOLD=lin(0xd9a83e),WHITE=lin(0xe4e0
 const FEMALE={weaver:1,matron:1};
 
 // ---- reading a loaded scene ----
-function read(scene){
+export function read(scene){
   scene.updateMatrixWorld(true);
   const meshes=[];scene.traverse(m=>{if(m.isSkinnedMesh)meshes.push(m)});
   const bones=meshes[0].skeleton.bones,names=bones.map(b=>b.name),B={},at={};
@@ -50,7 +51,7 @@ function read(scene){
   return {meshes,bones,names,B,at};
 }
 // a mesh in the rest pose, in meters: positions, normals, joints by bone index, weights
-function rest(m){
+export function rest(m){
   const g=m.geometry,n=g.attributes.position.count,P=new Float32Array(n*3),N=new Float32Array(n*3),J=new Uint16Array(n*4),W=new Float32Array(n*4);
   const D=new THREE.Matrix4().copy(m.skeleton.bones[0].matrixWorld).multiply(m.skeleton.boneInverses[0]).multiply(m.bindMatrix),N3=new THREE.Matrix3().getNormalMatrix(D);
   const si=g.attributes.skinIndex,sw=g.attributes.skinWeight;
@@ -107,7 +108,7 @@ function bellyShape(rig){
 
 // ---- pieces ----
 // a piece being built: points with a color and the bones that carry them
-function piece(rig){
+export function piece(rig){
   const q={P:[],C:[],J:[],W:[],I:[],n:0,uv:null};   // uv: one point of the picture for all of it
   const bone=n=>Math.max(0,rig.names.indexOf(n));
   q.point=(p,c,w)=>{q.P.push(p.x??p[0],p.y??p[1],p.z??p[2]);q.C.push(c[0],c[1],c[2]);const L=(typeof w==='string'?[[w,1]]:w).filter(a=>a[1]>0).slice(0,4),sum=L.reduce((a,b)=>a+b[1],0);
@@ -127,17 +128,43 @@ function piece(rig){
   return q;
 }
 // the outline of the head at a height, from the head and the hair on it
-function headRing(Rs,y,band=0.012){
+export function headRing(Rs,y,band=0.012){
   let x=0,z0=9,z1=-9;for(const R of Rs)for(let i=0;i<R.n;i++){if(Math.abs(R.P[i*3+1]-y)>band)continue;const px=Math.abs(R.P[i*3]),pz=R.P[i*3+2];if(px>0.13)continue;x=Math.max(x,px);z0=Math.min(z0,pz);z1=Math.max(z1,pz)}
   return z1<z0?{rx:0.03,rz:0.03,cz:-0.01}:{rx:x,rz:(z1-z0)/2,cz:(z0+z1)/2};
 }
-// a long skirt round the legs: it sits and strides with them
-function underRobe(q,rig,top,bottom,col,r0=[0.158,0.135],r1=[0.305,0.25]){
-  const hip=rig.at.thigh_l.y,knee=rig.at.calf_l.y,rows=[];
-  for(let j=0;j<=12;j++){const k=j/12,y=lerp(top,bottom,k),rx=lerp(r0[0],r1[0],k),rz=lerp(r0[1],r1[1],k);
-    rows.push(Array.from({length:28},(_,i)=>{const a=i/28*TAU,fold=1+0.05*k*Math.sin(a*11),x=Math.sin(a)*rx*fold,z=Math.cos(a)*rz*fold-0.012;
+// The skirt of a coat as something cloth can be worn under: how near the middle its inside comes at a way round and a height, and the bones
+// that carry it there. Cloth put just inside, on the same bones, can never come through it, however the legs go.
+const AXIS=-0.012,WAYS=48,BAND=0.025;
+function liningOf(R,below){
+  const cells=new Map();let hem=9;
+  for(let t=0;t<R.index.length;t+=3){
+    const T=[R.index[t],R.index[t+1],R.index[t+2]];if(T.every(i=>R.P[i*3+1]>below))continue;
+    const edge=(a,b)=>Math.hypot(R.P[a*3]-R.P[b*3],R.P[a*3+1]-R.P[b*3+1],R.P[a*3+2]-R.P[b*3+2]),n=Math.max(1,Math.ceil(Math.max(edge(T[0],T[1]),edge(T[1],T[2]),edge(T[2],T[0]))/0.012));
+    for(let i=0;i<=n;i++)for(let j=0;j<=n-i;j++){
+      const k=[1-(i+j)/n,i/n,j/n],at=c=>k[0]*R.P[T[0]*3+c]+k[1]*R.P[T[1]*3+c]+k[2]*R.P[T[2]*3+c],x=at(0),y=at(1),z=at(2)-AXIS;if(y>below)continue;
+      const near=T[k[0]>=k[1]&&k[0]>=k[2]?0:k[1]>=k[2]?1:2],key=Math.round(y/BAND)*WAYS+(Math.round(Math.atan2(x,z)/TAU*WAYS)+WAYS)%WAYS,r=Math.hypot(x,z),c=cells.get(key);
+      hem=Math.min(hem,y);if(!c||r<c.r)cells.set(key,{r,i:near});
+    }
+  }
+  // at(way, height) -> {r, i}; over the coat's front opening, what is nearest round from it
+  const at=(a,y)=>{const j=Math.round(Math.max(y,hem)/BAND),w=Math.round(a/TAU*WAYS);
+    for(let far=1;far<=WAYS/2;far++){let best=null;for(let dj=-1;dj<=1;dj++)for(let d=-far;d<=far;d++){const c=cells.get((j+dj)*WAYS+((w+d)%WAYS+WAYS)%WAYS);if(c&&(!best||c.r<best.r))best=c}if(best)return best}
+    return null};
+  return {hem,at};
+}
+// a long skirt round the legs: it sits and strides with them. coat: {R, line} a coat it is worn under, which it then stays inside
+function underRobe(q,rig,top,bottom,col,r0=[0.158,0.135],r1=[0.305,0.25],coat=null){
+  const hip=rig.at.thigh_l.y,knee=rig.at.calf_l.y,rows=[],J=coat?24:12,N=coat?36:28;
+  for(let j=0;j<=J;j++){const k=j/J,y=lerp(top,bottom,k),rx=lerp(r0[0],r1[0],k),rz=lerp(r0[1],r1[1],k);
+    rows.push(Array.from({length:N},(_,i)=>{const a=i/N*TAU,fold=1+0.05*k*Math.sin(a*11),x=Math.sin(a)*rx*fold,z=Math.cos(a)*rz*fold;
       const down=ss(hip+0.08,hip-0.14,y),low=ss(knee+0.06,knee-0.08,y)*0.72,left=ss(-0.13,0.13,x);   // (below the knee it hangs between thigh and shin; a robe never bends its knees to sit)
-      return q.point([x,y,z],col,[['pelvis',1-down],['thigh_l',down*(1-low)*left],['thigh_r',down*(1-low)*(1-left)],['calf_l',down*low*left],['calf_r',down*low*(1-left)]])}))}
+      const own=[['pelvis',1-down],['thigh_l',down*(1-low)*left],['thigh_r',down*(1-low)*(1-left)],['calf_l',down*low*left],['calf_r',down*low*(1-left)]];
+      const c=coat?.line.at(a,y);if(!c)return q.point([x,y,z+AXIS],col,own);
+      // inside the coat, on the coat's bones; below its hem it flares out again and goes over to its own
+      const {R}=coat,theirs=[0,1,2,3].map(n=>[rig.names[R.J[c.i*4+n]],R.W[c.i*4+n]]),under=ss(coat.line.hem+0.02,coat.line.hem-0.05,y),nom=Math.hypot(x,z),inside=Math.min(nom,c.r-0.028),
+        r=lerp(inside,Math.max(inside,nom*1.04),ss(coat.line.hem,coat.line.hem-0.04,y));   // (out again at once, round the boot tops)
+      const mix=new Map();for(const [L,f] of [[theirs,1-under],[own,under]])for(const [n,w] of L)if(w*f>0)mix.set(n,(mix.get(n)||0)+w*f);
+      return q.point([Math.sin(a)*r,y,Math.cos(a)*r+AXIS],col,[...mix].sort((a,b)=>b[1]-a[1]))}))}
   q.sheet(rows);
 }
 // a cloak from the shoulders down the back
@@ -192,7 +219,7 @@ function dressUp(body,rig,R,light){
   }
   if(D.bald){
     // the files' heads are open under the hair, so the crown is closed with skin first; what is left of his hair is short, round the sides and back
-    const S=skullOf(R.Head,R.HairCap,rig,light?21:0,light?6:12),skin=add('Scalp',light?'handskin':'skin'),hair=add('Fringe','hair'),rows=[];
+    const S=run(skullOf(R.Head,R.HairCap,rig,light?21:0,light?6:12)),skin=add('Scalp',light?'handskin':'skin'),hair=add('Fringe','hair'),rows=[];
     skin.uv=S.uv;for(const r of S.rows)rows.push(r.map(p=>skin.point(p,R.handColor,'head')));skin.sheet(rows.map(r=>[...r].reverse()));
     const edge=p=>eye+0.040+0.007*Math.sin(p[0]*170+p[2]*90)+0.012*ss(0.03,-0.05,p[2]),front=c=>0.088-0.25*Math.max(0,c[1]-eye);
     const grows=p=>p[1]<edge(p)&&p[1]>eye-0.075&&p[2]<front(p);
@@ -266,7 +293,7 @@ function dressUp(body,rig,R,light){
   }
   const lady=D.outfit==='gown',waist=(lady?R.waist:hip+0.11);
   if(!lady){
-    underRobe(add('UnderRobe','gown'),rig,hip+0.1,0.13,DYED);
+    underRobe(add('UnderRobe','gown'),rig,hip+0.1,0.13,DYED,undefined,undefined,R.Flaps&&{R:R.Flaps,line:liningOf(R.Flaps,hip+0.14)});
     // a hood, round the face and down onto the shoulders
     const q=add('Hood','gown'),o=ring(eye,0.024),rows=[];
     // [height, how wide, how far back, half the angle left open at the front]
@@ -293,23 +320,66 @@ function sword(q,rig,waist){
 }
 
 // ---- heads without their hair ----
+// A full person whose hair is off (shaved, or under a hood) has the files' head open at the crown: this is the skin that closes it.
+// -> {geometry, material, head, bare, clean}: geometry and material make the crown, to add beside the head's mesh (in its bound space); bare
+// is the head's own geometry with aShave, how much of the picture there gives way to the clean skin at `clean` (shared-person.js). Kept a body.
+const scalps=new Map();
+export function scalpOf(model,body){return run(scalpSteps(model,body))}
+export function* scalpSteps(model,body){
+  yield;
+  const rig=read(model),head=rig.meshes.find(m=>plainName(m.name)==='Head'),cap=rig.meshes.find(m=>plainName(m.name)==='HairCap');
+  if(!head||!cap||rig.meshes.some(m=>plainName(m.name)==='Scalp'))return null;
+  let s=scalps.get(body);
+  if(!s){
+    yield;const H=rest(head);yield;const C=rest(cap);yield;const S=yield* skullOf(H,C,rig,0,10),q=piece(rig),eye=rig.at.eye_l.y,R=S.rows,n=R[0].length;
+    // the hair's cap is lumpy: the crown is smoothed, and its first ring lapped a little down over the head, so no chink shows along the opening's
+    // ragged edge
+    for(let k=0;k<6;k++)for(let j=1;j+1<R.length;j++)R[j]=R[j].map((p,i)=>p.map((c,a)=>c*0.4+0.15*(R[j][(i+1)%n][a]+R[j][(i+n-1)%n][a]+R[j-1][i][a]+R[j+1][i][a])));
+    yield;
+    for(let k=0;k<8;k++)R[0]=R[0].map((p,i)=>p.map((c,a)=>c*0.5+0.25*(R[0][(i+1)%n][a]+R[0][(i+n-1)%n][a])));
+    const lap=R[0].map((p,i)=>{const o=S.out(p),up=R[1][i];return [0,1,2].map(k=>p[k]-(up[k]-p[k])*1.3+o[k]*0.001)});
+    yield;
+    q.sheet([lap,...R].map(r=>r.map(p=>q.point(p,[1,1,1],'head'))).reverse());
+    const back=new THREE.Matrix4().copy(H.D).invert(),P=new Float32Array(q.P),uv=head.geometry.attributes.uv,flat=new Float32Array(q.n*2);
+    for(let i=0;i<q.n;i++){v.fromArray(P,i*3).applyMatrix4(back).toArray(P,i*3);flat[i*2]=uv.getX(S.uv);flat[i*2+1]=uv.getY(S.uv)}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('uv',new THREE.BufferAttribute(flat,2));
+    g.setAttribute('skinIndex',new THREE.BufferAttribute(new Uint16Array(q.J),4));g.setAttribute('skinWeight',new THREE.BufferAttribute(new Float32Array(q.W),4));g.setIndex(q.I);g.computeVertexNormals();
+    yield;
+    // and where the head's own picture is painted with the roots (along the brow, the temples, behind the ears, the nape) it takes clean skin
+    const bare=new THREE.BufferGeometry(),w=new Float32Array(H.n);for(const k in head.geometry.attributes)bare.setAttribute(k,head.geometry.attributes[k]);
+    for(let i=0;i<H.n;i++){if(!(i%3000))yield;const x=Math.abs(H.P[i*3]),y=H.P[i*3+1]-eye,z=H.P[i*3+2],line=Math.max(0.014,0.064-0.05*(x/0.07)**2);
+      const top=ss(line-0.008,line+0.006,y),side=ss(0.092,0.072,z)*ss(0.048,0.062,x)*ss(-0.055,-0.035,y),nape=ss(0.04,0.015,z)*ss(-0.1,-0.082,y),ear=ss(0.079,0.088,x)*ss(0.045,0.025,y);
+      w[i]=Math.max(top,side,nape)*(1-ear)}
+    bare.setAttribute('aShave',new THREE.BufferAttribute(w,1));bare.setIndex(head.geometry.index);bare.morphAttributes=head.geometry.morphAttributes;bare.morphTargetsRelative=head.geometry.morphTargetsRelative;
+    const material=head.material.clone();material.normalMap=null;   // (one point of the picture for all of it has no lie of the skin to follow)
+    material.name='skin';
+    scalps.set(body,s={geometry:g,bare,material,clean:[uv.getX(S.uv),uv.getY(S.uv)]});
+  }
+  return {...s,head};
+}
+export function releaseScalp(body){const s=scalps.get(body);if(s){s.geometry.dispose();s.bare.dispose()}}
 // The top of a skull over the opening the files leave under the hair: rings from the opening's own edge up to the crown, following the inside of
 // the hair's cap. n: points round (0: every one the edge has). {rows, out(p) -> away from the middle, uv: a clean spot of the brow's picture}
-function skullOf(H,cap,rig,n,m){
+function* skullOf(H,cap,rig,n,m){
   const id=new Map(),name=i=>[0,1,2].map(k=>Math.round(H.P[i*3+k]*5e3)).join(),one=new Int32Array(H.n);for(let i=0;i<H.n;i++){const k=name(i);if(!id.has(k))id.set(k,i);one[i]=id.get(k)}
   const E=new Map(),eye=rig.at.eye_l;for(let t=0;t<H.index.length;t+=3)for(let e=0;e<3;e++){const a=one[H.index[t+e]],b=one[H.index[t+(e+1)%3]];if(a===b)continue;const k=a<b?a*1e6+b:b*1e6+a;E.set(k,(E.get(k)||0)+1)}
+  yield;
   // the longest open edge above the neck
   const next=new Map();for(const [k,c] of E)if(c===1){const a=Math.floor(k/1e6),b=k%1e6;if(H.P[a*3+1]<eye.y-0.09||H.P[b*3+1]<eye.y-0.09)continue;(next.get(a)||next.set(a,[]).get(a)).push(b);(next.get(b)||next.set(b,[]).get(b)).push(a)}
   let best=[];const seen=new Set();for(const s of next.keys()){if(seen.has(s))continue;const L=[s];seen.add(s);for(let i=0;i<L.length;i++)for(const b of next.get(L[i]))if(!seen.has(b)){seen.add(b);L.push(b)}if(L.length>best.length)best=L}
+  yield;
   const C=new V(0,eye.y+0.016,0.045),pole=new V(0,0.78,-0.62).normalize(),side=new V(1,0,0),fwd=new V().crossVectors(side,pole);
   let ring=best.map(i=>new V().fromArray(H.P,i*3)).map(p=>{const d=p.clone().sub(C);return {p,a:Math.atan2(d.dot(side),d.dot(fwd))}}).sort((a,b)=>a.a-b.a);
   if(n){const R2=[];for(let k=0;k<n;k++){const a=(k+0.5)/n*TAU-Math.PI;let q=ring[0];for(const o of ring)if(Math.abs(o.a-a)<Math.abs(q.a-a))q=o;if(R2.at(-1)!==q)R2.push(q)}ring=R2}
+  yield;
   // how far out the hair's cap is in a direction, over a small patch of it
   const caps=[];for(let i=0;i<cap.index.length;i+=n?1:7){const p=new V().fromArray(cap.P,cap.index[i]*3).sub(C),r=p.length();caps.push([p.divideScalar(r),r])}
   const reach=d=>{let s=0,w=0;for(const [q,r] of caps){const c=q.dot(d);if(c<0.93)continue;const k=(c-0.93)**2;s+=r*k;w+=k}return w?s/w:0.09};
-  const lift=ring.reduce((s,o)=>{const d=o.p.clone().sub(C),r=d.length();return s+reach(d.divideScalar(r))-r},0)/ring.length;
-  const rows=[];for(let j=0;j<=m;j++){const t=j/m;rows.push(ring.map(o=>{const d=o.p.clone().sub(C),r=d.length();d.divideScalar(r);if(!j)return o.p.toArray();const w=d.angleTo(pole),e=d.clone().multiplyScalar(Math.sin((1-t)*w)/Math.sin(w)).addScaledVector(pole,Math.sin(t*w)/Math.sin(w)).normalize();
-    return e.multiplyScalar(lerp(r,reach(e)-Math.max(0.002,Math.min(0.006,lift)),ss(0,0.3,t))).add(C).toArray()}))}
+  yield;
+  let lift=0;for(const [i,o] of ring.entries()){if(!(i%8))yield;const d=o.p.clone().sub(C),r=d.length();lift+=(reach(d.divideScalar(r))-r)/ring.length}
+  const rows=[];for(let j=0;j<=m;j++){const t=j/m,row=[];for(const [i,o] of ring.entries()){if(!(i%8))yield;const d=o.p.clone().sub(C),r=d.length();d.divideScalar(r);if(!j){row.push(o.p.toArray());continue}const w=d.angleTo(pole),e=d.clone().multiplyScalar(Math.sin((1-t)*w)/Math.sin(w)).addScaledVector(pole,Math.sin(t*w)/Math.sin(w)).normalize();
+    row.push(e.multiplyScalar(lerp(r,reach(e)-Math.max(0.002,Math.min(0.006,lift)),ss(0,0.3,t))).add(C).toArray())}rows.push(row)}
+  yield;
   let uv=0,near=9;for(let i=0;i<H.n;i++){const d=Math.hypot(H.P[i*3]-0.012,H.P[i*3+1]-eye.y-0.042,(H.P[i*3+2]-0.16)*0.3);if(d<near){near=d;uv=i}}
   const o=new V();return {rows,uv,out:p=>o.fromArray(p).sub(C).normalize().toArray()};
 }
@@ -384,7 +454,7 @@ export function deriveBody(body,source,light=false){
     const mid=rig.meshes.find(m=>!/^far/i.test(m.name)),r=data.get(mid),part=mid.geometry.attributes._part||mid.geometry.attributes._PART;
     const sub=slot=>{const index=[];for(let t=0;t<r.index.length;t+=3){const i=r.index[t],p=part.getX(i);if((p&15)===slot&&(p>>4)!==2&&(p>>4)!==1)index.push(r.index[t],r.index[t+1],r.index[t+2])}return {...r,index}};
     const above=(q,y)=>({...q,index:q.index.filter((_,i)=>r.P[q.index[i-i%3]*3+1]>y)});
-    R.Tunic=R.Gown=sub(1);R.Head=above(sub(0),rig.at.neck_01.y);R.HairCap=sub(6);
+    R.Tunic=R.Gown=sub(1);R.Flaps=sub(3);R.Head=above(sub(0),rig.at.neck_01.y);R.HairCap=sub(6);
     R.handColor=HAND;
   }else{
     const hands=rig.meshes.find(m=>plainName(m.name)==='Hands'),col=hands.geometry.attributes.color,c=[0,0,0];
@@ -465,11 +535,17 @@ export function deriveBody(body,source,light=false){
     const far=/^far/i.test(m.name),r=data.get(m),g=m.geometry,part=g.attributes._part||g.attributes._PART,parent=m.parent;
     const P=[...r.P],N=[...r.N],J=[...r.J],W=[...r.W],U=[],col=[],K=[],index=[],uv=g.attributes.uv,c=g.attributes.color;
     for(let i=0;i<r.n;i++){U.push(uv?uv.getX(i):-1,uv?uv.getY(i):-1);if(far)col.push(c.getX(i),c.getY(i),c.getZ(i));else col.push(1,1,1);K.push(part.getX(i))}
+    const under=D.outfit==='robe',twin=new Map(),from=[];   // (a point both drawn and not is in twice)
+    const hide=i=>{let n=twin.get(i);if(n===undefined){twin.set(i,n=K.length);from.push(i);P.push(r.P[i*3],r.P[i*3+1],r.P[i*3+2]);N.push(r.N[i*3],r.N[i*3+1],r.N[i*3+2]);
+      for(let k=0;k<4;k++){J.push(r.J[i*4+k]);W.push(r.W[i*4+k])}U.push(U[i*2],U[i*2+1]);col.push(col[i*3],col[i*3+1],col[i*3+2]);K.push(part.getX(i)|9<<4)}return n};
     for(let t=0;t<r.index.length;t+=3){
       const i=r.index[t],slot=part.getX(i)&15,worn=part.getX(i)>>4;
       // a base's own extra layer (jerkin, apron) is not part of an outfit, nor a beard of a child
       if(hidden&&worn===1&&body!=='girl'&&!D.panel)continue;if(D.bald&&slot===6&&worn!==2)continue;if(C&&worn===2)continue;
-      const keep=keeps(body,rig,'',slot);if([0,1,2].every(k=>keep(r.P[r.index[t+k]*3+1])))index.push(r.index[t],r.index[t+1],r.index[t+2]);
+      const keep=keeps(body,rig,'',slot);if(![0,1,2].every(k=>keep(r.P[r.index[t+k]*3+1])))continue;
+      // under a long robe's under-robe the trousers and the tunic's skirt are not drawn (worn 9), or they would come through it in a stride
+      const T=[r.index[t],r.index[t+1],r.index[t+2]];
+      if(under&&!worn&&(slot===4||slot===1)&&T.every(i=>r.P[i*3+1]<hipY+0.17))index.push(...T.map(hide));else index.push(...T);
     }
     if(D.bald&&!far){const u=new THREE.BufferAttribute(Float32Array.from(U),2),w=clearBrow(rig,r.P,u,pieces.Scalp[0].uv).array;for(let i=0;i<U.length;i++)U[i]=w[i]}
     const J2=Uint16Array.from(J),W2=Float32Array.from(W);
