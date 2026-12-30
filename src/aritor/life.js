@@ -685,6 +685,6 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   }
   const addTo=(scene,shadowScene)=>{scene.add(group);shadowScene?.add(shadowGroup)};
   function dispose(){group.traverse(o=>{if(o.isInstancedMesh)o.dispose()});herd.dispose();urchins.dispose();P.herd=P.fauna=null;actors.clear();borrowed.clear();attended.clear();crowd.dispose();group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
-  const api={standing,group,shadowGroup,casters:crowd.casters,addTo,warm,update,seen,roofed,actor,near:nearby,lookOf,seedOf,retire,borrow,attend,glad,personOf:null,dispose,stats,crowd,guests,lists:{walkers,fixed,beasts:herd.beasts,padys,tides,guards:squadMen,hits},streets,herd,urchins,pady,fauna,onTheft:null,zone:null};   // zone: {x,z,r} kept clear (events)
+  const api={standing,group,shadowGroup,casters:crowd.casters,addTo,warm,update,seen,roofed,actor,near:nearby,lookOf,seedOf,retire,borrow,attend,show,glad,personOf:null,dispose,stats,crowd,guests,lists:{walkers,fixed,beasts:herd.beasts,padys,tides,guards:squadMen,hits},streets,herd,urchins,pady,fauna,onTheft:null,zone:null};   // zone: {x,z,r} kept clear (events)
   return api;
 }

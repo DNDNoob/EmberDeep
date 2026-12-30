@@ -73,7 +73,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   const tellOf=(id,text,s,shown=text,sub)=>{if(!list.take(id,shown,'',sub))tell(text,s)};
   // how it sounds: another tongue comes garbled, or with a word on which one it was
   const heardIn=(id,line)=>speech?.(id,line)||{line,note:''};
-  const quote=(id,line,s,note='')=>{if(line){const r=heardIn(id,line);if(r.note)note=' ('+r.note+')'+note;const words='"'+r.line.replace(/^"|"$/g,'')+'"',text=people[id].name+': '+words;tellOf(id,text+note,s??seconds(text+note),words+note)}};
+  const quote=(id,line,s,note='',you='')=>{if(line){const r=heardIn(id,line);if(r.note)note=' ('+r.note+')'+note;const words='"'+r.line.replace(/^"|"$/g,'')+'"',text=(you&&'You: "'+you+'" ')+people[id].name+': '+words;tellOf(id,text+note,s??seconds(text+note),words+note)}};
   life.personOf=id=>book.at[id];
   const passers=createPassers({P,book});
   // everybody within reach, those the player has turned to before named too; and whether two of them are under one roof, on one floor
@@ -266,11 +266,11 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   const ask=()=>asking??=createAsking({P,person,context,feel:id=>chat.memory(id).feel,rng});
   const guide=createGuide({life,streets:{mark:(...a)=>ask().streets.mark(...a)},tighten:w=>ask().ways.tighten(w),pay,snd,rng,say:(text,s)=>tell(text,s),
     cheat:()=>deed({kind:'lie',to:guide.person,text:'{name} cheated a street child out of what was owed',witnesses:life.near(here.x,here.z,12).map(q=>q.id)})});
-  const answer=(id,line,s)=>{chat.noted(id,line);quote(id,line,s);persist()};
-  // o: whoever is asked ({id,x,z,kind}); lead: to be taken there
-  function askWay(id,o,want,lead=false){
+  const answer=(id,line,s,you='')=>{chat.noted(id,line);quote(id,line,s,'',you);persist()};
+  // o: whoever is asked ({id,x,z,kind}); lead: to be taken there; you: the player's own words, where they were spoken
+  function askWay(id,o,want,lead=false,you=''){
     const A=ask(),why=A.wont(id);bargain=null;
-    if(why){answer(id,A.no(id,why));return}
+    if(why){answer(id,A.no(id,why),undefined,you);return}
     list.thinking(id);
     A.start(id,want,{who:{x:o.x,z:o.z},me:{x:here.x,y:at.y,z:here.z},done(r){
       const f=r.found,child=o.kind==='urchin',cap=s=>s[0].toUpperCase()+s.slice(1);
@@ -285,7 +285,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
       // somebody grown who was asked to come along, or who sends one a long way
       const more=lead&&!child?' I cannot walk you there. Give a street child a coin or two, they know every corner.':!child&&f?.way&&f.len>350&&f.len<1200&&rng()<0.35?' Or give a street child a coin or two to take you.':'';
       const text=r.text+more,s=Math.min(16,4+text.length*0.055);
-      answer(id,text,s);if(list.id===id)told={id,text:people[id].name+': "'+text+'"',s:Math.max(9,s),t};
+      answer(id,text,s,you);if(list.id===id)told={id,text:people[id].name+': "'+text+'"',s:Math.max(9,s),t};
       if(r.at&&life.show?.(o.id,r.at.x,r.at.z,3.5))showing=t+3.5;
     }});
   }
@@ -392,7 +392,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   /* ---------- open talk: out loud, and the small talk after the button's steps ---------- */
   const chat=createChat({book,P,life,near:around,who:o=>o.person||passers.id(o),together,web,exchange,onVoice,saved:saved?.talk,rng,now,say:tell,quote,name:()=>self?.name||name(),what:()=>selfWhat(self),shut,seconds,knownOf,meet,persist,
     refusal:p=>lines.refusal(p,context(p.id)),band:id=>lines.bandOf(context(id)),deed:d=>deed(d),chasing:()=>watch.W.chasers.map(c=>c.id),news:story,panel:()=>list,heard:heardIn,
-    way:(id,text,q)=>{const want=asksWay(text)&&ask().find(text);if(!want)return false;const o=life.near(q.x,q.z,3).find(k=>k.id===q.life)||{id:q.life,x:q.x,z:q.z};later=()=>askWay(id,o,want,asksGuide(text));return true}});
+    way:(id,text,q)=>{const want=asksWay(text)&&ask().find(text);if(!want)return false;const o=life.near(q.x,q.z,3).find(k=>k.id===q.life)||{id:q.life,x:q.x,z:q.z};later=()=>askWay(id,o,want,asksGuide(text),text);return true}});
   let later=null;   // (asked in the middle of the talk's own step: answered at its next)
 
   /* ---------- what a press would do ---------- */
