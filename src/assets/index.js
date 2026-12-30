@@ -54,6 +54,7 @@ import * as SW from './show.js';
 import * as CR from './carnival-rides.js';
 import * as PZ from './prizes.js';
 import {lifeModel, citizenModel} from './aritor-life.js';
+import {vineHive} from './aritor-fauna.js';
 import {LANDMARKS as ARITOR_LANDMARKS,skideramTree} from './aritor-landmarks.js';
 import * as AR from './aritor-props.js';
 import * as AB from './aritor-boats.js';
@@ -302,6 +303,12 @@ export const ASSETS = {
   'aritor-bruskav':    creature(() => lifeModel('bruskav'), 'docile shaggy draft beast, 1.9 m at the hump, with yoke; state walk/trot/canter/harnessed/idle/graze (aritor-beasts.js; moving ones take t as the share of a stride)'),
   'aritor-barber':     {group: 'prop', build: ({piece='chair'} = {}) => adaptPose(barberModel({piece}), () => {}), note: "what an Aritor barber works with (aritor-barber.js): piece chair, mirror (wall glass with shelf, lamps and the slate beside it), pole (the striped staff), washstand or towels"},
   'aritor-horse':      creature(({coat} = {}) => lifeModel('horse', {coat}), 'saddle horse of Kosh, 1.55 m at the withers, with bridle and saddle; coat 0..5; state walk/trot/canter/idle/graze/tied/toss'),
+  // the animals of Setil (aritor-fauna.js, aritor-fauna-wild.js; docs/aritor.md "The animals"). coat: a row of PELTS in aritor-beasts.js
+  ...Object.fromEntries([['skotter','racing beast of the Attarians, 2.1 m at the back, thin plated legs; walk/trot/canter/idle/graze/lie'],['goat','horned goat, 0.75 m; walk/trot/canter/idle/graze/lie'],['dog','yard dog, 0.6 m; walk/trot/canter/idle/graze (sniffs)/sit/lie'],['cat','street cat; walk/trot/canter/idle/sit/lie'],
+    ['pig','farm pig, 0.7 m; walk/trot/canter/idle/graze/lie'],['donkey','donkey, 1.05 m, with a cross on its back; walk/trot/canter/idle/graze/lie'],['deer','deer, 0.95 m at the back (antlers: a stag); walk/trot/canter/idle/graze/lie'],['rabbit','rabbit; walk (hops)/canter/idle/graze/sit/lie'],
+    ['dragon','small wild dragon the size of an eagle, wings 1.9 m across; fly/glide/perch/preen/call/sleep'],['flomgogem','bald pink climber with a long tongue, on a trunk; cling/climb/call/sleep'],['treeosk','round-eared furry climber, on a trunk; cling/climb/call/sleep'],['vinebug','leaf-winged vine bug, 0.15 m; fly/bask']]
+    .map(([k,note])=>['aritor-'+k,creature(({coat,antlers}={})=>lifeModel(k,{coat,antlers}),note)])),
+  'aritor-vinehive':   {group:'prop',build:({seed=1}={})=>aritorMesh(vineHive({seed})),note:'a hive of vine bugs: a knot of green vines on a trunk'},
   'aritor-citizen':    {group: 'character', build: ({role, seed = 3, lod = 0} = {}) => citizenModel({role, seed, lod}), note: 'Aritor townsfolk, guards and children by role (CITIZEN_ROLES) and seed; pose(t,{speed,state:walk/idle/carry/sit/talk/hammer/sweep/draw/drink/perform/guard/...})'},
   'metal-dragon': {group:'prop',build:()=>metalDragon(),note:'a flying machine of steel plates and gold, 14 m long and as wide, with railings, a steering column and yellow stones; pose(t,{speed}): 0 stands with folded wings, 1 flies; faces -z (dragonParts, dragonPose for a room of its own)'},
   'aritor-event': {group: 'prop', build: ({kind = 'ball'} = {}) => adaptPose(aritorMesh(EVENT_MODELS[kind]()), () => {}), note: 'the small things of Aritor\'s street events (kind: ball, loaf, gobum, purse, bread, wheel, lamp, pole, firebowl, hearth, padorakCake, table, coin)'},
@@ -317,7 +324,7 @@ export const ASSETS = {
   'aritor-price-slate': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AT.priceSlate({seed})), () => {}), note: 'blank chalk price slate in a timber frame on a little easel, face 0.95 x 0.75 m (aritor/trade/slates.js writes on it)'},
   'aritor-price-board': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AT.priceBoard({seed})), () => {}), note: 'weathered market price board on two posts under a little tiled roof, face 2.2 x 1.5 m'},
   'aritor-ship-board': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AT.priceBoard({seed,size:AT.SHIP_BOARD})), () => {}), note: 'the larger market board for the news of the day, face 2.6 x 1.8 m'},
-  'aritor-curio': {group: 'prop', build: ({kind='gadoscope', seed=1} = {}) => adaptPose(aritorMesh(AR.curio({kind, seed})), () => {}), note: 'Aritor curiosity: gadoscope, flipstall, moondial, gametable, wishbasin, memorial, puppets, washnest (sleeping padayipm), halfstatue, loft (pigeons)'},
+  'aritor-curio': {group: 'prop', build: ({kind='gadoscope', seed=1} = {}) => adaptPose(aritorMesh(AR.curio({kind, seed})), () => {}), note: 'Aritor curiosity: gadoscope, flipstall, moondial, gametable, wishbasin, memorial, puppets, washnest (sleeping padayipm), halfstatue, loft (small dragons)'},
   // Aritor's big buildings seen from outside (aritor-palace.js, aritor-landmarks.js): lod 0 close, 1 mid, 2 skyline; front faces -z
   'aritor-palace': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.palace.build({seed, lod})), note: 'The Grand Palace, 400 x 300 m: central dome held by three tegastones, wings, pillared steps, gardens, dragon eyrie'},
   'aritor-barbitseum': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.barbitseum.build({seed, lod})), note: 'Aritor round arena 180 m across: three tiers of arches, five bannered gates, stands, canopy and the Watch Tower'},

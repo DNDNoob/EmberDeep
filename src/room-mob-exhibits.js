@@ -163,6 +163,9 @@ function islandCase(id){
   root.userData.pose=t=>{for(const [m,path] of movers){const [x,y,z,a]=path(t);m.position.set(x,y,z);m.rotation.y=a;m.userData.pose(t,{speed:1})}};
   return root;
 }
+// how each of Setil's animals stands in its case: size, turn, what it does there, how high
+const CASED={skotter:[0.31,2.2,['idle','graze','idle'],0.32],goat:[0.80,2.2,['idle','graze']],dog:[0.98,2.3,['idle','sit','graze'],0.12],cat:[1.6,2.3,['sit','idle'],0.24],pig:[0.72,2.2,['idle','graze'],0.30],donkey:[0.50,2.2,['idle','graze']],deer:[0.50,2.2,['idle','graze']],rabbit:[2.3,2.3,['idle','sit','graze'],0.20],
+  dragon:[0.92,2.3,['perch','preen','perch','call'],0.20],flomgogem:[0.85,2.6,['cling','call'],0.35,0.16],treeosk:[0.95,2.6,['cling','cling','call'],0.35,0.16],vinebug:[3.2,2.4,['bask'],0.66]};
 // Aritor's animals on a stand of their own ground; the big ones are scaled down to fit the case
 function aritorCase(id){
   const kind=id.slice(7),root=new THREE.Group(),animal=lifeModel(kind),ball=new THREE.SphereGeometry(1,14,9),drum=new THREE.CylinderGeometry(1,1,1,20);
@@ -183,6 +186,11 @@ function aritorCase(id){
   }else if(kind==='horse'){
     slab(0x8f8468,0,0.025,0,0.66,0.05,0.66);slab(0x5c7a34,0,0.055,0,0.60,0.02,0.60);slab(0x6b8a3c,-0.3,0.075,-0.32,0.12,0.03,0.09,ball);slab(0x6b8a3c,0.34,0.075,-0.2,0.09,0.03,0.12,ball);
     animal.scale.setScalar(0.42);move=t=>{animal.position.set(0,0.05,0.05);animal.rotation.y=2.2;const q=t%16;animal.userData.pose(q>13?q-13:t,{state:q>13&&q<14.34?'toss':q>5&&q<11?'graze':'idle'})};
+  }else if(CASED[kind]){
+    const [size,yaw,states,y=0.05,z=0]=CASED[kind],tree=kind==='flomgogem'||kind==='treeosk',high=!tree&&kind!=='dragon'&&kind!=='vinebug'&&y>0.1;
+    slab(0x8f8468,0,0.025,0,0.66,0.05,0.66);slab(0x5c7a34,0,(high?y:0.065)-0.01,0,0.60,0.02,0.60);if(high)slab(0x6d675c,0,y/2,0,0.57,y-0.03,0.57);
+    if(tree)slab(0x4c3a28,0,0.56,z,0.09,1.0,0.09);else if(kind==='dragon')slab(0x6d675c,0,0.16,0,0.30,0.14,0.26,ball);else if(kind==='vinebug')slab(0x7a6a52,0,0.35,0,0.012,0.60,0.012);else slab(0x6b8a3c,-0.3,y+0.01,-0.32,0.12,0.03,0.09,ball);
+    animal.scale.setScalar(size);move=t=>{animal.position.set(0,y,0);animal.rotation.y=yaw;animal.userData.pose(t,{state:states[Math.floor(t/9)%states.length]})};
   }else{
     slab(0x9b8a70,0,0.025,0,0.66,0.05,0.66);slab(0xb99a4a,-0.34,0.07,-0.3,0.13,0.05,0.10,ball);slab(0xa98a3e,-0.24,0.06,-0.38,0.10,0.04,0.08,ball);
     animal.scale.setScalar(0.36);move=t=>{animal.position.set(0,0.05,0.02);animal.rotation.y=2.25;animal.userData.pose(t,{state:Math.sin(t*0.25)>0.5?'graze':'idle'})};

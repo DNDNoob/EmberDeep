@@ -143,7 +143,7 @@ for(const name of ['conversation_test','listen_test']){
   const run=spawnSync(process.execPath,[resolve(root,'tools/'+name+'.mjs')],{encoding:'utf8',timeout:60000});
   if(run.status!==0)bad(name+' failed:\n'+(run.stdout+run.stderr).trim());
 }
-// ---- aritor_people_test (who lives in Aritor, what they say), aritor_street_test, aritor_beast_test and aritor_walk_test (beasts, patrols, padayipms and everybody's feet), aritor_society_test (gossip and reputation at work in the city),
+// ---- aritor_people_test (who lives in Aritor, what they say), aritor_street_test, aritor_beast_test, aritor_fauna_test and aritor_walk_test (beasts, the island's animals, patrols, padayipms and everybody's feet), aritor_society_test (gossip and reputation at work in the city),
 // aritor_self_test (who the crawler is in Ari) and aritor_threshold_test --node (the slab they say it at),
 // aritor_trade_test (the market's rules), aritor_barber_test (the barbers' glass), aritor_dressing_test (the dressing rooms and the wardrobe), aritor_hours_test and aritor_clock_test (the city's time and its dial) and aritor_slates_test (its slates and boards in the city), aritor_ferry_test (the farm islands and the ferries), aritor_isle_homes_test (the islands' families), aritor_carriage_test (the carriages on the ring),
 // aritor_bag_test (what the crawler wears and carries, and selling in bulk), aritor_questplaces_test (the places of the side quests and their states), aritor_doors_test (every front door and street wall), aritor_courts_test (the courtyard houses),
@@ -151,7 +151,7 @@ for(const name of ['conversation_test','listen_test']){
 // aritor_duel_test (the street duel and the census, to every end),
 // aritor_passers_test (anybody in the street can be talked to),
 // aritor_talk_test and market_talk_test (open talk with the city's people and the desert market's) ----
-for(const [name,...args] of [['aritor_people_test'],['aritor_duel_test'],['aritor_street_test'],['aritor_beast_test'],['aritor_walk_test','--node'],['aritor_bard_test'],['aritor_questplaces_test'],['aritor_doors_test'],['aritor_courts_test'],['aritor_society_test'],['aritor_self_test'],['aritor_threshold_test','--node'],['aritor_trade_test'],['aritor_barber_test','--node'],['aritor_dressing_test','--node'],['aritor_hours_test'],['aritor_clock_test'],['aritor_merchant_test'],['aritor_bag_test'],['aritor_slates_test'],['aritor_ferry_test'],['aritor_isle_homes_test'],['aritor_carriage_test'],['aritor_tidewalk_test'],['aritor_talk_test'],['aritor_passers_test'],['aritor_jobs_test'],['market_talk_test']]){
+for(const [name,...args] of [['aritor_people_test'],['aritor_duel_test'],['aritor_street_test'],['aritor_beast_test'],['aritor_fauna_test'],['aritor_walk_test','--node'],['aritor_bard_test'],['aritor_questplaces_test'],['aritor_doors_test'],['aritor_courts_test'],['aritor_society_test'],['aritor_self_test'],['aritor_threshold_test','--node'],['aritor_trade_test'],['aritor_barber_test','--node'],['aritor_dressing_test','--node'],['aritor_hours_test'],['aritor_clock_test'],['aritor_merchant_test'],['aritor_bag_test'],['aritor_slates_test'],['aritor_ferry_test'],['aritor_isle_homes_test'],['aritor_carriage_test'],['aritor_tidewalk_test'],['aritor_talk_test'],['aritor_passers_test'],['aritor_jobs_test'],['market_talk_test']]){
   const run=spawnSync(process.execPath,[resolve(root,'tools/'+name+'.mjs'),...args],{encoding:'utf8',timeout:120000});
   if(run.status!==0)bad(name+' failed:\n'+(run.stdout+run.stderr).trim());
 }
