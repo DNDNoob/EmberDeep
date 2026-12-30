@@ -1,6 +1,7 @@
 // The two hoofed beasts of Aritor's streets: the bruskav (a woolly draft beast, 1.9 m at the hump) and the horse (1.55 m at the withers). Each is one
 // smooth skin over bones, sculpted once from distance fields: `soft` part lists of aritor-life.js, whose vertices follow two bones each.
-//   bruskav(p,r,lod) / horse(p,r,lod,{coat}) -> the part list, as every maker in aritor-life.js; generators, so a bake can be spread over frames
+//   bruskav(p,r,lod,{bare}) / horse(p,r,lod,{coat,bare}) -> the part list, as every maker in aritor-life.js; generators, so a bake can be spread
+//                         over frames. bare: at grass, with no harness or saddle on
 //   poseBruskav / poseHorse(P,t,speed,state)   state: 'walk' | 'trot' | 'canter' (t is then the stride, 0..1) | 'idle' | 'graze' | 'toss' | 'tied'
 //                         | 'harnessed' (a bruskav standing with its reins in somebody's hands)
 //   STRIDES[kind][gait]   meters of ground one stride covers: a beast moved v m/s advances its stride by v/that a second, and its hooves stand still
@@ -15,6 +16,7 @@ import {Geo,loft,ball,sheet,hit,mix,tone,rgb,add,unit,cross,dif} from './aritor-
 const TIMBER=4,GOLD=5,CLOTH=6,GLASS=7,SKIN=14,PAINT=15,FUR=19;   // material ids of the mesh format (docs/aritor.md)
 // mt.y of FUR: above 0 a card of hair cut into strands, below 0 a coat lying on the skin; beyond +-1.5 the color is the instance's own
 const LOCKS=1,WOOL=-1,FELT=-0.6,HIDE=-0.5,OWNLOCKS=2,OWNHIDE=-2;
+export const PELTLOCKS=3,PELTHIDE=-3,PELTSKIN=3;   // (the color out of PELTS)
 
 /* ---------- bones ---------- */
 const V=(o,a)=>[o[0]*a[0],a[1],a[2]];
@@ -26,6 +28,32 @@ export const FRAMES={
   horse:{body:[0,1.15,0.1],neck:[0,1.30,-0.60],head:[0,1.80,-1.09],jaw:[0,1.70,-1.15],tail:[[0,1.36,0.86],[0,1.12,1.0],[0,0.84,1.02]],
     fore:[[0.155,1.28,-0.45],[0.165,0.90,-0.36],[0.15,0.52,-0.425],[0.145,0.19,-0.405],[0.145,0,-0.52]],
     hind:[[0.13,1.26,0.50],[0.18,0.93,0.28],[0.145,0.56,0.68],[0.14,0.19,0.61],[0.14,0,0.49]]},
+  // the animals of the farms and streets go on the same bones (aritor-fauna.js)
+  skotter:{body:[0,0.95,0.15],neck:[0,1.10,-0.80],head:[0,0.98,-1.22],jaw:[0,0.78,-1.40],tail:[[0,1.20,1.14],[0,0.95,1.26],[0,0.68,1.27]],
+    fore:[[0.27,1.10,-0.62],[0.31,0.72,-0.48],[0.29,0.42,-0.57],[0.285,0.16,-0.56],[0.285,0,-0.66]],
+    hind:[[0.24,1.10,0.72],[0.32,0.76,0.50],[0.29,0.45,0.84],[0.28,0.16,0.79],[0.28,0,0.69]]},
+  goat:{body:[0,0.60,0.05],neck:[0,0.68,-0.30],head:[0,0.93,-0.50],jaw:[0,0.845,-0.55],tail:[[0,0.72,0.43],[0,0.77,0.50],[0,0.80,0.57]],
+    fore:[[0.085,0.62,-0.24],[0.095,0.44,-0.19],[0.085,0.25,-0.225],[0.08,0.085,-0.215],[0.08,0,-0.265]],
+    hind:[[0.075,0.64,0.28],[0.10,0.46,0.17],[0.085,0.27,0.35],[0.08,0.085,0.315],[0.08,0,0.265]]},
+  dog:{body:[0,0.44,0.04],neck:[0,0.52,-0.24],head:[0,0.66,-0.36],jaw:[0,0.610,-0.41],tail:[[0,0.52,0.33],[0,0.56,0.45],[0,0.68,0.55]],
+    fore:[[0.07,0.47,-0.20],[0.078,0.33,-0.16],[0.068,0.17,-0.175],[0.065,0.055,-0.165],[0.065,0,-0.205]],
+    hind:[[0.06,0.48,0.22],[0.082,0.34,0.12],[0.07,0.19,0.275],[0.066,0.055,0.235],[0.066,0,0.195]]},
+  cat:{body:[0,0.21,0.02],neck:[0,0.245,-0.13],head:[0,0.300,-0.185],jaw:[0,0.276,-0.210],tail:[[0,0.245,0.170],[0,0.245,0.300],[0,0.300,0.440]],
+    fore:[[0.034,0.220,-0.105],[0.040,0.155,-0.085],[0.034,0.082,-0.095],[0.033,0.028,-0.088],[0.033,0,-0.110]],
+    hind:[[0.030,0.225,0.115],[0.044,0.165,0.060],[0.036,0.095,0.145],[0.034,0.028,0.122],[0.034,0,0.100]]},
+  // (and those of aritor-fauna-wild.js)
+  pig:{body:[0,0.45,0.05],neck:[0,0.50,-0.36],head:[0,0.50,-0.50],jaw:[0,0.395,-0.57],tail:[[0,0.58,0.49],[0,0.57,0.55],[0,0.52,0.585]],
+    fore:[[0.11,0.48,-0.29],[0.130,0.31,-0.245],[0.115,0.175,-0.275],[0.110,0.060,-0.265],[0.110,0,-0.305]],
+    hind:[[0.10,0.50,0.32],[0.135,0.33,0.20],[0.115,0.200,0.360],[0.110,0.060,0.330],[0.110,0,0.290]]},
+  rabbit:{body:[0,0.125,0.03],neck:[0,0.150,-0.070],head:[0,0.182,-0.108],jaw:[0,0.158,-0.128],tail:[[0,0.125,0.128],[0,0.138,0.143],[0,0.150,0.155]],
+    fore:[[0.026,0.130,-0.065],[0.031,0.092,-0.052],[0.026,0.052,-0.062],[0.025,0.018,-0.058],[0.025,0,-0.078]],
+    hind:[[0.034,0.130,0.070],[0.047,0.098,0.012],[0.041,0.054,0.100],[0.038,0.015,0.078],[0.038,0,0.028]]},
+  deer:{body:[0,0.82,0.06],neck:[0,0.94,-0.36],head:[0,1.29,-0.57],jaw:[0,1.225,-0.63],tail:[[0,0.965,0.51],[0,0.905,0.555],[0,0.840,0.565]],
+    fore:[[0.090,0.90,-0.29],[0.100,0.645,-0.235],[0.086,0.370,-0.270],[0.082,0.125,-0.260],[0.082,0,-0.312]],
+    hind:[[0.085,0.92,0.33],[0.115,0.675,0.190],[0.092,0.415,0.445],[0.086,0.125,0.395],[0.086,0,0.340]]},
+  donkey:{body:[0,0.80,0.08],neck:[0,0.92,-0.42],head:[0,1.20,-0.715],jaw:[0,1.115,-0.765],tail:[[0,0.955,0.60],[0,0.790,0.685],[0,0.590,0.695]],
+    fore:[[0.110,0.88,-0.32],[0.120,0.625,-0.260],[0.108,0.360,-0.305],[0.104,0.130,-0.290],[0.104,0,-0.360]],
+    hind:[[0.095,0.88,0.36],[0.130,0.650,0.205],[0.106,0.390,0.480],[0.100,0.130,0.430],[0.100,0,0.350]]},
 };
 const FORE=['arm','fore','shin','hoof'],HIND=['thigh','gaskin','cannon','heel'];
 export const LEGS=[['L','fore'],['R','fore'],['L','hind'],['R','hind']];
@@ -52,11 +80,11 @@ function along(J,q,soft){
   return [J.length-2,J.length-2,1];
 }
 // the skin's own bones: legs by what muscle a point lies on, then down the leg; the neck by how far along it; the lower jaw below the mouth
-function skinner(F,legs,trunk,{soft,mouth,inner}){
+function skinner(F,legs,trunk,{soft,mouth,inner,blend=0.07}){
   const N=[[0,1.2,0.4],F.neck,F.head,add(F.head,[0,-0.35,-0.35])];
   return q=>{
     const s=q[0]<0?-1:1,side=s<0?'L':'R';let best=1e9,end='fore';for(const e of ['fore','hind']){const d=legs(q[0],q[1],q[2],e);if(d<best){best=d;end=e}}
-    const m=ss(-0.07,0.07,trunk(q[0],q[1],q[2])-best)*ss(inner*0.35,inner,Math.abs(q[0]));   // (the skin between the legs stays with the trunk)
+    const m=ss(-blend,blend,trunk(q[0],q[1],q[2])-best)*ss(inner*0.35,inner,Math.abs(q[0]));   // (the skin between the legs stays with the trunk)
     if(m>0.02&&q[2]>N[1][2]+0.0){const [i,j,k]=along(mirror(F[end],s),q,soft);if(i===0&&m<0.98)return ['body',boneOf(side,end,0),1-m];if(m<0.5)return ['body',boneOf(side,end,i),1-m];return [boneOf(side,end,i),boneOf(side,end,j),k]}
     if(mouth&&mouth(q))return ['jaw','jaw',1];
     const n=(a,b)=>{const d=unit(dif(b,a));return [d,a]},[d1,p1]=n(F.neck,F.head),s1=dif(q,p1),t=(s1[1]*d1[1]+s1[2]*d1[2])/Math.hypot(...dif(F.head,F.neck));
@@ -99,7 +127,7 @@ function lid(g,s,c,r,color,lash){const R=r*1.13,rows=[];for(let i=0;i<=4;i++){co
 
 /* ---------- the bruskav ---------- */
 const WOOLLY={deep:0x1c130d,coat:0x3f2e21,rust:0x58402b,sun:0x6d573d,hide:0x3d2f28,muzzle:0x4d3e36,nose:0x17110f,horn:0xa8987a,hornDark:0x2b2119,hoof:0x1c1613};
-export function* bruskav(p,r,lod){
+export function* bruskav(p,r,lod,{bare:loose=false}={}){
   const hi=!lod,F=FRAMES.bruskav,C=Object.fromEntries(Object.entries(WOOLLY).map(([k,v])=>[k,rgb(v)])),EYE=[0.2,1.055,-1.66],R=0.037;
   p.frame={...F,ear:[0.235,1.235,-1.40]};const g=skeleton(p,p.frame);p('rein',[0,1.6,0.9],'body');g.names=p.list.map(q=>q.name);for(const s of ['L','R'])p.list.find(q=>q.name==='lid'+s).pivot=[(s==='L'?-1:1)*EYE[0],EYE[1],EYE[2]];
   // clumps of wool, longer than wide, on everything but the face and the feet
@@ -174,6 +202,7 @@ export function* bruskav(p,r,lod){
   }
   // the harness: a padded collar round the neck's root with its wooden hames, a girth and back pad, breeching, and the traces to the shafts
   const L=rgb(0x2c170c),L2=rgb(0x43240f),brass=rgb(0xb98d3c),ash=rgb(0x6d4a2a);
+  if(!loose){
   {const c=[0,1.17,-0.96],u=[1,0,0],v=unit([0,1,0.26]),n=hi?26:8,wrap=(x,y,z)=>shape(x,y,z)-0.02;
     strap(g,wrap,c,u,v,0,TAU,n,0.035,hi?0.055:0.07,0.075,(i,a)=>tone(L2,0.85+0.3*noise(a*3,i,1)),SKIN,{cap0:false,cap1:false});
     if(hi){for(const s of [-1,1]){const st=[];for(let i=0;i<=12;i++){const a=lerp(-1.05,1.38,i/12),d=[Math.cos(a)*s,Math.sin(a)*v[1],Math.sin(a)*v[2]],q=hit(wrap,add(c,d,1.6),[-d[0],-d[1],-d[2]],2.2);if(q)st.push([...add(add(q,d,0.095),[0,0,-0.028]),0.020,0.028])}
@@ -197,6 +226,7 @@ export function* bruskav(p,r,lod){
   // the reins, back over the shoulders to whoever drives (bone 'rein': put away when nobody does)
   for(const s of [-1,1]){const st=[],n=hi?14:4,A=[s*0.20,0.90,-1.78],B=[s*0.40,1.42,-0.95],Z=[s*0.10,1.64,1.84];for(let i=0;i<=n;i++){const t=i/n,k=t<0.35?t/0.35:(t-0.35)/0.65,[a,b]=t<0.35?[A,B]:[B,Z];st.push([lerp(a[0],b[0],k),lerp(a[1],b[1],k)-(t<0.35?0.05:0.09)*Math.sin(k*Math.PI)+(t>=0.35?0.13*Math.sin(Math.min(1,k*1.7)*Math.PI):0),lerp(a[2],b[2],k),0.006,0.011])}
     loft(g,st,{seg:hi?5:3,color:L2,cap0:false,cap1:false});bind(g,q=>['rein','head',ss(-1.72,-0.95,q[2])])}
+  }
   // the tail: a bare rope of a tail with a heavy brush
   {const T=F.tail;loft(g,[[...T[0],0.055],[lerp(T[0][0],T[1][0],0.5),1.18,1.225,0.038],[...T[1],0.030],[0,0.86,1.265,0.024],[...T[2],0.018]],{seg:hi?8:3,color:(i)=>tone(C.coat,0.8)});const tb=q=>q[1]>1.10?['body','tail1',ss(1.28,1.40,q[1])]:['tail1','tail2',ss(0.90,1.12,q[1])];bind(g,tb);
     for(let i=0;i<(hi?22:3);i++){const a=r()*TAU,d=[Math.cos(a),0,Math.sin(a)];hair(g,add([0,0.92-r()*0.20,1.262],d,0.012),d,[d[0]*0.35,-1,d[2]*0.35],0.34+r()*0.10,hi?0.08:0.16,C.deep,C.coat,{fall:0.1,rows:2,par:hi?LOCKS:LOCKS})}bind(g,'tail2')}
@@ -218,7 +248,25 @@ export const coatColor=(k,[pt,wh,sh])=>{const c=COATS[k%COATS.length],w=clamp((w
 const f4=v=>v.toFixed(4),vec=c=>`vec3(${c.map(f4)})`;
 export const COAT_GLSL=`vec3 beastCoat(vec3 m,float tint){int k=int(fract(tint)*${COATS.length}.0);const vec3 cb[${COATS.length}]=vec3[](${COATS.map(c=>vec(c.base))}),cp[${COATS.length}]=vec3[](${COATS.map(c=>vec(c.points))});const float cw[${COATS.length}]=float[](${COATS.map(c=>f4(c.white))});
   return mix(mix(cb[k],cp[k],m.x),vec3(0.62,0.58,0.52),clamp((m.y-(1.0-cw[k]))*6.0,0.0,1.0))*m.z*2.0;}`;
-export function* horse(p,r,lod,{coat=null}={}){
+// the same for the animals of the farms, streets and woods, whose vertices are marked PELTLOCKS or PELTHIDE (PELTSKIN on bare skin): rows of one
+// table, PELT[kind] the first row and how many. A region with a subspecies of its own gives it rows here, or a maker's option for its shape
+export const PELTS=[
+  {base:[0.560,0.510,0.430],points:[0.470,0.400,0.310],white:0.20},{base:[0.200,0.108,0.052],points:[0.034,0.024,0.018],white:0.50},{base:[0.034,0.029,0.027],points:[0.360,0.300,0.230],white:0.40},{base:[0.480,0.430,0.360],points:[0.130,0.062,0.028],white:0.90},
+  {base:[0.340,0.196,0.088],points:[0.052,0.036,0.026],white:0.60},{base:[0.130,0.074,0.040],points:[0.024,0.018,0.015],white:0.75},{base:[0.250,0.238,0.226],points:[0.075,0.074,0.078],white:0.50},{base:[0.500,0.400,0.270],points:[0.300,0.190,0.096],white:0.30},
+  {base:[0.430,0.205,0.066],points:[0.270,0.096,0.028],white:0.65},{base:[0.210,0.186,0.160],points:[0.050,0.044,0.040],white:0.55},{base:[0.019,0.017,0.018],points:[0.011,0.010,0.011],white:0.45},{base:[0.560,0.505,0.440],points:[0.090,0.075,0.066],white:0.85},
+  // pigs, rabbits, deer, donkeys, and the small wild dragons (points: the wings and the back)
+  {base:[0.560,0.330,0.270],points:[0.430,0.220,0.180],white:0.20},{base:[0.050,0.042,0.040],points:[0.030,0.026,0.025],white:0.75},{base:[0.230,0.108,0.050],points:[0.130,0.058,0.030],white:0.30},{base:[0.520,0.370,0.300],points:[0.052,0.044,0.042],white:0.20},
+  {base:[0.230,0.165,0.105],points:[0.105,0.074,0.048],white:0.62},{base:[0.170,0.130,0.095],points:[0.072,0.055,0.042],white:0.55},{base:[0.310,0.205,0.110],points:[0.160,0.096,0.050],white:0.66},
+  {base:[0.190,0.100,0.050],points:[0.072,0.044,0.028],white:0.70},{base:[0.150,0.096,0.060],points:[0.058,0.040,0.029],white:0.62},
+  {base:[0.250,0.225,0.205],points:[0.040,0.034,0.032],white:0.72},{base:[0.165,0.105,0.066],points:[0.034,0.025,0.021],white:0.72},{base:[0.400,0.355,0.300],points:[0.110,0.080,0.060],white:0.76},
+  {base:[0.078,0.128,0.050],points:[0.030,0.062,0.034],white:0.50},{base:[0.215,0.060,0.032],points:[0.105,0.022,0.018],white:0.50},{base:[0.070,0.108,0.150],points:[0.028,0.044,0.080],white:0.50},{base:[0.040,0.036,0.044],points:[0.074,0.026,0.040],white:0.40},{base:[0.290,0.200,0.080],points:[0.160,0.078,0.032],white:0.55},{base:[0.110,0.064,0.122],points:[0.052,0.026,0.074],white:0.50},
+];
+export const PELT={goat:[0,4],dog:[4,4],cat:[8,4],pig:[12,4],rabbit:[16,3],deer:[19,2],donkey:[21,3],dragon:[24,6]};
+export const peltTint=(kind,u)=>{const [a,n]=PELT[kind];return (a+Math.min(n-1,Math.floor(u*n))+0.5)/PELTS.length};
+export const peltColor=(k,[pt,wh,sh])=>{const c=PELTS[k%PELTS.length],w=clamp((wh-(1-c.white))*6,0,1);return tone(mix(mix(c.base,c.points,pt),[0.62,0.58,0.52],w),sh*2)};
+export const PELT_GLSL=`vec3 beastPelt(vec3 m,float tint){int k=int(fract(tint)*${PELTS.length}.0);const vec3 cb[${PELTS.length}]=vec3[](${PELTS.map(c=>vec(c.base))}),cp[${PELTS.length}]=vec3[](${PELTS.map(c=>vec(c.points))});const float cw[${PELTS.length}]=float[](${PELTS.map(c=>f4(c.white))});
+  return mix(mix(cb[k],cp[k],m.x),vec3(0.62,0.58,0.52),clamp((m.y-(1.0-cw[k]))*6.0,0.0,1.0))*m.z*2.0;}`;
+export function* horse(p,r,lod,{coat=null,bare:loose=false}={}){
   const hi=!lod,F=FRAMES.horse,EYE=[0.076,1.735,-1.235],R=0.0215,own=coat===null,paint=(pt,wh=0,sh=0.5)=>own?[pt,wh,sh]:coatColor(coat,[pt,wh,sh]),LK=own?OWNLOCKS:LOCKS,HD=own?OWNHIDE:HIDE;
   p.frame={...F,ear:[0.050,1.865,-1.085]};const g=skeleton(p,p.frame);for(const s of ['L','R'])p.list.find(q=>q.name==='lid'+s).pivot=[(s==='L'?-1:1)*EYE[0],EYE[1],EYE[2]];
   p('rein',[0,1.72,-0.35],'body');p('tie',[0,1.46,-1.50],'head');g.names=p.list.map(q=>q.name);
@@ -267,6 +315,7 @@ export function* horse(p,r,lod,{coat=null}={}){
     for(let i=0;i<(hi?40:5);i++){const t=r()*0.85,a=r()*TAU,d=[Math.cos(a),0,Math.sin(a)*0.8+0.2],y=lerp(1.35,1.02,t),z=lerp(0.875,1.01,ss(0,0.8,t));hair(g,add([0,y,z],d,0.014),d,[d[0]*0.28,-0.75,d[2]*0.16+0.42*(1-t)],0.56+r()*0.16-t*0.10,hi?0.085:0.16,paint(1,0,0.40),paint(1,0,0.62),{fall:0.55,rows:4,strands:230,par:LK,ao:0.7});bind(g,tb)}}
   yield;
   // tack: a blanket and a deep saddle, girth, breastplate, bridle, reins to the rider's hands (bone 'rein'), a rope to the rail (bone 'tie')
+  if(loose)return p.done('horse');
   const L=rgb(0x3a1d0d),L2=rgb(0x23120a),brass=rgb(0xc09a48),wrap=(x,y,z)=>trunk(x,y,z)-0.004;
   {const over=(z,a,lift)=>{const d=[Math.cos(a),Math.sin(a),0],q=hit(wrap,add([0,1.14,z],d,1.2),[-d[0],-d[1],0],1.6);return q?add(q,d,lift):[0,1.45,z]},grid=(z0,z1,a0,m,n,lift,f)=>{const rows=[];for(let i=0;i<=m;i++){const row=[];for(let j=0;j<=n;j++){const u=i/m,v=j/n;row.push(over(lerp(z0,z1,u),lerp(a0,Math.PI-a0,v),typeof lift==='function'?lift(u,v):lift))}rows.push(row)}sheet(g,rows,f,{mat:CLOTH,par:-0.002,thick:0.006});return rows};
     grid(-0.38,0.32,0.0,hi?16:2,hi?26:5,0.014,(u,v)=>u<0.07||u>0.93||v<0.04||v>0.96?rgb(0x8a6828):rgb(0x4a100d));
@@ -296,7 +345,30 @@ export const GAITS={
     canter:{stride:5.0,duty:0.20,at:{hindL:0,hindR:0.10,foreL:0.46,foreR:0.58},lift:0.24,bob:0.095,rock:0.085,roll:0.010,nod:0.12}},
   horse:{walk:{stride:1.66,duty:0.62,at:{hindL:0,foreL:0.24,hindR:0.5,foreR:0.74},lift:0.10,bob:0.014,rock:0.012,roll:0.022,nod:0.055},
     trot:{stride:2.55,duty:0.42,at:{hindL:0,foreR:0,hindR:0.5,foreL:0.5},lift:0.17,bob:0.042,rock:0.008,roll:0.010,nod:0.015},
-    canter:{stride:3.60,duty:0.31,at:{hindR:0,hindL:0.24,foreR:0.27,foreL:0.52},lift:0.20,bob:0.055,rock:0.062,roll:0.012,nod:0.10}},
+    canter:{stride:3.60,duty:0.31,at:{hindR:0,hindL:0.24,foreR:0.27,foreL:0.52},lift:0.20,bob:0.055,rock:0.062,roll:0.012,nod:0.10,tip:0.18}},
+  skotter:{walk:{stride:1.15,duty:0.68,at:{hindL:0,foreL:0.24,hindR:0.5,foreR:0.74},lift:0.08,bob:0.014,rock:0.010,roll:0.030,nod:0.05},
+    trot:{stride:2.05,duty:0.45,at:{hindL:0,foreR:0,hindR:0.5,foreL:0.5},lift:0.13,bob:0.036,rock:0.012,roll:0.016,nod:0.03}},
+  goat:{walk:{stride:0.74,duty:0.62,at:{hindL:0,foreL:0.24,hindR:0.5,foreR:0.74},lift:0.055,bob:0.007,rock:0.012,roll:0.022,nod:0.05},
+    trot:{stride:1.15,duty:0.42,at:{hindL:0,foreR:0,hindR:0.5,foreL:0.5},lift:0.09,bob:0.022,rock:0.010,roll:0.012,nod:0.02},
+    canter:{stride:1.75,duty:0.29,at:{hindR:0,hindL:0.12,foreR:0.36,foreL:0.50},lift:0.12,bob:0.050,rock:0.120,roll:0.012,nod:0.12,tip:0.18}},
+  dog:{walk:{stride:0.58,duty:0.60,at:{hindL:0,foreL:0.24,hindR:0.5,foreR:0.74},lift:0.050,bob:0.006,rock:0.012,roll:0.024,nod:0.04},
+    trot:{stride:0.95,duty:0.40,at:{hindL:0,foreR:0,hindR:0.5,foreL:0.5},lift:0.075,bob:0.018,rock:0.010,roll:0.014,nod:0.02},
+    canter:{stride:1.70,duty:0.25,at:{hindR:0,hindL:0.08,foreR:0.40,foreL:0.50},lift:0.10,bob:0.035,rock:0.130,roll:0.012,nod:0.10,tip:0.18}},
+  cat:{walk:{stride:0.28,duty:0.62,at:{hindL:0,foreL:0.24,hindR:0.5,foreR:0.74},lift:0.024,bob:0.003,rock:0.010,roll:0.030,nod:0.02},
+    trot:{stride:0.44,duty:0.42,at:{hindL:0,foreR:0,hindR:0.5,foreL:0.5},lift:0.036,bob:0.008,rock:0.010,roll:0.018,nod:0.01},
+    canter:{stride:0.85,duty:0.23,at:{hindR:0,hindL:0.06,foreR:0.42,foreL:0.50},lift:0.050,bob:0.022,rock:0.160,roll:0.012,nod:0.06,tip:0.18}},
+  pig:{walk:{stride:0.62,duty:0.64,at:{hindL:0,foreL:0.24,hindR:0.5,foreR:0.74},lift:0.035,bob:0.006,rock:0.010,roll:0.022,nod:0.05},
+    trot:{stride:0.98,duty:0.42,at:{hindL:0,foreR:0,hindR:0.5,foreL:0.5},lift:0.055,bob:0.018,rock:0.010,roll:0.014,nod:0.02},
+    canter:{stride:1.35,duty:0.29,at:{hindR:0,hindL:0.12,foreR:0.38,foreL:0.50},lift:0.065,bob:0.034,rock:0.110,roll:0.012,nod:0.10,tip:0.18}},
+  // (hop: both hind feet together, whatever the pace)
+  rabbit:{walk:{stride:0.26,duty:0.46,at:{hindL:0,hindR:0,foreL:0.44,foreR:0.52},lift:0.026,bob:0.014,rock:0.120,roll:0,nod:0.06,tip:0.18,hop:true},
+    canter:{stride:0.95,duty:0.20,at:{hindL:0,hindR:0.02,foreL:0.52,foreR:0.60},lift:0.045,bob:0.045,rock:0.260,roll:0,nod:0.05,tip:0.18,hop:true}},
+  deer:{walk:{stride:1.22,duty:0.62,at:{hindL:0,foreL:0.24,hindR:0.5,foreR:0.74},lift:0.080,bob:0.010,rock:0.010,roll:0.018,nod:0.05},
+    trot:{stride:1.95,duty:0.40,at:{hindL:0,foreR:0,hindR:0.5,foreL:0.5},lift:0.14,bob:0.035,rock:0.008,roll:0.008,nod:0.015},
+    canter:{stride:3.10,duty:0.22,at:{hindR:0,hindL:0.08,foreR:0.40,foreL:0.50},lift:0.17,bob:0.085,rock:0.120,roll:0.010,nod:0.09,tip:0.18}},
+  donkey:{walk:{stride:1.05,duty:0.63,at:{hindL:0,foreL:0.24,hindR:0.5,foreR:0.74},lift:0.065,bob:0.010,rock:0.011,roll:0.022,nod:0.055},
+    trot:{stride:1.70,duty:0.43,at:{hindL:0,foreR:0,hindR:0.5,foreL:0.5},lift:0.11,bob:0.030,rock:0.008,roll:0.012,nod:0.02},
+    canter:{stride:2.40,duty:0.31,at:{hindR:0,hindL:0.20,foreR:0.27,foreL:0.52},lift:0.14,bob:0.042,rock:0.072,roll:0.012,nod:0.10,tip:0.18}},
 };
 export const STRIDES=Object.fromEntries(Object.entries(GAITS).map(([k,G])=>[k,Object.fromEntries(Object.entries(G).map(([n,q])=>[n,q.stride]))]));
 export const BEAST_GAITS=['walk','trot','canter'];
@@ -327,7 +399,7 @@ function stand(P,F,side,end,h,body,wide=0){
 }
 const _h=[0,0,0],_b={y:0,z:0,a:0};
 function trunkAt(kind,gait,t,out=_b){const q=GAITS[kind][gait],a=t*TAU;
-  if(gait==='canter'){const o=kind==='horse'?0.18:0.14;out.a=q.rock*Math.sin(a+TAU*o);out.y=-q.bob*Math.cos(a-TAU*0.42)*0.8-0.012;out.z=0.02*Math.sin(a)}
+  if(gait==='canter'||q.hop){const o=q.tip??0.14;out.a=q.rock*Math.sin(a+TAU*o);out.y=-q.bob*Math.cos(a-TAU*0.42)*0.8-0.012;out.z=0.02*Math.sin(a)}
   else if(gait==='trot'){out.y=-q.bob*Math.cos(2*a-TAU*0.42)-0.006;out.a=q.rock*Math.sin(2*a);out.z=0}
   else{out.y=-q.bob*Math.cos(2*a-0.5)-0.012;out.a=q.rock*Math.sin(2*a+0.8);out.z=0}
   return out}
@@ -336,6 +408,8 @@ export const SEAT=[0,1.475,-0.02];
 export function saddleAt(gait,t,out=[0,0,0]){if(!GAITS.horse[gait]){out[0]=out[1]=out[2]=0;return out}const b=trunkAt('horse',gait,t),B=FRAMES.horse.body,[y,z]=turn(b.a,SEAT[1]-B[1],SEAT[2]-B[2]);out[0]=B[1]+y+b.y-SEAT[1];out[1]=-(B[2]+z+b.z-SEAT[2]);out[2]=b.a;return out}
 
 const NONE={s:[0,0,0]};
+// the workshop, for the other beasts that go on these bones (aritor-fauna.js)
+export {skeleton,bind,skinner,mirror,skin,hair,eyeball,lid,El,Co,stand,trunkAt,NONE};
 function poseBeast(kind,P,t,state){
   const led=state==='led';if(led)state='walk';   // (walking behind a drover, no reins)
   const F=FRAMES[kind],hoofed=GAITS[kind][state],horse_=kind==='horse',B=_b;

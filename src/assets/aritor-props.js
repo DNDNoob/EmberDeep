@@ -1036,7 +1036,7 @@ function halfStatue(k,r){
   rough();for(const [x,z,s] of [[1.75,-0.5,0.34],[-1.8,0.4,0.42],[-1.55,-0.55,0.22]])k.box(x-s,0,z-s*0.7,x+s,s*1.3,z+s*0.7,{bevel:s*0.18});
   wood();k.box(0.75,0.42,-0.95,1.45,0.5,-0.65);for(const x of [0.82,1.38])signPost(k,x,-0.8,0.44,0.05);k.tube([[0.88,0.53,-0.87],[1.14,0.53,-0.72]],0.025,{seg:5});M([0.3,0.3,0.32]);k.cyl(1.18,0.5,-0.7,0.08,0.07,0.1,8);k.mat(PAINT,{color:IRON});for(let i=0;i<3;i++)k.tube([[0.85+i*0.08,0.52,-0.7],[1.0+i*0.08,0.52,-0.9]],0.012,{seg:4});
 }
-// a keeper's loft on a flat roof: a slatted house on stilts, holes and perches, a ladder, and the birds
+// a keeper's loft on a flat roof: a slatted house on stilts, holes and perches, a ladder, and the small dragons it is kept for
 function roofLoft(k,r){
   const wood=(c=WOOD)=>k.mat(TIMBER,{color:c,seed:r()});
   wood(DARKWOOD);for(const x of [-1.2,1.2])for(const z of [-0.75,0.75])signPost(k,x,z,1.45,0.07);for(const s of [-1,1])k.tube([[-1.2,0.1,s*0.75],[1.2,1.3,s*0.75]],0.035,{seg:4});
@@ -1044,8 +1044,9 @@ function roofLoft(k,r){
   k.mat(PAINT,{color:[0.012,0.009,0.007]});for(let i=0;i<4;i++)for(let j=0;j<2;j++){const x=-0.9+i*0.6,y=1.78+j*0.45;k.box(x-0.1,y,-0.815,x+0.1,y+0.22,-0.8);k.mat(TIMBER,{color:DARKWOOD});k.box(x-0.14,y-0.04,-0.95,x+0.14,y,-0.8);k.mat(PAINT,{color:[0.012,0.009,0.007]})}
   k.mat(TILE,{color:[0.30,0.09,0.04],seed:r()});k.gable(-1.35,-0.85,1.35,0.85,2.65,0.7,{over:0.2,end:{id:TIMBER,color:WOOD}});
   wood();for(const x of [1.6,2.0])k.tube([[x,0,-0.4],[x-0.12,1.75,-0.35]],0.035,{seg:5});for(let i=1;i<7;i++)k.box(1.56-i*0.017,i*0.25,-0.4,1.96-i*0.017,i*0.25+0.03,-0.36);
-  const bird=(x,y,z,a)=>{const c=r()<0.4?[0.75,0.74,0.70]:[0.20,0.23,0.30];k.push({x,y,z,yaw:a});k.mat(PAINT,{color:c,seed:r()});k.sphere(0,0.1,0,0.08,0.085,0.14,{seg:8,rings:6});k.sphere(0,0.2,-0.11,0.05,0.05,0.055,{seg:7,rings:5});k.tri([-0.05,0.11,0.1],[0.05,0.11,0.1],[0,0.14,0.27]);k.tri([0.05,0.11,0.1],[-0.05,0.11,0.1],[0,0.14,0.27]);k.mat(PAINT,{color:[0.65,0.3,0.05]});k.sphere(0,0.19,-0.175,0.012,0.012,0.028,{seg:4,rings:3});k.pop()};
-  for(const [x,y,z,a] of [[-0.9,1.78,-0.9,0.3],[0.3,2.23,-0.9,-0.5],[0.9,1.55,-0.95,0.1],[-0.5,3.35,0,1.6],[0.5,3.35,0,-1.2],[-1.25,1.55,-0.95,2.0],[0.1,3.35,0.0,0.4]])bird(x,y,z,a);
+  // (small dragons: there are no birds on Setil)
+  const drake=(x,y,z,a)=>{const c=[[0.05,0.16,0.07],[0.24,0.05,0.03],[0.07,0.11,0.17],[0.30,0.19,0.06]][r()*4|0];k.push({x,y,z,yaw:a});k.mat(PAINT,{color:c,seed:r()});k.sphere(0,0.1,0,0.055,0.06,0.13,{seg:8,rings:6});k.tube([[0,0.12,-0.09],[0,0.2,-0.13],[0,0.25,-0.14]],0.026,{seg:5});k.sphere(0,0.262,-0.175,0.028,0.026,0.058,{seg:7,rings:5});k.tube([[0,0.09,0.1],[0,0.05,0.24],[0.05,0.03,0.36]],0.018,{seg:4});k.mat(PAINT,{color:c.map(q=>q*0.55),seed:r()});for(const s of [-1,1]){const A=[s*0.05,0.16,-0.05],B=[s*0.075,0.20,0.10],C=[s*0.045,0.09,0.27];if(s>0){k.tri(A,B,C);k.tri(C,B,A)}else{k.tri(A,C,B);k.tri(B,C,A)}}k.pop()};
+  for(const [x,y,z,a] of [[-0.9,1.78,-0.9,0.3],[0.3,2.23,-0.9,-0.5],[0.9,1.55,-0.95,0.1],[-0.5,3.35,0,1.6],[0.5,3.35,0,-1.2],[-1.25,1.55,-0.95,2.0],[0.1,3.35,0.0,0.4]])drake(x,y,z,a);
   wood(DARKWOOD);k.lathe([[0.18,0],[0.22,0.2],[0.2,0.22]],8,{x:-1.7,z:-0.6});k.mat(PAINT,{color:[0.6,0.45,0.12]});k.disc(-1.7,0.19,-0.6,0.19,8);for(let i=0;i<12;i++)k.sphere(-1.5+r()*0.9,0.01,-1.1+r()*0.5,0.012,0.008,0.012,{seg:4,rings:3});
 }
 export const CURIOS={gadoscope,flipstall:flipStall,moondial:moonDial,gametable:gameTable,wishbasin:wishBasin,memorial:memorialWall,puppets:puppetStage,washnest:washNest,halfstatue:halfStatue,loft:roofLoft};

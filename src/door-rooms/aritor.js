@@ -75,7 +75,8 @@ export default {
     // (handed to whoever walks in later)
     for(const to of room.members.keys())if(to!==id)io.publish('input',{i:m.i,id,kind:m.kind,data:d,all:true},to);
   },
-  mobs:['aritor-tidewalker','aritor-padayipm','aritor-basodor','aritor-bruskav','aritor-jecooth','aritor-horse'],
+  mobs:['aritor-tidewalker','aritor-padayipm','aritor-basodor','aritor-bruskav','aritor-jecooth','aritor-horse',
+    'aritor-skotter','aritor-goat','aritor-dog','aritor-cat','aritor-pig','aritor-donkey','aritor-deer','aritor-rabbit','aritor-dragon','aritor-flomgogem','aritor-treeosk','aritor-vinebug'],
   achievements:[{id:'aritorRing',title:"Gado's Thoroughfare",desc:'Walk the whole ring road around Aritor in one visit'},
     {id:'aritorTideWalk',title:"The tide that shouldn't grow",desc:'Hear a scholar out at the edge of the lake'}],
   build:c=>aritorRoom({group:c.group,scene:c.scene,cam:c.cam,renderer:c.renderer,o:c.o,A:c.A,finish:c.finish,onClear:c.onClear}),

@@ -31,7 +31,7 @@ export const CITY=[
   ['Kite in the tower','A child\'s kite is stuck on the bell tower. Ladders are short.','k:child d:old'],
   ['Bench repainted','The bench by the quay is blue now. Sit with care.','d:harbor'],
   ['Long queue','People queued an hour before learning there was nothing to buy.','d:market t:secondhand'],
-  ['Ferry manners','The ferrymen ask riders not to feed the birds mid-crossing.','d:harbor f:harbor'],
+  ['Ferry manners','The ferrymen ask riders not to feed the jecooth mid-crossing.','d:harbor f:harbor'],
   ['A wedding ring found','A ring turned up in a loaf. The baker would like a word.','t:baker'],
   ['Old friends','Two old neighbors made up after a quarrel about a fence.','d:common,south'],
   ['Puzzle at the college','A student says the library stairs have one step too many.','d:college f:college,scholars t:books'],

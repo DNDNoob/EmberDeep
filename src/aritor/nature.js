@@ -2,7 +2,7 @@
 // it and has it in view for about a second. room.js calls check() a few times a second. Everything is looked up where the city keeps it
 // (the plan, the gardens' planting, the undergrowth round the player, the animals about), so what is no longer placed is simply not
 // found. Pure but for the callbacks: no THREE objects are made and nothing is allocated by a check that finds nothing.
-// Never here: the dragon, P.curios, event props and animals, people, and anything in the palace's private court.
+// Never here: the metal dragon, P.curios, event props and animals, people, and anything in the palace's private court.
 //
 // createNature({P,trees,green,life,places,ferries,load,save,say,snd}) -> {check(dt,x,y,z,fx,fy,fz), ready, found(id)}
 import {SPECIES} from '../journal/nature-species.js';
@@ -12,12 +12,15 @@ import {ARITEA_COURT} from '../assets/aritor-palace.js';
 import {TREE,TREE_KINDS,toWorld} from './plan.js';
 
 export const DWELL=1,GAP=5,CHECK_RAYS=16;
+// the animals out on the island and about the city (fauna/): how high each is looked at and how big it is
+const WILD=[['bruskav',1.1,1.4],['horse',1.2,1.1],['skotter',1.2,1],['goat',.5,.5],['pig',.4,.5],['donkey',.8,.7],['deer',.8,.7],['rabbit',.12,.18],['dog',.4,.4],['cat',.2,.2],['dragon',.3,.6],['flomgogem',.3,.35],['treeosk',.3,.35],['vinebug',0,.08]];
 const AT=Object.fromEntries(SPECIES.map((s,i)=>[s.id,i]));
 // how far off each can be made out (m): a few for a flower, tens for a tree or a beast
 export const REACH={froughter:32,broadleaf:30,pine:35,cypress:30,olive:24,palm:45,skideram:45,trestocur:150,ordus:30,tomalt:40,ivy:14,
   poplar:45,spire:45,oak:45,box:7,rose:10,oleander:14,lavender:7,lilac:16,juniper:12,laurel:14,berry:10,broom:10,pampas:14,
   hibiscus:11,bougainvillea:12,fern:8,taro:10,reeds:10,wildflowers:6,'bed-daisies':7,'flower-spikes':7,waterlily:10,
-  tidewalker:6,padayipm:20,bruskav:28,basodor:45,jecooth:11,lakebird:12,horse:26};
+  tidewalker:6,padayipm:20,bruskav:28,basodor:45,jecooth:11,horse:26,
+  skotter:32,goat:16,pig:16,donkey:22,deer:40,rabbit:11,dog:14,cat:9,dragon:45,flomgogem:20,treeosk:20,vinebug:6};
 // is a thing of this radius near enough, and roughly on screen? -> its distance, or -1. (fx,fy,fz) the way the player looks, unit length
 const WIDE=0.3,COS=Math.cos(WIDE),SIN=Math.sin(WIDE),LEAST=0.55;
 export function inSight(ex,ey,ez,fx,fy,fz,x,y,z,radius,reach){
@@ -62,7 +65,6 @@ export function createNature({P,trees,green,life,places,ferries,load,save,say,sn
     for(const t of places?.planting||[]){const k=grown[t.kind];if(k&&!shut(t.x,t.z)){const q=t.s||1;file(k[0],t.x,t.y+k[1]*q,t.z,k[2]*q)}if(++m%3000===0)yield}
     // the lilies lie toward both ends of each pool
     for(const g of P.garden||[])if(g.kind==='pool')for(const end of [-1,1]){const [x,z]=toWorld(g,0,end*(g.d/2-1.6));file('waterlily',x,g.y+0.35,z,Math.min(3,g.w/3))}
-    for(const list of P.props||[])for(const p of list)if(p.kind==='flock')file('lakebird',p.x,p.y+0.2,p.z,1.5);
     // the schools' yards each have their skideram tree, its crowns showing over the wall
     for(const p of P.places||[])if(p.id==='tega'||p.id==='school'){const [x,z]=p.id==='tega'?toWorld(p,-7,1.5):[p.x,p.z];file('skideram',x,p.y+6,z,p.id==='tega'?4:8)}
   }
@@ -97,6 +99,7 @@ export function createNature({P,trees,green,life,places,ferries,load,save,say,sn
     if(U)for(const u of U)if(u[8]===0)look(AT.fern,u[0],u[1]+0.4*u[3],u[2],0.7*u[3]);else if(u[8]===2)look(AT.wildflowers,u[0],u[1]+0.2,u[2],0.6);
     const L=life?.lists;
     if(L){about('padayipm',L.padys,0.25,0.4);about('tidewalker',L.tides,0.08,0.25);about('bruskav',L.beasts,1.1,1.4)}
+    const wild=life?.fauna;if(wild)for(const q of WILD)about(q[0],wild.of(q[0]),q[1],q[2]);
     if(!known[AT.horse])for(const o of life?.herd?.list||[])if(o.on&&o.kind==='horse')look(AT.horse,o.x,o.y+1.2,o.z,1.1);
     // the basodors swim under their boats, where only places.js and the ferries know them; jecooth by the farm islands' edges
     for(const f of ferries?.fish()||[])look(AT.jecooth,f.x,f.y,f.z,0.4);
