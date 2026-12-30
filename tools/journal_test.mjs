@@ -260,7 +260,8 @@ ok(Facts.locate(grown,200,-300).text.includes('the Barracks'),'map: and one is s
 for(const [i,[id]] of banned.entries()){const x=200+(added.length+i)*90,t=Facts.locate(grown,x,-300).text;ok(!/dragon|catacomb|clearing|Aritea|Shrine|Vault|Shaft|Event/i.test(t+' | '+shown.join(' | ')),'map: never named: '+id)}
 for(const f of ['aritor.js','aritor-facts.js','aritor-paint.js','view.js'])ok(!/\.(curios|den|beats)\b|ARITEA_COURT/.test(readFileSync(resolve(root,'src/journal/maps',f),'utf8')),'map: '+f+' reads nothing hidden');
 
-ok(Facts.namedRoads(P).map(r=>r.name).join()===Facts.RING_NAME,'map: only the streets with names of their own are lettered: '+Facts.namedRoads(P).map(r=>r.name));
+{const up=new Set(P.props.flat().filter(p=>p.form==='hung').map(p=>Facts.signName(p.key.replace(/^h\./,'')))),lettered=Facts.namedRoads(P).map(r=>r.name);
+  ok(lettered[0]===Facts.RING_NAME&&lettered.every(n=>up.has(n)),'map: only the streets with boards of their own in the city are lettered: '+lettered)}
 // ---- Trade: the market purse, goods and prices from 'aritorTrade'; no bookmark until there is something to show
 const trade=()=>tab('trade');
 for(const none of [null,{},{v:2,setil:50},{v:1},{v:1,setil:0,visits:3,lots:[],mark:{},seen:{}},{v:1,setil:-4,lots:[['nothing',2]],seen:{nothing:{price:3}}}]){

@@ -5,6 +5,8 @@ import {hash2} from '../lib/rng.js';
 import {chunkAt} from './config.js';
 
 const LOT=12,FLOOR=3.3;   // (as plan.js and material.js have them)
+// whether the upper floors of a house jut out over the street on the ends of their joists, as those of some older houses do (houses.js)
+export const juts=(style,floors,seed,district)=>(style===0||style===1||style===3)&&floors>=3&&seed*37.9%1<(district===0||district===8?0.55:district===12||district===1?0.25:0.08);
 // how far from (ox,oz) along (ux,uz) a box {x,z,hw,hd,c,s} begins, or Infinity
 function hitBox(b,ox,oz,ux,uz){
   const dx=ox-b.x,dz=oz-b.z,px=dx*b.c-dz*b.s,pz=dx*b.s+dz*b.c,vx=ux*b.c-uz*b.s,vz=ux*b.s+uz*b.c;let a=-1e9,e=1e9;

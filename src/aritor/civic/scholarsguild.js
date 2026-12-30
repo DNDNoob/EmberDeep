@@ -4,7 +4,7 @@ import {kit,plaque,hip} from '../../assets/aritor-civic-kit.js';
 const PI=Math.PI,WALL=[0.52,0.45,0.30],GREEN=[0.02,0.13,0.06],BLUE=[0.45,0.34,0.05],DAY=[0.8,0.7,0.3,0.6,1,1],ON=[1,1,0.6,0.8,1,1];
 const sch=(act,x,z,yaw,o)=>({act,x,z,yaw,who:'scholar',chance:DAY,...o});
 export default {
-  id:'scholarsguild',name:'Scholars Guild',size:[28,23],stone:[0.50,0.43,0.28],
+  id:'scholarsguild',hang:[[8.6,4.4,-8,'scholarsguild']],name:'Scholars Guild',size:[28,23],stone:[0.50,0.43,0.28],
   blocks:[{x0:-13,x1:-4.3,z0:-8,z1:10,h:5,roof:'flat'},{x0:-4.3,x1:4.7,z0:-8,z1:10,h:6.6,roof:'flat'},{x0:4.7,x1:13,z0:-8,z1:10,h:5,roof:'flat'}],
   rooms:[
     {id:'porter',x0:-12.4,x1:-4.6,z0:-7.4,z1:-2.4,h:3.4,floor:'plank',see:'front',wall:WALL},

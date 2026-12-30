@@ -5,7 +5,7 @@ const PI=Math.PI,WALL=[0.62,0.57,0.45],RED=[0.22,0.02,0.015],DAY=[1,0.9,0.3,0.7,
 const n=(act,x,z,yaw,o)=>({act,x,z,yaw,who:'noble',chance:DAY,as:{people:'nandooran',body:'gown'},...o});
 const lantern=(x,z,y,drop)=>({k:'paperlantern',x,z,y,drop});
 export default {
-  id:'embassy',name:'Embassy of Nandoor',size:[25,23],stone:[0.60,0.55,0.44],
+  id:'embassy',hang:[[5.2,3.8,-10,'embassy',{w:0.9}]],name:'Embassy of Nandoor',size:[25,23],stone:[0.60,0.55,0.44],
   blocks:[{x0:-11,x1:-3.7,z0:-10,z1:-4.3,h:4,roof:'flat'},{x0:-3.7,x1:3.7,z0:-10,z1:-4.3,h:4.8,roof:'flat'},{x0:3.7,x1:11,z0:-10,z1:-4.3,h:4,roof:'flat'},{x0:-11,x1:-4,z0:-4.3,z1:10,h:3.8,roof:'flat'},{x0:4,x1:11,z0:-4.3,z1:10,h:3.8,roof:'flat'},{x0:-4,x1:4,z0:5,z1:10,h:4.6,roof:'flat'}],
   rooms:[
     {id:'vestibule',x0:-3.4,x1:3.4,z0:-9.4,z1:-4.6,h:3.8,floor:'flag',see:'front',wall:WALL},

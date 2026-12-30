@@ -4,7 +4,7 @@ import {kit,plaque} from '../../assets/aritor-civic-kit.js';
 const PI=Math.PI,WALL=[0.34,0.29,0.21],NAVY=[0.015,0.03,0.11],GOLD=[0.50,0.34,0.07],DAY=[0.9,0.6,0.1,0.5,1,1],ALL=[1,1,1,1,1,1];
 const w=(act,x,z,yaw,o)=>({act,x,z,yaw,who:'smith',chance:DAY,...o});
 export default {
-  id:'mint',name:'Mint of Kosh',size:[24,22],stone:[0.36,0.27,0.16],
+  id:'mint',hang:[[4.8,4.3,-9,'mint']],name:'Mint of Kosh',size:[24,22],stone:[0.36,0.27,0.16],
   blocks:[{x0:-10,x1:10,z0:-9,z1:9,h:5.6,roof:'crenel'}],
   rooms:[
     {id:'furnaceroom',x0:-9.4,x1:-4.6,z0:-8.4,z1:8.4,h:4.6,floor:'flag',see:'front',wall:[0.24,0.19,0.14]},

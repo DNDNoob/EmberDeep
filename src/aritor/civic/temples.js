@@ -14,7 +14,7 @@ import fraya from './temple-fraya.js';
 /* ---------- the noble quarter: white marble, gilt ribs, a portico and two slim towers ---------- */
 const WHITE=[0.70,0.67,0.61],CREAM=[0.62,0.57,0.47];
 const noble={
-  id:'temple-noble',god:'gado',name:'Temple of Gado',size:[22.5,29.2],stone:[0.62,0.59,0.53],mat:2,
+  id:'temple-noble',hang:[[-5.3,4.6,-13.2,'temple.gado']],god:'gado',name:'Temple of Gado',size:[22.5,29.2],stone:[0.62,0.59,0.53],mat:2,
   blocks:[{x0:-5.6,x1:5.6,z0:-11,z1:13.8,h:11,roof:'gable',rise:3,tile:[11,[0.10,0.17,0.19]]},{x0:-10.8,x1:-5.6,z0:0.2,z1:13.8,h:4.7,roof:'flat'},{x0:5.6,x1:10.8,z0:0.2,z1:13.8,h:4.7,roof:'flat'}],
   rooms:[
     {id:'nave',x0:-5,x1:5,z0:-10.4,z1:13.2,h:7.6,vault:3.7,ribs:[-7.1,-3.9,-0.6,6.8,10],floor:'marble',see:'front',wall:CREAM,wmat:2,still:true},
@@ -64,7 +64,7 @@ const noble={
 /* ---------- the old city: a square of ancient stone under a dome ---------- */
 const OLD=[0.36,0.33,0.26],WORN=[0.40,0.36,0.29];
 const old={
-  id:'temple-old',god:'tega',name:'Temple of Tega',size:[18.4,23],stone:OLD,
+  id:'temple-old',hang:[[4.6,3.95,-11,'temple.tega',{w:0.95}]],god:'tega',name:'Temple of Tega',size:[18.4,23],stone:OLD,
   blocks:[{x0:-7.9,x1:7.9,z0:-5.2,z1:10.7,h:7,roof:'flat',eye:{x:0,z:2.7,r:7.3}},{x0:-7.9,x1:7.9,z0:-11,z1:-5.2,h:4,roof:'flat'}],
   rooms:[
     {id:'hall',x0:-7,x1:7,z0:-4.3,z1:9.7,h:5.2,drum:0.8,dome:5.2,paint:'dome',eye:{r:1.15,pane:'eloyan'},tint:[0.58,0.72,0.98],floor:'flag',see:'front',wall:WORN,wmat:1,still:true},
@@ -110,7 +110,7 @@ const BRICK=[0.17,0.235,0.32],OCHER=[0.62,0.64,0.64],PLAST=[0.42,0.48,0.56],SLAT
 // all seven stand behind the altar and rise to hers in the middle, like the pipes of a flute
 const PIPES=[[-3.62,2.15],[-2.68,2.6],[-1.62,3.05],[3.62,2.15],[2.68,2.6],[1.62,3.05]];
 const market={
-  id:'temple-market',god:'vando',name:'Temple of Vando',size:[22.4,27.6],stone:BRICK,
+  id:'temple-market',hang:[[3.7,4.7,-11,'temple.vando']],god:'vando',name:'Temple of Vando',size:[22.4,27.6],stone:BRICK,
   blocks:[{x0:-5,x1:5,z0:-11,z1:12.2,h:9.6,roof:'gable',rise:2.6,tile:[11,SLATE]},{x0:-8.6,x1:-5,z0:-11,z1:12.2,h:4.7,roof:'flat'},{x0:5,x1:8.6,z0:-11,z1:12.2,h:4.7,roof:'flat'}],
   rooms:[
     {id:'nave',x0:-4.4,x1:4.4,z0:-10.4,z1:11.6,h:6.7,vault:3,ribs:[-7.2,-3.4,0.4,4.2,8],pier:[0.60,0.64,0.68],tint:[0.55,0.76,1.12],floor:'marble',pave:[0.40,0.46,0.54],see:'front',wall:PLAST,wmat:0,light:2.1},
@@ -158,7 +158,7 @@ const market={
 /* ---------- the south quarter: small, mended, always warm ---------- */
 const LIME=[0.68,0.63,0.52];
 const south={
-  id:'temple-south',god:'ari',name:'Temple of Ari',size:[19,20.6],stone:LIME,mat:0,
+  id:'temple-south',hang:[[2.7,4.1,-8,'temple.ari',{w:0.95}]],god:'ari',name:'Temple of Ari',size:[19,20.6],stone:LIME,mat:0,
   blocks:[{x0:-4.2,x1:4.2,z0:-8,z1:7.9,h:5.4,roof:'gable',rise:2.7},{x0:4.2,x1:8.3,z0:-1.4,z1:7.9,h:3.5,roof:'flat'},{x0:-8.3,x1:-4.2,z0:0.8,z1:7.9,h:3.5,roof:'flat'}],
   rooms:[
     {id:'nave',x0:-3.6,x1:3.6,z0:-7.4,z1:7.3,h:4.4,vault:2.1,ribs:[-4.9,-2.2,0.6,4.3],pier:[0.50,0.45,0.35],tint:[0.78,1.0,0.80],verse:false,floor:'plank',see:'front',wall:[0.66,0.60,0.48],wmat:0,still:true},

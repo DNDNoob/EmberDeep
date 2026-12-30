@@ -26,7 +26,7 @@ const Y=2.65,T=[9.2,Y,6.7],down=(x,z)=>[[x,Y,z],[x,1.98,z]],NIM={seed:{x:9.2,z:6
   {from:'graft',use:'spout',r:0.055,pts:[T,[6.1,Y,6.7],[6.1,Y,7.915],...down(2.6,7.915)]},{from:'graft',use:'spout',r:0.055,pts:[[2.6,Y,7.915],...down(-2.6,7.915)]},
   {from:'graft',use:'spout',r:0.055,pts:[[-2.6,Y,7.915],[-6.1,Y,7.915],[-6.1,Y,4.6],[-7.7,Y,4.6],[-7.7,Y,5.315],...down(-11.2,5.315)]},{from:'graft',use:'spout',pts:[[-6.1,Y,4.6],[-6.1,Y,-3.9],[-2.4,Y,-3.9],...down(-2.4,-5.325)]}]};
 export default nimroot({
-  id:'bathhouse',name:'Bathhouse',size:[32.4,27],stone:[0.50,0.40,0.27],
+  id:'bathhouse',hang:[[3.6,4.3,-12.6,'bathhouse']],name:'Bathhouse',size:[32.4,27],stone:[0.50,0.40,0.27],
   blocks:[{x0:-16,x1:16,z0:-12.6,z1:-4.6,h:5.2,roof:'flat'},{x0:-7,x1:7,z0:-4.6,z1:8.6,h:5.6,roof:'flat',eye:{x:0,z:2,r:6.4}},
     {x0:-16,x1:-7,z0:-4.6,z1:6,h:5.0,roof:'flat'},{x0:7,x1:16,z0:-4.6,z1:6,h:5.0,roof:'flat'},{x0:-16,x1:-7,z0:6,z1:12.8,h:4.4,roof:'flat'},{x0:7,x1:16,z0:6,z1:12.8,h:4.4,roof:'flat'},{x0:-7,x1:7,z0:8.6,z1:12.8,h:4.4,roof:'flat'}],
   rooms:[

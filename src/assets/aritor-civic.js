@@ -14,7 +14,8 @@ import {latrineDraw} from './aritor-latrine-kit.js';
 import {monumentSteps} from './aritor-monuments.js';
 import {caveSkin} from './aritor-deep-kit.js';
 import {thing} from './aritor-housewares.js';
-import {signFace,signRect} from '../aritor/signs.js';
+import {hangKey} from '../aritor/signs.js';
+import {hangingSign} from './aritor-signs.js';
 import {wallBoxes,doorRect,cutRect,wells,RISE,UPPER,POOL} from '../aritor/civic/layout.js';
 import {mulberry32} from '../lib/rng.js';
 import {clamp,TAU} from '../lib/math.js';
@@ -154,11 +155,8 @@ export function exteriorKit(k,b,lod){
     banner(x,y,z,c=RED,c2=GRAY){B.iron().box(x-0.5,y,z-0.14,x+0.5,y+0.06,z-0.08).box(x-0.03,y,z-0.1,x+0.03,y+0.06,z+0.06);B.cloth(c,0.95).box(x-0.42,y-1.9,z-0.13,x+0.42,y,z-0.1);B.cloth(c2,0.95).box(x-0.42,y-0.55,z-0.137,x+0.42,y-0.38,z-0.13).box(x-0.07,y-1.9,z-0.137,x+0.07,y-0.55,z-0.13);
       B.cloth(c,0.95);k.tri([x-0.42,y-1.9,z-0.115],[x,y-2.2,z-0.115],[x+0.42,y-1.9,z-0.115]);k.tri([x+0.42,y-1.9,z-0.115],[x,y-2.2,z-0.115],[x-0.42,y-1.9,z-0.115]);return X},
     lantern(x,y,z){B.iron().box(x-0.02,y+0.32,z-0.3,x+0.02,y+0.36,z+0.3).box(x-0.13,y+0.2,z-0.13,x+0.13,y+0.25,z+0.13);B.glow().at(x,y-0.1,z,0.18,0.3,0.18);B.iron().at(x,y-0.15,z,0.23,0.05,0.23);return X},
-    // a named board (signs.js), or a carved shield: 'spears' | 'chains'
-    sign(x,y,z,key){
-      if(signRect(key)){const a=signRect(key).aspect,h=0.55,w=h*a;B.wood(DARKOAK).box(x-w/2-0.08,y-h/2-0.08,z,x+w/2+0.08,y+h/2+0.08,z+0.14);signFace(k,key,x,y,z-0.012,w,h);return X}
-      stone(1.35);k.box(x-0.75,y-0.75,z-0.08,x+0.75,y+0.75,z+0.12);B.paint([0.10,0.095,0.09]).ball(x,y,z-0.09,0.55,0.62,0.05,14,8);
-      B.m(MAT.WIVER,STEEL);if(key==='chains'){for(const s of [-1,1])for(let i=-3;i<=3;i++){B.ring(x+i*0.13,y+s*i*0.13,z-0.16,0.085,0.022,10)}}else for(const s of [-1,1])B.rod([[x-s*0.55,y-0.55,z-0.16],[x+s*0.55,y+0.55,z-0.16]],0.035,5);return X},
+    // a board hung out from a wall that faces -z (or, turned by yaw, another way): x,z on the wall, y its arm (signs.js HOUSE_SIGNS)
+    hang(x,y,z,key,{yaw=0,w=1.02,gap}={}){if(lod>1)return X;k.push({x,y,z,yaw});hangingSign(k,hangKey(key),{w,gap,plain:lod>0,lamp:true,seed:0.4});k.pop();return X},
     chimney(x,z,top){stone(0.85);k.box(x-0.45,3,z-0.45,x+0.45,top,z+0.45);stone(1.1);k.box(x-0.55,top,z-0.55,x+0.55,top+0.15,z+0.55);return X},
     // the hill a building is cut into: a turf bank against the sides and back, rock breaking out of it, turf over the low roof
     // a generator: exterior() yields to it (*exterior(X,lod){...yield*X.hill(...)})
@@ -181,6 +179,7 @@ function roofRound(k,M,y){const {x,z,r}=M.eye,n=40,at=i=>{const a=i/n*Math.PI*2,
   for(let i=0;i<n;i++){const [a,A]=at(i),[b,C]=at(i+1);k.poly([a,A,C,b],[0,1,0])}for(const X of [M.x0,M.x1])for(const Z of [M.z0,M.z1]){const g=Math.atan2(Z-z,X-x)/(Math.PI*2)*n,[,A]=at(Math.floor(g)),[,C]=at(Math.floor(g)+1);k.poly([A,[X,y,Z],C],[0,1,0])}}
 export function*civicExterior(k,b,lod){
   const def=b.def,F=RISE,X=exteriorKit(k,b,lod),B=X.B,C=def.stone,stone=X.stone;k.win(null);
+  for(const h of def.hang||[])X.hang(...h);
   for(const M of def.blocks){
     const top=F+M.h,far=lod>1;stone();
     for(const [axis,at,dir,a,c] of [['x',M.z0,-1,M.x0,M.x1],['x',M.z1,1,M.x0,M.x1],['z',M.x0,-1,M.z0,M.z1],['z',M.x1,1,M.z0,M.z1]]){stone();face(k,axis,at,dir,a,c,-0.8,top,far?[]:holes(def,axis,at,a,c,F))}
