@@ -14,7 +14,7 @@ import {coinWords} from '../trade/coins.js';
 import {SKILLS,MAX_RANK,xpAt} from '../skills.js';
 import {storePlan,storeLocal} from '../stores.js';
 import {statMod} from '../../bazaar-rules.js';
-import {itemLines} from '../../market-library.js';
+import {gearLines} from '../bag/bag.js';
 import {mulberry32,hashStr} from '../../lib/rng.js';
 
 export const REACH=1.15;   // how near its edge one must be, with one's face to it (m)
@@ -77,7 +77,7 @@ export function createCraft({P,trade,bag,skills,say=()=>{},snd=()=>{},tell=()=>{
     const eg=madeOf(craftOne(mulberry32(hashStr(['eg',q.form,q.stuff,q.rarity,q.want].join(':'))),q));
     return {...q,name:thing(q.form,q.stuff),stuffName:cap(STUFF[q.stuff].n),fine:RARITIES[q.rarity],wantName:WANTS[q.want]||WANTS[''],kind:FORMS[q.form].k,wear:FORMS[q.form].s,
       fee:f,needs,total:total(f,needs),word:WORD[q.stuff]||'',locked:wanted>r?wanted:0,lockedTitle:wanted>r?SKILLS[q.craft].ranks[wanted]:'',dc:dcOf(q),bonus,rank:r,...h,
-      odds:chances(q,bonus),best:chances(q,bonus+STROKES),lines:eg?itemLines(eg):[],worth:eg?.value||0,
+      odds:chances(q,bonus),best:chances(q,bonus+STROKES),lines:eg?gearLines(eg):[],worth:eg?.value||0,
       stuffs:stuffsFor(q.craft,q.form),aims:aims(q.form,q.stuff),wants:['',...wants(q.form,q.stuff,q.rarity)]};
   }
   // an order put right after one of its parts has changed: the nearest thing that can be made
@@ -102,7 +102,7 @@ export function createCraft({P,trade,bag,skills,say=()=>{},snd=()=>{},tell=()=>{
     const {q}=job,r=rank(q.craft),n=Math.max(0,Math.min(STROKES,strokes|0)),j=judge(1+Math.floor(rng()*20),job.bonus+n,q),out={...j,rank:r,mod:job.bonus-r,stat:CRAFTS[q.craft].stat,strokes:n,asked:q.rarity,spoiled:j.rarity<0,back:[]};
     if(j.rarity>=0){
       const id=craftOne(rng,{...q,rarity:j.rarity});
-      if(id&&bag.award(id)){const it=madeOf(id);Object.assign(out,{id,name:it.name,fine:it.rarity,lines:itemLines(it),about:it.description,wear:it.equipSlot})}
+      if(id&&bag.award(id)){const it=madeOf(id);Object.assign(out,{id,name:it.name,fine:it.rarity,lines:gearLines(it),about:it.description,wear:it.equipSlot})}
       else out.spoiled=true;
     }
     if(out.spoiled)out.back=back(job.needs);

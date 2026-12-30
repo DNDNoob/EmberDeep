@@ -26,8 +26,8 @@ const CSS=sheet('craft')+`
 #craft .cr-opt button{padding:0;height:100%;min-height:44px;border:0;background:none;color:#e2b860;font-size:19px}
 #craft .cr-opt button[disabled]{opacity:.2}
 #craft .cr-bill{border-top:1px solid #6d563166;padding-top:6px;margin-top:3px;flex:none}
-#craft .cr-bill p{margin:2px 0;display:flex;justify-content:space-between;gap:10px;color:#dccfb8;line-height:1.35}
-#craft .cr-bill p span:last-child{white-space:nowrap;color:#ffe9c4}
+#craft .cr-bill p{margin:2px 0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px;color:#dccfb8;line-height:1.35}
+#craft .cr-bill p span:last-child{margin-left:auto;text-align:right;color:#ffe9c4}
 #craft .cr-bill p.sum{border-top:1px solid #6d563166;padding-top:4px;color:#ffe9c4;font-weight:600}
 #craft .cr-skill{border-top:1px solid #6d563166;padding-top:7px;margin-top:auto;flex:none}
 #craft .cr-skill i{display:block;height:7px;border-radius:4px;background:#0d0908;border:1px solid #6d5631;overflow:hidden;margin:4px 0}
@@ -137,7 +137,7 @@ export function createCraftScreen(parent,{craft,bag=()=>null,canUse,onOpen=()=>{
       '<p>'+esc(sum)+'</p><p>'+esc(CRAFTS[q.craft].name+' +'+o.xp+'.'+(o.rose?' Rank '+o.rose.rank+': '+o.rose.title+'. You now know '+o.rose.shows+'.':''))+'</p>'+
       '<div class="bg-acts">'+(o.id&&o.wear&&!o.worn?btn('wear','Put it on',{id:'craftWear'}):'')+btn('again','Back to the bench',{id:'craftDo'})+'</div><div class="bg-say" role="status" aria-live="polite">'+esc(said)+'</div></div>';
   }
-  const hints=()=>(mode==='order'?[[device==='controller'?'Stick or D-pad':key('craftUp')+' '+key('craftDown'),'choose'],...(shelf()?[]:[[key('craftPlainer')+' '+key('craftFiner'),'how fine'],[key('craftStuff'),'made of'],[key('craftWant'),'good for'],...(tags.length?[[key('craftTagPrev')+' '+key('craftTagNext'),'kind']]:[])]),[key('craftSide'),'materials'],[key('craftClose'),'close']]:mode==='work'?[[key('craftDo'),'now'],[key('craftClose'),'leave it to luck']]:[[key('craftClose'),'close']])
+  const hints=()=>(mode==='order'?[[device==='controller'?'Stick or D-pad':key('craftUp')+' '+key('craftDown'),'choose'],...(shelf()?[]:[[key('craftPlainer')+' '+key('craftFiner'),'how fine'],[key('craftStuff'),'made of'],[key('craftWant'),'good for'],...(tags.length?[[key('craftTagPrev')+' '+key('craftTagNext'),'kind']]:[])]),[key('craftSide'),shelf()?'back to work':'materials'],[key('craftClose'),'close']]:mode==='work'?[[key('craftDo'),'now'],[key('craftClose'),'leave it to luck']]:[[key('craftClose'),'close']])
     .map(([k,t])=>'<b>'+esc(k)+'</b> '+esc(t)).join(' &nbsp; ');
   function build(){
     device=currentDevice();if(mode==='order')read();
@@ -164,7 +164,7 @@ export function createCraftScreen(parent,{craft,bag=()=>null,canUse,onOpen=()=>{
     if(shelf()){
       const r=list[row];if(!r)return;
       if(r.melt){const m=C.melt(r.melt.id);if(!m.ok)return refuse(m.why);sfx(m.good?'aritorAnvil':'aritorBellows');said=m.good?'It runs red and clean. '+m.made+' bars of '+m.name.replace(/ bar$/,'')+' go in with your goods.':'It goes dull too soon. You save one bar of it.';return}
-      const b=C.buy(r.good);if(!b.ok)return refuse(b.why);sfx('key');said='You buy '+r.name.toLowerCase()+' for '+coinWords(b.price)+'.';return;
+      const b=C.buy(r.good);if(!b.ok)return refuse(b.why);sfx('key');said=r.name+': yours for '+coinWords(b.price)+'.';return;
     }
     const v=C.view(q);if(!v)return refuse('away');if(v.locked)return refuse('rank');
     const b=C.begin(q);if(!b.ok)return refuse(b.why);

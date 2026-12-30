@@ -42,7 +42,8 @@ const text=(page,sel)=>run(page,s=>document.querySelector('#craft '+s)?.textCont
 const saved=(page,key)=>run(page,k=>JSON.parse(localStorage.getItem('emberdeep.'+k)||'null'),key);
 const frames=(page,n=4)=>run(page,n=>new Promise(r=>{const want=(window.testClock||0)+32*n,i=setInterval(()=>{if(window.testClock>=want){clearInterval(i);r()}},15)}),n);
 const pad=async(page,b)=>{await run(page,b=>{window.mockPad=true;window.pressedPad=[b]},b);await frames(page,2);await run(page,()=>{window.pressedPad=[]});await frames(page,2)};
-const pic=async(page,name)=>{if(shots){await run(page,()=>{window.__norender=false});await frames(page,2);await run(page,()=>{window.hold=true});await page.screenshot({path:shots+'/'+name+'.png',timeout:0});await run(page,()=>{window.hold=false;window.__norender=true});console.log('  '+name+'.png')}};
+// (with the screen up, what was last drawn behind it will do: the city takes a minute a picture here)
+const pic=async(page,name)=>{if(shots){if(!await run(page,()=>__game.craftScreen.isOpen)){await run(page,()=>{window.__norender=false});await frames(page,2)}await run(page,()=>{window.hold=true});await page.screenshot({path:shots+'/'+name+'.png',timeout:0});await run(page,()=>{window.hold=false;window.__norender=true});console.log('  '+name+'.png')}};
 const use=async page=>{await page.keyboard.down('KeyE');await frames(page,3);await page.keyboard.up('KeyE');await frames(page,2)};
 // before the bench of one of the shops of that trade: where one can stand, facing it
 const toBench=async(page,trade,want='')=>{
@@ -103,7 +104,7 @@ try{
     const {page,errors,context}=await open({skills:{smithing:760}});if(shots){await day(page);await frames(page,20)}
     await toBench(page,'smith');await use(page);await page.waitForFunction(()=>__game.craftScreen.isOpen,null,{polling:50});await page.keyboard.press('Tab');
     const l=await text(page,'.bg-list');for(const w of ['Iron, ten bars','Copper','Trostium','Firesteel','Tomatite','Faddras','Tonac','Melt your own'])assert.ok(l.includes(w),w);
-    await run(page,()=>[...document.querySelectorAll('#craft .bg-row')].find(r=>/^Trostium/.test(r.textContent)).click());await page.keyboard.press('Enter');assert.match(await text(page,'.bg-say'),/^You buy trostium, bar for/);await pic(page,'materials');
+    await run(page,()=>[...document.querySelectorAll('#craft .bg-row')].find(r=>/^Trostium/.test(r.textContent)).click());await page.keyboard.press('Enter');assert.match(await text(page,'.bg-say'),/^Trostium, bar: yours for/);await pic(page,'materials');
     assert.ok((await saved(page,'aritorTrade')).lots.some(q=>q[0]==='trostium'));
     await run(page,()=>[...document.querySelectorAll('#craft .bg-row')].at(-1).click());await pic(page,'melting');await page.keyboard.press('Enter');assert.match(await text(page,'.bg-say'),/It runs red|It goes dull/);assert.ok((await saved(page,'aritorTrade')).lots.some(q=>q[0]==='firesteel'));
     await page.keyboard.press('Tab');await run(page,()=>[...document.querySelectorAll('#craft .bg-row')].find(r=>/^Short sword/.test(r.textContent)).click());
@@ -129,7 +130,7 @@ try{
     const {page,errors,context}=await open();if(shots){await day(page);await frames(page,20)}
     const ok=await run(page,async()=>{const S=__game.ROOMS.state(),H=S.journalMap().plan.civic.find(b=>b.id==='smithsguild');window.guild=H;window.guildAt=(lx,lz,tx,tz)=>{const [x,z]=H.world(lx,lz),[a,b]=H.world(tx,tz);S.test.put(x,z,Math.atan2(a-x,-(b-z)),-0.25)};return !!H});assert.ok(ok);
     // (its smiths come and go: wherever there is room beside them)
-    for(const q of [[0,8.85,0,9.95],[-1,8.85,-1,9.95],[1.6,8.8,1.6,9.95],[-1.8,8,-1.8,7],[2,7.6,2,6.6],[1.1,6.6,2,6.6],[-0.9,7,-1.8,7]]){await run(page,q=>window.guildAt(...q),q);await frames(page,20);if(/work at/.test(await hud(page)))break}
+    for(const q of [[1.6,5.6,0,9.95],[-1.6,5.6,0,9.95],[0,8.85,0,9.95],[-1,8.85,-1,9.95],[1.6,8.8,1.6,9.95],[-1.8,8,-1.8,7],[2,7.6,2,6.6],[1.1,6.6,2,6.6],[-0.9,7,-1.8,7]]){await run(page,q=>window.guildAt(...q),q);await frames(page,20);if(/work at/.test(await hud(page)))break}
     assert.match(await hud(page),/work at the forge/);await pic(page,'guild-hearth');await use(page);await page.waitForFunction(()=>__game.craftScreen.isOpen,null,{polling:50});assert.match(await text(page,'h3'),/Smithing Guild/);
     part('the Smithing Guild');assert.deepEqual(errors,[]);await context.close();
   }
