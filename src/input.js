@@ -6,7 +6,7 @@
 //   pad     standard-mapping gamepad button indices (Xbox names in PAD)
 //   touch   id of the on-screen button (or null when touch uses a gesture or nothing)
 //   label   what to show the player: [keyboard, controller, touch]
-//   scenes  where the row applies: title, play, room, talk, pause, dead, lobbyPause, roomPause, leaveAsk, journal, any
+//   scenes  where the row applies: title, play, room, talk, pause, dead, lobbyPause, roomPause, leaveAsk, journal, bag, any
 //
 // Same key, different scene = different row (Q is pickaxe in the maze, alternate in a room and
 // close in a conversation); they are meant to stay separate. Handlers ask the table instead of
@@ -68,6 +68,22 @@ export const ACTIONS={
   journalZoomIn:row(K('Equal','NumpadAdd'),[PAD.RT],null,['+','RT',''],['journal']),
   journalZoomOut:row(K('Minus','NumpadSubtract'),[PAD.LT],null,['−','LT',''],['journal']),
   journalFind:row(K('Home'),[PAD.A],null,['Home','A',''],['journal']),
+
+  // ---- the bag in Aritor (src/aritor/bag/screen.js): one press opens it in a room that has one, and the rest work inside it ----
+  bag:row(K('KeyI'),[PAD.R3],'tInv',['I','R3','BAG'],['room']),
+  bagClose:row(K('KeyI','Escape'),[PAD.B,PAD.R3,PAD.START],null,['I','B','Close'],['bag']),
+  bagUp:row(K('ArrowUp','KeyW'),[PAD.UP],null,['↑','D-pad ↑',''],['bag']),
+  bagDown:row(K('ArrowDown','KeyS'),[PAD.DOWN],null,['↓','D-pad ↓',''],['bag']),
+  bagLeft:row(K('ArrowLeft','KeyA'),[PAD.LEFT],null,['←','D-pad ←',''],['bag']),
+  bagRight:row(K('ArrowRight','KeyD'),[PAD.RIGHT],null,['→','D-pad →',''],['bag']),
+  bagTagPrev:row(K('KeyQ'),[PAD.LB],null,['Q','LB',''],['bag']),
+  bagTagNext:row(K('KeyE'),[PAD.RB],null,['E','RB',''],['bag']),
+  bagPick:row(K('Enter','NumpadEnter','Space'),[PAD.A],null,['Enter','A',''],['bag']),   // wear it, take it off, or sell one
+  bagKeep:row(K('KeyK'),[PAD.X],null,['K','X',''],['bag']),
+  bagSort:row(K('KeyR'),[PAD.Y],null,['R','Y',''],['bag']),
+  bagStack:row(K('KeyG'),[PAD.LT],null,['G','LT',''],['bag']),
+  bagAll:row(K('KeyF'),[PAD.RT],null,['F','RT',''],['bag']),
+  bagSide:row(K('Tab'),[PAD.BACK],null,['Tab','Back',''],['bag']),
 
   // ---- lobby ----------------------------------------------------------------------------------
   titleUse:row(K('KeyE','Enter'),[PAD.X,PAD.RT],'tFlash',['E','X','USE'],['title']),

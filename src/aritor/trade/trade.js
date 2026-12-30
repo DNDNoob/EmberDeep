@@ -7,6 +7,7 @@
 //   salt,base: a party's market, if one is already there. sky: the sky's day on entry, if known. clock: the city's saved day (../clock.js)
 //   running: the sky's day is the city's own running day (../clock.js createCityTime), so it is the market's day too
 //   me: {x,y,z,yaw,pitch,press,crouch}   ctx: {day (the sky's),hour,watching,busy (the press is wanted by something else),aloft}
+//   keeper(me) -> the spot (slates.js) whose keeper is close enough to sell to, or null; changed(spot,xp,me): the bag (../bag/) did something with the pack
 //   standing() -> the price factor, willTrade() -> will anybody deal with them
 //   book: who lives here and how they are tied (people/book.js), news: the save 'ariNews', written through saveNews
 //   word, for the townsfolk (people/society.js): {ask(personId) -> {line,story,via} they have that the player has not heard, or null (via:
@@ -33,7 +34,7 @@ export const validSalt=n=>Number.isInteger(n)&&n>=0&&n<=1e6;
 export const validDay=n=>Number.isInteger(n)&&n>=0&&n<=1e7;
 // the sky's day when the dial has not been turned: a party's market is told as the day it stood at then
 export const FIRST_SKY_DAY=Math.floor(skyState(0).t);
-const EYE=1.6,SEEN=4,READ_NEWS=5,SLICE=1.5,LATER=7;
+const EYE=1.6,KEEPER=2.8,SEEN=4,READ_NEWS=5,SLICE=1.5,LATER=7;
 export const ADDED=' (Added to your journal.)';
 const WHY={poor:'You have not enough coin.',full:'Your pack is full.',none:'You have none of that to sell.',noTrade:'The keeper will not trade with you.',shut:'No trading just now.'};
 const CHANGE_WHY={poor:{buyCoins:'You have no gem to change.',buyGem:'You have not enough coin for a gem.'},shut:{buyGem:'Nobody will part with another gem this visit.'},full:{buyCoins:'Your purse will hold no more.'}};
@@ -133,6 +134,17 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,s
     account.see(spot.trade,spot.district,title);persist();fresh=true;
     gain(xp);
   }
+  // the keeper whose slate is looked at, or else the nearest one trading within a step or two: the one the bag sells to (../bag/)
+  function keeper(me){
+    const inside=P.storeAt?.(me.x,me.z)||null,far=s=>Math.hypot(s.x-me.x,s.z-me.z);
+    if(aimed?.spot&&far(aimed.spot)<=KEEPER)return aimed.spot;
+    return slates.slots.reduce((best,{spot,going,up})=>spot&&!going&&up>0&&(spot.store||null)===inside&&far(spot)<=KEEPER&&(!best||far(spot)<far(best))?spot:best,null);
+  }
+  // the pack has changed hands or shape elsewhere (../bag/): saved, and the slates written again. spot: whoever bought, xp: what it taught
+  function changed(spot=null,xp=0,me=null){
+    if(spot){if(me)life?.attend?.(spot.key,me.x,me.z,5);account.see(spot.trade,spot.district,title)}
+    persist();fresh=true;lookIn=0;gain(xp);
+  }
   /* ---------- the news, as it is heard ---------- */
   // somebody, or the board, has told a story: into the book, the places it names into the journal, and what it teaches
   function record(story,teller,wait=0){
@@ -201,7 +213,7 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,s
     slates.flush(aimed?.slot);
   }
   persist();
-  return {update,setWorld,account,pay:n=>{const ok=account.pay(n);if(ok)persist();return ok},gift:id=>{const ok=account.gift(id);if(ok)persist();return ok},earn:n=>{account.earn(n);persist();fresh=true},skills,slates,word,news:heard,get market(){return market},get salt(){return seed},
+  return {update,setWorld,account,keeper,changed,title:tradeTitle,pay:n=>{const ok=account.pay(n);if(ok)persist();return ok},gift:id=>{const ok=account.gift(id);if(ok)persist();return ok},earn:n=>{account.earn(n);persist();fresh=true},skills,slates,word,news:heard,get market(){return market},get salt(){return seed},
     get day(){return day},get number(){return number},
     // what a party is told: the market day as it stood on the sky's first day
     get base(){return offset!==null?FIRST_SKY_DAY+offset:shared!==null?shared:(sky!==null?marketDay(sky)-sky+FIRST_SKY_DAY:null)},
