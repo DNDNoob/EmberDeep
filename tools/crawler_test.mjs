@@ -35,9 +35,9 @@ ok(cleanCrawler(R.newCrawler(rng))===null&&cleanCrawler(R.newCrawler(rng),{signe
 ok(cleanCrawler({...c,points:{STR:9,DEX:0,CON:0,INT:0,CHA:1}})===null,'points that break the rules are not trusted');
 ok(cleanCrawler({...c,base:{...c.base,STR:30}}).base.STR===20,'the points decide the scores');
 
-// ---- the crawler stays in the desert market for now: nothing outside it reads crawler.js (the journal only shows it)
-const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(crawler|bazaar|bazaar-rules|journal[\\/]data)\.js$/.test(f))
+// ---- the crawler stays in the desert market and Aritor, whose bag wears the same gear (docs/aritor-bag.md): nothing outside them reads crawler.js (the journal only shows it)
+const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(crawler|bazaar|bazaar-rules|journal[\\/]data|aritor[\\/]bag[\\/]gear)\.js$/.test(f))
   .filter(f=>/from '(\.\.?\/)+crawler\.js'/.test(readFileSync(new URL('../src/'+f,import.meta.url),'utf8')));
-ok(users.length===0,'only the desert market uses the crawler, not '+users.join(', '));
+ok(users.length===0,'only the desert market and Aritor\'s bag use the crawler, not '+users.join(', '));
 
 console.log('crawler_test ok: 10 points over 5 stats, disadvantage as in the DnD app, used only in the desert market');

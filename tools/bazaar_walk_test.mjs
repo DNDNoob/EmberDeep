@@ -366,4 +366,13 @@ W().rep.R.score.crawler=0;at(0,-6);
 route('home',[[0,-3],[0,0.4]]);lookAt(0,1.2,1.2);press();
 assert.ok(finished?.k==='leave','the door takes you home');
 for(const f of clears)f();
+// a street built ahead of time, and the crawler has been to Aritor since (docs/aritor-bag.md): what they put on there is still on them, and saved so
+{
+  const g=new THREE.Group(),off=[],D=bazaarRoom({group:g,scene:new THREE.Scene(),cam:new THREE.PerspectiveCamera(),renderer:{shadowMap:{enabled:true}},o,A:{watching:false},finish(){},onClear:f=>off.push(f),seed:7});
+  // (another record than the one the street was built with)
+  saved.crawler=JSON.parse(JSON.stringify({...saved.crawler,gear:{...saved.crawler.gear,weapon:'ari-sword'},pack:[...(saved.crawler.pack||[]),'ari-coat']}));const name=saved.crawler.name;
+  for(let i=0;i<4;i++)D.update(DT,{mx:0,my:0,lx:0,ly:0});
+  assert.ok(saved.crawler.gear.weapon==='ari-sword'&&saved.crawler.pack.includes('ari-coat')&&saved.bazaar.crawler.gear.weapon==='ari-sword'&&saved.crawler.name===name,'gear from Aritor is kept by a street built before it');
+  for(const f of off)f();
+}
 console.log('bazaar_walk_test ok: walked every part of the town, '+gems+' gems left, '+said.length+' lines said');

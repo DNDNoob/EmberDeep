@@ -649,7 +649,8 @@ Everybody can be talked with, through `src/conversation.js` (`docs/conversations
 `attend(id,x,z,seconds)` (turn to whoever is talking) and `personOf`. `node tools/aritor_society_test.mjs` lives a visit headless.
 
 ## Jobs (`src/aritor/jobs/`)
-Work for a visitor, apart from the desert market's quests (nothing calls `useQuests`, and the desert crawler sheet stays closed here).
+Work for a visitor, apart from the desert market's quests (nothing calls `useQuests`; of the desert crawler only the gear is shared, see
+`docs/aritor-bag.md`).
 
 - **A job is data.** `ready/<id>.js` (14, in the Dirt, Copper, Silver and Gold tiers) and `quests/<id>.js` (the six side quests): `{id,title,tier,giver,paper,steps,rewards,lang?,note?,folk?}`; register it in that folder's `index.js`. The step kinds and fields are listed at the top of `rules.js`. The game sets pay by tier (`PAY`): setil through `trade/account.js`, XP to a skill in `../skills.js`.
 - `rules.js` (pure: state, checks, deadlines), `engine.js` (actors, things, presses, pay; no THREE, no page), `places.js` (names to spots), `spots.js` (the side quests' places, read from `quest-places.js`), `places-state.js` (below).
@@ -664,7 +665,7 @@ Work for a visitor, apart from the desert market's quests (nothing calls `useQue
 ## Who the crawler is (`src/aritor/self/`)
 
 Who one was in Ari before Aritor, saved under `ariCrawler` (`SELF_KEY`, in the save slot like other progress). It is not the desert market's
-crawler: no stats and no gear. `{v:1, made, at, name, people, sex, answers:{home,work,family,why,want}, language, skill, history,
+crawler: no stats and no gear (what one wears and carries is `docs/aritor-bag.md`). `{v:1, made, at, name, people, sex, answers:{home,work,family,why,want}, language, skill, history,
 ties:[{name,who,note}], secret, by:'ai'|'lines', look}` (plus `seed`, its own starting look, and `own`, the name was typed). A draft is the
 same with `made:false`. `cleanSelf` is the only way in: whatever a save holds comes out safe or not at all.
 
