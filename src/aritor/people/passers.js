@@ -55,11 +55,11 @@ export function createPassers({P,book}){
   const trait=R=>1+((R()+R())*2.5|0);
   function make(o,id){
     const R=mulberry32(hashStr('aritor:'+id)),[name,short]=nameFor(R),district=P.districtAt?.(o.x,o.z)||'common',where=WHERE[district]||WHERE.common;
-    const office=SEAT_KINDS[o.kind],child=o.kind==='boy'||o.kind==='girl',walk=WALKS[o.kind]||WALKS.townsman;
+    const office=SEAT_KINDS[o.kind],urchin=o.kind==='urchin',child=urchin||o.kind==='boy'||o.kind==='girl',walk=WALKS[o.kind]||WALKS.townsman;
     let kind='worker',faction=walk.faction,role=pick(R,walk.role),work=walk.work,pool=BY_DISTRICT[district]||BY_DISTRICT.common;
     if(o.faction==='royal'){kind='royal';faction='royal';role='a guard of the King\'s Guard';work='';pool=ROYAL_WORDS}
     else if(o.faction==='city'){kind='guard';faction='guard';role=pick(R,GUARD_ROLE);work='';pool=GUARD_WORDS}
-    else if(child){kind='child';faction='kids';role=pick(R,CHILD_ROLE)+' '+where;work='';pool=CHILD_WORDS}
+    else if(child){kind='child';faction='kids';role=urchin?'one of the street children':pick(R,CHILD_ROLE)+' '+where;work='';pool=CHILD_WORDS}
     else if(office){kind=o.kind;faction=office.faction;role=office.role;work='';pool=office.pool}
     else if(R()<0.4)pool=ANYONE;
     const here=o.as||child||kind==='guard'?null:placeTalk(P,o),as=o.as||here&&{role:here.role,work:here.work,details:[pick(R,here.lines)]}||{};if(as.role)role=as.role;if(as.work)work=as.work;

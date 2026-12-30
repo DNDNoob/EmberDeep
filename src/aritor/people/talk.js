@@ -1,11 +1,13 @@
 // Who each of Aritor's named people is when the player talks with them: the persona src/conversation.js wants, made from the city's book
 // (./book.js). The same person every visit (everything is picked by their id). Pure: no THREE, no page, no clock, no Math.random.
 //   createPersonas(book) -> personaOf(id) -> {id,name,short,role,place,story,manner,opinions,knows,talk,aliases,everyday,about} or null
-import {voiceOf} from './lines.js';
+import {voiceOf,gruff} from './lines.js';
 import {hashStr} from '../../lib/rng.js';
+import {EVERYDAY,SWEARS,lay} from './oaths.js';
 import {EVERYDAY_PLAIN,EVERYDAY_CHILD,EVERYDAY_GUARD,EVERYDAY_ISLE,EVERYDAY_ISLE_CHILD,TRADE_WORK,SEAT_WORK} from './everyday.js';
 
 const L=s=>s.split('|');
+const CHILD_=lay(EVERYDAY_CHILD,EVERYDAY.child),GUARD_=lay(EVERYDAY_GUARD,EVERYDAY.guard),PLAIN_=lay(EVERYDAY_PLAIN,EVERYDAY.plain);
 const DISTRICT={isle:'on the farm islands',old:'in the Old Town',market:'in the Market Quarter',college:'in the College Quarter',smith:'in the Smiths\' Quarter',harbor:'by the harbor',
   shipyard:'at the shipyards',arena:'in the Arena Quarter',noble:'in the Noble Quarter',villa:'among the villas',south:'on the Southside',slum:'in the Lower Quarter',
   gate:'by the West Gate',palace:'at the palace',common:'in the back streets'};
@@ -112,11 +114,11 @@ export function createPersonas(book){
     const p=book.people[id],voice=voiceOf(p),traits=p.traits||{},mine=(ties.get(id)||[]).filter(t=>book.people[t.to]).sort((a,b)=>(b.hand?1:0)-(a.hand?1:0)||b.strength-a.strength);
     const where=DISTRICT[p.district]||DISTRICT.common;
 
-    const extra=[];
+    const extra=gruff(p)?['You are gruff and short with strangers.']:[];
     if(traits.talk>=4)extra.push('You like to chat.');else if(traits.talk<=2)extra.push('You are a person of few words.');
-    if(traits.charm>=4)extra.push('You are cheerful.');else if(traits.tight>=4)extra.push('You are private.');else if(traits.wits>=4)extra.push('You notice things.');
+    if(gruff(p));else if(traits.charm>=4)extra.push('You are cheerful.');else if(traits.tight>=4)extra.push('You are private.');else if(traits.wits>=4)extra.push('You notice things.');
 
-    const isle=p.district==='isle',pool=isle?voice==='child'?EVERYDAY_ISLE_CHILD:EVERYDAY_ISLE:voice==='child'?EVERYDAY_CHILD:voice==='guard'||voice==='royal'?EVERYDAY_GUARD:EVERYDAY_PLAIN;
+    const isle=p.district==='isle',pool=isle?voice==='child'?EVERYDAY_ISLE_CHILD:EVERYDAY_ISLE:voice==='child'?CHILD_:voice==='guard'||voice==='royal'?GUARD_:PLAIN_;
     const everyday={};
     for(const [c,lines] of Object.entries(pool))everyday[c]=take(lines,id+'|'+c,2);
     const trade=p.kind==='keeper'&&voice==='tavern'?'tavern':p.kind==='keeper'||p.kind==='stall'?p.trade:null;
@@ -141,7 +143,7 @@ export function createPersonas(book){
       place:isle?p.isle+', a floating farm island in the bay of the city of Aritor':'the island city of Aritor, '+where,
       // what a made person lets slip is found out by meeting them, not part of what they tell of themselves
       story:fit((p.details||[]).filter(d=>!d.startsWith('They let slip: ')),500),
-      manner:fit([MANNER[voice]||MANNER.plain,...extra],160),
+      manner:fit([MANNER[voice]||MANNER.plain,...extra,SWEARS[voice]||''],160),
       opinions:fit(take(voice==='child'?CHILD_OPINIONS:isle?ISLE_OPINIONS:OPINIONS,id+'|op',2),160),
       knows:fit(['You know your way around '+(p.district==='palace'?'the palace front':where.replace(/^(in|by|at|among|on) /,''))+'.',...mine.filter(t=>t.note).map(t=>t.note)],350),
       talk:traits.talk||3,aliases:aliasesOf(p),everyday,about,
