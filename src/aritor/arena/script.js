@@ -109,7 +109,7 @@ export const LINES={
     barna:["I won't lie to you; it's going to be ugly out there. Your best chance for survival is to just stay out of combat.","Don't engage anyone. If someone engages you, run in the opposite direction, and you might just survive.",
       "There might be some artificial hills in the Barbitseum this time. Stay away from them. People go for them because they think it will give them an advantage, but it only makes you a target.","Stick to the edge of the arena, but not so far that your back gets pressed against a wall.",
       "And avoid getting too close to the Watch Tower, or else they might single you out for failing to engage in the fight."],
-    ezonai:["I'm going to die out there.","Everybody here says to outlast half of them. And if a game orchestrator wants more, he can demand that the fight continue.","He locked me in here. I was only handing out the weapons."],
+    ezonai:["One way or another, I'm going to die.","It goes on until half of us are either dead or too injured to fight, and even then, there's always a chance a particularly demented game orchestrator will demand the fight continue.","I can't fight!"],
     teg:["Don't worry kid, I will make sure to give you an honorable death!","You see these marks? I'll let you guess what all sixty-eight of them mean.","You'll be food for mighty warriors like me in a matter of minutes."],
     vandian:["There are only sixty-seven scratches on his handle. I already knew he was ugly, now I know he is stupid, too!","Don't worry about Teg, kid. He's all bark and no bite, on account of him missing several teeth that is."],
     bookkeeper:["Please, ask the master to spare me, I-I can't fight. I don't know how! I was a bookkeeper before all this!"],
