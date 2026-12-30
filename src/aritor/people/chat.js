@@ -2,6 +2,7 @@
 // reply list the talk button opens. ./society.js runs it; personas are ./talk.js. No THREE and no page, so node can live it (tools/aritor_talk_test.mjs).
 //   createChat({book,P,life,web,exchange,onVoice,saved,rng,now,say,quote,name,what,shut,refusal,band,knownOf,meet,deed,chasing,persist,seconds,news}) ->
 //     news(personId) -> {line,note} a story of the day they have that the player has not heard, or null: a question after news gets it
+//     way(personId,sentence,row) -> true when the sentence asks the way somewhere and they will see to the answer (./asking.js)
 //     {personaOf,memory(id),metBefore(id),noted(id,line),hello(id),ask(o,me,sentence),update(dt,me,off),cancel(),memories(),busy,dispose()}
 //   near(x,z,r), who(o), together(o,me): who is about (life.near()), the person id of one of them (somebody without an entry in the book is
 //     given one, ./passers.js), and whether they are in the same room as the player; the plain ones are the book's people alone
@@ -21,7 +22,7 @@ const TOLD={amabel:'f',dorit:'f',ebba:'f',hedda:'f',linny:'f',nan:'f',post3:'f',
   anso:'m',borrick:'m',corin:'m',dask:'m',jory:'m',post2:'m',post4:'m',rusk:'m'};
 
 export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who=o=>o.person||'',together=(o,me)=>P.storeAt?.(o.x,o.z)===P.storeAt?.(me.x,me.z),web,exchange,onVoice,saved,rng=Math.random,now=()=>Date.now(),say,quote,name=()=>'',what=()=>'',shut=()=>false,refusal,
-  band=()=>'plain',knownOf=()=>[],meet=()=>{},deed=()=>{},chasing=()=>[],persist=()=>{},seconds=()=>5,news=()=>null,panel=()=>null,
+  band=()=>'plain',knownOf=()=>[],meet=()=>{},deed=()=>{},chasing=()=>[],persist=()=>{},seconds=()=>5,news=()=>null,way=()=>false,panel=()=>null,
   heard=(id,line)=>({line,note:''})}){
   const people=book.people,personaOf=createPersonas(book);
   const mem=new Map();
@@ -92,6 +93,16 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
     persist();
     return true;
   }
+  // a question after the way somewhere: whoever it was put to tells it, or will not (./asking.js), with no need of the exchange
+  function answerWay(text,list){
+    const first=planReplies({words:text,people:list,lastWith:ex?.lastWith,rng:()=>1})[0],q=first&&list.find(p=>p.id===first.id);
+    if(!q||!way(q.id,text,q))return false;
+    ex?.cancel();engaged.clear();line='';
+    life.attend?.(q.life,here.x,here.z,4);meet(q.id);
+    const list_=panel();if(list_?.id===q.id){list_.you(text);list_.thinking(q.id)}
+    noteTurn(memory(q.id),'crawler',text,now());persist();
+    return true;
+  }
   // hand words to the exchange; list: PERSON rows with the life id and place
   function send(text,list){
     const was=words,wasShown=shown;words=text;shown=false;asked='';
@@ -134,7 +145,7 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
       life.attend?.(q.life,here.x,here.z,4);quote(q.id,refusal(personOf(q.id)));
       return;
     }
-    if(!answerNews(text,list))send(text,list);
+    if(!answerNews(text,list)&&!answerWay(text,list))send(text,list);
   }
 
   return {
@@ -148,7 +159,7 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
     ask(o,me,text){
       const id=o.person;if(!has(people,id))return;
       here={x:me.x,y:me.y,z:me.z,fx:me.fx,fz:me.fz};
-      if(answerNews(text,[row(o,id,0,1)]))return;
+      if(answerNews(text,[row(o,id,0,1)])||answerWay(text,[row(o,id,0,1)]))return;
       const list=panel();if(list?.id===id)list.you(text);else say('You: "'+text+'"',seconds(text));
       if(send(text,[row(o,id,0,1)])&&list?.id===id){shown=true;asked=text}
     },
