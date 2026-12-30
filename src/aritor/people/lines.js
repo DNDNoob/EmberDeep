@@ -176,6 +176,7 @@ const NEWS={
   thief:[-1,L('There was a thief running past @ with the watch behind|Hold on to your purse by @, there was a thief about')],
   carriage:[0,L('A grand carriage came through by @ and everyone had to jump|Somebody very important drove past @ without looking at anyone')],
   barbitseum:[0,L('You could hear the horns of the Barbitseum all the way to @|The horns blew, and half of @ argued about the bout')],
+  kirodon:[0,L('There was a Kirodon today, and they say a boy from Tega was nearly killed by his own side|You missed it if you were not at the Barbitseum. Forty-eight standing, and the red light on a boy')],
   duel:[0,L('Two men have called each other out by @, and somebody has gone for a lord of law|There is a quarrel by @, and the words Law of Duel have been said aloud')],
   census:[0,L('The census is going from door to door by @, with a ledger as big as a tray|Somebody is counting heads by @. Say you are in, they only come back')],
   tavern:[0,L('There was a loud game of dice by @ and somebody is poorer for it|The dice were hot by @ and the whole room was shouting')],

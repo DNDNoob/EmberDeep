@@ -21,7 +21,7 @@ const PREFIX='emberdeep.';
 const MARK='account';            // emberdeep.account: {uid, rev, dirty} for the account this device last synced with
 const PUSH_DELAY=4000;
 // Keys under emberdeep.* that belong to this device, not to the player. Everything else is progress.
-const DEVICE_KEYS=new Set(['safe','quality','gtx','sens','bright','muted','voice','prox','cameraView','toggleSprint',
+const DEVICE_KEYS=new Set(['safe','quality','gtx','sens','bright','muted','voice','prox','cameraView','gore','toggleSprint',
   'brain','brainUrl','mimic','startDepth','adminOverride','newsSeen',MARK]);
 export const isProgressKey=k=>typeof k==='string'&&!DEVICE_KEYS.has(k)&&!k.startsWith('vol.');
 

@@ -22,10 +22,10 @@ export function createWalk(P){
   for(const list of P.props)for(const p of list)if(p.kind==='rock'&&p.r>0.6)file(p.x,p.z,p.r*0.8);
 
   // foot: the height one stands at now, which picks the floor where one is over another (civic/)
-  const ground=(x,z,foot)=>{const u=P.under?.(x,z,foot);if(u)return u.y;const o=P.float?.at(x,z);if(o!=null&&!(P.deckAt(x,z)>o+0.3))return o;const d=P.deckAt(x,z,foot),h=P.heightAt(x,z);return d!==null&&d>h?d:h};
+  const ground=(x,z,foot)=>{const u=P.under?.(x,z,foot);if(u)return u.y;const s=P.arena?.ground(x,z,foot);if(s!=null)return s;const o=P.float?.at(x,z);if(o!=null&&!(P.deckAt(x,z)>o+0.3))return o;const d=P.deckAt(x,z,foot),h=P.heightAt(x,z);return d!==null&&d>h?d:h};
   // the land itself, without the things on it
   const land=(x,z,foot,steep=SLOPE)=>{
-    if(P.under?.(x,z,foot)||P.float&&P.float.at(x,z)!==null)return true;
+    if(P.under?.(x,z,foot)||P.float&&P.float.at(x,z)!==null||P.arena&&P.arena.ground(x,z,foot)!==null)return true;
     const d=P.deckAt(x,z,foot),h=P.heightAt(x,z);if(d!==null&&d>=h-0.05)return true;
     if(h<-WADE)return false;
     return Math.hypot(P.heightAt(x+1.5,z)-P.heightAt(x-1.5,z),P.heightAt(x,z+1.5)-P.heightAt(x,z-1.5))/3<steep;
@@ -33,6 +33,7 @@ export function createWalk(P){
   // every solid near (x,z): the chunk underfoot and any other within a pace of it
   const near=(x,z,f,foot)=>{
     const u=P.under?.(x,z,foot);if(u&&foot<u.b.top.F-0.6){for(const s of u.b.solids)f(s);return}   // down there only its own walls count
+    P.arena?.near(x,z,f);   // (inside the Barbitseum: arena/shape.js)
     P.float?.near(x,z,f);   // (what floats: afloat.js)
     P.growth?.near(x,z,f);   // (trees, hedges and field walls out in the country: country/growth.js)
     P.coaches?.near(x,z,f);   // (the carriages on the road: carriages.js)

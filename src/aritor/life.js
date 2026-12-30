@@ -130,12 +130,12 @@ const still=g=>Object.assign([{geometry:g,pivot:[0,0,0],name:'all',parent:null}]
 export function createLife({P,materials,light,quality='high',full,compile=null}){
   const Q=QUALITY[quality]||QUALITY.high,R=quality==='low'?55:quality==='medium'?70:85,NEAR=quality==='low'?9:quality==='medium'?13:17,CROWD=Q.crowd;
   const group=new THREE.Group(),shadowGroup=new THREE.Group();group.name='life';
-  const MAXP=CROWD+(quality==='low'?24:48),NEARCAP=quality==='low'?8:quality==='medium'?18:30;
+  const MAXP=CROWD+(quality==='low'?24:48),ARENA=P.arena?130:0,NEARCAP=quality==='low'?8:quality==='medium'?18:30;
   const rand=mulberry32(0x11fe),ra=(a,b)=>a+(b-a)*rand(),own=[],stats={draws:0,people:0};
 
   /* ---------- the lifelike people ---------- */
   // full: how many are drawn in full at once. A guess for each setting until it is measured on real graphics cards (docs/npc-base.md, "Aritor's crowd")
-  const crowd=createCrowd({island:light&&{U:light.U,taps:{low:5,medium:8,high:11}[quality]||11,inside:materials.U&&{U:materials.U,glsl:ROOM_GLSL}},compile,max:MAXP,front:-1,cap:full??Q.full,...(quality!=='high'&&{fineShadow:0,shadowLayer:2}),   // below High the light copy casts for everybody, into the nearest shadow map only
+  const crowd=createCrowd({island:light&&{U:light.U,taps:{low:5,medium:8,high:11}[quality]||11,inside:materials.U&&{U:materials.U,glsl:ROOM_GLSL}},compile,max:MAXP+ARENA,front:-1,cap:full??Q.full,...(quality!=='high'&&{fineShadow:0,shadowLayer:2}),   // below High the light copy casts for everybody, into the nearest shadow map only
     spare:quality==='low'?1:2,near:quality==='low'?4.6:4.8,mid:quality==='low'?14:18}),folk=[];
   group.add(crowd.group);shadowGroup.add(crowd.shadowGroup);const coming=crowd.load();
 
@@ -181,6 +181,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   /* ---------- where one may walk ---------- */
   // free of houses, walls, posts and the lake
   function free(x,z,r=0.35){
+    if(P.arena?.holds(x,z))return false;   // (whoever is in there, arena/games.js puts there)
     const c=chunkAt(x,z);if(c<0)return false;
     if(P.shoreAt(x,z)<1.5&&P.deckAt(x,z)===null)return false;
     // nobody stands on a bank they would slide down

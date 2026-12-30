@@ -8,19 +8,22 @@
 // Everything is worked out in the files' own rest pose (A-pose, meters). Armor is either the cloth's own surface pushed out (so it can never
 // show through, however the body moves) or a modeled piece skinned to the bones. A piece is a mesh of its own on the full person (named, so a
 // recipe can hide it) and part of the one mesh on a light copy, where _part's high bits say when it is worn: 3 hood, 4 cloak, 5 cap, 6 under-robe,
-// 7 sword, 8 jewels, and 9: not with an under-robe (the trousers and tunic's skirt it covers).
+// 7 sword, 8 jewels, 9 not with an under-robe (the trousers and tunic's skirt it covers), and a fighter's: 10 leather vest, 11 helmet, 12 shield
+// and its boss, 13 a steel shoulder.
 import * as THREE from 'three';
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
 import {lerp,smoothstep as ss,TAU} from '../lib/math.js';
 import {run} from '../lib/slices.js';
 
 export const DERIVED={boy:{base:'carter',child:'boy'},girl:{base:'weaver',child:'girl'},guard:{base:'carter',outfit:'guard'},royal:{base:'carter',outfit:'royal'},
+  // the arena's (aritor/arena/): one in a jerkin of boiled leather, one bare to the waist but for a studded strap
+  fighter:{base:'carter',outfit:'fighter'},brute:{base:'carter',outfit:'brute'},
   robe:{base:'merchant',outfit:'robe'},gown:{base:'weaver',outfit:'gown'},weaver:{base:'weaver'},matron:{base:'matron'},
   // one scholar's own shape each: bald on top and round in the belly; a head of curls, and an apron cut as a scholar's panel
   sage:{base:'merchant',outfit:'robe',bald:true,belly:1},linguist:{base:'weaver',outfit:'gown',curls:true,panel:true},
   // the bard (events/bard-show.js): a long white beard and hair to the shoulders
   bard:{base:'merchant',outfit:'robe',longbeard:true}};
-export const WORN={Hood:3,Cloak:4,Cap:5,UnderRobe:6,Sword:7,Jewels:8};
+export const WORN={Hood:3,Cloak:4,Cap:5,UnderRobe:6,Sword:7,Jewels:8,Vest:10,Helm2:11,Shield:12,Boss:12,Guard:13};
 export const STRIPED=/^(tunic|gown|skirt|coat|flaps)$/;
 export const STRIPE_GLSL=`vec3 aritorStripes(vec3 c,vec3 p,float kind){
   if(kind<0.5)return c;int k=int(kind+0.5);float arm=step(0.24,abs(p.x))*step(0.9,p.y),f=mix(fract(atan(p.x,p.z+0.02)*2.228),fract(p.y*7.0),arm);
@@ -249,6 +252,37 @@ function dressUp(body,rig,R,light){
         knot([x*(g.rx*wide+0.012)*crown,y+0.008*jit,g.cz+z*(g.rz*wide+0.012)*crown],0.022+0.006*jit,[['head',1-hw*0.6],['neck_01',hw*0.6]])}}
     knot([0,top+0.02,o.cz],0.04,'head');
   }
+  if(D.outfit==='fighter'||D.outfit==='brute'){
+    const waist=hip+0.11,bare=D.outfit==='brute',tone=(c,p,k=0.12)=>c.map(v=>v*(1-k+2*k*(((Math.sin(p.x*91.7+p.y*63.3+p.z*77.1)*43758.5)%1+1)%1)));
+    // along a forearm: how far from elbow to hand a point is, and how far off that line
+    const arm=s=>{const e=rig.at['lowerarm_'+s],d=rig.at['hand_'+s].clone().sub(e),l=d.length();d.divideScalar(l);return p=>{v.copy(p).sub(e);const t=v.dot(d);return [t/l,v.addScaledVector(d,-t).length()]}};
+    // vambraces of leather with three straps, the left one plated
+    for(const s of ['l','r']){const at=arm(s);add('Bracer',s==='l'?'metal':'piece').shell(cloth,p=>{const [t,r]=at(p);return Math.sign(p.x)===(s==='l'?1:-1)&&t>0.10&&t<0.94&&r<0.1},0.012,p=>{const t=at(p)[0];return Math.abs(t-0.2)<0.05||Math.abs(t-0.52)<0.05||Math.abs(t-0.84)<0.05?lin(0x2a1a10):s==='l'?STEEL:LEATHER})}
+    belt(waist,lin(0x2c1b10),bare?0.026:0.034);
+    if(bare){
+      // a broad strap from the right shoulder to the left hip and round the back, with bright studs
+      const line=p=>(p.x+0.13)*0.72+(p.y-sh.y-0.02)*0.62,on=p=>p.y>waist-0.02&&Math.abs(p.x)<0.2&&Math.abs(line(p))<0.036;
+      const zAt=(x,y,front)=>{let z=null;for(const j of cloth.index){const px=cloth.P[j*3],py=cloth.P[j*3+1],pz=cloth.P[j*3+2];if(Math.abs(py-y)<0.05&&Math.abs(px-x)<0.05&&(z===null||pz*front>z*front))z=pz}return z??front*0.1};
+      if(!light)add('Strap').shell(cloth,on,0.012,p=>Math.abs(line(p))>0.027?lin(0x1c110a):lin(0x3a2214));
+      // (too few triangles in a light copy to cut it from: a ribbon before and one behind)
+      else for(const front of [1,-1]){const q=add('Strap'),rows=[];for(let i=0;i<=8;i++){const y=lerp(sh.y+0.03,waist,i/8),x=-0.13-(y-sh.y-0.02)*0.62/0.72,w=y>sh.y-0.2?'spine_03':'spine_01';rows.push([-1,1].map(s=>q.point([x+s*0.03,y+s*0.026,zAt(x,y,front)+front*0.016],lin(0x3a2214),w)))}q.sheet(rows,false)}
+      const q=add('Studs','metal'),T=cloth;for(const front of [1,-1])for(let i=0;i<8;i++){const y=lerp(sh.y-0.01,waist+0.03,i/7),x=-0.13-(y-sh.y-0.02)*0.62/0.72;let z=null;for(const j of T.index){const px=T.P[j*3],py=T.P[j*3+1],pz=T.P[j*3+2];if(Math.abs(py-y)<0.045&&Math.abs(px-x)<0.045&&(z===null||pz*front>z*front))z=pz}
+        if(z===null)continue;const c=[x,y,z+front*0.014],r=0.0105,w=y>sh.y-0.2?'spine_03':'spine_01',o=q.point([c[0],c[1],c[2]+front*0.009],STEEL,w),R=[0,1,2,3,4,5].map(k=>q.point([c[0]+Math.cos(k/6*TAU)*r,c[1]+Math.sin(k/6*TAU)*r,c[2]],STEEL,w));for(let k=0;k<6;k++)front>0?q.I.push(o,R[k],R[(k+1)%6]):q.I.push(o,R[(k+1)%6],R[k])}
+    }else{
+      const V2=add('Vest');V2.shell(cloth,torso(waist-0.055,sh.y+0.035,0.172),0.022,p=>{const seam=Math.abs(p.x)<0.009&&p.z>0||Math.abs(p.y-(waist+0.13))<0.007||p.y<waist-0.03||p.y>sh.y+0.015;return tone(seam?lin(0x22140b):lin(0x54361f),p)});
+      // leather strips hanging from the belt
+      for(let i=0;i<14;i++){const a=(i+0.5)/14*TAU,x=Math.sin(a),z=Math.cos(a),rows=[0,1,2,3].map(j=>{const y=waist-0.03-j*0.075,r=0.196+j*0.013,low=ss(hip+0.04,hip-0.2,y),l=ss(-0.08,0.08,x);return [-1,1].map(e=>{const b=a+e*0.19;return V2.point([Math.sin(b)*r*1.08,y,Math.cos(b)*r*0.93-0.014],j===3?lin(0x22140b):lin(0x4a2f1b),[['pelvis',1-low*0.9],['thigh_l',low*0.9*l],['thigh_r',low*0.9*(1-l)]])})});V2.sheet(rows,false)}
+    }
+    // what only some have: a steel shoulder, a plain helmet with a guard down the nose, a round shield in the school's color
+    add('Guard','metal').shell(cloth,p=>p.x>0.13&&p.distanceTo(v.set(sh.x+0.015,sh.y,sh.z))<0.115,0.03,p=>tone(STEEL,p,0.08));
+    {const q=add('Helm2','metal'),base=eye+0.05;dome(q,base,STEEL,0.010,0.013);const o=ring(base,0.016);q.tube([{c:[0,base-0.006,o.cz],rx:o.rx+0.004,rz:o.rz+0.004,w:'head',col:MAIL},{c:[0,base+0.022,o.cz],rx:o.rx+0.002,rz:o.rz+0.002,w:'head',col:MAIL}],20,false);
+      const z=o.cz+o.rz+0.006,rows=[[base+0.01,0.012],[base-0.035,0.009],[base-0.078,0.013]].map(([y,w],j)=>[-w,0,w].map((x,i)=>q.point([x,y,z+(i===1?0.008:0)+j*0.003],STEEL,'head')));q.sheet(rows,false);
+      for(const s of [-1,1]){const rows=[[base,1],[eye-0.04,1],[eye-0.085,0.8]].map(([y,k])=>{const o=ring(y,0.014);return [-0.035,0.005,0.04].map(z=>q.point([s*(o.rx+0.003)*(z>0.03?0.95:1),y,o.cz+z*k],MAIL,'head'))});q.sheet(rows,false)}}
+    {const g=add('Shield','gown'),bossy=add('Boss','metal'),A=hanging(rig,'l'),E=A.elbow,cy=E.y-0.13,cz=E.z+0.03,x=E.x+0.085,disc=(q,r0,r1,d0,d1,col,n=22)=>{const row=(r,d)=>Array.from({length:n},(_,i)=>{const a=i/n*TAU;return q.point(A.at([x+d,cy+Math.sin(a)*r,cz+Math.cos(a)*r]),col,'lowerarm_l')});q.sheet([row(r0,d0),row(r1,d1)])};
+      disc(g,0.075,0.17,0.034,0.026,[0.66,0.66,0.66]);disc(g,0.17,0.262,0.026,0,DYED);disc(g,0.262,0.07,-0.004,0.012,[0.30,0.24,0.18]);
+      disc(bossy,0.255,0.285,0.004,-0.004,STEEL);disc(bossy,0.285,0.25,-0.004,-0.012,MAIL);disc(bossy,0.001,0.05,0.075,0.062,STEEL);disc(bossy,0.05,0.085,0.062,0.03,STEEL)}
+    return O;
+  }
   if(D.outfit==='guard'||D.outfit==='royal'){
     const royal=D.outfit==='royal',waist=hip+0.11;
     const metal=add('Helm','metal'),base=eye+0.038;
@@ -424,7 +458,7 @@ const SKIRTED=/^(Gown|Skirt|Apron|ApronTrim)$/,plainName=n=>n.replace(/_\d+$/,''
 const MATS={};
 const matOf=(name)=>MATS[name]??=Object.assign(new THREE.MeshStandardMaterial({name,vertexColors:true,side:THREE.DoubleSide,roughness:name==='metal'?0.42:0.86,metalness:name==='metal'?0.55:0}));
 const DROP={guard:/^(Jerkin|Flaps|JerkinTrim|FlapTrim|Lace|Buckle|Belt|BeltEnd|Hair)$/,royal:/^(Jerkin|Flaps|JerkinTrim|FlapTrim|Lace|Buckle|Belt|BeltEnd|Hair)$/,
-  boy:/^(Jerkin|Flaps|JerkinTrim|FlapTrim|Lace|Buckle|Belt|BeltEnd|BootStraps|Beard|BeardCap|Mustache)$/,girl:/^(Rings|HairPin|Lace|LaceEdge|Twists)$/,gown:/^(Apron|ApronTrim)$/,sage:/^(Hair|HairCap|Twists|Trousers)$/,linguist:/^(HairPin|ApronTrim)$/};
+  boy:/^(Jerkin|Flaps|JerkinTrim|FlapTrim|Lace|Buckle|Belt|BeltEnd|BootStraps|Beard|BeardCap|Mustache)$/,girl:/^(Rings|HairPin|Lace|LaceEdge|Twists)$/,gown:/^(Apron|ApronTrim)$/,fighter:/^(Jerkin|Flaps|JerkinTrim|FlapTrim|Lace|Buckle|Belt|BeltEnd)$/,brute:/^(Jerkin|Flaps|JerkinTrim|FlapTrim|Lace|Buckle|Belt|BeltEnd|Cuffs|NeckBand)$/,sage:/^(Hair|HairCap|Twists|Trousers)$/,linguist:/^(HairPin|ApronTrim)$/};
 // which triangles of a base mesh stay: a boy's trousers stop at the knee, hair under a helmet goes
 function keeps(body,rig,name,part){
   const knee=rig.at.calf_l.y,brow=rig.at.eye_l.y+0.035;
@@ -519,6 +553,8 @@ export function deriveBody(body,source,light=false){
       const mat=m.material;if(mat.name==='skin'){const soft=mat.clone();soft.normalScale?.multiplyScalar(0.25);soft.roughness=0.9;soft.name='skin';m.material=soft}
       parent.remove(m);const made=skinned(m.name,n,m.material,parent);if(morphs){made.morphTargetDictionary={...m.morphTargetDictionary};made.morphTargetInfluences=morphs.map(()=>0)}
     }
+    // a bare chest: the shirt's own surface with the weave taken out of it
+    if(body==='brute')scene.traverse(m=>{if(m.isMesh&&m.material.name==='tunic'){const q=m.material=m.material.clone();q.normalScale?.multiplyScalar(0.22);q.roughness=0.62;q.name='tunic'}});
     // the pieces
     for(const name in pieces){
       const [o,mat]=pieces[name],P=Float32Array.from(o.P),J=Uint16Array.from(o.J),W=Float32Array.from(o.W),index=[...o.I];
@@ -534,7 +570,7 @@ export function deriveBody(body,source,light=false){
   for(const m of rig.meshes){
     const far=/^far/i.test(m.name),r=data.get(m),g=m.geometry,part=g.attributes._part||g.attributes._PART,parent=m.parent;
     const P=[...r.P],N=[...r.N],J=[...r.J],W=[...r.W],U=[],col=[],K=[],index=[],uv=g.attributes.uv,c=g.attributes.color;
-    for(let i=0;i<r.n;i++){U.push(uv?uv.getX(i):-1,uv?uv.getY(i):-1);if(far)col.push(c.getX(i),c.getY(i),c.getZ(i));else col.push(1,1,1);K.push(part.getX(i))}
+    for(let i=0;i<r.n;i++){U.push(uv?uv.getX(i):-1,uv?uv.getY(i):-1);if(far)col.push(c.getX(i),c.getY(i),c.getZ(i));else col.push(1,1,1);K.push(body==='brute'&&part.getX(i)===1&&r.P[i*3+1]<rig.at.thigh_l.y+0.11?2:part.getX(i))}   // (what hangs below a bare man's belt is cloth, not skin)
     const under=D.outfit==='robe',twin=new Map(),from=[];   // (a point both drawn and not is in twice)
     const hide=i=>{let n=twin.get(i);if(n===undefined){twin.set(i,n=K.length);from.push(i);P.push(r.P[i*3],r.P[i*3+1],r.P[i*3+2]);N.push(r.N[i*3],r.N[i*3+1],r.N[i*3+2]);
       for(let k=0;k<4;k++){J.push(r.J[i*4+k]);W.push(r.W[i*4+k])}U.push(U[i*2],U[i*2+1]);col.push(col[i*3],col[i*3+1],col[i*3+2]);K.push(part.getX(i)|9<<4)}return n};

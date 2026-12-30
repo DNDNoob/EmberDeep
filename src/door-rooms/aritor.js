@@ -44,6 +44,14 @@ export default {
       else if(d.op==='cake'){if(t.c===2)return;room.shared={...room.shared,bard:{...t,c:2}}}
       else return;
     }
+    // the Kirodon (src/aritor/arena/): the first start of each day wins; how it stands is the leader's to say, and the rest say who has put their
+    // name down, when they raise their guard and when they strike
+    else if(m.kind==='games'){
+      const g=room.shared?.games;if(!d||!Number.isInteger(d.n)||d.n<0||d.n>1e7||JSON.stringify(d).length>4000)return;const boss=!io.leader||io.leader(room)===id;
+      if(d.op==='start'){if(!boss||d.n<=(g?.n||0))return;room.shared={step:now,...room.shared,games:{op:'state',n:d.n,story:d.story,who:d.who}}}
+      else if(d.op==='state'){if(!boss||d.n!==g?.n)return;room.shared={...room.shared,games:{...d,ev:[]}}}
+      else if(!['sign','guard','swing','hit'].includes(d.op))return;
+    }
     // the metal dragon (src/aritor/dragon-ride.js): one rider at a time, and the first to ask has it
     else if(m.kind==='dragon'){
       const q=room.shared?.dragon||{by:null,at:null},taken=q.by!==null&&q.by!==id&&room.members.has(q.by);
@@ -78,6 +86,7 @@ export default {
   mobs:['aritor-tidewalker','aritor-padayipm','aritor-basodor','aritor-bruskav','aritor-jecooth','aritor-horse',
     'aritor-skotter','aritor-goat','aritor-dog','aritor-cat','aritor-pig','aritor-donkey','aritor-deer','aritor-rabbit','aritor-dragon','aritor-flomgogem','aritor-treeosk','aritor-vinebug'],
   achievements:[{id:'aritorRing',title:"Gado's Thoroughfare",desc:'Walk the whole ring road around Aritor in one visit'},
-    {id:'aritorTideWalk',title:"The tide that shouldn't grow",desc:'Hear a scholar out at the edge of the lake'}],
+    {id:'aritorTideWalk',title:"The tide that shouldn't grow",desc:'Hear a scholar out at the edge of the lake'},
+    {id:'aritorKirodon',title:'Black ring',desc:'Fight in a Kirodon'},{id:'aritorStanding',title:'One of forty-eight',desc:'Be on your feet when the last horn of a Kirodon sounds'}],
   build:c=>aritorRoom({group:c.group,scene:c.scene,cam:c.cam,renderer:c.renderer,o:c.o,A:c.A,finish:c.finish,onClear:c.onClear}),
 };

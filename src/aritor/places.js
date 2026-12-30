@@ -135,7 +135,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     const g=L.steps?yield*L.steps(o):L.build(o);return g?yield*place(g,p):null;
   }
   // low-end machines take the fine model of a great building only close to
-  const great=quality==='low'?{d0:110,d1:1500}:{d1:1900};
+  const great=quality==='low'?{d0:150,d1:1500}:{d1:1900};
   for(const id of ['library','barbitseum'])for(const p of places(id))family([p],1,landmark,{d0:260,keep1:true,early:true,...great});
   // the palace in pieces, so that only what is near and in view is drawn in full: [name, middle x, middle z, radius] in its own frame
   const SECTIONS=[['base',0,-60,190],['main',0,0,95],['west',-135,8,100],['east',135,20,120],['gardens',0,110,190],

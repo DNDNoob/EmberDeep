@@ -11,6 +11,8 @@ import {COL,marble,stone,gold,glass,paint,dark,drain,shell,deck,rectPath,circleP
 import {leaves,blades,GREENS} from './aritor-wayside.js';
 import {terrace} from './aritor-college.js';
 import {ROOF} from '../aritor/college-roof.js';
+import {gateWay,mouthWay} from './aritor-arena.js';
+import {FLIGHT,MOUTHS,ROW,TEGA} from '../aritor/arena/shape.js';
 export {palace};
 
 const start=(o,mat=1)=>{const k=new Kit();k.mat(mat,{seed:((o.seed??1)*0.161)%1});return [k,o.lod|0,mulberry32((o.seed??1)*7919+11)]};
@@ -68,8 +70,7 @@ function gatePavilion(k,color,L){
   stone(k,COL.stone);k.box(-W/2,0,z,-4.4,19.2,1,{faces:'nwe'});k.box(4.4,0,z,W/2,19.2,1,{faces:'nwe'});
   k.box(-4.4,11.4,z,4.4,19.2,1,{faces:'nb'});
   marble(k,COL.warm);if(!L){k.push({z:z+0.35});k.arch(8.8,11.4,0.7,0.9,{seg:14,top:11.4,stone:{id:2,color:COL.marble}});k.pop()}
-  k.mat(4,{color:COL.timber,ao:0.7});archPanel(k,0,0,z+0.9,8.8,11.3,L?4:12);
-  if(!L){gold(k);for(const y of [1,3.4,5.8])k.box(-4.3,y,z+0.72,4.3,y+0.18,z+0.9,{faces:'ntb'});k.box(-0.09,0,z+0.72,0.09,7,z+0.9,{faces:'nwe'})}
+  if(L){k.mat(4,{color:[0.05,0.035,0.022],ao:0.6});archPanel(k,0,0,z+0.9,8.8,11.3,4)}   // (close by one walks in: gateWay, aritor-arena.js)
   for(const s of [-1,1])for(const x of [5.3,7.2])column(k,s*x,0,z-0.75,12.4,0.55,L,{color:COL.marble});
   entablature(k,-W/2,z-1.5,W/2,1,12.4,1.7,L,{out:0.7,frieze:color,top:true});
   if(!L)for(const s of [-1,1])niche(k,s*6.2,14.8,z,2.2,3.8,L);
@@ -119,7 +120,7 @@ function* barbitseumSteps(o={}){
   }
   if(!L)weathered(k,0,{foot:2.6,drips:[6,12.4,18.8,21.6],reach:2.6});
   // the shadowed gallery wall behind the arcade
-  if(L<2){k.mat(1,{color:[0.20,0.165,0.12],ao:0.5});k.lathe([[R-1.55,0],[R-1.55,19.2]],N)}
+  if(L<2){k.mat(1,{color:[0.20,0.165,0.12],ao:0.5});if(L)k.lathe([[R-1.55,0],[R-1.55,19.2]],N);else{k.lathe([[R-1.55,7.6],[R-1.55,19.2]],N);for(const [g] of GATES)k.lathe([[R-1.55,0],[R-1.55,7.6]],18,{arc:[g+0.06,g+TAU/5-0.06],sides:false})}}
   // the moldings that ring it, the wall's top and its inner face
   const ring=(r)=>circlePath(0,0,r,L>1?20:L?60:90,-Math.PI/2,-Math.PI/2+TAU);
   marble(k,COL.warm);for(const [y,h,out] of [[6,0.8,0.6],[12.4,0.8,0.6],[18.8,0.9,0.8],[21.6,0.8,0.9]]){molding(k,ring(R),y,h,out,L);yield}
@@ -129,11 +130,19 @@ function* barbitseumSteps(o={}){
   // the stands sloping in to the fifteen foot wall round the sand
   const seg=L>1?20:L?48:128,n=L>1?3:L?8:26,pr=[[R-2.4,19]],r1=45,y1=4.6,dr=(R-2.4-r1)/n,dy=(19-y1)/n;
   for(let i=0;i<n;i++){const r=R-2.4-dr*i,y=19-dy*i;if(L<2)pr.push([r-dr,y],[r-dr,y-dy]);else pr.push([r-dr,y-dy])}
-  stone(k,COL.warm);k.lathe(pr,seg,{smooth:false});
-  stone(k,COL.stone);k.lathe([[r1,y1],[r1,0]],seg);
+  if(L){stone(k,COL.warm);k.lathe(pr,seg,{smooth:false});stone(k,COL.stone);k.lathe([[r1,y1],[r1,0]],seg)}
+  else{
+    // close by the seats are open where the gates' flights come up among them, and the wall where fighters and beasts come out
+    const cut=r=>2*Math.round((R-2.4-r)/ROW),c0=cut(FLIGHT.open),c1=cut(FLIGHT.to),d=2.7/58.5,m=1.5/r1;stone(k,COL.warm);
+    k.lathe(pr.slice(0,c0+1),seg,{smooth:false});k.lathe(pr.slice(c1),seg,{smooth:false});yield;
+    for(const [g] of GATES)k.lathe(pr.slice(c0,c1+1),28,{smooth:false,arc:[g+d,g+TAU/5-d],sides:false});
+    for(const q of MOUTHS){stone(k,COL.stone);k.lathe([[r1,y1],[r1,0]],14,{arc:[q.a+m,q.a+TAU/10-m],sides:false});k.lathe([[r1,y1],[r1,3.3]],2,{arc:[q.a-m,q.a+m],sides:false});
+      k.push({yaw:-q.a-Math.PI/2});mouthWay(k,q.school===TEGA);k.pop()}
+    yield;for(const [i,[g,color]] of GATES.entries()){k.push({yaw:-g-Math.PI/2});gateWay(k,color,i);k.pop();yield}
+  }
   if(L<2){marble(k);k.lathe([[r1+0.7,y1],[r1+0.7,y1+0.9],[r1,y1+0.9],[r1,y1]],seg,{smooth:false});
     // stairs up through the seats and the dark mouths into the sand
-    for(let i=0;i<10;i++){const a=TAU*(i+0.5)/10-Math.PI/2;k.push({yaw:-a-Math.PI/2});dark(k);archPanel(k,0,0,-r1+0.1,3,3.6,L?4:8);
+    for(let i=0;i<10;i++){const a=TAU*(i+0.5)/10-Math.PI/2;k.push({yaw:-a-Math.PI/2});if(L){dark(k);archPanel(k,0,0,-r1+0.1,3,3.6,4)}
       stone(k,COL.stone,0.85);k.quad([1,y1+0.95,-r1-0.7],[-1,y1+0.95,-r1-0.7],[-1,19.15,-(R-2.5)],[1,19.15,-(R-2.5)]);k.pop()}}
   paint(k,COL.sand);k.mat(15,{color:COL.sand});k.disc(0,0.08,0,r1,seg);
   yield;

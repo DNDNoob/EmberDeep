@@ -468,6 +468,7 @@ export const amb={
   scape('aritor-city-night',.8,[wind(.022),cricket2,...murmur(.004)],[{...creak,every:[20,50]}]);
   scape('aritor-busy',1,[wind(.012),...murmur(.04)],[{...hail,every:[2,7]},hammer]);
   scape('aritor-arena',1,[wind(.012),...murmur(.03),noise('bandpass',620,.8,.03,[{target:'gain',rate:.14,depth:.9,walk:true}])],[cheer,horn]);
+  scape('aritor-kirodon',1,[...murmur(.07),noise('bandpass',560,.6,.075,[{target:'gain',rate:.21,depth:.6,walk:true}]),noise('bandpass',1250,.7,.02,[{target:'gain',rate:.5,depth:.8,walk:true}])],[{...cheer,every:[2,6]}]);
   scape('aritor-harbor',1,[...lap.map(b=>({...b,gain:b.gain*.55})),...murmur(.012),wind(.022)],[creak,{...creak,every:[6,17]},slap,hail]);
   scape('aritor-cliff',1,[wind(.11),noise('highpass',2400,.4,.014,[{target:'gain',rate:.3,depth:.7,walk:true}]),...lap.map(b=>({...b,gain:b.gain*.35}))],[{...drake,every:[14,46]}]);
   scape('aritor-fountain',.9,[noise('bandpass',2300,.6,.045,[{target:'gain',rate:.8,depth:.25,walk:true}]),noise('lowpass',420,.6,.05),...murmur(.01)],[splash]);

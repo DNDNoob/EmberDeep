@@ -3,7 +3,7 @@
 // own light, cast a shadow, walk, crouch and sit as its people do, and grow simpler with distance. Until the crowd's models have loaded, where
 // they can't, and for a friend whose game has not said who they are, rooms.js shows the crawler's old figure as it does everywhere else.
 //   createBodies({life,self,send}) -> {tell(), learn(id,data), mine(b,view), friend(id,avatar,lean) -> bool, update(dt), has(id), dispose()}
-//     self(): who the player is (cleanSelf); send(data): told to the party, {people,look}; data from it is made safe by lookOf()
+//     doing(id): what a fight on the sand has them do, {act,at,arm} or null ('me': the player); self(): who the player is (cleanSelf); send(data): told to the party, {people,look}; data from it is made safe by lookOf()
 import * as THREE from 'three';
 import {lookOf} from './look.js';
 
@@ -12,13 +12,14 @@ const MOVING=0.25;
 export const guestLook=self=>{const L=lookOf(self);return {...L,iris:L.eyes}};
 const safe=d=>d&&typeof d==='object'&&typeof d.people==='string'&&d.people.length<24&&d.look&&typeof d.look==='object'?{people:d.people,look:d.look}:null;
 
-export function createBodies({life,self,send=()=>{}}){
+export function createBodies({life,self,send=()=>{},doing=()=>null}){
   const friends=new Map(),me={g:guest(),of:null};
   function guest(){return {on:false,x:0,y:0,z:0,yaw:0,look:null,walk:0,talk:0,act:null,at:0,near:1,lean:null,tip:new THREE.Quaternion()}}
   const ready=()=>!!life.crowd?.ready;
   life.guests.add(me.g);
   // stand, walk, crouch or sit; speed in m/s
-  const hold=(g,{speed=0,sit=null,crouch=false,t=0})=>{g.walk=sit?0:speed>MOVING?speed:0;g.act=sit||(crouch&&!g.walk?'crouch':null);g.at=t};
+  const hold=(g,{speed=0,sit=null,crouch=false,t=0})=>{g.walk=sit?0:speed>MOVING?speed:0;g.act=sit||(crouch&&!g.walk?'crouch':null);g.at=t;g.arm=null};
+  const arms=(g,id)=>{const q=doing(id);if(!q)return;g.arm=q.arm;if(q.act&&!g.walk){g.act=q.act;g.at=q.at}};
   return {
     // the party is told once who you are; whoever comes later hears it from the host
     tell(){const s=self();if(s)send({people:s.people,look:s.look})},
@@ -37,14 +38,14 @@ export function createBodies({life,self,send=()=>{}}){
         if(me.g.look&&JSON.stringify(look)!==JSON.stringify(me.g.look)){life.guests.delete(me.g);me.g=guest();life.guests.add(me.g)}
         me.g.look=look}
       const g=me.g;
-      Object.assign(g,{on:true,x:b.x,y:b.y,z:b.z,yaw:-yaw,near:far?0.3:1});g.lean=lean?.(g.tip)?g.tip:null;hold(g,{speed,sit,crouch,t});
+      Object.assign(g,{on:true,x:b.x,y:b.y,z:b.z,yaw:-yaw,near:far?0.3:1});g.lean=lean?.(g.tip)?g.tip:null;hold(g,{speed,sit,crouch,t});arms(g,'me');
       return true;
     },
     // a friend, just posed by rooms.js. avatar: their old figure, turned to face the way they do
     friend(id,avatar,lean,t=0){
       const f=friends.get(String(id)),b=avatar.userData.doorBody;if(!f||!b||!ready())return false;
       const g=f.g;Object.assign(g,{x:b.x,y:b.y,z:b.z,yaw:avatar.rotation.y-Math.PI/2});g.lean=lean?.(g.tip)?g.tip:null;
-      f.left=0.4;hold(g,{speed:g.lean?0:f.speed,sit:b.crouchBlend>0.5?'sit':null,t});
+      f.left=0.4;hold(g,{speed:g.lean?0:f.speed,sit:b.crouchBlend>0.5?'sit':null,t});arms(g,id);
       return true;
     },
     // (before the crowd's own update) how fast friends go, and who has not been heard of for a while

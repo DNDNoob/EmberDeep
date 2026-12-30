@@ -6687,6 +6687,9 @@ function setCameraView(view){
 }
 setCameraView(store.get('cameraView','first'));
 for(const setting of cameraViewSettings)setting.addEventListener('change',()=>setCameraView(setting.value));
+// blood where people fight each other (the Barbitseum in Aritor): off unless asked for
+const goreSettings=document.querySelectorAll('.goreSel'),setGore=on=>{store.set('gore',on);for(const el of goreSettings)el.value=on?'on':'off'};
+setGore(store.get('gore',false)===true);for(const el of goreSettings)el.addEventListener('change',()=>setGore(el.value==='on'));
 $('sens').value=sens;
 $('sens').addEventListener('input',e=>{sens=+e.target.value;store.set('sens',sens);document.querySelectorAll('.sensP').forEach(o=>o.value=sens)});
 document.querySelectorAll('.sensP').forEach(el=>{el.value=sens;el.addEventListener('input',()=>{sens=+el.value;store.set('sens',sens);$('sens').value=sens;document.querySelectorAll('.sensP').forEach(o=>o.value=sens)})});

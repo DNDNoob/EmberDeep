@@ -4,9 +4,11 @@ import {doorDesign} from './ornament.js';
 
 export default {
   id:'discoveries',name:'Discoveries',order:50,
-  visible:({scope,discoveries:d})=>scope.maze||!!d.tide||!!d.bard||d.doors.length+d.achievements.length+d.trophies.length+d.floors.length+d.seen.length>0,
+  visible:({scope,discoveries:d})=>scope.maze||!!d.tide||!!d.bard||!!d.kirodon||d.doors.length+d.achievements.length+d.trophies.length+d.floors.length+d.seen.length>0,
   blocks({discoveries:d}){
     const out=[];
+    if(d.kirodon)out.push(head('The Kirodon'),
+      '<p class="j-entry">'+(d.kirodon.date?'On the '+esc(d.kirodon.date)+' a':'A')+' hundred fighters of five schools stood on the sand of the Barbitseum, and it went on until half of them were down.'+(d.kirodon.fights?' You have fought '+(d.kirodon.fights===1?'once':d.kirodon.fights+' times')+' under the black ring of Tega, stood to the last horn '+(d.kirodon.stood===1?'once':d.kirodon.stood?d.kirodon.stood+' times':'not yet')+', and made '+d.kirodon.best+(d.kirodon.best===1?' point':' points')+' on your best day.':' You watched from the seats.')+'</p>');
     if(d.bard)out.push(head('The Bard in the square'),
       '<p class="j-entry">At dusk'+(d.bard.date?', the '+esc(d.bard.date)+',':'')+' a white-bearded man told in smoke and fire how Agravosk was made, up to the Tryst. When he was done there were only leaves, yellow and red.</p>');
     if(d.tide)out.push(head('The tide that shouldn\'t grow'),
