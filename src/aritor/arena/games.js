@@ -28,7 +28,7 @@ const NAMES=['Kalon School','Gado School','Tomah School','Fraya School','Tega Sc
 const GAMES={
   kirodon:{make:createKirodon,names:NAMES,cloth:CLOTH,each:20,start:-(FILE_IN+CEREMONY),salute:SALUTE,total:TOTAL,left:()=>LEFT,tega:TEGA,title:'the Kirodon',foot:K=>K.over!==null?'It is over':K.t<0?'A hundred stand':K.standing+' stand, '+Math.max(0,K.standing-LEFT)+' to go'},
   vreh:{make:createVreh,names:SCHOOL_NAMES,cloth:CLOTHS,inks:INKS,each:40,start:null,salute:null,total:120,left:K=>K.standing-K.togo(),tega:2,title:"the Battle of Vreh's Valley",foot:K=>K.over!==null?'It is over':K.t<0?"The Battle of Vreh's Valley":'Six in ten of one school ends it'},
-  suffer:{make:createSuffer,names:S_NAMES,cloth:S_CLOTHS,inks:S_INKS,each:110,of:[20,10,20,110],start:null,salute:null,total:160,left:K=>K.standing-K.togo(),tega:0,title:SUFFER.title,arm:'bow',stage:'valley',foot:K=>K.over!==null?'It is over':K.t<0?'Until one side is gone':'The Fall of the Maja Mountains'},
+  suffer:{make:createSuffer,names:S_NAMES,cloth:S_CLOTHS,inks:S_INKS,each:110,of:[20,10,20,110],start:null,salute:null,total:160,left:K=>K.standing-K.togo(),tega:0,title:SUFFER.title,arm:'bow',stage:'valley',foot:K=>K.over!==null?'It is over':K.t<0?'Until one side is gone':SUFFER.name},
   eclipse:{make:createEclipse,names:NAMES,cloth:CLOTH,each:20,start:null,salute:null,total:100,left:()=>FEWEST,tega:TEGA,title:ECLIPSE.title,stage:'tower',foot:K=>K.over!==null?'Tega School':K.t<0?'The Fourth Battle':'Who holds the tower at first light?'},
 };
 // the words of each: what the trainer offers and says, the roll, the cells, the end
@@ -93,15 +93,32 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     if(!box)lounge.update(dt_,{me,near:by,tale:kind,bout:run&&held?run:null,early:before&&held&&f>0.40&&!visit,late:game&&!run&&done===day&&(rec.vreh===day||rec.vrehAt===day||rec.suffer===day)&&f<WHEN.at+0.15,speaking});else glass?.star(null);for(const q of lounge.talkers)talkers.push(q);
     visits(before&&kind==='suffer'&&near);benches();   // (after the lounge, which sends Kalri off when nobody is in it)
   }
-  // the morning of the nameless game: somebody comes down the passage to Ezonai's bars, says what he came to say, and goes
+  // the morning of the nameless game: somebody comes down the passage to Ezonai's bars, says what he came to say, and goes. What is done as a line is
+  // said (SUFFER.visit's third word): strike, the flat of his sword on the fingers round the bars; laugh; horn; turn, on his way, and back once more;
+  // gone, when he is out of earshot
+  const BLOW=0.62,DRAWN=1.25;
   function visits(on){
     if(!on){if(visit){visit=null;cast('kalri',null)}return}const c=cellOf('ezonai');if(!c||rec.visit===day&&!visit)return;const [lx,lz]=H.local(c.x,c.z),s=CELL.ezonai[0],[mx,mz]=H.local(me.x,me.z);
-    if(!visit){if(!inside()||Math.hypot(mx-s*2,mz-lz)>11||f<0.29)return;visit={at:0,i:0,s:'in'};rec.visit=day;keep()}
-    const v=visit,L=SUFFER.visit,far=15,x=s*1.55;let d;
-    if(v.s==='in'){v.at+=dt_*1.55;d=Math.max(0,far-v.at);if(d<=0)v.s='talk'}
-    else if(v.s==='talk'){d=0;if(speaking<=0){if(v.i<L.length&&(L[v.i][0]!=='barna')){const [k,t]=L[v.i++],g=folk.get(k);talk(PEOPLE[k].name,t,{at:g?{x:g.x,z:g.z}:null});said_=k}else{v.s='out';v.at=0}}}
-    else{v.at+=dt_*1.7;d=v.at;if(d>far+2){visit=null;cast('kalri',null);if(L.at(-1)[0]==='barna'&&inside())talk('Barna',L.at(-1)[1]);return}}
-    cast('kalri',{...inHall(s*0.35+(x-s*0.35)*Math.max(0,1-d/2.5),lz-d,v.s==='talk'?s*Math.PI/2:v.s==='in'?Math.PI:0),walk:v.s==='talk'?0:1.6,talk:said_==='kalri'&&speaking>0?1:0});
+    if(!visit){if(!inside()||Math.hypot(mx-s*2,mz-lz)>11||f<0.29)return;visit={at:0,i:0,s:'in',hurt:0,sword:-1};rec.visit=day;keep()}
+    const v=visit,L=SUFFER.visit,far=15,x=s*1.55,next=L[v.i];let d=0,yaw=s*Math.PI/2,walk=0,hand={};
+    const line=()=>{const [k,t]=L[v.i++],g=folk.get(k);v.t=0;talk(PEOPLE[k].name,t,{at:g?{x:g.x,z:g.z}:null});said_=k};v.t=(v.t||0)+dt_;
+    if(v.sword>=0){v.sword+=dt_;hand={arm:'firesteel',act:'sword',at:v.sword<DRAWN?momentOf('sword','cutHigh',v.sword):momentOf('sword','guard',(v.sword-DRAWN)%2.4)}}
+    if(v.s==='in'){v.at+=dt_*1.55;d=Math.max(0,far-v.at);yaw=Math.PI;walk=1.6;if(d<=0){v.s='talk';v.t=0}}
+    else if(v.s==='talk'){
+      if(v.sword>=BLOW&&!v.hit){v.hit=true;v.hurt=1;const [X,Z]=H.world(s*2.4,lz);heard('aritorBlades',X,Z,40,{hard:true,vol:1});heard('aritorStrike',X,Z,30,{})}
+      if(speaking<=0){const what=next?.[2];
+        if(what==='gone'||!next){v.s='out';v.at=v.back||0}
+        else if(what==='strike'&&v.sword<0)v.sword=0;else if(what==='strike'&&v.sword<DRAWN){}
+        else if(what==='horn'&&!v.horn){v.horn=1;v.t=0;heard('aritorHorn',me.x,me.z,60,{vol:0.6})}else if(what==='horn'&&v.t<1.6){}
+        else if(what==='turn'&&(v.back||0)<1.5){v.back=(v.back||0)+dt_*1.3;yaw=0;walk=1.3}
+        else line()}
+      d=v.back||0;if(v.back&&!walk)yaw=s*Math.PI/2+s*0.9;
+      if(v.i>=L.findIndex(q=>q[2]==='laugh')&&v.sword>=0&&speaking<=0){v.sword=-1;hand={}}   // (put away again before he laughs)
+    }else if(v.s==='out'){v.at+=dt_*1.7;d=v.at;yaw=0;walk=1.6;if(d>far+2){v.s='after';cast('kalri',null)}}
+    if(v.s==='after'){if(speaking<=0){if(v.i<L.length&&inside())line();else visit=null}}
+    else cast('kalri',{...inHall(s*0.35+(x-s*0.35)*Math.max(0,1-d/2.5),lz-d,yaw),walk,talk:said_==='kalri'&&speaking>0&&!hand.act?1:0,arm:null,...hand});
+    // he has hold of the bars, and then of his fingers
+    const e=folk.get('ezonai');if(e?.on&&visit&&d<6){Object.assign(e,inHall(s*2.86,lz-0.2,-s*Math.PI/2));e.act=v.hurt?'armband':v.i>1?'bars':null;e.arm=null}
   }
   // outside, when it is over: two who do not know that anybody hears them
   function benches(){
@@ -126,7 +143,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     L.wear=q.school===0?['Vest','Helm2','Guard']:q.school===1?(r<0.7?['Vest']:[]).concat(q.name==='feather'?['Helm2']:[]):['Vest',...(r<0.35?['Helm2']:[]),'Guard'];return L}
   // the armor of Kosh for all of the fighters, and people as they were when they were taken
   function uniform(q){
-    if(q.maja){const L=aritorLook(8000+q.i*29,{role:'slave',people:'majan',body:q.woman?'weaver':'carter',dull:0.72});if(q.name==='man')Object.assign(L,{iris:'#8fb07a',scale:1.0});return L}
+    if(q.maja){const L=aritorLook(8000+q.i*29,{role:q.child?'urchin':'slave',people:'majan',body:q.child?q.woman?'girl':'boy':q.woman?'weaver':'carter',dull:0.72});if(q.child)L.smile=0;if(q.name==='man')Object.assign(L,{iris:'#8fb07a',scale:1.0});return L}
     const c=S_CLOTHS[q.school],L=aritorLook(5000+q.i*17,{role:'fighter',body:'fighter'}),v=0.8+((q.i*7)%10)*0.045;L.cloth=c.map(x=>x*v);L.second=[0.16,0.11,0.05].map(x=>x*v);L.wear=['Vest','Helm2','Guard'];return L}
   function begin(n,{story:tale,kind,who=[]},t){
     lower();kind=GAMES[kind]?kind:'kirodon';const G=GAMES[kind],E=kind==='eclipse'&&eclipseOn(n),h0=E&&day+f+47/1800,K=G.make({seed:n,story:!!tale,crawlers:who.map(w=>w.id),...(E&&{dark:{from:clamp((E.from-h0)*1800,14,60),to:clamp((E.to-h0)*1800,150,240)}})});for(const w of who)K.sheet(w.id,{hp:w.hp,arm:w.arm});
@@ -211,7 +228,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       const g=me_.block>0.5;if(g!==!!me_.told){me_.told=g;send({op:'guard',n:run.n,g:g?1:0})}
       const deed=run.show?.offer(my,K);if(deed){aimed=true;label=deed.label;if(me.press){used=true;if(boss){K[deed.op](mine());const L=K.ev.splice(0);run.evs.push(...L.filter(e=>e[0]!=='swing'));events(L)}else send({op:deed.op,n:run.n})}}
       if(me.press&&!deed&&me_.wait<=0&&me_.sw<0&&!me.guard){me_.sw=0;me_.struck=false;me_.wait=W.wait;snd(my.arm==='bow'?'aritorBow':my.arm==='warhammer'?'swingHammer':'swingSteel',{});K.swing(mine());if(!boss)send({op:'swing',n:run.n})}
-      if(me_.sw>=0){me_.sw+=dt/W.wait;if(!me_.struck&&me_.sw>0.44){me_.struck=true;const B={reach:W.reach,dmg:my.dmg_*W.dmg,wide:W.wide};if(boss){K.strike(mine(),B);const L=K.ev.splice(0);run.evs.push(...L.filter(e=>e[0]!=='swing'));events(L)}else send({op:'hit',n:run.n,...B})}if(me_.sw>=1)me_.sw=-1}
+      if(me_.sw>=0){me_.sw+=dt/W.wait;if(!me_.struck&&me_.sw>0.44){me_.struck=true;const B={reach:W.reach,dmg:my.dmg_*W.dmg,wide:W.wide,pitch:+(me.pitch||0).toFixed(3)};if(boss){K.strike(mine(),B);const L=K.ev.splice(0);run.evs.push(...L.filter(e=>e[0]!=='swing'));events(L)}else send({op:'hit',n:run.n,...B})}if(me_.sw>=1)me_.sw=-1}
       if(K.t>2&&K.over===null&&!A.onSand(me.x,me.z,me.y)&&!boss){me_.gone=(me_.gone||0)+dt}
     }
     // the tower, the flags and the rolls
@@ -343,7 +360,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       if(['warn','mount','steer','still','push','steady'].includes(m.op)){if(lead()&&K[m.op]){K[m.op](ID,+m.k||0);const L=K.ev.splice(0);run.evs.push(...L.filter(e=>e[0]!=='swing'));events(L)}}
       else if(m.op==='guard')guards.set(String(from),!!m.g);
       else if(m.op==='swing')K.swing(K.hero(from)?from:String(from));
-      else if(m.op==='hit'&&lead())K.strike(K.hero(from)?from:String(from),{reach:clamp(+m.reach||2,1.5,3.4),dmg:clamp(+m.dmg||20,5,90),wide:clamp(m.wide|0,1,2)});
+      else if(m.op==='hit'&&lead())K.strike(K.hero(from)?from:String(from),{reach:clamp(+m.reach||2,1.5,3.4),dmg:clamp(+m.dmg||20,5,90),wide:clamp(m.wide|0,1,2),pitch:clamp(+m.pitch||0,-1.5,1.5)});
     },
     // one who rides goes where the beast goes: b is the walker's body, S the way they look, input what they push. true while they do
     carry(dt,b,S,input){if(!riding_||me_.out?.moved){rode=null;return false}const q=riding_;if(rode!==null)S.yaw-=Math.atan2(Math.sin(q.yaw-rode),Math.cos(q.yaw-rode));else S.yaw=-q.yaw;rode=q.yaw;b.x=q.x;b.y=q.y;b.z=q.z;b.vx=b.vy=b.vz=0;

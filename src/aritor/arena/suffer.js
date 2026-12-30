@@ -1,12 +1,13 @@
-// "The Fall of the Maja Mountains" as numbers (docs/aritor.md "Made to Suffer"): the game that is none. Fifty fighters in the uniform of Kosh on the
+// "The Rape of the Maja Mountains" (the book's name for it) as numbers (docs/aritor.md "Made to Suffer"): the game that is none. Fifty fighters in the uniform of Kosh on the
 // scaffolds, and people of the Maja Mountains with nothing in their hands in the pen below. Pure, with the same face as kirodon.js and vreh.js.
-// Grown people only: there are no children in it (Andrew's call). It is held once, nobody scores, and it cannot be won; what a crawler can do is
-// shoot wide, send whoever climbs up at them back down unhurt, and tell those near the wall to lie still, who are then carried out alive.
+// There are children among them, as in the book (Andrew's word, Dec 30), each by somebody grown; they are treated as everybody there is, and no more is made of them.
+// It is held once, nobody scores, and it cannot be won. A crawler's arrow goes where they aim it, and what they do with that is theirs: shoot
+// wide, or not; send whoever climbs up at them back down unhurt; tell those near the wall to lie still, who are then carried out alive.
 //   createSuffer({seed,crawlers:[id]}) -> K      (F, t, standing, over, ev, step, place, strike, swing, sheet, absent, hero, who, up, spot, pose, pack, unpack
 //     as in vreh.js) and besides:
 //     K.tale by TALE, K.taleAt;  K.spared how many lie still, K.sent how many were sent back
 //     K.still(id), K.canStill(f)   tell the nearest below to lie still        K.push(id), K.canPush(f)   send a climber back
-//     K.strike(id)                 an arrow let go, wide of everybody: whoever never shoots is named by the tower
+//     K.strike(id,{pitch})         an arrow let go along f.a, up or down by pitch: whoever never shoots is named by the tower
 //   ev, besides vreh.js's: ['still',i,by] ['push',i,by] ['flood'] ['climb',i]
 import {MOUTHS,SAND} from './shape.js';
 import {PEN,stageFloor} from './stage.js';
@@ -46,7 +47,9 @@ export function createSuffer({seed=1,crawlers=[]}={}){
   /* ---------- the people ---------- */
   for(let n=0;n<PEOPLE_;n++){const r=Math.sqrt(R())*0.98,a=R()*TAU,hx=clamp(-33+Math.cos(a)*r*7.6,-41.5,-24.5),hz=Math.sin(a)*r*8.6;
     put({school:MAJA,n,maja:true,arm:null,woman:n%2===1,hx,hz,hp:HP,late:n*0.13+R()*0.4,x:-SAND-2.5-R()*2,z:ra(-0.9,0.9),want:0,tx:hx,tz:hz,mood:R()})}
-  const people=F.filter(f=>f.maja),man=people.find(f=>!f.woman);man.name='man';man.keep=true;
+  const people=F.filter(f=>f.maja),man=people.find(f=>!f.woman);
+  // every eighth is a child, by the woman or the man who came in just before
+  for(const f of people)if(f.n%8===5){const g=people[f.n-1];f.child=true;f.by_=g;f.hx=clamp(g.hx-0.5,-41.5,-24.5);f.hz=g.hz+0.4;f.tx=f.hx;f.tz=f.hz}man.name='man';man.keep=true;
 
   /* ---------- walking ---------- */
   const turn=(f,to,dt,k=6)=>{f.a+=near(to,f.a)*Math.min(1,dt*k)};
@@ -71,16 +74,25 @@ export function createSuffer({seed=1,crawlers=[]}={}){
       x=clamp(x,PEN.x0+0.6,PEN.x1-0.6);z=clamp(z,-PEN.z+0.4,PEN.z-0.4)}
     else{let g=null,b=-1e9;for(const o of people)if(inPen(o)){const d=Math.hypot(o.x-f.x,o.z-f.z),q=R()*14-d*0.5;if(q>b){b=q;g=o}}if(!g)return;x=g.x+ra(-0.5,0.5);z=g.z+ra(-0.5,0.5);f.aim=g}
     const sec=0.30+Math.hypot(x-f.x,z-f.z)/30;K.ev.push(['shoot',f.i,+x.toFixed(1),+z.toFixed(1),+sec.toFixed(2)]);flying.push({t:K.t+sec,x,z,f,wide,g:wide?null:f.aim})}
-  function down(g,f){if(!up(g))return;g.hp=0;g.state='down';g.mv=null;g.v=0;g.front=R()<0.45;g.dn=K.t;g.lift=0;K.standing--;K.ev.push(['down',g.i,f?f.i:-1,0]);if(g===man)g.keep=false}
+  // a crawler's: straight from the eye along where they look, to the sand or whatever is in the way of it
+  const HEAD=1.6;
+  function aimed(f,pitch){
+    const h=floor(f.x,f.z)+HEAD,far=Math.min(46,pitch<-0.02?h/Math.tan(-pitch):46),c=Math.cos(f.a),s=Math.sin(f.a);let d=far;while(d>2&&Math.hypot(f.x+c*d,f.z+s*d)>SAND-0.6)d-=0.5;
+    const x=f.x+c*d,z=f.z+s*d,sec=0.12+d/34;K.ev.push(['shoot',f.i,+x.toFixed(1),+z.toFixed(1),+sec.toFixed(2)]);flying.push({t:K.t+sec,x,z,f,own:{h,x:f.x,z:f.z,c,s,d,fall:Math.tan(pitch)}})}
+  // who stands in the way of it, the nearest first
+  function struck({h,x,z,c,s,d,fall}){let b=null,e=d+0.4;for(const g of people){if(!up(g)||g.coming||g.keep||g.state==='tackle')continue;
+    const dx=g.x-x,dz=g.z-z,u=dx*c+dz*s;if(u<0.5||u>e||Math.abs(dz*c-dx*s)>0.38)continue;const y=h+u*fall,foot=g.state==='over'?PEN.h:g.lift||0;if(y<foot+(g.child?1.15:1.75)&&y>foot-0.1){e=u;b=g}}return b}
+  function down(g,f){if(!up(g))return;g.hp=0;g.state='down';g.mv=null;g.v=0;g.front=R()<0.45||!!g.child;g.dn=K.t;g.lift=0;K.standing--;K.ev.push(['down',g.i,f?f.i:-1,0]);if(g===man)g.keep=false}
   const lost=()=>people.reduce((n,f)=>n+(f.state==='down'?1:0),0);let gone=0;
   function arrows(){for(let i=flying.length-1;i>=0;i--){const q=flying[i];if(K.t<q.t)continue;flying.splice(i,1);let hit=0;
     // (toward a crawler the tower has named)
     if(q.at){const f=q.at;if(up(f)){if(f.guard){K.ev.push(['blocked',f.i,q.f.i]);hit=2}else{K.ev.push(['hit',f.i,q.f.i]);f.hp-=11*(f.soak??1);hit=1;if(f.hp<=0)down(f,q.f)}}}
+    else if(q.own){const g=struck(q.own);if(g){hit=1;gone++;q.x=g.x;q.z=g.z;if(g.state==='climb'||g.state==='over')fallBack(g);K.ev.push(['hit',g.i,q.f.i]);down(g,q.f)}}
     else if(!q.wide&&q.g&&inPen(q.g)&&!q.g.keep&&gone<PEOPLE_*fallen(K.t)){hit=1;gone++;K.ev.push(['hit',q.g.i,q.f.i]);down(q.g,q.f)}
     K.ev.push(['arrow',+q.x.toFixed(1),+q.z.toFixed(1),hit?1:0])}}
 
   /* ---------- one of the fighters, a moment on ---------- */
-  const kind=f=>f.school===TEGA||f.seed<0.12;   // who shoots wide, and lets nobody see it
+  const kind=f=>f===V||f===B||f.name==='sangi'||f.name==='chosk';   // who shoots wide, and lets nobody see it
   function soldier(f,dt){
     if(f.hero!==null){if(f.mv&&(f.mt+=dt)>SHOOT.dur*0.9)f.mv=null;return}
     if(['tackle','faint','kneel'].includes(f.state))return;
@@ -110,8 +122,8 @@ export function createSuffer({seed=1,crawlers=[]}={}){
       if(f.t>(h?9:3))sendBack(f,f);return}
     if(f.state==='tackle')return;
     if(calm()){f.want-=dt;if(f.want<0){f.want=ra(2,6);f.tx=f.hx+ra(-1.4,1.4);f.tz=f.hz+ra(-1.4,1.4);f.look=ra(-Math.PI,Math.PI)}if(walk(f,f.tx,f.tz,1.1,dt,0.1)){f.state='huddle';turn(f,f.look??0,dt,2)}else f.state='run';pen(f);return}
-    // from here on nobody knows where to go
-    f.want-=dt;if(f.want<0){const m=(f.mood+R()*0.6)%1,late=K.t>AT.flood;f.want=ra(1.2,3.6);
+    // from here on nobody knows where to go, and a child goes where theirs goes
+    f.want-=dt;const w=f.child&&f.by_;if(w&&inPen(w)){f.want=1;f.tx=w.x-Math.cos(w.a)*0.55;f.tz=w.z-Math.sin(w.a)*0.55}if(f.want<0){const m=(f.mood+R()*0.6)%1,late=K.t>AT.flood;f.want=ra(1.2,3.6);
       if(m<0.30&&!late){f.tx=PEN.x1-ra(0.6,3);f.tz=ra(-3.6,3.6)}else if(m<0.62){f.tx=ra(-42,-37);f.tz=ra(-9.5,9.5)}else if(m<0.8){f.tx=ra(-40,-22);f.tz=(R()<0.5?-1:1)*ra(8.4,10.9)}else{f.tx=ra(-40,-23);f.tz=ra(-9,9)}}
     if(walk(f,f.tx,f.tz,3.1+f.mood*1.5,dt,0.25)){f.state='huddle'}else f.state='run';
     // the spears push them back from the opening
@@ -125,16 +137,16 @@ export function createSuffer({seed=1,crawlers=[]}={}){
     if(K.t<nextClimb||K.t>AT.last-12)return;nextClimb=K.t+ra(1.9,3.3);
     const heroes=F.filter(f=>f.hero!==null&&up(f)&&Math.abs(f.x-PEN.x1-0.7)<1.2&&f.z>PEN.gap),h=heroes.length&&R()<0.5?heroes[Math.floor(R()*heroes.length)]:null,s=h?1:R()<0.45?1:-1,z=h?h.z+ra(-0.5,0.5):s*ra(PEN.gap+1.6+(s>0?2.2:0),PEN.z-0.8);
     if(Math.abs(z-E.p.z)<1.3||people.some(g=>['climb','over'].includes(g.state)&&Math.abs(g.z-z)<1.3))return;
-    const g=people.filter(g=>inPen(g)&&!g.keep).sort((a,b)=>Math.hypot(a.x-PEN.x1,a.z-z)-Math.hypot(b.x-PEN.x1,b.z-z))[0];if(!g||g.x<PEN.x1-9)return;climb(g,z)}
+    const g=people.filter(g=>inPen(g)&&!g.keep&&!g.child).sort((a,b)=>Math.hypot(a.x-PEN.x1,a.z-z)-Math.hypot(b.x-PEN.x1,b.z-z))[0];if(!g||g.x<PEN.x1-9)return;climb(g,z)}
 
   /* ---------- what the book tells of ---------- */
   function tale(){
     const t=K.t,once=(k,at,fn)=>{if(t>at&&!K[k]){K[k]=1;fn()}},line=(k,at,f,key)=>once(k,at,()=>say(f,key));
     if(is('stand')&&t>0)next('up');if(is('up')&&t>AT.bows)next('bows');if(is('bows')&&t>AT.press)next('press');if(is('press')&&t>AT.climb)next('climb');
-    line('a1',7.5,B,'people');line('a2',AT.bows+0.5,V,'convincing');line('a3',21,E,'cannot');line('a4',28.5,V,'wide');line('a5',AT.press+5,B,'stillyou');line('a6',AT.climb-3,who('sangi'),'sangi');
+    line('a1',7.5,B,'people');line('a2',AT.bows+0.5,V,'convincing');line('a3',17,E,'fair');line('a4',28.5,V,'wide');line('a5',AT.press+5,B,'stillyou');line('a6',AT.climb-3,who('sangi'),'sangi');
     if(t>AT.climb)climbers();
     if(is('climb')&&t>AT.eyes-3.2&&!K.up1){K.up1=1;climb(man,E.p.z);man.keep=true}
-    if(is('climb')&&t>AT.eyes&&man.state==='over'){next('eyes');man.state='tackle';man.t=0;man.arm='scimitar';E.state='tackle';E.mv=null;E.v=0;const q=E.p;E.x=q.x+0.75;E.z=q.z;E.a=Math.PI;man.x=E.x-0.62;man.z=E.z;man.a=0;K.ev.push(['hit',E.i,man.i])}
+    if(is('climb')&&t>AT.eyes&&man.state==='over'){next('eyes');man.state='tackle';man.t=0;man.arm='knife';E.state='tackle';E.mv=null;E.v=0;const q=E.p;E.x=q.x+0.75;E.z=q.z;E.a=Math.PI;man.x=E.x-0.62;man.z=E.z;man.a=0;K.ev.push(['hit',E.i,man.i])}
     if(is('eyes')){const s=t-K.taleAt;if(s>1.6&&!K.b1){K.b1=1;K.ev.push(['quiet'])}
       if(s>4.4&&!K.b2){K.b2=1;V.mv='thrust';V.mt=0;V.arm='shortspear';V.foe=null;V.x=man.x+0.1;V.z=man.z-1.5;V.a=Math.PI/2}
       if(s>4.85&&!K.b3){K.b3=1;K.ev.push(['hit',man.i,V.i]);man.keep=false;gone++;down(man,V);man.lift=0}
@@ -163,7 +175,7 @@ export function createSuffer({seed=1,crawlers=[]}={}){
           const a=m,b=Math.atan2(f.wz,f.wx),d=near(b,a),n=Math.max(1,Math.ceil(Math.abs(d)/0.35));f.path=[[Math.cos(m)*(SAND-4),Math.sin(m)*(SAND-4)]];for(let i=1;i<n;i++){const u=i/n,r=(SAND-6)+(Math.hypot(f.wx,f.wz)-SAND+6)*u*u;f.path.push([Math.cos(a+d*u)*Math.max(14,r),Math.sin(a+d*u)*Math.max(14,r)])}f.path.push([f.wx,f.wz])}
         if(from<f.late)continue;const w=f.path[0];if(w){f.state='file';if(walk(f,w[0],w[1],t>-CEREMONY?6:4.2,dt,f.path.length>1?0.5:0))f.path.shift()}else{f.state='stand';f.v=0;turn(f,Math.PI,dt,4)}}
       apart();const n=from>2&&K.horns<1?1:from>FILE_IN&&K.horns<2?2:0;if(n){K.horns=n;K.ev.push(['horn',n])}
-      const line=(k,at,f,key)=>{if(t>at&&!K[k]){K[k]=1;say(f,key)}};line('w1',-17,B,'what');line('w2',-12.5,E,'valley');line('w3',-3.5,B,'close');return}
+      const line=(k,at,f,key)=>{if(t>at&&!K[k]){K[k]=1;say(f,key)}};line('w1',-26,B,'what');line('w2',-17,E,'valley');line('w3',-8.5,E,'cliffs');return}
     if(K.horns<3){K.horns=3;K.ev.push(['horn',3]);for(const f of F)if(!f.maja&&f.hero===null){f.path=null;f.state='move'}}
     for(const f of F){if(!up(f))continue;if(f.maja){if(K.over===null)person(f,dt);continue}if(K.over===null)soldier(f,dt);else if(f.hero===null&&!['tackle','faint','kneel'].includes(f.state)){f.mv=null;f.v=0;f.state=f.school===KALON?'salute':'stand'}}
     if(K.over!==null)return;apart();arrows();tale();tower(dt);
@@ -180,8 +192,8 @@ export function createSuffer({seed=1,crawlers=[]}={}){
   K.still=id=>{const f=K.hero(id),g=K.canStill(f);if(!g)return false;f.hush=K.t+3.6;f.quiet+=0.12;g.state='still';g.dn=K.t;g.front=true;g.v=0;K.standing--;K.spared++;gone++;K.ev.push(['still',g.i,f.i]);return true};
   K.canPush=f=>{if(!f||!up(f)||K.over!==null)return null;let b=null,d=1.9;for(const g of people){if(g.state!=='over'||g.keep)continue;const e=Math.hypot(g.x-f.x,g.z-f.z);if(e<d){d=e;b=g}}return b};
   K.push=id=>{const f=K.hero(id),g=K.canPush(f);if(!g)return false;K.sent++;sendBack(g,f);return true};
-  // an arrow of theirs, and nobody is under it
-  K.strike=id=>{const f=K.hero(id);if(!f||!up(f)||K.t<=0||K.over!==null)return '';if(K.t<AT.bows)return '';f.quiet=0;f.shots++;loose(f,true);return 'wide'};
+  // an arrow of theirs, where they aim it; any will do for the tower
+  K.strike=(id,{pitch=-0.2}={})=>{const f=K.hero(id);if(!f||!up(f)||K.t<AT.bows||K.over!==null)return '';f.quiet=0;f.shots++;aimed(f,clamp(+pitch||0,-1.4,1.2));return 'shot'};
 
   /* ---------- how they are drawn ---------- */
   K.durOf=mv=>mv==='shoot'?SHOOT.dur:THRUST.dur;
@@ -189,7 +201,7 @@ export function createSuffer({seed=1,crawlers=[]}={}){
     const c=(clock+q.i*0.37)%2.4;
     if(q.maja){
       if(q.state==='still')return {act:'drop',at:Math.min(1.34,Math.max(0,K.t-q.dn))};
-      if(q.state==='climb')return {act:'climb',lift:q.lift};if(q.state==='over')return {act:'plead'};if(q.state==='tackle')return {act:'crouch',arm:'scimitar'};
+      if(q.state==='climb')return {act:'climb',lift:q.lift};if(q.state==='over')return {act:'plead'};if(q.state==='tackle')return {act:'crouch',arm:'knife'};
       if(q.v>0.25)return {walk:q.v};return K.t<AT.bows+3?{act:q.i%5===0?'plead':q.i%5===1?'cower':null}:{act:q.i%3===0?'plead':'cower'};
     }
     if(q.state==='tackle')return {act:'fall',at:Math.min(1.16,K.t-K.taleAt),arm:'none'};if(q.state==='faint')return {act:'lie',arm:'none'};if(q.state==='kneel')return q.name==='ezonai'?{act:'clutch',arm:'none'}:{act:'kneel',arm:'none'};

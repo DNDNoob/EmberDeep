@@ -14,8 +14,8 @@ export {createSuffer,createEclipse,SCHOOL_NAMES,FEWEST};
 export const CLOTHS=[[0.075,0.065,0.066],[0.30,0.030,0.020],[0.055,0.17,0.075],[0.30,0.26,0.20]],INKS=['#1c1a18','#8c1c14','#2f6a34','#8a7a56'];
 const SADDLE=[1.40,-0.08];   // the hollow of a skotter's back: how high (a rider's own ground lies a meter under it), and how far along
 const GOALS={
-  suffer:(K,q)=>{const n=TALE[K.tale];if(K.t<0)return 'Line up behind Barna and Ezonai';if(K.mark===q.i)return 'Shoot, and the light will leave you. Anywhere will do';
-    return {up:'Up the ramp, to your place beside Ezonai',bows:'Shoot wide, often enough that the tower sees it',press:'Shoot wide. Tell those by the wall to lie still',climb:'Send whoever climbs up back down. Tell others to lie still',eyes:'',flood:'Stay by them',end:'Shoot wide. Tell those by the wall to lie still',after:''}[n]??''},
+  suffer:(K,q)=>{const n=TALE[K.tale];if(K.t<0)return 'Line up behind Barna and Ezonai';if(K.mark===q.i)return 'Shoot, and the light will leave you. Where is up to you';
+    return {up:'Up the ramp, to your place beside Ezonai',bows:'The tower watches for idle hands. Where your arrows go is up to you',press:'The tower wants to see arrows. Those by the wall will hear you, if you tell them to lie still',climb:'They are climbing up at you. You can send them back down unhurt',eyes:'',flood:'Stay by them',end:'The tower wants to see arrows. Those by the wall will hear you',after:''}[n]??''},
   eclipse:(K,q)=>{const n=PART[K.part],up=K.floor(q.x,q.z)>2.6;if(K.t<0)return 'Find your stone, and look for black cloth';
     return {rush:'The school that holds the tower when the light comes back has won',hold:up?'Hold it':'Up a ramp to the tower, or stay by your own',dark:'It is dark. Look for black cloth, and stay near it',loose:'Keep out of the way of the skotters',ring:'Eight of them are after Ezonai. Help him',calm:'Stay close to Ezonai. It is coming',charge:up?'Get off the tower!':'He is riding at the tower. Shout to those who are on it',fallen:'The flag! Stand round it',flag:'Stand round Ezonai and the flag until the light comes back',light:'',after:''}[n]??''},
 };
@@ -54,6 +54,6 @@ export function createLater({arena:A,life,stage=null,things=null,heard=()=>{}}){
       if(K.kind==='suffer')return K.canPush(q)?{op:'push',label:'catch their arm, and send them back down'}:K.canStill(q)?{op:'still',label:'call down: lie down, lie still'}:null;
       return K.canSteady(q)?{op:'steady',label:'take the rope, and hold it still'}:K.canWarn(q)?{op:'warn',label:'shout: get off the tower!'}:null},
     goal:(q,K)=>K.over!==null||!K.up(q)?'':GOALS[K.kind](K,q),
-    head(K){if(K.kind==='suffer')return K.over!==null?'It is over':K.t<0?'A game without a name':'The Fall of the Maja Mountains';if(K.t<0||K.over!==null)return null;const s=K.standing+'</b> standing · ';return '<b>'+s+(K.fallAt!==null?(K.flagBy>=0?'Tega has the flag':'the tower is down'):K.holder<0?'nobody holds the tower':['Kalon','Gado','Tomah','Fraya','Tega'][K.holder]+' holds the tower')},
+    head(K){if(K.kind==='suffer')return K.over!==null?'It is over':K.t<0?'A game without a name':SUFFER.name;if(K.t<0||K.over!==null)return null;const s=K.standing+'</b> standing · ';return '<b>'+s+(K.fallAt!==null?(K.flagBy>=0?'Tega has the flag':'the tower is down'):K.holder<0?'nobody holds the tower':['Kalon','Gado','Tomah','Fraya','Tega'][K.holder]+' holds the tower')},
   };
 }

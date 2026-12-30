@@ -15,7 +15,7 @@ import {sway} from '../lib/anim.js';
 import {STYLES,poseOf} from './fight-moves.js';
 
 const sat=(t,k,a=0,b=1)=>ss(a,b,Math.sin(t*k));
-const FIGHTERS=['carter','merchant','fighter','brute'],ARENA=['fighter','brute'],FALLERS=['fighter','brute','carter','weaver'],CALLERS=['merchant','carter','robe'];
+const FIGHTERS=['carter','merchant','fighter','brute'],ARENA=['fighter','brute'],FALLERS=['fighter','brute','carter','weaver','boy','girl'],CALLERS=['merchant','carter','robe'];
 const NURSED={hold:{p:[0.09,1.00,0.27]},off:{p:[-0.005,1.115,0.33],wrist:0.1}};
 const fighting=style=>({span:STYLES[style].span,n:Math.round(STYLES[style].span*30),hold:style==='staff'?'quarterstaff':'sword',only:FIGHTERS,exact:true,pose(t,A){A.limbs(poseOf(style,t))}});
 export const PERSON_ACTS={
@@ -115,7 +115,9 @@ export const PERSON_ACTS={
   // the people in the pen (aritor/arena/suffer.js): up a wall of planks hand over hand, and low with both arms over the head; and somebody on their
   // knees with their hands to their head
   climb:{span:1.2,n:20,only:['carter','weaver'],pose(t,A){const u=Math.sin(t*TAU/1.2);for(const s of [1,-1]){A.arm(s,2.35+0.45*u*s,0.75-0.45*u*s,0.10,-0.05);A.leg(s,0.65-0.45*u*s,1.05-0.45*u*s,0.12)}A.lean(0.06);A.head(-0.42,0,0)}},
-  cower:{span:3,n:20,only:['carter','weaver'],pose(t,A){const u=Math.sin(t*TAU/0.75)*0.03,v=Math.sin(t*TAU/3);A.knees(1.05+0.05*v);A.lean(0.55+u);for(const s of [1,-1])A.arm(s,2.05+0.05*v*s,1.95,0.05,-0.35);A.head(0.45,0.25*v,0)}},
+  cower:{span:3,n:20,only:['carter','weaver','boy','girl'],pose(t,A){const u=Math.sin(t*TAU/0.75)*0.03,v=Math.sin(t*TAU/3);A.knees(1.05+0.05*v);A.lean(0.55+u);for(const s of [1,-1])A.arm(s,2.05+0.05*v*s,1.95,0.05,-0.35);A.head(0.45,0.25*v,0)}},
+  // both fists round the bars of a cell door
+  bars:{span:6,n:12,only:ARENA,pose(t,A){for(const s of [1,-1])A.arm(s,1.02+sway(t,0.02,TAU/3),1.05,0.06,-0.22);A.lean(0.10);A.head(0.02,sway(t,0.05,TAU/3),0)}},
   clutch:{span:3,n:30,only:ARENA,pose(t,A){const u=Math.sin(t*TAU/0.6)*0.035,v=Math.sin(t*TAU/3);A.kneels();A.lean(0.42+0.16*v+u);for(const s of [1,-1])A.arm(s,1.55+0.08*v,2.15,0.12,-0.42);A.head(0.35-0.5*Math.max(0,v),u*3,0)}},
   // at a stranger's door: three knocks; and written down in the book on the arm, with a look up now and then
   knock:{span:2.4,n:36,hold:'book',only:CALLERS,pose(t,A){A.arm(1,0.22,1.55,0.08,-0.55);const u=t%2.4,up=ss(0,0.35,u)*(1-ss(1.5,2.0,u)),k=u>0.4&&u<1.3?Math.max(0,Math.sin((u-0.4)/0.3*TAU))**2:0;A.arm(-1,0.12+up*1.22-k*0.12,0.3+up*1.0-k*0.32,0.06,-0.1*up);A.lean(0.02+up*0.05);A.head(-0.02,0,0.03)}},

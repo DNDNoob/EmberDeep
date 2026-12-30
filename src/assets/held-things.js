@@ -109,6 +109,9 @@ function blade(sheath){
   if(sheath)L.push([along(rod(0.010,0.012,0.04,6)),0x8a6a2a,0,0,BLADE-0.02],[box(0.028,0.05,0.03),0x5a3c20,0,0,0.12]);
   return built(L);
 }
+// the same sword in firesteel, which never goes cold: only what is steel in it glows. And a knife
+const firesteel=()=>{const g=blade(),C=g.attributes.color;for(let i=0;i<C.count;i++)if(g.attributes.position.getZ(i)>0.06)C.setXYZ(i,2.6,0.20,0.05);return g};
+const knife=()=>built([[box(0.005,0.030,0.15),0xb8bec6,0,0,0.115],[box(0.012,0.05,0.012),0x55585c,0,0,0.036],[along(rod(0.0125,0.012,0.10,8)),0x3c2618,0,0,-0.018]]);
 const shaft=()=>{const c=(STAFF.front-STAFF.back)/2-HANDS.r,l=STAFF.front+STAFF.back,L=[[along(rod(0.0165,0.0165,l,8)),0x7a5630,0,0,c]];
   for(const z of [c-l/2+0.05,c+l/2-0.05])L.push([along(rod(0.0195,0.0195,0.09,8)),0x55585c,0,0,z]);for(const h of [0,HANDS.l-HANDS.r])L.push([along(rod(0.0185,0.0185,0.15,8)),0x4a3220,0,0,h]);return built(L)};
 // the arena's (aritor/arena/), all held as the sword is or as the staff is: a curved blade, an axe, the Tega School's hammer (its head a gray
@@ -210,6 +213,8 @@ export const HELD={
   sword:{make:()=>toFist(blade(),'sword'),bone:'hand_r',act:'sword'},
   quarterstaff:{make:()=>toFist(shaft(),'staff'),bone:'hand_r',act:'quarterstaff'},
   scimitar:{make:()=>toFist(curved(),'sword'),bone:'hand_r',act:'sword'},
+  firesteel:{make:()=>toFist(firesteel(),'sword'),bone:'hand_r',act:'sword'},
+  knife:{make:()=>toFist(knife(),'sword'),bone:'hand_r',act:'sword'},
   axe:{make:()=>toFist(axe(),'sword'),bone:'hand_r',act:'sword'},
   warhammer:{make:()=>toFist(warhammer(),'sword'),bone:'hand_r',act:'sword'},
   battlespear:{make:()=>toFist(battlespear(),'staff'),bone:'hand_r',act:'quarterstaff'},

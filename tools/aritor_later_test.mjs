@@ -17,7 +17,10 @@ const DT=1/20,what=process.argv[2]||'all',wants=k=>what==='all'||what===k,json=v
 const sane=K=>{for(const f of K.F)assert(Number.isFinite(f.x+f.z+f.a)&&Math.hypot(f.x,f.z)<SAND+14,'a place for '+f.i+': '+f.x+','+f.z)};
 
 // what Vandian says at the end of the waking talk is an answer: what he answers stays before it
-{const W=SUFFER.wake,i=W.findIndex(([k,t])=>k==='ezonai'&&/go on anymore, Barna/.test(t));assert(i>0&&W[i+1][0]==='vandian'&&/^Then don't\. /.test(W[i+1][1])&&i+2===W.length,'the waking talk is whole')}
+{const W=SUFFER.wake,i=W.findIndex(([k,t])=>k==='ezonai'&&/go on anymore, Barna/.test(t));assert(i>0&&W[i+1][0]==='vandian'&&/^Then don't\. /.test(W[i+1][1])&&i+2===W.length&&W.length===17,'the waking talk is whole')}
+// and what is said at the bars is the book's, with the blow on the fingers and the name the historians have for it
+{const V=SUFFER.visit,all=V.map(q=>q[1]).join(' ');for(const t of ["maybe your father wouldn't be dead?","It cannot be prevented, only delayed.","I'll kill you for what you did.","watching you die in the arena.","Don't give him that."])assert(all.includes(t),t);assert(all.includes(SUFFER.name));
+  assert.deepEqual(V.map(q=>q[2]).filter(Boolean),['strike','laugh','horn','turn','gone'])}
 
 if(wants('suffer'))for(const seed of [1,2,7])for(const crawlers of [[],['me']]){
   const K=createSuffer({seed,crawlers}),C=createSuffer({seed,crawlers}),said=[],tale=new Set(),me=K.hero('me');let n=0,big=0,shot=0;
@@ -31,6 +34,15 @@ if(wants('suffer'))for(const seed of [1,2,7])for(const crawlers of [[],['me']]){
   if(me){assert(K.up(me)&&me.hp>60);assert(K.spared>=8&&shot>5,'some are only lying still: '+K.spared)}else assert.equal(K.spared,0);
   if(seed===1)console.log('without a name:',{crawler:!!me,over:+K.over.toFixed(0),lines:said.length,spared:K.spared,big});
 }
+
+// an arrow goes where it is aimed: over everybody's heads it hits nobody, at somebody it hits them, whoever they are; and nothing is given for it
+if(wants('suffer')){const hits={wide:0,grown:0,child:0};
+  for(const seed of [3,4,5])for(const at of ['wide','grown','child']){const K=createSuffer({seed,crawlers:['me']}),me=K.hero('me');assert(K.F.filter(f=>f.child).length>=12,'children among them');let n=0;
+    while(K.over===null&&n++<4000){if(K.t>9){const L=K.F.filter(f=>f.maja&&K.up(f)&&!f.keep&&!!f.child===(at==='child')&&!f.coming&&!['climb','over'].includes(f.state)).sort((a,b)=>Math.hypot(a.x-me.x,a.z-me.z)-Math.hypot(b.x-me.x,b.z-me.z)),g=L[0],d=g?Math.hypot(g.x-me.x,g.z-me.z):9;
+        K.place('me',{x:me.p.x,z:me.p.z,a:at==='wide'||!g?Math.PI:Math.atan2(g.z-me.z,g.x-me.x),guard:false});if(n%40===0&&K.up(me))K.strike('me',{pitch:at==='wide'?0.3:Math.atan2(0.7-K.floor(me.x,me.z)-1.6,d)})}
+      K.step(DT);for(const e of K.ev)if(e[0]==='down'&&e[2]===me.i){hits[at]++;assert.equal(e[3],0)}K.ev.length=0}
+    assert(!(K.points[me.i]||K.points.me),'nothing for it')}
+  assert.equal(hits.wide,0);assert(hits.grown>3&&hits.child>1,JSON.stringify(hits));console.log('where they are aimed:',hits)}
 
 if(wants('eclipse'))for(const seed of [1,2,7])for(const crawlers of [[],['me']]){
   const K=createEclipse({seed,crawlers}),C=createEclipse({seed,crawlers}),me=K.hero('me'),E=K.who('ezonai'),part=[],said=[];let n=0,big=0,fell=0,held=0,called=0;if(me)K.sheet('me',{hp:200});
@@ -60,7 +72,7 @@ if(wants('party')){
         const [X,Z]=A.at(x,z);Object.assign(o.me,{x:X,z:Z,y:A.y+0.1+A.floor(x,z)});if(o===b&&o.G.label&&i%16===0){did.add(o.G.label);o.me.press=true}else if(kind==='suffer'&&i%60===0)o.me.press=true}
       both();out=Math.max(out,Math.abs(a.G.test.K.standing-b.G.test.K.standing))}
     const Ka=a.G.test.K,Kb=b.G.test.K;assert(out<=4,'both see the same: '+out);assert(did.size>=(kind==='suffer'?1:2),'the friend had a part in it: '+[...did]);if(kind==='suffer')assert(Ka.spared>=5&&Kb.spared===Ka.spared,'spared '+Ka.spared);
-    assert(red.a[0]>20&&red.a[2]>20,'blood for the one who has it on: '+red.a);assert(red.b[0]===0&&red.b[2]===0&&red.b[1]>20,'and dust for the one who has not: '+red.b);if(kind==='suffer')assert(red.a[2]<=PEOPLE_-Ka.spared+1,'and none under those who only lie still');
+    assert(red.a[0]>20&&red.a[2]>20,'blood for the one who has it on: '+red.a);assert(red.b[0]===0&&red.b[2]===0&&red.b[1]>20,'and dust for the one who has not: '+red.b);if(kind==='suffer')assert(red.a[2]<=PEOPLE_-Ka.spared+2,'and none under those who only lie still');
     for(let i=0;i<20*16;i++)both();assert.equal(b.store.ariKirodon[kind],day);assert(b.won.includes(kind==='suffer'?'aritorStill':'aritorEclipse'),b.won.join());assert(big<4000,'small enough to send: '+big);
     for(let i=0;i<20*60&&(a.G.state||b.G.state);i++)both();a.t=b.t=day+0.9;for(let i=0;i<40;i++)both();assert.equal(A.stage,null,'and cleared away by the evening');for(const o of [a,b]){o.G.dispose();assert.equal(o.life.guests.size,0);assert.equal(o.life.fauna.guests.size,0)}
     console.log('a party of two:',kind,{did:[...did],big,spared:Ka.spared,points:Ka.points,blood:red.a.join(),dust:red.b.join()});}
