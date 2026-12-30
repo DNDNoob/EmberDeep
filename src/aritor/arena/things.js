@@ -51,7 +51,7 @@ export function createThings({arena,materials,light,scene,quality='high'}){
   // one's own hand on the grip
   const armMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.55,metalness:0.25,side:THREE.DoubleSide});if(light)islandLit(armMat,light.U,{taps:4,inside:materials.U&&{U:materials.U,glsl:ROOM_GLSL}});own.push(armMat);
   const hand=new THREE.Group(),turnG=new THREE.Group();hand.add(turnG);hand.visible=false;scene?.add(hand);let held=null,heldName='';const arms=new Map();
-  const fist=(()=>{const g=new THREE.SphereGeometry(0.041,10,8);g.scale(0.85,1.05,1.2);const s=new THREE.CylinderGeometry(0.034,0.05,0.42,10);s.rotateX(Math.PI/2);s.translate(0,-0.035,-0.25);const col=(q,c)=>{const n=q.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set(c,i*3);q.setAttribute('color',new THREE.BufferAttribute(a,3));return q};col(g,[0.52,0.32,0.21]);col(s,[0.10,0.075,0.055]);own.push(g,s);const q=new THREE.Group();q.add(new THREE.Mesh(g,armMat),new THREE.Mesh(s,armMat));return q})();hand.add(fist);
+  const fist=(()=>{const g=new THREE.SphereGeometry(0.041,10,8);g.scale(0.85,1.05,1.2);const s=new THREE.CylinderGeometry(0.032,0.062,0.95,10);s.rotateX(Math.PI/2);s.translate(0,0,-0.5);const col=(q,c)=>{const n=q.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set(c,i*3);q.setAttribute('color',new THREE.BufferAttribute(a,3));return q};col(g,[0.52,0.32,0.21]);col(s,[0.10,0.075,0.055]);own.push(g,s);const q=new THREE.Group();q.add(new THREE.Mesh(g,armMat),new THREE.Mesh(s,armMat));return q})();hand.add(fist);
 
   const api={
     group,hand,
@@ -77,7 +77,8 @@ export function createThings({arena,materials,light,scene,quality='high'}){
       if(staff){pitch=0.22;yaw=0.06;y=-0.32;if(swing>=0){const back=ss(0,0.3,swing)*(1-ss(0.3,0.5,swing)),out=ss(0.3,0.5,swing)*(1-ss(0.6,1,swing));z+=back*0.22-out*0.62;pitch-=out*0.12;x-=out*0.10}}
       else if(swing>=0){const back=ss(0,0.32,swing)*(1-ss(0.32,0.46,swing)),cut=ss(0.32,0.54,swing)*(1-ss(0.68,1,swing));pitch+=back*0.75-cut*1.35;yaw+=back*-0.35+cut*0.75;roll+=back*-0.25+cut*0.75;x+=back*0.08-cut*0.34;y+=back*0.16-cut*0.02;z-=cut*0.22}
       x+=(0.02-x)*b*0.8;y+=(-0.17-y)*b;z+=(-0.46-z)*b;pitch+=(0.42-pitch)*b;yaw+=((staff?1.35:1.12)-yaw)*b;roll+=(0-roll)*b;
-      P.set(x,y,z).applyQuaternion(cam.quaternion);hand.position.copy(cam.position).add(P);hand.quaternion.copy(cam.quaternion).multiply(Q.setFromEuler(E.set(0,Math.PI,0)));turnG.rotation.set(-pitch,-yaw,-roll,'YXZ');fist.rotation.set(0.5,0.12,0);
+      P.set(x,y,z).applyQuaternion(cam.quaternion);hand.position.copy(cam.position).add(P);hand.quaternion.copy(cam.quaternion).multiply(Q.setFromEuler(E.set(0,Math.PI,0)));turnG.rotation.set(-pitch,-yaw,-roll,'YXZ');// (the arm runs back to an elbow that stays where it is, below the eye)
+      P.set(x-0.40,-0.66-y,z-0.16);fist.quaternion.setFromUnitVectors(S.set(0,0,-1),P.normalize());
       hand.updateMatrixWorld(true)},
     update(dt,eye){
       const d=Math.hypot(eye.x-A.x,eye.z-A.z),up=eye.y-A.y>12;group.visible=d<(up?900:170);if(!group.visible)return;

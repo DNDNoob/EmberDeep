@@ -18,7 +18,7 @@ export function offRoads(P,x,z,r=7){
 }
 // free of houses, walls, posts and the lake
 export function freeAt(P,x,z,r=0.35){
-  const c=chunkAt(x,z);if(c<0)return false;
+  const c=chunkAt(x,z);if(c<0||P.arena?.holds(x,z))return false;
   if(P.shoreAt(x,z)<1.5&&P.deckAt(x,z)===null)return false;
   for(const s of P.solidsOf(c)){const dx=x-s.x,dz=z-s.z;
     if(s.r!==undefined){if(dx*dx+dz*dz<(s.r+r)*(s.r+r))return false;continue}

@@ -179,6 +179,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   /* ---------- where one may walk ---------- */
   // free of houses, walls, posts and the lake
   function free(x,z,r=0.35){
+    if(P.arena?.holds(x,z))return false;   // (whoever is in there, arena/games.js puts there)
     const c=chunkAt(x,z);if(c<0)return false;
     if(P.shoreAt(x,z)<1.5&&P.deckAt(x,z)===null)return false;
     // nobody stands on a bank they would slide down

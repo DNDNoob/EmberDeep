@@ -2,7 +2,7 @@
 // assets/aritor-arena.js and aritor-landmarks.js draw the same numbers.
 //   openArena(P) -> P.arena      takes the plan's one solid disc away and puts in walls, gates and hills (safe to call again)
 //     {p,x,y,z,yaw, world(r,a) -> [x,z], at(lx,lz) -> [x,z], local(x,z) -> [lx,lz], ground(x,z,foot) -> height or null (not the arena's to say),
-//      near(x,z,f), bars[k].shut(yes), onSand(x,z,y), inStands(x,z,y), hall: where the cells' building stands}
+//      near(x,z,f), bars[k].shut(yes), holds(x,z) (within its walls), onSand(x,z,y), inStands(x,z,y), hall: where the cells' building stands}
 //   CIRCLES [{a,r,school}] the hundred stone circles; HILLS; GATES, AISLES (angles); standAt(r) the seats' height at a distance from the middle
 // The arena's own frame: the middle at 0,0, the chief gate toward local -z, angles as cos a on x and sin a on z.
 import {toWorld} from '../plan.js';
@@ -109,6 +109,7 @@ export function openArena(P){
     face:a=>p.yaw-a-Math.PI/2,
     ground(x,z,foot){if(Math.abs(x-p.x)>91||Math.abs(z-p.z)>91)return null;const [lx,lz]=local(x,z),y=floorAt(lx,lz,(foot??p.y)-p.y);return y===null?null:p.y+y},
     near(x,z,f){if(Math.abs(x-p.x)>94||Math.abs(z-p.z)>94)return;const L=grid.get(Math.floor(x/Q)*8192+Math.floor(z/Q));if(L)for(const s of L)f(s)},
+    holds:(x,z)=>Math.abs(x-p.x)<R_OUT+1&&Math.abs(z-p.z)<R_OUT+1&&Math.hypot(x-p.x,z-p.z)<R_OUT+1,
     onSand(x,z,y=p.y){return Math.hypot(x-p.x,z-p.z)<SAND&&y<p.y+3.5},
     inStands(x,z,y){const r=Math.hypot(x-p.x,z-p.z);return r>SAND&&r<R_IN&&y>p.y+WALL-0.3}};
   P.seats||=[];for(const s of seatList())if(s.free){const [x,z]=at(s.x,s.z);P.seats.push({x,z,y:p.y+s.y,seat:LIFT,yaw:A.face(s.a+Math.PI)})}
