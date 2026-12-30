@@ -31,7 +31,7 @@ export function hangingSign(k,key,{w=0.92,gap=0.2,lean=0,lamp=false,seed=0.4,pla
   if(lamp){const z=-L-0.16;k.mat(MAT.PAINT,{color:IRON,seed,ao:0.9});k.box(-0.012,-0.02,z-0.02,0.012,0.015,-L);k.box(-0.075,-0.07,z-0.075,0.075,-0.045,z+0.075);k.box(-0.07,-0.27,z-0.07,0.07,-0.25,z+0.07);k.mat(MAT.FADDRAS,{color:[1,0.16,0.07],y:0,seed});k.box(-0.052,-0.25,z-0.052,0.052,-0.07,z+0.052,{faces:'wens'})}
   [k.id,k.color,k.y,k.ao]=keep;return k;
 }
-export function roundSign(k,key,x,y,z,{size=0.56,gap=0.16,seed=0.4}={}){
+export function roundSign(k,key,x,y,z,{size=0.8,gap=0.16,seed=0.4}={}){
   const r=size/2,m=-(gap+r),t=0.024,keep=[k.id,k.color,k.y,k.ao];k.win(null);k.push({x,y,z});
   k.mat(MAT.PAINT,{color:IRON,seed,ao:0.9});k.box(-0.014,r+0.08,-gap-size-0.04,0.014,r+0.11,0,{faces:'wentb'});k.tube([[0,r-0.16,-0.01],[0,r+0.09,-gap-r*0.7]],0.012,{seg:4,caps:false});
   for(const q of [-0.45,0.45])k.tube([[0,r+0.1,m+q*r],[0,r*0.86,m+q*r]],0.009,{seg:3,caps:false});

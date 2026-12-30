@@ -501,7 +501,7 @@ function* emitLot(k,P,i,detail,store,home){
     const aw=fract(seed*8.3+bay*0.01);
     if(aw<0.72&&g+oh+0.45<GT+0.3)awning(s0+0.08,s1-0.08,g+oh+0.34,ra(0.4,0.6),ra(1.0,1.45),awnings[Math.floor(fract(seed*23.1+(aw<0.2?bay*0.37:0))*3)],fract(seed*29.9)<0.65);
     // over the awnings where there is room, else beside the opening of a front without one
-    {const high=!byBoard(s0,s0+0.4)&&H>g+4.2,bare=!(aw<0.72&&g+oh+0.45<GT+0.3);if(!shown.has(trade)&&(high||bare)){shown.add(trade);if(high)above.push(s0+0.12);sign(s0+0.12,high?Math.max(g+3.36,jut?GT+0.5:0):g+2.72,trade,high&&jut?0.45:0)}}
+    {const high=!byBoard(s0,s0+0.4)&&H>g+4.2,bare=!(aw<0.72&&g+oh+0.45<GT+0.3);if(!shown.has(trade)&&(high||bare)){shown.add(trade);if(high)above.push(s0+0.12);sign(s0+0.12,high?Math.max(g+3.45,jut?GT+0.58:0):g+2.86,trade,high&&jut?0.45:0)}}
     if(detail>0&&chance(0.35))(chance(0.6)?barrel:crate)(b-0.3,gr,0.45);
     if(detail>1&&chance(0.25)){cloth(pick(CLOTHS),0.02);for(let j=0;j<3;j++){const [X,Z]=F(a+0.25+j*0.14,0.5);k.sphere(X,gr+0.22,Z,0.2,0.3,0.2,{seg:6,rings:4})}}
   }
