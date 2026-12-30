@@ -12,7 +12,7 @@ The crawler makes their own weapons, armor, clothes and jewelry at the workbench
 
 | Craft (a skill in `../skills.js`) | Bench | Works in | Makes | Helped by |
 | --- | --- | --- | --- | --- |
-| Smithing | smiths, armorers, the Smithing Guild's hearth | iron, copper, bronze, trostium, tomatite, firesteel | weapons, armor | STR |
+| Smithing | smiths, armorers, the Smithing Guild's hearth | iron, copper, bronze, trostium, tomatite, wiver, firesteel | weapons, armor | STR |
 | Leatherwork | armorers | bruskav hides, codov scales | armor, boots, belts, coats | CON |
 | Tailoring | clothiers | shoda and shoagt wool, sailcloth, Nandooran silk | clothing | DEX |
 | Woodwork | rope and timber shops | timber | bows, staffs, clubs, shields, small things | DEX |
@@ -25,6 +25,8 @@ A shape belongs to a craft by its kind and by the group of its stuff (`shapes`, 
 ## A piece is a made thing
 
 What comes off the bench is an id like every other made thing (`docs/aritor-items.md`), from `craftOne` in `../items/make.js`: state `h`, origin `me`, tag `own work`. Its shapes, powers and caps are the made things' own, so nothing stronger can be made than can be found. It is told of in its own words (`OWN` in `parts.js`), it carries no priest's blessing, and a keeper pays a fifth less for it. `roll` never makes one, and an id cannot claim it.
+
+Ari's metals do at the bench what they do on a keeper's counter (`docs/aritor-items.md`). Festra and gadinium-sighted bows have no raw material for sale yet, so they cannot be made.
 
 ## An order
 

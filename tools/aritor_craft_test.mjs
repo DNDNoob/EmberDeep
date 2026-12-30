@@ -28,6 +28,10 @@ for(const c of CRAFT_IDS){
   assert.ok(shapes(c).some(f=>stuffsFor(c,f).some(s=>rankNeeded({stuff:s,rarity:0})===0&&aims(f,s).includes(0))),c+' can be begun');
   for(const id of suppliesOf(c))assert.ok(GOODS[id],id);
 }
+// Ari's metals (../src/aritor/items/parts.js): one row a metal, and nothing that one was good for before it had something of its own to do is lost
+for(const c of CRAFT_IDS)for(const f of shapes(c)){const l=stuffsFor(c,f),names=l.map(k=>STUFF[k].n);assert.equal(new Set(names).size,names.length,c+' '+f+': '+names);assert.ok(!l.some(k=>STUFF[k].kept))}
+for(const k in STUFF)if(STUFF[k].kept)for(const f in FORMS)for(const r of aims(f,k))assert.ok(aims(f,STUFF[k].kept).includes(r)&&madeOf(craftOne(()=>0.5,{form:f,stuff:STUFF[k].kept,rarity:r})),f+' of '+STUFF[k].n+' at '+r);
+assert.deepEqual(madeOf(craftOne(mulberry32(2),{form:'wh',stuff:'tt',rarity:2})).weaponData.damageDice,[{count:1,sides:8},{count:1,sides:4}],'trostium hits harder off one\'s own anvil too');
 for(const k in SOURCE){assert.ok(STUFF[k],k+' is a stuff');assert.ok(GOODS[SOURCE[k].good],k+' is made of a good');assert.ok(CRAFT_IDS.some(c=>shapes(c).some(f=>stuffsFor(c,f).includes(k))),k+' is used')}
 for(const m of Object.values(MELTS))for(const n of [{good:m.good},...m.needs])assert.ok(GOODS[n.good]);
 // Ari's own metals and the plain ones, all of them for sale somewhere
@@ -41,7 +45,7 @@ let orders=0;const R=mulberry32(5);
 for(const craft of CRAFT_IDS)for(const form of shapes(craft))for(const stuff of stuffsFor(craft,form))for(const rarity of aims(form,stuff))for(const want of ['',...wants(form,stuff,rarity)]){
   const q={craft,form,stuff,rarity,want};orders++;assert.ok(valid(q));
   const id=craftOne(R,q),it=madeOf(id),p=read(id);assert.ok(it&&p,JSON.stringify(q));
-  assert.equal(it.rarity,RARITIES[rarity]);assert.ok(p.form===form&&p.stuff===stuff&&p.state==='h'&&p.o.own);if(want)assert.ok(p.marks.some(([k])=>doing(k)===want),id+' is good at '+want);
+  assert.equal(it.rarity,RARITIES[rarity]);assert.ok(p.form===form&&(p.stuff===stuff||STUFF[p.stuff].kept===stuff)&&p.state==='h'&&p.o.own);if(want)assert.ok(p.marks.some(([k])=>doing(k)===want),id+' is good at '+want);
   assert.ok(p.marks.every(([k])=>MARKS[k].tag!=='blessed'),'no blessing without a priest');
   assert.ok(it.name.length<=NAME_MAX&&it.description.length<=ABOUT_MAX&&it.description.length>20,it.name+': '+it.description);assert.ok(!/undefined|NaN|Aritor-made|  /.test(it.name+it.description),it.name+': '+it.description);
   assert.ok(it.tags.includes('own work')&&it.tags.length<=5&&kindOf(gearTags(it))!==OTHER&&ICONS.includes(it.kind));assert.ok(cleanItem(it)&&itemOf(id)===it);
@@ -101,7 +105,7 @@ const visit=({setil=0,lots=[],xp={},data={},standing=()=>1,willTrade=()=>true,rn
   assert.ok(v.bag.put('gear:'+o.id).ok);assert.equal(v.bag.weapon.id,o.id);
 }
 // asked the same of many, all at once: what the needs cost is what is taken, whoever one is to the city
-for(const standing of [()=>1,()=>0.8,()=>1.5])for(const [form,stuff,rarity] of [['ml','tm',2],['sw','fs',3],['bt','ts',1],['kn','bz',0]]){
+for(const standing of [()=>1,()=>0.8,()=>1.5])for(const [form,stuff,rarity] of [['ml','tk',2],['sw','fs',3],['wh','tt',2],['kn','bz',0]]){
   const v=visit({setil:9000,xp:{smithing:760},standing}),q=v.craft.mend({craft:'smithing',form,stuff,rarity}),w=v.craft.view(q),had=v.account.setil;assert.ok(v.craft.begin(q).ok);assert.equal(had-v.account.setil,w.total);assert.equal(v.account.room(),CAPACITY);
 }
 // what stands in the way

@@ -39,7 +39,7 @@ export const HALLS={smithsguild:{crafts:['smithing'],items:['anvil','hearth']}};
 const S=(good,rank=0,hard=0,more=0)=>({good,rank,hard,more});
 export const SOURCE={
   ir:S('iron'),cp:S('copper'),bz:S('copper',0,0,3),
-  ts:S('trostium',1,1),tm:S('tomatite',2,1),fs:S('firesteel',3,2),
+  tt:S('trostium',1,1),tk:S('tomatite',2,1),wb:S('wiverlump',2,1),fs:S('firesteel',3,2),
   sv:S('silver',1),fd:S('faddras',1,1),fr:S('frolt',1,1),wv:S('wiverlump',2,1),
   bh:S('hides'),cv:S('scales',1,1),
   sd:S('shoda_wool'),so:S('shoagt_wool'),sc:S('sailcloth'),sk:S('silk',1,1),
