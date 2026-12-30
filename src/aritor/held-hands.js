@@ -65,7 +65,7 @@ export function createHeldHands({scene,light,inside=null,self=()=>null,compile=n
       const T=turn.quaternion,p=A.copy(at).sub(cam.position).applyQuaternion(Qi).clone(),v=(x,y,z)=>new THREE.Vector3(x,y,z).applyQuaternion(T);
       if(bow){
         const drawn=swing<0?0:ss(0,0.3,swing)*(1-ss(0.5,0.7,swing)),c=archer(bow,swing,block>0.2).clone(),draw=c.applyQuaternion(T).add(p);
-        arms.pose({l:{key:name,p:p.toArray(),dir:v(0,1,0).toArray(),edge:v(0.25,0,1).toArray(),r:0.0185,slant:1.36},r:block>0.2?null:{key:name,p:draw.toArray(),dir:v(0,1,0).toArray(),edge:v(0.35,0.1,1).toArray(),r:0.004,slant:1.45,hook:true,elbow:[-1,-0.85+0.2*drawn,-0.45]}});return true;
+        arms.pose({l:{key:name,p:p.toArray(),dir:v(0,1,0).toArray(),edge:v(0.25,0,1).toArray(),r:0.0185,slant:1.36},r:block>0.2?null:{key:name,p:draw.toArray(),dir:v(0,1,0).toArray(),edge:v(0.35,0.1,1).toArray(),r:0.004,slant:1.45,hook:true,elbow:[-1+0.45*drawn,-0.85-0.35*drawn,-0.45]}});return true;
       }
       const G=GRIPS[name]||GRIPS.sword,r={key:name,p:v(0,0,G.at||0).add(p).toArray(),dir:v(0,0,1).toArray(),edge:G.round?null:v(0,-1,0).toArray(),r:G.r,slant:G.slant};let l=null;
       // behind the shield: the fist on its strap, upright
