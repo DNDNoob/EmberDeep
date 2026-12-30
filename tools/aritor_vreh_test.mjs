@@ -1,8 +1,16 @@
 #!/usr/bin/env node
 // The Battle of Vreh's Valley as numbers (src/aritor/arena/vreh.js): it goes the way it is told for any seed, nobody leaves the sand, a crawler can
-// do their part in it, and a copy fed with packed moments says the same. Usage: node tools/aritor_vreh_test.mjs
+// do their part in it, and a copy fed with packed moments says the same, and two crawlers can do it together. Usage: node tools/aritor_vreh_test.mjs
 import assert from 'node:assert';
 import {createVreh,TALE,TOTAL,LOST,FRAYA,KALON,TEGA,FILE_IN,CEREMONY,roadAt} from '../src/aritor/arena/vreh.js';
+import {POINTS} from '../src/aritor/arena/vreh.js';
+import {buildPlan,planQueries} from '../src/aritor/plan.js';
+import {storeQueries} from '../src/aritor/stores.js';
+import {layoutCivic} from '../src/aritor/civic/layout.js';
+import {createGames} from '../src/aritor/arena/games.js';
+import {FIRST_DAY} from '../src/aritor/arena/script.js';
+import {skyAtTime} from '../src/aritor/hours.js';
+import aritor from '../src/door-rooms/aritor.js';
 import {SAND,TOWER_R,HILLS} from '../src/aritor/arena/shape.js';
 
 const DT=1/20,name=K=>TALE[K.tale];
@@ -48,5 +56,29 @@ for(const seed of [1,2,5,18]){
   assert(big<2600,'small enough: '+big);assert.equal(B.unpack({h:[1],b:'x'}),false);assert.equal(B.unpack({}),false);
   // one who walks off, and one who falls
   const C=createVreh({seed:9,crawlers:['a','b']});while(C.t<16)C.step(DT);C.absent('a');assert.equal(C.up(C.hero('a')),false);const b=C.hero('b');C.sheet('b',{hp:4});let k=0;while(C.up(b)&&k++<3000){const t=C.F.find(f=>f.school===KALON&&C.up(f)&&f.n<20);C.place('b',{x:t.x+Math.cos(t.a)*2,z:t.z+Math.sin(t.a)*2,a:t.a+Math.PI});C.step(DT)}assert.equal(b.state,'down','whoever stands before them unarmored goes down');
+}
+/* ---- two of them on the sand: the leader's battle, a friend who warns, climbs up and rides ---- */
+{
+  const P=planQueries(await buildPlan(7));if(!P.storeAt)storeQueries(P);layoutCivic(P);const A=P.arena,H=P.civic.find(b=>b.id==='arenacells'),day=FIRST_DAY+2,all={};
+  const room={shared:{step:0},members:new Map([['a',1],['b',1]])},io={leader:()=>'a',publish:(op,m,to)=>all[to]?.G.recv(JSON.parse(JSON.stringify(m.data)),m.id)};let big=0;
+  const send=(id,data)=>{big=Math.max(big,JSON.stringify(data).length);aritor.hostEvent({kind:'games',data:JSON.parse(JSON.stringify(data)),i:1},id,room,io)};
+  for(const id of ['a','b']){const o=all[id]={id,said:[],won:[],store:{},t:day+0.466,me:{x:0,y:A.y+0.08,z:0,yaw:0,fx:0,fz:-1,press:false,guard:false},body:{x:0,y:0,z:0},life:{guests:new Set(),fauna:{guests:new Set(),ask(){}}}};
+    o.G=createGames({P,life:o.life,say:t=>o.said.push(t),send:m=>send(id,m),load:()=>({v:1,fights:0,stood:0,best:0,debt:0,seen:FIRST_DAY}),save:(k,v)=>o.store[k]=JSON.parse(JSON.stringify(v)),letter:()=>FIRST_DAY+1,id:()=>id,lead:()=>id==='a',achieve:a=>o.won.push(a),
+      peers:()=>Object.values(all).filter(q=>q!==o).map(q=>({id:q.id,x:q.me.x,y:q.me.y,z:q.me.z,yaw:q.me.yaw})),put:(x,z,yaw,y)=>Object.assign(o.me,{x,z,y})});
+    o.tick=(dt=1/20)=>{o.t+=dt/1800;o.G.update(dt,o.me,skyAtTime(o.t));o.me.press=false;if(o.G.riding){const S={yaw:o.me.yaw};o.G.carry(dt,o.body,S,{mx:Math.sin(o.t*3000)});Object.assign(o.me,{x:o.body.x,y:o.body.y,z:o.body.z,yaw:S.yaw})}}}
+  const {a,b}=all,both=()=>{a.tick();b.tick()};both();for(const o of [a,b]){const [x,z]=H.world(0,2);Object.assign(o.me,{x,z,y:H.F});o.G.test.sign()}both();a.t=b.t=day+0.4679;for(let i=0;i<80&&!b.G.state;i++)both();assert(a.G.state&&b.G.state,'both hear the horn');assert.equal(b.G.test.run.kind,'vreh');
+  const to=(o,x,z,v)=>{const [X,Z]=A.at(x,z),d=Math.hypot(X-o.me.x,Z-o.me.z);o.me.y=A.y+0.1;if(d>1e-3){const q=Math.min(1,v/20/d);o.me.x+=(X-o.me.x)*q;o.me.z+=(Z-o.me.z)*q}},face=(o,x,z)=>{const [X,Z]=A.at(x,z);o.me.yaw=Math.atan2(X-o.me.x,-(Z-o.me.z));o.me.fx=Math.sin(o.me.yaw);o.me.fz=-Math.cos(o.me.yaw)};
+  const said=new Set(),rode={};
+  for(let i=0;i<20*230&&b.G.state?.over===null;i++){
+    for(const o of [a,b]){const K=o.G.test.K,h=K.hero(o.id);if(!h||!K.up(h)||o.G.riding)continue;const E=K.who('ezonai'),s=K.spot(o.id);
+      if(K.t<-3)Object.assign(o.me,(([x,z])=>({x,z,y:A.y+0.1}))(A.at(E.x,E.z+(o===a?0.8:-0.8))));
+      else if(TALE[K.tale]==='call'&&K.c1!==undefined){const q=K.B.filter(q=>q.k==='skizat'&&q.slot>1&&q.st==='come'&&q.by<0).sort((u,v)=>Math.hypot(u.x-h.x,u.z-h.z)-Math.hypot(v.x-h.x,v.z-h.z))[o===a?0:1];if(q)to(o,q.x,q.z,6)}
+      else if(s){to(o,s[0],s[1],6);face(o,s[0]+Math.cos(E.a),s[1]+Math.sin(E.a))}else to(o,E.x-Math.cos(E.a)*3.2,E.z-Math.sin(E.a)*3.2+(o===a?1:-1),6.2);
+      o.me.guard=true;if(/coming round|climb on/.test(o.G.label)&&(o===b||!/coming/.test(o.G.label))){said.add(o.id+(/climb/.test(o.G.label)?'ride':'warn'));o.me.press=true}}
+    both();for(const o of [a,b])if(o.G.riding)rode[o.id]=1}
+  const Ka=a.G.test.K,Kb=b.G.test.K;assert(Ka.warned==='b','the friend called it out');assert(rode.b,'and rode: '+[...said]);assert(Math.abs(Ka.standing-Kb.standing)<=3);assert((Ka.points.b||0)>=POINTS.warn+POINTS.ride,'points '+Ka.points.b);
+  for(let i=0;i<40;i++)both();assert(b.won.includes('aritorVreh')&&b.won.includes('aritorStampede'),b.won.join());assert.equal(b.store.ariKirodon.vreh,day);assert.equal(b.store.ariKirodon.rode,day);assert(big<4000,'small enough to send: '+big);
+  for(const o of [a,b]){o.G.dispose();assert.equal(o.life.guests.size,0);assert.equal(o.life.fauna.guests.size,0)}
+  console.log('a party of two:',{warned:Ka.warned,rode:Object.keys(rode).join(),points:JSON.stringify(Ka.points),big});
 }
 console.log("Vreh's Valley tests passed ("+FILE_IN+'+'+CEREMONY+' s before the horn)');

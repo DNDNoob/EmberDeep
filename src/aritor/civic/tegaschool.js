@@ -26,10 +26,11 @@ for(const s of [-1,1])for(let i=0;i<N;i++){
   items.push({k:'bucket',x:HALL.x+s*(BACK-0.35),z:z+(known?-W/2+1.3:0)});
 }
 // the long table: benches down both sides, and who sits there when it is time to eat
+export const SPARE=[];   // the seats nobody has of a common day; at the feast they are taken too (arena/school.js)
 const SEATS=9,seatX=i=>TABLE.x-TABLE.w/2+1.2+i*(TABLE.w-2.4)/(SEATS-1);
 for(let i=0;i<SEATS;i++)for(const s of [-1,1]){items.push({k:'bench',x:seatX(i),z:TABLE.z+s*0.95,yaw:s<0?PI:0,w:2.1});
   for(const q of [-1,1]){const n=i*4+(s>0?2:0)+(q>0?1:0);if(i>=6&&s>0)continue;   // (left for those with names, and for the crawler)
-    if(n%3!==1)spots.push({act:n%5===2?'drink':'sit',x:seatX(i)+q*0.57,z:TABLE.z+s*0.95,yaw:s<0?PI:0,who:'carter',as:{role:'fighter',cloth:TEGA,body:n%4?'fighter':'brute'},chance:MEAL})}}
+    if(n%3===1)SPARE.push([seatX(i)+q*0.57,TABLE.z+s*0.95,s<0?PI:0]);else spots.push({act:n%5===2?'drink':'sit',x:seatX(i)+q*0.57,z:TABLE.z+s*0.95,yaw:s<0?PI:0,who:'carter',as:{role:'fighter',cloth:TEGA,body:n%4?'fighter':'brute'},chance:MEAL})}}
 export const PLACES=[6,7,8].flatMap(i=>[-1,1].map(q=>[seatX(i)+q*0.57,TABLE.z+0.95]));
 const F=(act,x,z,yaw,chance,o={})=>({act,x,z,yaw,who:'carter',as:{role:'fighter',cloth:TEGA,body:(Math.round(x*3+z*7)&3)?'fighter':'brute'},chance,out:true,...o});
 const FURN={

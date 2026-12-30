@@ -88,7 +88,7 @@ const learn=o=>{
       assert.match(o.S.pick('tega-teg','spar')?.line||'x',/./);let n=0;while(o.S.busy&&n++<20*400){const b=o.S.bout;if(b&&b.rows()[0]?.k)b.choose(b.B.turn==='react'?0:0);o.tick()}assert.ok(!o.S.busy,'it ends');assert.match(o.S.pick('tega-'+q.k,'spar').line,/Once a day/)}
     if(q.k==='sangi')assert.match(o.S.pick('tega-teg','spar').line,/nobody left/)}
   // the evening after Vreh's Valley: a feast, and Teg in the doorway of it
-  {o.S.record.duel??=day;const was=kiro.vrehAt;while(!isGameDay(D,true))D++;kiro.vrehAt=D;kiro.rode=D;o.t=D+0.74;o.at(-3,12.6);o.said.length=0;let door=false;for(let i=0;i<20*110;i++){o.tick();const g=o.g('teg');if(Math.hypot(g.lx-2.6,g.lz-12)<0.4)door=true}
+  {o.S.record.duel??=day;const was=kiro.vrehAt;while(!isGameDay(D,true))D++;kiro.vrehAt=D;kiro.rode=D;o.t=D+0.79;o.at(-3,12.6);o.said.length=0;let door=false;for(let i=0;i<20*110;i++){o.tick();const g=o.g('teg');if(Math.hypot(g.lx-2.6,g.lz-12)<0.4)door=true}
     for(const [k,text] of [...FEAST.toast,...FEAST.rode,...FEAST.tales,...FEAST.teg,...FEAST.after])assert.ok(o.said.includes(FOLK[k].name+': "'+text+'"'),'at the feast: '+text);assert.ok(door,'Teg comes to the door');assert.ok(['barna','ezonai','chosk','sangi'].every(k=>o.g(k).lz>13),'they sit at the table');assert.equal(o.S.record.feast,D);kiro.vrehAt=was}
   assert.equal(o.S.record.rank,LADDER.length);assert.equal(o.S.terms,TERMS[5]);assert.ok(o.won.includes('aritorYard'));assert.equal(o.crawler.hp,newCrawler(mulberry32(9),{name:'Pim',job:'brawler'}).hp,'training costs nothing');
   console.log(`ok  the lesson (${s.toFixed(0)} s), the duel (${pressed} helps), the cell, the letter, the table, and up the ladder in ${o.S.record.bouts} bouts`);o.S.dispose();

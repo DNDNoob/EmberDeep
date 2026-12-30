@@ -9,7 +9,7 @@ import {createDuel,BEATS} from './duel.js';
 import {createBout} from './bout.js';
 import {SAVE_KEY,PRE,FOLK,NAMED,FEAST,seat as seatAt,partOf,placeFor,LADDER,TERMS,canSpar,foeOf,RING_LINES,DUEL_LINES,LINES} from './school-script.js';
 import {isGameDay,nextGame,WHEN} from './script.js';
-import {CELLS,CORNER,HALL,POLES,ROPE,RING,WELL} from '../civic/tegaschool.js';
+import {CELLS,CORNER,HALL,POLES,ROPE,RING,WELL,SPARE} from '../civic/tegaschool.js';
 import {aritorLook} from '../../assets/aritor-people.js';
 import {momentOf,STYLES,PAIRS} from '../../assets/fight-moves.js';
 import {readTime} from '../../conversation.js';
@@ -136,10 +136,13 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
   }
   // where the others are told to be while something is going on
   /* ---------- the evening after Vreh's Valley: Fayodan pays for a feast ---------- */
-  const feasting=()=>{const k=kirodon();return !!k&&k.vrehAt===day&&f>=0.715&&f<0.925&&!D};
+  const feasting=()=>{const k=kirodon();return !!k&&k.vrehAt===day&&f>=0.775&&f<0.925&&!D};
+  const guests_=[];   // who fills the last seats that evening
+  function fill(on){if(on===guests_.length>0)return;if(!on){for(const g of guests_)life?.guests?.delete(g);guests_.length=0;return}
+    SPARE.forEach(([x,z,yaw],i)=>{const look=aritorLook(1700+i*23,{role:'fighter',body:i%3?'fighter':'brute'});look.cloth=i%3?[0.075,0.07,0.066]:look.skin;look.second=[0.09,0.085,0.08];const [X,Z]=at(x,z),g={on:true,x:X,y:H.F+0.02,z:Z,yaw:H.yaw+yaw,look,walk:0,talk:0,act:i%4===3?'sit':'drink',at:undefined,near:1,arm:null,carry:null};life?.guests?.add(g);guests_.push(g)})}
   let teg_='';   // where Teg has got to: '' out in the yard, 'door', 'gone'
   function feast(){
-    if(!feasting()){teg_='';return}
+    fill(feasting());if(!feasting()){teg_='';return}
     if(rec.feast===day||watching||!inRoom(lx,lz)||inRoom(lx,lz).id!=='mess'||waits.length)return;rec.feast=day;keep();const F=FEAST,rode=kirodon().rode===day;
     heard('aritorCheer',-4,14,40,{vol:0.6});let t=chat(rode?[...F.toast,...F.rode]:F.toast);later(F.at,()=>heard('aritorCheer',-4,14,40,{vol:0.8}));
     const L=[[F.tales,0.9],[F.teg,1.2],[F.after,1.6]];const run=i=>{if(i>=L.length||!feasting()){teg_=teg_&&'gone';return}if(i===1){teg_='door';later(5,()=>{later(chat(L[1][0]),()=>{teg_='gone';later(2,()=>run(2))})});return}later(chat(L[i][0]),()=>run(i+1))};later(t,()=>run(0))}
@@ -260,7 +263,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
       for(let i=waits.length-1;i>=0;i--)if((waits[i].t-=dt)<=0)waits.splice(i,1)[0].fn();
       if(fade>0&&!held)fade=Math.max(0,fade-dt*0.9);if(held&&waits.length===0)held=false;if(held&&(quiet+=dt)>1){held=false;quiet=0}
       const near=Math.hypot(lx,lz)<NEAR;
-      if(!near&&!D){if(!first){for(const g of folk.values()){g.on=false;g.busy=false}first=true;if(L)L=null;if(bout){bout.close();bout=null}}yard?.update(dt,me.eye||me);return}
+      if(!near&&!D){if(!first){for(const g of folk.values()){g.on=false;g.busy=false}first=true;fill(false);if(L)L=null;if(bout){bout.close();bout=null}}yard?.update(dt,me.eye||me);return}
       if(early){const q=early;early=null;api.recv(q)}
       if(sick&&f>=0.475)sick=false;
       // it begins when the lesson is over, or when somebody is about and the sun is well up
@@ -286,7 +289,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
     get aimed(){return aimed},get used(){return used},get label(){return label},get fade(){return fade},get speaking(){return speaking>0},
     get terms(){return signed()?TERMS[Math.min(5,rec.rank||0)]:TERMS[0]},get skill(){return Math.min(3,rec.lessons||0)},get record(){return rec},
     test:{folk,extras,get D(){return D},get L(){return L},get bout(){return bout},spar,lesson,begin,way,free,event,BEATS,get stage(){return stage()},H,fresh:()=>{first=true}},
-    dispose(){if(gone)return;gone=true;endDuel();for(const g of folk.values())life?.guests?.delete(g);folk.clear();bout?.close();yard?.dispose()},
+    dispose(){if(gone)return;gone=true;endDuel();fill(false);for(const g of folk.values())life?.guests?.delete(g);folk.clear();bout?.close();yard?.dispose()},
   };
   return api;
 }

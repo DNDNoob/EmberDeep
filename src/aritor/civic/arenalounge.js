@@ -50,7 +50,7 @@ export default {
   // (light 2.24: red lamps, material.js)
   rooms:[{id:'lounge',x0:-10.6,x1:6.6,z0:-4.9,z1:16.8,h:3.86,floor:'plank',wall:WALL,see:'none',light:2.24},{id:'passage',x0:7.2,x1:20.3,z0:14.2,z1:16.8,h:3.1,floor:'flag',wall:STONE,see:'none'}],
   doors:[{x:6.9,z:15.5,axis:'z',w:2,h:2.7,t:0.6},{x:20.6,z:15.5,axis:'z',w:2.2,h:2.8,t:0.6,out:[1,0]}],
-  windows:[],furniture:{...FURN,...kit('counter','kegs','rug','plinth','screen','bamboo')},
+  windows:[],furniture:{...FURN,...kit('counter','kegs','rug','plinth','bamboo')},
   items:[{k:'gadowall',x:WALLGLASS.x,z:-4.86,yaw:PI},{k:'gadopipes',x:-2,z:4},...TABLES.map(([x,z],i)=>({k:'gadotable',x,z,cups:i!==1})),
     {k:'rug',x:-2,z:3.6,w:4.6,d:4.2},{k:'rug',x:-2.4,z:9.8,w:4.4,d:3.2},...LAMPS.map(l=>lamp(...l)),
     {k:'dicetable',x:-2.6,z:9.9},{k:'dicetable',x:-8.4,z:12.2,yaw:PI/2},
@@ -59,8 +59,8 @@ export default {
     {k:'counter',x:-3.6,z:14.7,w:4.6},{k:'bottles',x:-4.4,z:16.55},{k:'kegs',x:-1.7,z:16.3},
     // chairs at the mirrors
     chair(-8.62,1.4,-PI/2),chair(-7.4,2.66,0),chair(3.2,2.26,0),chair(1.98,1.0,-PI/2),chair(COMPANY.vania[0],COMPANY.vania[1],COMPANY.vania[2]),chair(COMPANY.yetan[0],COMPANY.yetan[1],COMPANY.yetan[2]),chair(-7.6,8.86,0),chair(-6.4,7.6,PI/2),chair(4.42,7.4,PI/2),chair(3.2,8.66,0),chair(2.0,7.6,-PI/2),
-    // by the door: a shield on a stand, a screen, a tree in a tub
-    {k:'plinth',x:5.7,z:12.3,t:'shield',yaw:PI/2},{k:'screen',x:2.6,z:11.2,yaw:0.12,w:2.8},{k:'plinth',x:-10.0,z:14.9,t:'helm',yaw:-PI/2},{k:'bamboo',x:5.8,z:7.0},{k:'bamboo',x:-9.9,z:8.2},{k:'rug',x:3.6,z:14.9,w:4.2,d:2.2},{k:'couch',x:6.05,z:9.4,yaw:PI/2,w:2.2},
+    // by the door: a shield on a stand, a tree in a tub
+    {k:'plinth',x:5.7,z:12.3,t:'shield',yaw:PI/2},{k:'plinth',x:-10.0,z:14.9,t:'helm',yaw:-PI/2},{k:'bamboo',x:5.8,z:7.0},{k:'bamboo',x:-9.9,z:8.2},{k:'rug',x:3.6,z:14.9,w:4.2,d:2.2},{k:'couch',x:6.05,z:9.4,yaw:PI/2,w:2.2},
     {k:'torch',x:10.6,z:14.3,yaw:PI},{k:'torch',x:17,z:14.3,yaw:PI},{k:'bench',x:13.6,z:16.5,w:2.4}],
   spots:[noble('sit',-8.62,1.4,-PI/2),noble('watch',-6.35,0.65,PI/2+0.6),noble('sit',3.2,2.26,0),noble('drink',1.98,1.0,-PI/2),noble('watch',4.2,0.2,PI/2+0.7),
     noble('sit',-7.6,8.86,0),noble('watch',-8.7,7.0,-PI/2-0.4),noble('sit',4.42,7.4,PI/2),noble('drink',3.2,8.66,0),
