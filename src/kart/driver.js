@@ -35,8 +35,8 @@ export function playerDriver(avatar,look0){
   avatar.visible=true;avatar.userData.noAO=true;avatar.userData.act=act;g.add(avatar);
   g.userData.paint=q=>{look=q;avatar.userData.suit=suitOf(q)};g.userData.own=on=>{avatar.userData.inside=on};
   g.userData.sit=(t,steer=0,lean=0,cheer=0,back=0,s={})=>{
-    act.lean=lean*0.2+steer*0.05;act.head=back*1.5-steer*0.35;const w=steer*0.055;
-    act.grip=cheer>0?null:[0.75,0.66,0];if(cheer>0){const u=0.03*Math.sin(t*11);act.L=[0.03,0.5+u,-0.17];act.R=[0.03,0.5-u,0.17]}else{act.L=[0.225,0.05+w,-0.085];act.R=[0.225,0.05-w,0.085]}
+    act.lean=lean*0.2+steer*0.05;act.head=back*1.5-steer*0.35;
+    const turn=steer*0.9,rim=Math.sin(turn)*0.0955;act.grip=cheer>0?null:[0.605,0.795,0];if(cheer>0){const u=0.03*Math.sin(t*11);act.L=[0.03,0.5+u,-0.17];act.R=[0.03,0.5-u,0.17]}else{const at=(k,z)=>[0.224+0.605*k,0.112+0.795*k,z*0.0955*Math.cos(turn)];act.L=at(rim,-1);act.R=at(-rim,1)}   // on the wheel's rim, a quarter to three, and round with it
     avatar.userData.pose(t,body,0,0,SIT*0.9);dress(avatar,look.on,{t,steer,lid:look.lid,...s});
   };
   g.userData.paint(look0);return g;
