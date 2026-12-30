@@ -32,7 +32,7 @@ async function world({touch=false,width=1000,height=600}={}){
 const inside=()=>__game.state==='room'&&__game.ROOMS.state()?.bag&&__game.ROOMS.state().t>0.4;
 const enter=async p=>{await p.evaluate(()=>{if(__game.state!=='play')__game.startRun('mounts1',1,true)});assert.ok(await p.evaluate(()=>__game.previewRoom('aritor',7)));await p.waitForFunction(inside,null,{polling:300,timeout:300000})};
 const frames=(p,n=4)=>p.evaluate(n=>new Promise(r=>{const S=__game.ROOMS.state(),t=(S?.t||0)+n*.032,i=setInterval(()=>{if(__game.ROOMS.state()?.t>=t){clearInterval(i);r()}},15)}),n);
-const ask=(p,f,...a)=>p.evaluate(f,...a),hud=p=>ask(p,()=>document.getElementById('roomHud').textContent),state=p=>ask(p,()=>__game.ROOMS.state().test.mounts.state),saved=p=>ask(p,()=>JSON.parse(localStorage.getItem('emberdeep.ariMounts')||'null'));
+const ask=(p,f,...a)=>p.evaluate(f,...a),hud=p=>ask(p,()=>document.getElementById('roomHud').textContent),saved=p=>ask(p,()=>JSON.parse(localStorage.getItem('emberdeep.ariMounts')||'null'));
 const until=(p,want)=>p.waitForFunction(w=>__game.ROOMS.state().test.mounts.state===w,want,{polling:60,timeout:30000});
 const key=async(p,k,n=2)=>{await p.keyboard.down(k);await frames(p,n);await p.keyboard.up(k);await frames(p,2)};
 const part=name=>console.log('ok   '+name);
@@ -65,10 +65,10 @@ try{
     const W=await world({touch:true,width:800,height:372}),p=await W.page();await enter(p);
     await p.touchscreen.tap(300,200);await frames(p,3);const shown=()=>ask(p,()=>{const r=document.getElementById('tMount').getBoundingClientRect();return r.width});assert.equal(await shown(),0,'no CALL before there is anything to call');
     await ask(p,()=>{const S=__game.ROOMS.state(),d=S.world.P.place('door');S.test.mounts.give('donkey');S.test.put(d.x,d.z-1.8,0,0)});await frames(p,4);assert.ok(await shown()>40);
-    const tap=async id=>{const at=await ask(p,id=>{const r=document.getElementById(id).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.id]},id);assert.equal(at[2],id,'nothing lies over '+id);await p.touchscreen.tap(at[0],at[1]);await frames(p,3)};
-    // (a tap is shorter than a slow machine's frame: held over a few)
-    await ask(p,()=>{const e=document.getElementById('tMount'),t=new Touch({identifier:7,target:e,clientX:5,clientY:5});e.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,cancelable:true,touches:[t],changedTouches:[t]}));window.lift=()=>e.dispatchEvent(new TouchEvent('touchend',{bubbles:true,cancelable:true,touches:[],changedTouches:[t]}))});await frames(p,3);await ask(p,()=>lift());await until(p,'stand');
-    await ask(p,()=>toMine());await frames(p,3);assert.match(await hud(p),/USE ride/);await tap('tFlash');if(await state(p)!=='ride')await tap('tFlash');await until(p,'ride');assert.equal(await shown(),0,'and none in the saddle');part('touch');await W.done();
+    // (a tap can be shorter than a slow machine's frame: held over a few)
+    const hold=async id=>{assert.equal(await ask(p,id=>{const e=document.getElementById(id),q=e.getBoundingClientRect(),x=q.x+q.width/2,y=q.y+q.height/2,over=document.elementFromPoint(x,y)?.id,t=new Touch({identifier:7,target:e,clientX:x,clientY:y});e.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,cancelable:true,touches:[t],changedTouches:[t]}));window.lift=()=>e.dispatchEvent(new TouchEvent('touchend',{bubbles:true,cancelable:true,touches:[],changedTouches:[t]}));return over},id),id,'nothing lies over '+id);await frames(p,3);await ask(p,()=>lift());await frames(p,2)};
+await hold('tMount');await until(p,'stand');
+    await ask(p,()=>toMine());await frames(p,3);assert.match(await hud(p),/use ride/i);await hold('tFlash');await until(p,'ride');await frames(p,2);assert.match(await hud(p),/push the stick all the way to gallop/);assert.equal(await shown(),0,'and none in the saddle');part('touch');await W.done();
   }
   if(does('party')){
     const W=await world({width:640,height:400}),lobby=async q=>{const p=await W.page('&net=local'+q);await p.waitForFunction(()=>window.__game?.hub?.lobbyReady,null,{polling:200});return p};

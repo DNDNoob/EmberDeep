@@ -239,7 +239,7 @@ export function createMounts({P,yards,walk,o,b,last,life,W=null,materials,scene,
       if(st==='come')come(dt);
       if(watch)return false;   // (sitting somewhere: it may still be on its way)
       const c=k=>o.control?.(k)||'';
-      if(st==='ride'){ride(dt,S,input,press);if(st==='ride'){helped+=dt;if(helped<16)A.label=`${c('press')} get down, ${c('sprint')} gallop${me.K.leap?', '+c('jump')+' leap':''}${c('camera')?', '+c('camera')+' view':''}`;return true}A.used=true;return true}
+      if(st==='ride'){ride(dt,S,input,press);if(st==='ride'){helped+=dt;if(helped<16)A.label=`${c('press')} get down, ${o.inputDevice?.()==='touch'?'push the stick all the way to gallop':c('sprint')+' gallop'}${me.K.leap?', '+c('jump')+' leap':''}${c('camera')?', '+c('camera')+' view':''}`;return true}A.used=true;return true}
       const a=A.aimed(S.yaw);if(!a){ask=null;return false}if(ask&&ask.q!==a.q)ask=null;
       if(press){if(a.ride){mount(S);return true}deal(a.y,a.q);A.used=true}
       const n=A.aimed(S.yaw);if(n?.ride)A.label=c('press')+' ride';
