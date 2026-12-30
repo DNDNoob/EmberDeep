@@ -217,6 +217,12 @@ The extras are player-only. `assets/aritor-wear.js` measures each body at load t
 figure, `wearGeometry` as one instanced batch a body for the light copies friends see at middle distance), so townspeople cost what they did.
 `figure-hair.js` presses a picked hairstyle down under a hat and keeps it clear of a cloak; a hood hides it.
 
+Building a body's extras is about a quarter of a second of work, so it is never done in one go: the builders are generators run a few ms at a
+time by `lib/slices.js` (`prepareWear`, `wearGeometrySteps`), and a full figure with extras or a shaved head is put together the same way
+(`shared-person.js`). Until it is whole the person's simple look, the light copy or (in a glass) whoever stood there stays. A shaved head's
+open crown is closed with skin (`scalpSteps`). The long robe's under-robe lies inside the coat on the coat's own bones, and the trousers and
+tunic skirt under it are not drawn, so nothing comes through the coat in a stride.
+
 Paying is shared with the barber (`self/till.js`: the slate's foot, coin, save, tell the party, a word from the keeper).
 `node tools/aritor_dressing_test.mjs` (`--node` in `room_check`; without it, also in the built game, `--shots DIR` for pictures).
 

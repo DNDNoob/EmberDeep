@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import {register,createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {resolve,dirname,join} from 'node:path';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync,readFileSync} from 'node:fs';
 import * as THREE from 'three';
 
 // the glass's figure and its files need a page; they are stood in for, so that the slate's own rows, sums and saving are the real ones
@@ -17,7 +17,10 @@ const standIns={
   '../../assets/shared-person.js':'export const loadBody=async()=>true;',
   '../../assets/figure-hair.js':'export const loadFigureHair=async()=>{};',
 };
-register('data:text/javascript,'+encodeURIComponent('const S='+JSON.stringify(standIns)+';export async function resolve(s,c,next){if(c.parentURL?.endsWith("/self/dressing.js")&&S[s])return{url:"data:text/javascript,"+encodeURIComponent(S[s]),shortCircuit:true};return next(s,c)}'));
+// and for the glass's own check, a person that is ready when the check says so
+const person=`import * as THREE from '${import.meta.resolve('three')}';export const canLoad=()=>true,loadBody=async()=>true,releaseBody=()=>{};
+  export function sharedPersonModel(){const p=new THREE.Group();p.userData={shared:()=>!!p.ready,pose(){}};(globalThis.__made??=[]).push(p);return p}`;
+register('data:text/javascript,'+encodeURIComponent('const S='+JSON.stringify(standIns)+',P='+JSON.stringify(person)+';const u=t=>({url:"data:text/javascript,"+encodeURIComponent(t),shortCircuit:true});export async function resolve(s,c,next){if(c.parentURL?.endsWith("/self/dressing.js")&&S[s])return u(S[s]);if(c.parentURL?.endsWith("/self/picture.js?glass")&&s.endsWith("/shared-person.js"))return u(P);return next(s,c)}'));
 const {dressingMode,SLATE_SIZE}=await import('../src/aritor/self/dressing.js');
 const {SHORT}=await import('../src/aritor/self/till.js');
 const {createFitting,fitSite}=await import('../src/aritor/self/fitting.js');
@@ -116,6 +119,47 @@ fit.update(.1,inside);jobs.shift()();fit.update(.1,inside);await settle();fit.up
 assert.ok(fit.ready&&fit.aimed,'in the dressing room the slate takes the look');
 fit.update(.1,through);assert.ok(!fit.aimed&&!fit.press(),'not through the wall from the shop');assert.equal(dropped,1,'and the try-on is put back');
 fit.dispose();
+
+/* ---------- the figure itself: a closed crown, built in slices, and a late pick ---------- */
+{ // the glass: whatever was picked last is what it shows, however the builds finish
+  const {createPicture}=await import('../src/aritor/self/picture.js?glass'),made=globalThis.__made=[];
+  const renderer={autoClear:true,getRenderTarget:()=>null,setRenderTarget(){},render(){},compileAsync:()=>Promise.resolve()};
+  globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({createLinearGradient:()=>({addColorStop(){}}),fillRect(){}})})};
+  const pic=createPicture(renderer,{steady:true}),who=cloth=>({...self,look:{...self.look,cloth}}),next=async()=>{pic.turn(.05,true);await settle()};
+  pic.show(who(1));made[0].ready=true;await next();assert.equal(pic.person,made[0]);
+  pic.show(who(2));await next();pic.show(who(3));made[1].ready=true;await next();await next();
+  assert.equal(pic.person,made[0],'the old figure stays; the passed-over pick never shows');assert.ok(made[1].userData.gone,'and is not built further');
+  made[2].ready=true;await next();await next();assert.equal(pic.person,made[2],'the newest pick shows when it is ready');
+  pic.dispose({keepBodies:true});delete globalThis.document;
+}
+{ // one of the files' bodies, without its pictures (node cannot decode them)
+  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js'),{MeshoptDecoder}=await import('three/addons/libs/meshopt_decoder.module.js');
+  const glb=readFileSync(new URL('../models/npc-aritor-carter.glb',import.meta.url)),len=glb.readUInt32LE(12),json=JSON.parse(glb.subarray(20,20+len));
+  for(const m of json.materials){delete m.normalTexture;delete m.occlusionTexture;delete m.emissiveTexture;delete m.extensions;for(const k of ['baseColorTexture','metallicRoughnessTexture'])delete m.pbrMetallicRoughness?.[k]}
+  delete json.images;delete json.textures;delete json.samplers;
+  const text=Buffer.from(JSON.stringify(json)),pad=Buffer.alloc((4-text.length%4)%4,32),bin=glb.subarray(20+len),head=Buffer.alloc(20);
+  head.write('glTF');head.writeUInt32LE(2,4);head.writeUInt32LE(20+text.length+pad.length+bin.length,8);head.writeUInt32LE(text.length+pad.length,12);head.write('JSON',16);
+  const all=Buffer.concat([head,text,pad,bin]),warn=console.warn;console.warn=()=>{};
+  const file=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(all.buffer.slice(all.byteOffset,all.byteOffset+all.length),'');console.warn=warn;
+  const {setNpcBody,sharedPersonModel}=await import('../src/assets/shared-person.js?real'),{personRecipe,aritorLook}=await import('../src/assets/aritor-people.js');
+  const {prepareWear,wearReady}=await import('../src/assets/aritor-wear.js'),{sliced}=await import('../src/lib/slices.js');
+  setNpcBody('aritor-carter',file.scene);
+  // work comes in pieces, and stops when nobody wants it
+  let done=0;await sliced((function*(){for(let i=0;i<4;i++){const t=performance.now();while(performance.now()-t<3);done++;yield}})(),()=>done>=2);assert.equal(done,2,'a dropped job is not finished');
+  let turns=0;const timer=setInterval(()=>turns++,0);
+  const items=['hat','cloak'];assert.ok(!wearReady('carter',items));const whole=prepareWear(file.scene,'carter',['jewels']);await prepareWear(file.scene,'carter',items);
+  assert.ok(wearReady('carter',items),'what was asked for last is made first');assert.ok(!wearReady('carter',['underrobe']),'before the rest');
+  await whole;await prepareWear(file.scene,'carter',['underrobe']);clearInterval(timer);assert.ok(turns>10,'the game got its turn between the slices: '+turns);
+  // a shaved head has no hole in its crown: straight down onto it from anywhere over the top, something is in the way
+  const person=sharedPersonModel(personRecipe({...aritorLook(5,{body:'carter'}),shaved:true}));
+  for(let i=0;i<400&&!person.userData.shared();i++)await settle();assert.ok(person.userData.shared());
+  person.updateMatrixWorld(true);const meshes=[];person.traverse(o=>{if(o.isSkinnedMesh&&o.visible&&/^(Head|Scalp)/.test(o.name)){o.skeleton.update();o.boundingSphere=null;meshes.push(o)}});
+  assert.ok(meshes.some(m=>m.name==='Scalp'));
+  const eye=person.getObjectByName('eye_l').getWorldPosition(new THREE.Vector3()),ray=new THREE.Raycaster();
+  for(const x of [-.04,-.02,0,.02,.04])for(const z of [-.06,-.03,0,.03]){ray.set(new THREE.Vector3(x,eye.y+.5,eye.z-.075+z),new THREE.Vector3(0,-1,0));
+    const hit=ray.intersectObjects(meshes,false)[0];assert.ok(hit&&hit.point.y>eye.y+.02,'the crown is closed at '+x+','+z+(hit?' (first thing met is '+(eye.y-hit.point.y).toFixed(3)+' under the eyes)':''))}
+  console.log('  a late pick never loses to an earlier one; extras are built in slices; a shaved crown is closed');
+}
 console.log(`ok  ${shops.length} clothiers: a dressing glass in each, and a wardrobe that is paid for once`);
 if(process.argv.includes('--node'))process.exit(0);
 

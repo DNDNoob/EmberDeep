@@ -4,7 +4,7 @@
 //   createPicture(renderer,{size,backdrop,floor,steady}) -> {texture, show(self), turn(dt,on), nudge(dir), warm(self) -> Promise,
 //                                      compile() -> Promise, person, body, settled, dispose({keepBodies}) -> release()}
 //     show(self): dresses the figure as self.look says (cheap when nothing changed). turn(dt,on): once a frame; draws 30 times a second while on.
-//     steady: the old figure stays until the new one is loaded and compiled. nudge(dir): an eighth of a turn, and it holds still a while.
+//     steady: the old figure stays until the new one is loaded and compiled (the first one too is shown only when it is whole). nudge(dir): an eighth of a turn, and it holds still a while.
 //     warm(self): builds and compiles such a figure ahead of being asked for it. backdrop: four colors down the little room's wall.
 import * as THREE from 'three';
 import {sharedPersonModel,releaseBody,loadBody,canLoad} from '../../assets/shared-person.js';
@@ -26,6 +26,7 @@ export function recipeOf(self){
 }
 // Throws one person away: their own materials and geometry. The body's file, shared with everybody built on it, stays.
 function drop(person){
+  if(person)person.userData.gone=true;   // (one still being built is not finished)
   person?.parent?.remove(person);
   person?.traverse(m=>{
     if(m.isSkinnedMesh){m.material.dispose();m.skeleton.dispose();if(m.geometry.userData.own)m.geometry.dispose()}
@@ -58,10 +59,11 @@ export function createPicture(renderer,{size=PICTURE,backdrop=['#2b2238','#453a5
   const compileOne=p=>{const was_=renderer.getRenderTarget();try{renderer.setRenderTarget(target);return renderer.compileAsync(p,eye,room)}finally{renderer.setRenderTarget(was_)}};
   function show(self){
     const L=lookOf(self),k=JSON.stringify([L.body,L.skin,L.hair,L.cloth,L.second,L.over,L.face,L.beard,L.mustache,L.scale,L.eyes,L.ears,L.shaved,L.hairStyle,L.wear,L.items]);
-    if(k===shown)return;shown=k;body=L.body;used.add('aritor-'+L.body);
+    if(k===shown)return;shown=k;const same=body===L.body;body=L.body;used.add('aritor-'+L.body);
     const p=sharedPersonModel(recipeOf(self));
     drop(next);next=null;
-    if(steady&&person){next=p;nextReady=false}else put(p);
+    // a figure of the same body is built a few ms at a time where it has much to build (shared-person.js): whoever stands there stays until it is whole
+    if(steady&&(person||!loaded(p))||person&&same&&!loaded(p)){next=p;nextReady=false}else put(p);
   }
   // the figure waiting its turn: once it is whole it is compiled, and only then takes the old one's place
   function ready(){
@@ -72,7 +74,7 @@ export function createPicture(renderer,{size=PICTURE,backdrop=['#2b2238','#453a5
     const L=lookOf(self);used.add('aritor-'+L.body);
     if(!await loadBody('aritor-'+L.body)||gone)return;
     const p=sharedPersonModel(recipeOf(self));
-    for(let i=0;i<200&&!loaded(p)&&!gone;i++)await new Promise(r=>setTimeout(r,30));
+    for(let i=0;i<600&&!loaded(p)&&!gone;i++)await new Promise(r=>setTimeout(r,30));
     if(!gone&&loaded(p))await compileOne(p).catch(()=>{});
     drop(p);
   }

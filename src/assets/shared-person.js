@@ -15,9 +15,10 @@ import {marketPersonModel,ROBES,WRAPS,SKINS} from './market.js';
 import {createActor,PERSON_ACTS} from './person-acts.js';
 import {createGait} from './person-gait.js';
 import {createLimbs} from './person-limbs.js';
-import {DERIVED,deriveBody} from './aritor-bodies.js';
-import {wearMeshes,headCover,releaseWear} from './aritor-wear.js';
-import {HAIR_CUTS,figureHair,figureHairMaterial,figureHairReady,loadFigureHair,releaseFigureHair} from './figure-hair.js';
+import {DERIVED,deriveBody,scalpSteps,releaseScalp} from './aritor-bodies.js';
+import {wearMeshes,headCover,releaseWear,prepareWear} from './aritor-wear.js';
+import {run,sliced} from '../lib/slices.js';
+import {HAIR_CUTS,figureHairSteps,figureHairMaterial,figureHairReady,loadFigureHair,releaseFigureHair} from './figure-hair.js';
 
 // The bodies a person can be built on. Both stand on the same skeleton, so one set of motions drives them; each file loads once, the
 // first time a scene asks for someone on it. Each has its own whole head from Google's GNM model and its own draped clothes.
@@ -72,7 +73,7 @@ function whenBody(body,fn){
 export const loadBody=body=>new Promise(ok=>{if(!canLoad()&&!loaded[body])ok(false);else whenBody(body,()=>ok(true))});
 
 // Gives a body's place on the graphics card back once a scene full of its people is gone. The file stays loaded, so it can return at once.
-export function releaseBody(body){releaseFigureHair(body);releaseWear(body.replace('aritor-',''));for(const s of Object.values(loaded[body]||{}))if(s)giveBack(s)}
+export function releaseBody(body){releaseFigureHair(body);releaseWear(body.replace('aritor-',''));releaseScalp(body);for(const s of Object.values(loaded[body]||{}))if(s)giveBack(s)}
 export function giveBack(scene){scene.traverse(m=>{if(!m.isMesh)return;m.geometry.dispose();for(const k of ['map','normalMap','roughnessMap','metalnessMap'])m.material[k]?.dispose()})}
 
 // Hands over already loaded copies of a body's scenes (for checks that run outside a browser, which load them themselves).
@@ -88,7 +89,7 @@ function recipe(o){
   const sash=o.sash??WRAPS[Math.floor(r()*WRAPS.length)];
   const shape={smile:OWN[o.body]?.smile??0.15+0.2*mulberry32((o.seed|0)*9301+49297)(),browsUp:0,...(o.shape||{})};
   const beard=o.beard??mulberry32((o.seed|0)+11)()<0.4,beardColor=o.beardColor??0x2a1c14;
-  return {body:NPC_BODIES[o.body]?o.body:'man',robe,wrap,skin,sash,apron:o.apron,shape,beard,beardColor,stole:o.stole??0xe6d8ba,tint:o.tint,hide:o.hide,face:o.face,finish:o.finish,ears:o.ears,...(o.items?.length&&String(o.body).startsWith('aritor-')?{items:o.items}:{}),...(HAIR_CUTS.includes(o.hairStyle)?{hairStyle:o.hairStyle}:{}),wander:(o.seed|0)*1.7};
+  return {body:NPC_BODIES[o.body]?o.body:'man',robe,wrap,skin,sash,apron:o.apron,shape,beard,beardColor,stole:o.stole??0xe6d8ba,tint:o.tint,hide:o.hide,face:o.face,finish:o.finish,ears:o.ears,...(o.items?.length&&String(o.body).startsWith('aritor-')?{items:o.items}:{}),...(HAIR_CUTS.includes(o.hairStyle)?{hairStyle:o.hairStyle}:{}),...(o.bare?{bare:true}:{}),wander:(o.seed|0)*1.7};
 }
 
 // ---- light ----
@@ -135,6 +136,14 @@ const strands=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <alphat
 const whiskers=sh=>{strands(sh);sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>',
   THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0'))};
 
+// A shaved head: where the picture is painted with the roots of the hair it takes the clean skin at userData.shave instead (aritor-bodies.js).
+function shaven(q){
+  const before=q.onBeforeCompile,key=q.customProgramCacheKey.bind(q),clean={value:new THREE.Vector2().fromArray(q.userData.shave)};
+  q.onBeforeCompile=(sh,r)=>{before.call(q,sh,r);sh.uniforms.uClean=clean;sh.vertexShader=sh.vertexShader.replace('void main() {','attribute float aShave;varying float vShave;\nvoid main() {\nvShave=aShave;');
+    sh.fragmentShader=sh.fragmentShader.replace('void main() {','uniform vec2 uClean;varying float vShave;\nvoid main() {').replace('#include <map_fragment>','#include <map_fragment>\n#ifdef USE_MAP\n\tdiffuseColor.rgb=mix(diffuseColor.rgb,diffuse*texture2D(map,uClean).rgb,vShave);\n#endif')};
+  q.customProgramCacheKey=()=>key()+'|shaven';
+}
+
 // Every part is culled by the whole person, any way they stand or reach, not by its own points, which move with the bones.
 const AROUND=new THREE.Sphere(new THREE.Vector3(0,0.85,0),1.25);
 
@@ -155,6 +164,7 @@ function dress(model,R){
     if(skin){q.roughness=q.roughnessMap?1:0.62;q.metalness=0}   // the map holds the skin's own roughness
     q.envMap=streetLight();q.envMapIntensity=n==='eye'?0.55:1;mats.push(q);
     if(skin||hair){const own=n==='beard'||n==='bcap'||!!q.userData.soft;q.onBeforeCompile=skin?bleeds:own?whiskers:strands;q.customProgramCacheKey=()=>skin?'npc-skin':own?'npc-whiskers':'npc-strands'}
+    if(q.userData.shave)shaven(q);
     R.finish?.(q,m,{skin,hair});   // a scene with a light of its own, or a crowd that melts people in, has its say last
     m.castShadow=!/^(lash|eye|beard|bcap)$/.test(n)&&!q.userData.soft;   // whiskers and loose locks would cast a speckled shadow on the face under them
     m.receiveShadow=true;m.boundingSphere=AROUND;
@@ -321,7 +331,7 @@ function pointEars(model){
 }
 
 const FAR=6;   // meters from the camera; the switch back is a little nearer, so nobody flickers on the line
-function build3D(R,file){
+function* build3D(R,file){
   const model=cloneSkinned(file.near),skinned=o=>{const l=[];o.traverse(m=>{if(m.isSkinnedMesh)l.push(m)});return l};
   const near=skinned(model),far=[];
   // the parts share one set of bones: one skeleton updated a frame, not one for each part
@@ -336,14 +346,20 @@ function build3D(R,file){
     }
   }
   if(R.ears==='pointed')pointEars(model);
+  yield;
   // what a player has put on over their outfit (aritor-wear.js), on the same bones
   if(R.items){const m=near[0];for(const w of wearMeshes(model,R.body.slice(7),R.items)){
     const q=new THREE.SkinnedMesh(w.geometry,w.material);q.name=w.name;q.position.copy(m.position);q.quaternion.copy(m.quaternion);q.scale.copy(m.scale);m.parent.add(q);q.updateMatrixWorld(true);q.bind(one,m.bindMatrix);near.push(q)}}
   if(R.hairStyle&&figureHairReady(R.hairStyle)){
-    const m=near[0],hair=new THREE.SkinnedMesh(figureHair(model,R.body,R.hairStyle,R.ears==='pointed',headCover(R.items)),figureHairMaterial());
+    const m=near[0],hair=new THREE.SkinnedMesh(yield* figureHairSteps(model,R.body,R.hairStyle,R.ears==='pointed',headCover(R.items)),figureHairMaterial());
     hair.name='HairStyle';hair.position.copy(m.position);hair.quaternion.copy(m.quaternion);hair.scale.copy(m.scale);m.parent.add(hair);hair.updateMatrixWorld(true);hair.bind(one,m.bindMatrix);near.push(hair);
   }
+  // without hair the crown is closed with skin
+  if(R.bare&&R.body.startsWith('aritor-')){const s=yield* scalpSteps(model,R.body);if(s){const m=s.head,q=new THREE.SkinnedMesh(s.geometry,s.material);q.name='Scalp';
+    q.position.copy(m.position);q.quaternion.copy(m.quaternion);q.scale.copy(m.scale);m.parent.add(q);q.updateMatrixWorld(true);q.bind(one,m.bindMatrix);m.geometry=s.bare;m.material=m.material.clone();m.material.userData.shave=s.clean;near.push(q)}}
+  yield;
   const morph=dress(model,R);
+  yield;
   const rig=rigOf(model);relax(model,rig,OWN[R.body]?.legs);
   // the renderer asks every LOD, for each camera, what to show
   const hips=new THREE.LOD(),at=new THREE.Vector3(),eye=new THREE.Vector3(),groups=[near,far].map(l=>l.filter(m=>m.visible));let isFar=null;
@@ -368,9 +384,14 @@ export function sharedPersonModel(o={}){
     if(live)live.pose(t,speed,talk,attack,armUp,act,weight,gaze,style,slope,step);
     else stand.userData.pose(t,{speed,talk,attack,armUp});
   };
+  const failed=e=>{live=null;console.warn('The shared NPC body could not be dressed, so this person keeps the simple look:',e?.message||e)};
+  const show=made=>{if(made){live=made;root.remove(stand);root.add(live.g)}};
+  // Somebody with a player's own things, or without their hair, takes a while to build the first time: that is done a few ms at a time, and the
+  // simple look (or whoever is shown meanwhile) stands until it is done. userData.gone: thrown away, so nothing more is built.
   const make=file=>{
-    try{live=build3D(R,file);root.remove(stand);root.add(live.g)}
-    catch(e){live=null;console.warn('The shared NPC body could not be dressed, so this person keeps the simple look:',e?.message||e)}
+    const gone=()=>!!root.userData.gone;
+    if(!R.items&&!R.bare){try{show(run(build3D(R,file)))}catch(e){failed(e)}return}
+    (R.items?prepareWear(file.near,R.body.slice(7),R.items):Promise.resolve()).then(()=>gone()?undefined:sliced(build3D(R,file),gone)).then(show).catch(failed);
   };
   // (a picked hairstyle is waited for; should it not load, the body keeps the hair it came with)
   whenBody(R.body,file=>{

@@ -9,10 +9,12 @@
 //   loadFigureHair(style)             fetches what it needs
 //   figureHair(model,body,style,pointed,cover) -> geometry (kept for the next person of that body), in the rest pose of `model`'s own skinned meshes
 //                                     (cover: aritor-wear.js headCover, a hat that presses the hair under its edge)
+//   figureHairSteps(...)              the same as a generator, for lib/slices.js
 //   releaseFigureHair(body)           gives that body's hair back to the graphics card (it is kept here, and returns at once)
 import * as THREE from 'three';
 import {loadLifelikeHead,loadLifelikeHair,lifelikeParts,strandTexture} from './lifelike-head.js';
 import {HAIR_STYLES} from '../player-face.js';
+import {run} from '../lib/slices.js';
 import {smoothstep as ss,clamp,TAU} from '../lib/math.js';
 
 export const HAIR_CUTS=['buzz',...HAIR_STYLES.map(s=>s.mesh).filter(Boolean)];
@@ -30,21 +32,22 @@ export function figureHairMaterial(){
 // ---- what the hair has to stay outside of ----
 const SOLID=/^(Head|HairCap|NeckBand|Tunic|Gown|Jerkin|JerkinTrim|Coat|CoatTrim|Shawl|ShawlTrim|Pin|UnderRobe|WearCloak|WearScarf)$/,ROW=0.008,ROUND=72;
 // how far out the person reaches from an upright line through the skull, by height and by the way round
-function reach(model,low,high,az){
+function* reach(model,low,high,az){
   const rows=Math.ceil((high-low)/ROW)+1,R=new Float32Array(rows*ROUND),p=new THREE.Vector3(),D=new THREE.Matrix4();
-  model.traverse(m=>{
-    if(!m.isSkinnedMesh||!m.visible||!SOLID.test(m.name.replace(/_\d+$/,'')))return;
+  const solid=[];model.traverse(m=>{if(m.isSkinnedMesh&&m.visible&&SOLID.test(m.name.replace(/_\d+$/,'')))solid.push(m)});
+  for(const m of solid){
     D.copy(m.skeleton.bones[0].matrixWorld).multiply(m.skeleton.boneInverses[0]).multiply(m.bindMatrix);
     const a=m.geometry.attributes.position;
     for(let i=0;i<a.count;i++){
+      if(!(i%2000))yield;
       p.fromBufferAttribute(a,i).applyMatrix4(D);if(p.y<low||p.y>high||Math.abs(p.x)>0.21)continue;
       const j=Math.round((p.y-low)/ROW),k=(Math.round(Math.atan2(p.x,p.z-az)/TAU*ROUND)+ROUND)%ROUND,r=Math.hypot(p.x,p.z-az);
       if(r>R[j*ROUND+k])R[j*ROUND+k]=r;
     }
-  });
+  }
   // widened by a bin, so nothing slips between two points
   const out=new Float32Array(R.length);
-  for(let j=0;j<rows;j++)for(let k=0;k<ROUND;k++){let v=0;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const q=j+a;if(q>=0&&q<rows)v=Math.max(v,R[q*ROUND+(k+b+ROUND)%ROUND])}out[j*ROUND+k]=v}
+  for(let j=0;j<rows;j++,yield)for(let k=0;k<ROUND;k++){let v=0;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const q=j+a;if(q>=0&&q<rows)v=Math.max(v,R[q*ROUND+(k+b+ROUND)%ROUND])}out[j*ROUND+k]=v}
   return (x,y,z)=>{
     const f=clamp((y-low)/ROW,0,rows-1.001),j=Math.floor(f),g=(Math.atan2(x,z-az)/TAU*ROUND+ROUND)%ROUND,k=Math.floor(g),t=f-j,u=g-k,n=(k+1)%ROUND;
     return (out[j*ROUND+k]*(1-u)+out[j*ROUND+n]*u)*(1-t)+(out[j*ROUND+ROUND+k]*(1-u)+out[j*ROUND+ROUND+n]*u)*t;
@@ -65,7 +68,8 @@ function locksOf(W,style,az){
 
 const made=new Map(),fields=new Map();   // hair by body and style; reach by body
 export function releaseFigureHair(body){for(const [k,g] of made)if(k.startsWith(body+':'))g.dispose()}
-export function figureHair(model,body,style,pointed,cover=null){
+export function figureHair(model,body,style,pointed,cover=null){return run(figureHairSteps(model,body,style,pointed,cover))}
+export function* figureHairSteps(model,body,style,pointed,cover=null){
   // (what of a player's own things lies under the hair changes where it falls)
   let over='';model.traverse(m=>{if(m.isSkinnedMesh&&/^Wear(Cloak|Scarf)/.test(m.name))over+=m.name});
   const key=body+':'+style+(pointed?':p':'')+(cover?':'+cover.id:'')+over;if(made.has(key))return made.get(key);
@@ -76,7 +80,7 @@ export function figureHair(model,body,style,pointed,cover=null){
   const eye=at('eye_l').add(at('eye_r')).multiplyScalar(0.5),shoulder=at('upperarm_l').y;
   // the lifelike head's eyes, and how much smaller the figures' heads are each way
   const from=[0,(P.eyes[0][1]+P.eyes[1][1])/2,(P.eyes[0][2]+P.eyes[1][2])/2],S=[0.95,0.985,0.96];
-  const az=eye.z-0.085,seen=body+(pointed?':p':'')+over,out=fields.get(seen)||fields.set(seen,reach(model,eye.y-0.36,eye.y+0.14,az)).get(seen),crown=new THREE.Vector3(0,eye.y+0.02,az),
+  const az=eye.z-0.085,seen=body+(pointed?':p':'')+over,out=fields.get(seen)||fields.set(seen,yield* reach(model,eye.y-0.36,eye.y+0.14,az)).get(seen),crown=new THREE.Vector3(0,eye.y+0.02,az),
     head=names.indexOf('head'),neck=names.indexOf('neck_01'),back=names.indexOf('spine_03');
   const locks=locksOf(W,style,-0.01),n=locks.reduce((a,l)=>a+l[1],0),index=[],uvs=new Float32Array(n*2),
     pos=new Float32Array(n*3),nor=new Float32Array(n*3),col=new Float32Array(n*3),J=new Uint16Array(n*4),Wt=new Float32Array(n*4),
@@ -85,7 +89,9 @@ export function figureHair(model,body,style,pointed,cover=null){
   // each lock's own triangles, so a copy can be drawn with them
   const tris=new Map();{const first=new Int32Array(W.n),x=W.index.array;for(const [a,m] of locks)first.fill(a,a,a+m);for(let t=0;t<x.length;t+=3){const k=first[x[t]];(tris.get(k)||tris.set(k,[]).get(k)).push(x[t],x[t+1],x[t+2])}}
   let o=0;
+  let done=0;
   for(const [start,count,turn,under] of locks){
+  if(!(++done%12))yield;
   for(const t of tris.get(start)||[])index.push(o+t-start);
   let lift=0;const cos=Math.cos(turn),sin=Math.sin(turn);
   for(let k=0;k<count;k++,o++){
