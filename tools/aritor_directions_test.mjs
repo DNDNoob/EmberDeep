@@ -89,7 +89,7 @@ function world({gems=0,setil=9}={}){
   V.shown=[];V.kids=kids;V.who=who;V.urchins=urchins;
   const life={urchins,personOf:null,attend:(id,x,z,s)=>urchins.attend(id,x,z,s),show:(id,x,z,s)=>{V.shown.push([id,x,z]);return true},glad:id=>urchins.glad(id),
     near:(x,z,r)=>[...who,...[...kids].map(a=>({id:a.id,kind:a.kind,x:a.x,y:P.heightAt(a.x,a.z),z:a.z,yaw:a.yaw,body:'k',person:a.person}))].filter(o=>Math.hypot(o.x-x,o.z-z)<=r)};
-  V.S=createSociety({P,life,book,rng:mulberry32(4),say:t=>V.says.push(t),pay:n=>V.setil>=n&&(V.setil-=n,true),purse:()=>V.gems,takeGems:n=>V.gems>=n&&(V.gems-=n,true),name:()=>'Zed',now:()=>clock.t});
+  V.S=createSociety({P,life,book,rng:mulberry32(4),say:t=>V.says.push(t),pay:n=>V.setil>=n&&(V.setil-=n,true),purse:()=>V.gems,takeGems:n=>V.gems>=n&&(V.gems-=n,true),name:()=>'Zed',now:()=>clock.t,talks:V.talks,saveTalks:v=>V.talks=v,date:()=>'the 3rd of Ada'});
   const deed=V.S.rep.deed;V.S.rep.deed=d=>{V.deeds.push(d);return deed(d)};
   V.me={x:0,y:0,z:0,fx:0,fz:-1};
   V.step=(n=1,o={},dt=1/30)=>{for(let i=0;i<n;i++){const m={...V.me,y:P.heightAt(V.me.x,V.me.z),press:false,...(i?{}:o)};clock.t+=dt*1000;urchins.update(dt,m,{});V.S.update(dt,m,{hour:0,quiet:true})}};
@@ -106,13 +106,19 @@ function world({gems=0,setil=9}={}){
   V.pick('back');assert.ok(V.S.list.rows().some(r=>r.kind==='bye'),'back to the list');
   // the back button, held a while: out of the list within the list, and no farther
   V.pick('way');V.me.back=true;V.step(6);assert.ok(V.S.list.id&&!V.S.list.inMenu);V.me.back=false;V.step();V.pick('way');V.pick('way>temple');assert.ok(V.S.list.rows().some(r=>/Kalon/.test(r.label)));V.pick('back');V.pick('way');V.pick('way:shop:barber');V.wait();
-  assert.match(V.S.list.line,/paces|right|left/);assert.equal(V.shown.length,1,'they point');assert.ok(V.S.list.rows().some(r=>r.kind==='bye'));
+  assert.match(V.S.list.line,/paces|right|left/);assert.equal(V.shown.length,1,'they point');
+  // and the journal has it: the way for looking up, and the talk with their hello before it
+  {const t=V.talks.talks.at(-1),w=V.talks.ways.at(-1),me=book.people[plain[0]];assert.equal(V.talks.talks.length,1);assert.equal(V.talks.ways.length,1);assert.equal(t.name,me.name);assert.deepEqual(t.lines.map(l=>l.w),['them','me','them']);assert.equal(t.lines[1].t,'Where can I find a barber?');
+    assert.match(w.to,/barber/);assert.ok(!/\(/.test(w.to));assert.match(w.text,/paces|right|left/);assert.equal(w.name,me.name);assert.match(w.where,/^the /);assert.equal(w.when,'the 3rd of Ada')}
+  assert.ok(V.S.list.rows().some(r=>r.kind==='bye'));
   // walking off: the words stay with the player
-  V.says.length=0;V.me.x-=6;V.step(2);assert.equal(V.S.list.id,'');assert.ok(V.says.some(s=>/paces|right|left/.test(s)),'said once more as they set off');V.me.x+=6;
+  V.says.length=0;V.me.x-=6;V.step(2);assert.equal(V.S.list.id,'');assert.ok(V.says.some(s=>/paces|right|left/.test(s)),'said once more as they set off');assert.ok(V.says.some(s=>s.endsWith(' (Added to your journal.)')));V.me.x+=6;
   // typed, and nothing the city knows is left to ordinary talk
   stand(plain[0]);V.S.chat.ask({...V.who[0]},V.me,'Excuse me, where is the nearest restroom?');V.wait();V.step(2);V.wait();assert.match(V.S.list.line,/restroom|paces|left|right/i);
+  assert.ok(V.talks.talks.at(-1).lines.some(l=>l.w==='me'&&l.t==='Excuse me, where is the nearest restroom?'));assert.match(V.talks.ways.at(-1).to,/restroom/);const known=V.talks.ways.length;
   // a gruff one will not, until spoken to kindly
   stand(short[0]);V.pick('way');V.pick('way:tavern');V.wait();assert.ok(!/paces/.test(V.S.list.line)&&V.S.list.line.length>5,V.S.list.line);
+  assert.equal(V.talks.ways.length,known,'a refusal is no way anywhere');assert.equal(V.talks.talks.at(-1).name,book.people[short[0]].name);assert.equal(V.talks.talks.at(-1).lines.at(-1).w,'them');
   V.S.chat.memory(short[0]).feel=2;V.pick('way');V.pick('way:tavern');V.wait();assert.match(V.S.list.line,/paces|standing|here|there/i);
   // somebody the player was rude to
   V.S.chat.memory(plain[0]).feel=-1;stand(plain[0]);V.pick('way');V.pick('way:tavern');V.wait();assert.ok(!/paces/.test(V.S.list.line),V.S.list.line);

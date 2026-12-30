@@ -66,7 +66,7 @@ const me={x:spot.x,z:spot.z,y:ground(spot.x,spot.z),yaw:0,fx:0,fz:-1,press:false
 const tick=()=>new Promise(r=>setImmediate(r));
 function visit({saved=null,ai=null,exchange=true,self=null,word=null}={}){
   const V={says:[],saves:[],asks:[],spoken:[],voice:null,offs:0};const rng=mulberry32(3);
-  V.S=createSociety({P,life,book,saved,rng,save:v=>V.saves.push(JSON.parse(JSON.stringify(v))),say:t=>V.says.push(t),name:()=>'Zed',self,word,
+  V.S=createSociety({P,life,book,saved,rng,save:v=>V.saves.push(JSON.parse(JSON.stringify(v))),say:t=>V.says.push(t),name:()=>'Zed',self,word,saveTalks:v=>V.talks=v,
     onVoice:v=>(V.voice=v,()=>V.offs++),
     exchange:exchange?opts=>createExchange({...opts,ask:async body=>(V.asks.push(body),ai?ai(body):null),
       speak:(id,line,o)=>(V.spoken.push({id,line,who:opts.voiceOf(id)}),{done:Promise.resolve(),duration:1,stop(){}}),hush:()=>{}}):null});
@@ -96,6 +96,8 @@ const clear=()=>{for(const a of actors.splice(0))a.remove()};
   assert.match(V.spoken[0].who.speaker,new RegExp('^aritor:([fm]:)?'+V.spoken[0].id+'$'));assert.ok(Number.isFinite(V.spoken[0].who.pos.x));
   assert.deepEqual(Object.keys(V.data().talk).sort(),['dorit','maren','nan'],'those talked with are saved');
   assert.equal(V.data().talk.maren.log[0].who,'crawler');assert.equal(V.data().gossip.met.maren,1);
+  // for the journal: a talk with each of the three, in the player's words and theirs
+  assert.deepEqual(V.talks.talks.map(t=>t.name).sort(),['dorit','maren','nan'].map(id=>book.people[id].name).sort());assert.ok(V.talks.talks.every(t=>t.lines.map(l=>l.w).join()==='me,them'&&t.lines[0].t==='What do you all like to eat?'),JSON.stringify(V.talks));
   // named: that one only
   V.spoken.length=0;V.voice.hear('Dorit, how are you today?');await V.settle();assert.deepEqual(V.spoken.map(s=>s.id),['dorit']);
   // up in the air nobody hears, and the far one never does

@@ -804,6 +804,8 @@ sentence spoken or typed that asks the way ("where is the nearest barber?", "how
 
 `node tools/aritor_directions_test.mjs` asks for everything, walks the ways and follows a child there.
 
+What is said, and every way told, goes into the journal's Conversations (`talk-book.js`; `docs/journal.md`). The first three times, the words that stay with the player as they set off say so.
+
 ### Curses and sayings (`oaths.js`)
 
 What people of Ari say in the books when something falls on their foot, laid over the hellos, remarks, reactions and everyday lines

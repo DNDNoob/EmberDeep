@@ -8,6 +8,7 @@
 //     somebody new is about, and how that people is first taken shades what they will tell (never the score, never turning anyone away)
 //     {update(dt,me,ctx),deed(d),news(eventId,x,z),aimed,offer,fade,talkable(me),rep,web,watch,dispose}
 //     offer: what a press would do just now, in a few words for the screen ('talk to Maren'), or ''
+//   talks, saveTalks: what was said, for the journal (talk-book.js); date() -> the day in words
 //   pay(n) -> true: setil out of the player's purse, for a street child who leads the way (guide.js)
 //   onHeard(key): a piece of gossip has just been told to the player. speech(personId,line) -> {line,note} how a line in another tongue sounds
 //   Anybody can be talked with. adopt(o,me) -> true when the job board makes a lasting person of a passer-by (jobs/visit.js), who then speaks;
@@ -25,6 +26,8 @@ import {createWatch} from './watch.js';
 import {createChat} from './chat.js';
 import {createReplies} from './replies.js';
 import {createAsking} from './asking.js';
+import {createTalkBook} from './talk-book.js';
+import {ADDED} from '../trade/trade.js';
 import {asksWay,asksGuide} from './where.js';
 import {paces} from './directions.js';
 import {createGuide,price,halves} from './guide.js';
@@ -57,7 +60,7 @@ const facing=(me,o,d=dist(o,me))=>d<0.7?1:((o.x-me.x)*me.fx+(o.z-me.z)*me.fz)/d;
 // those with a part to play, who speak for themselves (tidewalk/, bardshow/, jobs/)
 const STAGED=/^(tide-.*|bard|job:teller)$/;
 
-export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say=()=>{},snd=()=>{},pay=()=>false,purse=()=>0,takeGems=()=>false,giveGems=()=>{},
+export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say=()=>{},snd=()=>{},pay=()=>false,talks=null,saveTalks=()=>{},date=()=>'',purse=()=>0,takeGems=()=>false,giveGems=()=>{},
   name=()=>'',face=()=>null,put=()=>{},adopt=null,onHeard=()=>{},speech=null,faces=null,saveFaces=()=>{},posters=null,now=()=>Date.now(),exchange=null,onVoice=null,self=null,word=null,
   speakRow,listen,unlisten,more=null}){
   if(saved?.book)keepNames(book,saved.book,saved.gossip?.met);
@@ -73,7 +76,10 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   const tellOf=(id,text,s,shown=text,sub)=>{if(!list.take(id,shown,'',sub))tell(text,s)};
   // how it sounds: another tongue comes garbled, or with a word on which one it was
   const heardIn=(id,line)=>speech?.(id,line)||{line,note:''};
-  const quote=(id,line,s,note='',you='')=>{if(line){const r=heardIn(id,line);if(r.note)note=' ('+r.note+')'+note;const words='"'+r.line.replace(/^"|"$/g,'')+'"',text=(you&&'You: "'+you+'" ')+people[id].name+': '+words;tellOf(id,text+note,s??seconds(text+note),words+note)}};
+  const quote=(id,line,s,note='',you='')=>{if(line){const r=heardIn(id,line);if(r.note)note=' ('+r.note+')'+note;const words='"'+r.line.replace(/^"|"$/g,'')+'"';said_.heard(id,r.line+(r.note?' ('+r.note+')':''));const text=(you&&'You: "'+you+'" ')+people[id].name+': '+words;tellOf(id,text+note,s??seconds(text+note),words+note)}};
+  // what is said to and by them, for the journal: a talk is written down once the player has said something
+  const said_=createTalkBook({saved:talks,save:v=>{if(!watching)saveTalks(v)},now}),stamp=id=>({where:people[id]?placeName(at.x,at.z):'',when:date()});
+  const mine_=(id,text)=>{if(has(people,id))said_.said(id,people[id],text,stamp(id))};
   life.personOf=id=>book.at[id];
   const passers=createPassers({P,book});
   // everybody within reach, those the player has turned to before named too; and whether two of them are under one roof, on one floor
@@ -205,7 +211,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     const line=known?chat.hello(id):lines.greeting(p,context(id));
     if(line){
       chat.noted(id,line);
-      const r=heardIn(id,line),words='"'+r.line.replace(/^"|"$/g,'')+'"',note=r.note?' ('+r.note+')':'';
+      const r=heardIn(id,line);said_.greet(id,r.line);const words='"'+r.line.replace(/^"|"$/g,'')+'"',note=r.note?' ('+r.note+')':'';
       // the first time of all: who they are
       if(m.first&&!r.line.toLowerCase().includes(p.role.toLowerCase()))tellOf(id,p.name+', '+p.role+': '+words+note,undefined,words+note,p.role);else quote(id,line);
       talk.line=words+note;
@@ -227,7 +233,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     for(const q of more?.topics(id)||[])out.unshift({key:'+'+q.key,label:q.label});
     return out;
   }
-  function topic(key){
+  function topic(key,label=''){
     const id=list.id,p=person(id),m=visit.met.get(id);
     if(shut()){refuse(id);return}
     chat.cancel();
@@ -235,15 +241,16 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     {const m=/^(way|hire)(?:([>:])(.*))?$/.exec(key);if(m){
       const [,to,sort,rest='']=m;
       if(sort!==':'){const last=ask().last,L=ask().menu(rest,here).map(r=>({key:to+(r.key[0]==='>'?'':':')+r.key,label:r.label}));list.menu(!rest&&last&&!L.some(r=>r.key===to+':'+last.key)?[{key:to+':'+last.key,label:last.a[0].toUpperCase()+last.a.slice(1)+', again'},...L]:L);return}
-      const want=ask().want(rest);if(want){list.menu([]);list.you('');askWay(id,list.person,want,to==='hire')}return}}
+      const want=ask().want(rest);if(want){list.menu([]);list.you('');mine_(id,to==='hire'?'Take me to '+want.the+'.':'Where can I find '+want.a+'?');askWay(id,list.person,want,to==='hire')}return}}
+    if(key!=='alms'&&key!=='enough')mine_(id,label);
     if(key==='deal'){strike();return}
     if(key==='alms'){const o=list.person;list.close();alms(o,at);return}
-    if(key==='far'){tellOf(id,'"'+guide.far()+'"');return}
+    if(key==='far'){said_.heard(id,guide.far());tellOf(id,'"'+guide.far()+'"');return}
     if(key==='enough'){list.close();guide.dismiss();return}
     list.you('');
     // what a place adds of its own (arena/school.js): {line} said and the list stays, or null when it has gone on to something else
     if(key[0]==='+'){const r=more?.pick(id,key.slice(1));if(!r)list.close();else if(r.line){chat.noted(id,r.line);quote(id,r.line,undefined,r.note||'')}persist();return}
-    if(key==='about'){visit.told.add(id);tellOf(id,m.detail)}
+    if(key==='about'){visit.told.add(id);said_.heard(id,m.detail,{aside:true});tellOf(id,m.detail)}
     else if(key==='news'){
       // the day's stories first, one a time, until they have none left
       const s=story(id);
@@ -256,7 +263,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
         else if(n){quote(id,n.line);word?.town(n.line,id);onHeard(n.item.k)}
       }
     }else{
-      const tie=web.revealTie(id);if(tie)tellOf(id,web.tieLine(tie,id)+'.'+(tie.note?' '+tie.note:''));
+      const tie=web.revealTie(id);if(tie)said_.heard(id,web.tieLine(tie,id)+'.'+(tie.note?' '+tie.note:''),{aside:true});if(tie)tellOf(id,web.tieLine(tie,id)+'.'+(tie.note?' '+tie.note:''));
     }
     persist();
   }
@@ -285,7 +292,9 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
       // somebody grown who was asked to come along, or who sends one a long way
       const away=P.districtAt?.(here.x,here.z)==='village',more=away?'':lead&&!child?' I cannot walk you there. Give a street child a coin or two, they know every corner.':!child&&f?.way&&f.len>350&&f.len<1200&&rng()<0.35?' Or give a street child a coin or two to take you.':'';
       const text=r.text+more,s=Math.min(16,4+text.length*0.055);
-      answer(id,text,s,you);if(list.id===id)told={id,text:people[id].name+': "'+text+'"',s:Math.max(9,s),t};
+      answer(id,text,s,you);
+      if(f&&!f.here)said_.way({to:f.site.name&&!want.one&&f.site.store?f.site.name.split(',')[0]+', '+want.a:want.the,text:r.text,from:A.streets.mark(at.x,at.z,24)?.name||''},people[id],stamp(id));
+      if(list.id===id)told={id,text:people[id].name+': "'+text+'"',s:Math.max(9,s),t};
       if(r.at&&life.show?.(o.id,r.at.x,r.at.z,3.5))showing=t+3.5;
     }});
   }
@@ -313,7 +322,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     },
     topics,say:sayTo,type:sayTo,topic,speakRow,listen,closed:()=>{unlisten?.();bargain=null;asking?.cancel();
     // the way as it was told stays up while the player sets off
-    if(told&&t-told.t<90){const q=told;told=null;tell(q.text,q.s)}}});
+    if(told&&t-told.t<90){const q=told;told=null;tell(q.text+(said_.note()?ADDED:''),q.s)}}});
   const meet=id=>visit.met.get(id)||(visit.met.set(id,web.meet(id)),visit.met.get(id));
   // what this one has heard about the player
   const knownOf=id=>(G.knows[id]||[]).map(x=>G.news[x.n]).filter(n=>n?.a==='crawler').map(n=>n.t);
@@ -391,8 +400,8 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
 
   /* ---------- open talk: out loud, and the small talk after the button's steps ---------- */
   const chat=createChat({book,P,life,near:around,who:o=>o.person||passers.id(o),together,web,exchange,onVoice,saved:saved?.talk,rng,now,say:tell,quote,name:()=>self?.name||name(),what:()=>selfWhat(self),shut,seconds,knownOf,meet,persist,
-    refusal:p=>lines.refusal(p,context(p.id)),band:id=>lines.bandOf(context(id)),deed:d=>deed(d),chasing:()=>watch.W.chasers.map(c=>c.id),news:story,panel:()=>list,heard:heardIn,
-    way:(id,text,q)=>{const want=asksWay(text)&&ask().find(text);if(!want)return false;const o=life.near(q.x,q.z,3).find(k=>k.id===q.life)||{id:q.life,x:q.x,z:q.z};later=()=>askWay(id,o,want,asksGuide(text),text);return true}});
+    refusal:p=>lines.refusal(p,context(p.id)),band:id=>lines.bandOf(context(id)),deed:d=>deed(d),chasing:()=>watch.W.chasers.map(c=>c.id),news:story,panel:()=>list,heard:heardIn,wrote:(id,w,text)=>w==='me'?mine_(id,text):said_.heard(id,text),
+    way:(id,text,q)=>{const want=asksWay(text)&&ask().find(text);if(!want)return false;const o=life.near(q.x,q.z,3).find(k=>k.id===q.life)||{id:q.life,x:q.x,z:q.z};later=()=>{mine_(id,text);askWay(id,o,want,asksGuide(text),text)};return true}});
   let later=null;   // (asked in the middle of the talk's own step: answered at its next)
 
   /* ---------- what a press would do ---------- */
