@@ -64,6 +64,8 @@ export function others(P){
   return out;
 }
 
+// where the village's cart and ferry call: {name,x,z,away: out on the island}
+export const stopsOfVillage=P=>[...(P.cart?.stops||[]).filter(s=>s.id!=='gate').map(s=>({name:sign(s.key),x:s.x,z:s.z,away:s.id==='village'})),...(P.cove?.stops||[]).map((s,i)=>({name:sign(s.key),x:s.x,z:s.z,away:i>0}))];
 // every named place: {name, x, z, kind, r (how far off one is still "at" it)}
 export function places(P){
   const out=[],add=(kind,name,x,z,r=40)=>{if(name)out.push({kind,name,x,z,r})};
@@ -80,6 +82,8 @@ export function places(P){
   // where the lake ferries call
   for(const s of P.coach?.stops||[])add('other',sign(s.key),s.x,s.z,30);
   for(const s of P.ferry?.stops||[])if(s.isle)add('isle',sign(s.key),s.isle.x,s.isle.z,s.isle.r*1.1+20);else add('other',sign(s.key),s.x,s.z,30);
+  // and what goes to the village on the island and back: this end of it (the other is on the island's sheet, setil.js)
+  for(const s of stopsOfVillage(P))if(!s.away)add('other',s.name,s.x,s.z,30);
   // a school or a tower of the college that the city has given a name of its own
   for(const p of buildings(P))if(KNOWN.has(p.id)&&p.id!=='tega'&&p.name&&!NEVER.test(p.name))add('other',p.name,p.x,p.z,Math.max(p.w||0,p.d||0,60)*.6);
   for(const o of others(P))add('other',o.name,o.x,o.z,Math.max(o.w,o.d,60)*.6);

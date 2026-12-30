@@ -8,6 +8,7 @@
 //     recv(id,q)          a party member's {k,lx,lz,y,a}, or null      peer(id) -> {x,y,z,yaw} | null
 import {clamp} from '../lib/math.js';
 import {FERRY,BENCHES,toBoat,fromBoat,onDeck,ferryAt} from './ferry.js';
+import {COVE} from './village-ferry.js';
 import {createFare} from './fare.js';
 import {createAboard} from './aboard.js';
 
@@ -73,6 +74,6 @@ export function createFerryRide({P,walk,b,last,seats=null,watching=()=>false,pur
   };
   return api;
 }
-export const validAboard=q=>!!q&&Number.isInteger(q.k)&&q.k>=0&&q.k<FERRY.boats&&Number.isFinite(q.lx)&&Math.abs(q.lx)<5&&Number.isFinite(q.lz)&&Math.abs(q.lz)<9&&Number.isFinite(q.y)&&Math.abs(q.y)<6;
+export const validAboard=q=>!!q&&Number.isInteger(q.k)&&q.k>=0&&q.k<FERRY.boats+COVE.boats&&Number.isFinite(q.lx)&&Math.abs(q.lx)<5&&Number.isFinite(q.lz)&&Math.abs(q.lz)<9&&Number.isFinite(q.y)&&Math.abs(q.y)<6;
 // a boat lying at stop i, at the first moment after t (days): for tests and pictures
-export function whenAt(P,i,t,into=6){const L=P.ferry.legs[i],day=P.ferry.day;let best=null;for(let k=0;k<FERRY.boats;k++){const q=(((t/FERRY.period+k/FERRY.boats)%1)+1)%1*day,d=((L.t+into-q)%day+day)%day;if(!best||d<best.d)best={k,d}}return {k:best.k,t:t+best.d/day*FERRY.period,boat:ferryAt(P,best.k,t+best.d/day*FERRY.period)}}
+export function whenAt(P,i,t,into=6,F=P.ferry){const L=F.legs[i],day=F.day;let best=null;for(let j=0;j<F.boats;j++){const k=F.first+j,q=(((t/F.period+j/F.boats)%1)+1)%1*day,d=((L.t+into-q)%day+day)%day;if(!best||d<best.d)best={k,d}}return {k:best.k,t:t+best.d/day*F.period,boat:ferryAt(P,best.k,t+best.d/day*F.period)}}

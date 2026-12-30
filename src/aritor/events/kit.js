@@ -13,6 +13,7 @@ export const turnTo=(a,yaw,dt,k=4)=>{const d=Math.atan2(Math.sin(yaw-a.yaw),Math
 // out of the way of the carriages (carriages.js) and of the guards' beats, by r meters
 export function offRoads(P,x,z,r=7){
   const q=P.coach?.project(x,z);if(q&&Math.abs(q.off)<r+2.4)return false;
+  const v=P.cart?.project(x,z);if(v&&Math.abs(v.off)<r)return false;   // (nor on the village cart's lanes)
   for(const b of P.beats||[]){const L=b.pts,n=L.length/2;for(let i=0;i<n;i++){const a=i*2,c=(i+1)%n*2,dx=L[c]-L[a],dz=L[c+1]-L[a+1],t=Math.max(0,Math.min(1,((x-L[a])*dx+(z-L[a+1])*dz)/(dx*dx+dz*dz||1)));if(Math.hypot(x-L[a]-dx*t,z-L[a+1]-dz*t)<r)return false}}
   return true;
 }

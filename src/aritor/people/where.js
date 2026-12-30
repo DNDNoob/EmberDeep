@@ -80,6 +80,10 @@ export function createPlaces(P){
 
   add('guard','a guardhouse','the guardhouse',P.places.filter(p=>p.id==='townmark'&&p.mark==='guardhouse').map(p=>front(p,2.6)),W('guard ?houses?|(?:city |town )?guards?|watch ?house|the watch'));
   if(P.coach?.stops)add('carriage','a carriage stop','the carriage stop',P.coach.stops.map(s=>({x:s.x,z:s.z,at:s,name:signName(s.key),r:3,reach:40,near:3,rough:true})),W('carriages?(?: stops?)?|coach(?:es)?(?: stops?)?'));
+  // the village on the island's southwest cove, and what goes there and back: each has a stop at either end (village-cart.js, village-ferry.js)
+  if(P.cart)add('villagecart','the bruskav cart','the bruskav cart',P.cart.stops.slice(0,3).map(s=>({x:s.x-s.tz*2.2,z:s.z+s.tx*2.2,at:s,name:'',r:3,reach:60,near:4,rough:true})),W("(?:village(?:['’]?s)?|city|bruskav) carts?|carts? (?:to|for|back to|from|that goes)|carts?"));
+  if(P.cove)add('villageferry','the village ferry','the village ferry',P.cove.stages.map(S=>{const [x,z]=toWorld(S,0,-3);return {x,z,at:S,name:'',r:6,reach:320,near:8,rough:true}}),W("(?:village(?:['’]?s)?|city) (?:ferry|boat)|(?:ferry|boats?) (?:to|for|back to) (?:the )?(?:village|cove|city|aritor)"));
+  if(P.country?.village){const V=P.country.village;add('village','the village','the village',[{x:V.x+4,z:V.z-6,at:V,name:'',r:60,reach:120,near:40,rough:true}],W('village|(?:southwest )?cove'))}
   {const y=P.ferry?.stops?.find(s=>!s.isle);if(y)add('ferry','the island ferry','the ferry',[{x:y.x,z:y.z,at:y,name:'',r:6,reach:320,near:8,rough:true}],W('ferr(?:y|ies)|boats? to|farm islands?'))}
   {const water=[];for(const list of P.props||[])for(const p of list||[])if(p.kind==='well'||p.kind==='fountain')water.push({x:p.x,z:p.z,at:p,name:p.kind==='well'?'the well':'the fountain',r:2,reach:30,near:2.6,rough:true});
     for(const id of ['well','fountain'])for(const p of all(id))water.push({x:p.x,z:p.z,at:p,name:'the '+id,r:4,reach:30,near:4,rough:true});add('water','water','the well',water,W('wells?|fountains?|(?:drinking )?water'))}
@@ -104,7 +108,7 @@ export function createPlaces(P){
   mark('slavemarket','Slave Market','the slave market','slave market');mark('slavequarters','Slave Quarters','the slave quarters','slave quarters');
   // the narrower names go ahead of the plain words they contain ("slave market", "Kalon School")
   rows.sort((a,b)=>rank(a[1])-rank(b[1]));
-  function rank(k){return k.startsWith('sign:')?0:k.startsWith('temple:')?1:/school$|^slave|^smiths$|^scholars$|^customs$|^ferry$|^carriage$/.test(k)?2:k.startsWith('market:')?3:k==='restroom'||k==='bathhouse'?4:k==='water'||k==='market'||k==='guard'?8:5}
+  function rank(k){return k.startsWith('sign:')?0:/^village(?:cart|ferry)$/.test(k)?1:k.startsWith('temple:')?1:/school$|^slave|^smiths$|^scholars$|^customs$|^ferry$|^carriage$/.test(k)?2:k.startsWith('market:')?3:k==='restroom'||k==='bathhouse'?4:k==='water'||k==='market'||k==='guard'?8:5}
 
   let quarters=null;
   // the quarters by name: their middle
@@ -123,13 +127,13 @@ export function createPlaces(P){
     // me: where one asks. In the village on the island its own come first, and the general store, which the city has none of, is only named there
     menu(page='',me=null){
       const village=!!me&&P.districtAt?.(me.x,me.z)==='village';
-      if(village&&!page)return [...['tavern','shop:general','shop:baker','shop:fish','shop:rope','water'].map(k=>want(k)&&{key:k,label:cap(want(k).a)}),{key:'>city',label:'Somewhere in the city…'}].filter(Boolean);
+      if(village&&!page)return [...['villagecart','villageferry','tavern','shop:general','shop:baker','shop:fish','shop:rope','water'].map(k=>want(k)&&{key:k,label:cap(want(k).a)}),{key:'>city',label:'Somewhere in the city…'}].filter(Boolean);
       const [name,from=0]=page.split('@');
       const go=(key,label)=>want(key)&&{key,label:label||cap(want(key).a)};
       const L=(name==='temple'?[go('temple','The nearest temple'),...GODS.map(g=>go('temple:'+g,'The Temple of '+cap(g)))]
         :name==='shop'?TRADES.filter(t=>t[0]!=='barber'&&t[0]!=='general').map(t=>go('shop:'+t[0]))
         :name==='market'?[...MARKETS].map(t=>go('market:'+t[0]))
-        :name==='more'?['bathhouse','inn','guard','carriage','ferry','water','square','harbor','palace','library','barbitseum','tega','playhouse','gate'].map(k=>go(k))
+        :name==='more'?['bathhouse','inn','guard','carriage','ferry','village','villagecart','villageferry','water','square','harbor','palace','library','barbitseum','tega','playhouse','gate'].map(k=>go(k))
         :[go('shop:barber'),go('restroom'),go('tavern'),go('healer'),{key:'>temple',label:'A temple…'},{key:'>shop',label:'A shop…'},{key:'>market',label:'A market…'},{key:'>more',label:'Somewhere else…'}]).filter(Boolean);
       // eight at a time, so that a number key picks any of them
       return L.length<=PAGE?L:[...L.slice(+from,+from+PAGE-1),+from+PAGE-1<L.length?{key:'>'+name+'@'+(+from+PAGE-1),label:'More…'}:{key:'>'+name,label:'Back to the first…'}];
