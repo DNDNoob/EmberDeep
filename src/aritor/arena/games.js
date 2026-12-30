@@ -96,13 +96,13 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   // the morning of the nameless game: somebody comes down the passage to Ezonai's bars, says what he came to say, and goes. What is done as a line is
   // said (SUFFER.visit's third word): strike, the flat of his sword on the fingers round the bars; laugh; horn; turn, on his way, and back once more;
   // gone, when he is out of earshot
-  const BLOW=0.62,DRAWN=1.25;
+  const BLOW=0.38,DRAWN=1.15;
   function visits(on){
     if(!on){if(visit){visit=null;cast('kalri',null)}return}const c=cellOf('ezonai');if(!c||rec.visit===day&&!visit)return;const [lx,lz]=H.local(c.x,c.z),s=CELL.ezonai[0],[mx,mz]=H.local(me.x,me.z);
     if(!visit){if(!inside()||Math.hypot(mx-s*2,mz-lz)>11||f<0.29)return;visit={at:0,i:0,s:'in',hurt:0,sword:-1};rec.visit=day;keep()}
-    const v=visit,L=SUFFER.visit,far=15,x=s*1.55,next=L[v.i];let d=0,yaw=-s*Math.PI/2,walk=0,hand={};
+    const v=visit,L=SUFFER.visit,far=15,x=s*1.2,next=L[v.i];let d=0,yaw=-s*Math.PI/2,walk=0,hand={};
     const line=()=>{const [k,t]=L[v.i++],g=folk.get(k);v.t=0;talk(PEOPLE[k].name,t,{at:g?{x:g.x,z:g.z}:null});said_=k};v.t=(v.t||0)+dt_;
-    if(v.sword>=0){v.sword+=dt_;hand={arm:'firesteel',act:'sword',at:v.sword<DRAWN?momentOf('sword','cutHigh',v.sword):momentOf('sword','guard',(v.sword-DRAWN)%2.4)}}
+    if(v.sword>=0){v.sword+=dt_;hand={arm:'firesteel',act:'slap',at:Math.min(v.sword,DRAWN)}}
     if(v.s==='in'){v.at+=dt_*1.55;d=Math.max(0,far-v.at);yaw=Math.PI;walk=1.6;if(d<=0){v.s='talk';v.t=0}}
     else if(v.s==='talk'){
       if(v.sword>=BLOW&&!v.hit){v.hit=true;v.hurt=1;const [X,Z]=H.world(s*2.4,lz);heard('aritorBlades',X,Z,40,{hard:true,vol:1});heard('aritorStrike',X,Z,30,{})}

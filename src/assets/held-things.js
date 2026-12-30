@@ -213,7 +213,7 @@ export const HELD={
   sword:{make:()=>toFist(blade(),'sword'),bone:'hand_r',act:'sword'},
   quarterstaff:{make:()=>toFist(shaft(),'staff'),bone:'hand_r',act:'quarterstaff'},
   scimitar:{make:()=>toFist(curved(),'sword'),bone:'hand_r',act:'sword'},
-  firesteel:{make:()=>toFist(firesteel(),'sword'),bone:'hand_r',act:'sword'},
+  firesteel:{make:()=>firesteel().rotateZ(Math.PI/2),bone:'hand_r',act:'slap',t:0.42},
   knife:{make:()=>toFist(knife(),'sword'),bone:'hand_r',act:'sword'},
   axe:{make:()=>toFist(axe(),'sword'),bone:'hand_r',act:'sword'},
   warhammer:{make:()=>toFist(warhammer(),'sword'),bone:'hand_r',act:'sword'},
@@ -237,7 +237,7 @@ export const HELD_NAMES=Object.keys(HELD);
 export const armModel=name=>({sword:blade,scimitar:curved,axe,warhammer,battlespear,quarterstaff:shaft,rystaff,woodsword,longspear:()=>levelspear(1.75,0.75),roundshield,bow}[name]||blade)();
 
 export function heldThing(name){
-  const H=HELD[name];if(H?.make)return {at:y=>H.make(y),bone:H.bone,holds:H.at||[H.bone],lift:H.lift||0,act:H.act,t:0,with:H.with,along:H.along,worn:false,dispose(){}};
+  const H=HELD[name];if(H?.make)return {at:y=>H.make(y),bone:H.bone,holds:H.at||[H.bone],lift:H.lift||0,act:H.act,t:H.t||0,with:H.with,along:H.along,worn:false,dispose(){}};
   const q=citizenParts({role:H.role,seed:3,lod:0}).find(p=>p.name===(H.part||'prop'));if(!q)return null;
   const g=new THREE.BufferGeometry();for(const n of ['position','normal','color'])g.setAttribute(n,q.geometry.attributes[n].clone());g.setIndex(q.geometry.index.clone());
   g.translate(...q.pivot);g.computeBoundingBox();const box=g.boundingBox.clone();

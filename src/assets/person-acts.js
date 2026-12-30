@@ -118,6 +118,9 @@ export const PERSON_ACTS={
   cower:{span:3,n:20,only:['carter','weaver','boy','girl'],pose(t,A){const u=Math.sin(t*TAU/0.75)*0.03,v=Math.sin(t*TAU/3);A.knees(1.05+0.05*v);A.lean(0.55+u);for(const s of [1,-1])A.arm(s,2.05+0.05*v*s,1.95,0.05,-0.35);A.head(0.45,0.25*v,0)}},
   // both fists round the bars of a cell door
   bars:{span:6,n:12,only:ARENA,pose(t,A){for(const s of [1,-1])A.arm(s,1.02+sway(t,0.02,TAU/3),1.05,0.06,-0.22);A.lean(0.10);A.head(0.02,sway(t,0.05,TAU/3),0)}},
+  // a sword drawn and brought down flat on something at the height of the chest, and then held low (the clip's last picture)
+  slap:{span:1.2,n:30,hold:'firesteel',only:CALLERS,exact:true,pose(t,A){const u=ss(0.02,0.26,t)*(1-ss(0.28,0.40,t)),k=ss(0.26,0.40,t),d=ss(0.66,1.05,t),q=1-u;
+    A.arm(-1,1.55*u+q*(0.75*k*(1-d)+0.30*Math.max(d,0)),1.35*u+q*(0.70*k*(1-d)+0.75*d),0.34*u+0.03*q+0.08*d);A.arm(1,0.05,0.35,0.10);A.lean(0.16*k*(1-d)-0.06*u,0.30*u-0.22*k*(1-d));A.head(0.10*k,0,0)}},
   clutch:{span:3,n:30,only:ARENA,pose(t,A){const u=Math.sin(t*TAU/0.6)*0.035,v=Math.sin(t*TAU/3);A.kneels();A.lean(0.42+0.16*v+u);for(const s of [1,-1])A.arm(s,1.55+0.08*v,2.15,0.12,-0.42);A.head(0.35-0.5*Math.max(0,v),u*3,0)}},
   // at a stranger's door: three knocks; and written down in the book on the arm, with a look up now and then
   knock:{span:2.4,n:36,hold:'book',only:CALLERS,pose(t,A){A.arm(1,0.22,1.55,0.08,-0.55);const u=t%2.4,up=ss(0,0.35,u)*(1-ss(1.5,2.0,u)),k=u>0.4&&u<1.3?Math.max(0,Math.sin((u-0.4)/0.3*TAU))**2:0;A.arm(-1,0.12+up*1.22-k*0.12,0.3+up*1.0-k*0.32,0.06,-0.1*up);A.lean(0.02+up*0.05);A.head(-0.02,0,0.03)}},
