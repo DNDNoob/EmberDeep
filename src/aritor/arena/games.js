@@ -312,7 +312,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     get aimed(){return aimed},get used(){return used},get label(){return label},get fade(){return fade},get speaking(){return speaking>0},
     get state(){return run?{n:run.n,t:run.K.t,standing:run.K.standing,over:run.K.over,story:run.story}:null},get record(){return rec},get signed(){return signed===day&&signed>=0},
     test:{get run(){return run},sign,begin:(q={})=>begin(day,q),valley,folk,talkers,me_,get K(){return run?.K},finish},
-    dispose(){if(gone)return;lower();gone=true;for(const g of folk.values())life?.guests?.delete(g);folk.clear();for(const s of sitters)life?.guests?.delete(s.g);sitters.length=0;things?.dispose();seated?.dispose()},
+    dispose(){if(gone)return;lower();gone=true;for(const g of folk.values())life?.guests?.delete(g);folk.clear();for(const s of sitters)life?.guests?.delete(s.g);sitters.length=0;valleyThings?.dispose();things?.dispose();seated?.dispose()},
   };
   // the seats nearest the eye have real people in them
   const sitters=[];
