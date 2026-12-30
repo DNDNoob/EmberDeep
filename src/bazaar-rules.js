@@ -167,7 +167,8 @@ export function cleanGear(c){
   c.gear??={};c.pack??=[];
   if(Object.entries(c.gear).every(([slot,id])=>itemOf(id)?.equipSlot===slot))return c.gear;
   const worn=Object.values(c.gear),gear={};
-  for(const id of worn){const it=itemOf(id);if(!it)continue;if(it.equipSlot&&!gear[it.equipSlot])gear[it.equipSlot]=id;else c.pack.push(id)}
+  // (a thing no library knows just now, such as an ended story's, is kept in the pack)
+  for(const id of worn){const it=itemOf(id);if(it?.equipSlot&&!gear[it.equipSlot])gear[it.equipSlot]=id;else c.pack.push(id)}
   c.gear=gear;return gear;
 }
 // wear an item from the pack (what was in its slot goes back to the pack), or take one off
