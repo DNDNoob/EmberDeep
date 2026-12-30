@@ -140,6 +140,29 @@ function battlespear(){const c=(STAFF.front-STAFF.back)/2-HANDS.r,l=STAFF.front+
   return built([[along(rod(0.016,0.0175,l,8)),0x6b4a2a,0,0,c],[polePoint(e,1,0.34,0.045),0xc4cad2],[along(rod(0.024,0.02,0.1,8)),0x8a6a2a,0,0,e-0.02],[along(rod(0.012,0.022,0.09,6)),0x55585c,0,0,c-l/2-0.03],[along(rod(0.0195,0.0195,0.14,8)),0x3a2417,0,0,0],[along(rod(0.0195,0.0195,0.14,8)),0x3a2417,0,0,HANDS.l-HANDS.r]])}
 function rystaff(){const c=(STAFF.front-STAFF.back)/2-HANDS.r,l=STAFF.front+STAFF.back,e=c+l/2,b=c-l/2,L=[[along(rod(0.0175,0.0175,l*0.72,8)),0x2e2a28,0,0,c]];
   for(const [z,d] of [[e,1],[b,-1]])L.push([along(rod(0.021,0.021,0.24,8)),0x7a7f86,0,0,z-d*0.16],[polePoint(z-d*0.05,d,0.30,0.04),0xd0d5da]);for(const h of [0,HANDS.l-HANDS.r])L.push([along(rod(0.0195,0.0195,0.14,8)),0x6a1a16,0,0,h]);return built(L)}
+// the shield walls' (arena/vreh.js): a spear held level in one hand, long (Tega's, as the rebels of Attar carried) or shorter (the militia's); the round
+// shield that goes with the one and the tall one that goes with the other, faces ahead, straps behind; a bow; and a spear with a bull skizat's head on it
+function levelspear(front,back,thick=0.0155){const l=front+back,c=(front-back)/2;return built([[along(rod(thick*0.85,thick,l,7)),0x7a5630,0,0,c],[polePoint(front-0.02,1,0.26,0.036),0xc4cad2],[along(rod(thick*1.35,thick*1.2,0.09,7)),0x55585c,0,0,front-0.05],[along(rod(thick*1.3,thick*1.3,0.15,7)),0x4a3220,0,0,0],[along(rod(0.004,thick,0.07,6)),0x55585c,0,0,-back-0.03]])}
+const plate=(r,d,n)=>{const g=new THREE.SphereGeometry(r/Math.sin(d),n,4,0,Math.PI*2,0,d);g.rotateX(Math.PI/2);g.translate(0,0,-r/Math.tan(d));return g};   // (a cap of a ball, its rim at z 0)
+function roundshield(){
+  const face=plate(0.36,0.42,22),back=plate(0.35,0.36,22);back.index.array.reverse();const rim=new THREE.TorusGeometry(0.36,0.013,6,26),inner=new THREE.TorusGeometry(0.21,0.012,5,24),L=[[face,0x1c1a19,0,0,0.075],[back,0x5a4026,0,0,0.066],[rim,0x7a7f86,0,0,0.078],[inner,0x8a6a2a,0,0,0.128],[ball(0.062,12),0x868a90,0,0,0.140]];
+  for(let i=0;i<8;i++){const a=i/8*Math.PI*2;L.push([ball(0.013),0x9aa0a8,Math.cos(a)*0.315,Math.sin(a)*0.315,0.098])}L.push([box(0.05,0.30,0.012),0x3a2618,0,0,0.05]);return built(L).translate(0,-0.03,0.075);
+}
+function tallshield(){
+  // bent round the body, a red field with a gold bar down it
+  const g=new THREE.CylinderGeometry(0.52,0.52,1.02,9,1,true,-0.52,1.04);g.translate(0,0,-0.52);const b=new THREE.CylinderGeometry(0.505,0.505,1.0,9,1,true,-0.52,1.04);b.translate(0,0,-0.52);b.index.array.reverse();
+  const L=[[g,0x7c1a12,0,-0.06,0.12],[b,0x5a4026,0,-0.06,0.118],[box(0.055,1.00,0.012),0xb8902e,0,-0.06,0.123],[ball(0.055,10),0xb8902e,0,-0.03,0.115]];
+  for(const y of [-0.565,0.445]){const t=new THREE.TorusGeometry(0.515,0.012,5,12,1.04);t.rotateX(Math.PI/2);t.rotateY(-Math.PI/2+0.52-0);t.translate(0,0,-0.52);L.push([t,0x8a6a2a,0,y,0.12])}for(const s of [-1,1])L.push([box(0.016,1.02,0.02),0x8a6a2a,s*0.258,-0.06,0.052]);return built(L).translate(0,-0.02,0.085);
+}
+function bow(){
+  const P=[];for(let i=0;i<=12;i++){const t=i/6-1;P.push(new THREE.Vector3(0,t*0.66,-0.23*Math.pow(Math.abs(t),1.8)+(Math.abs(t)>0.9?0.05*(Math.abs(t)-0.9)*10:0)))}
+  const L=[[new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P),22,0.0125,6),0x6b4424],[rod(0.018,0.018,0.13,8),0x2e2018,0,0,0],[rod(0.0022,0.0022,1.28,4),0xd8ccb0,0,0,-0.185]];return built(L);
+}
+function bullspear(){const L=[[levelspear(1.05,0.80),null]],SL=0x2c3a48,RD=0x7a2a1a,H=(g,c,x=0,y=0,z=0)=>{g.translate(x,y,z);g.rotateX(Math.PI/2);L.push([g,c,0,0,1.06])};   // (it looks ahead when the spear is held up) the head as aritor-skizat.js has it, in simple shapes
+  const sk=ball(0.12,12);sk.scale(0.92,0.86,1.25);H(sk,SL,0,0.02,0.08);const mz=rod(0.052,0.090,0.30,10);mz.rotateX(Math.PI/2);H(mz,SL,0,-0.025,0.30);H(ball(0.055,8),SL,0,-0.028,0.44);const jw=box(0.09,0.022,0.30);jw.rotateX(0.10);H(jw,RD,0,-0.105,0.27);
+  for(const s of [-1,1]){H(ball(0.022,8),0xd8a01c,s*0.090,0.045,0.15);const h=rod(0.003,0.024,0.15,7);h.rotateX(0.35);H(h,0x3a3128,s*0.066,0.150,0.10);const y=rod(0.006,0.016,0.52,6);y.rotateX(-2.5);H(y,RD,s*0.075,-0.10,-0.14)}
+  const nk=rod(0.10,0.082,0.16,10);nk.rotateX(Math.PI/2);H(nk,0x4a1410,0,-0.02,-0.06);return built(L);
+}
 // two swords in their sheaths across the arms, tied round; two staves upright in one hand
 function blades(){const a=blade(true),b=blade(true);a.rotateX(0).rotateZ(Math.PI/2).rotateY(Math.PI/2).translate(-0.36,0.02,0.03);b.rotateZ(Math.PI/2).rotateY(-Math.PI/2).translate(0.36,0.045,0.10);
   return built([...[a,b].map(g=>[g,null]),[box(0.03,0.08,0.13),0x8c806c,-0.13,0.03,0.065],[box(0.03,0.08,0.13),0x8c806c,0.13,0.03,0.065]])}
@@ -194,13 +217,19 @@ export const HELD={
   woodsword:{make:()=>toFist(woodsword(),'sword'),bone:'hand_r',act:'sword'},
   blades:{make:blades,bone:'spine_03',at:['hand_r','hand_l'],lift:0.02,act:'bread'},
   staves:{make:staves,bone:'hand_r',act:'spear'},
+  longspear:{make:()=>levelspear(1.75,0.75),bone:'hand_r',act:'spearwall',with:'roundshield'},
+  roundshield:{make:roundshield,bone:'lowerarm_l',at:['lowerarm_l','hand_l'],lift:0,act:'spearwall'},
+  shortspear:{make:()=>levelspear(1.30,0.60),bone:'hand_r',act:'spearwall',with:'tallshield'},
+  tallshield:{make:tallshield,bone:'lowerarm_l',at:['lowerarm_l','hand_l'],lift:0,act:'spearwall'},
+  bow:{make:bow,bone:'hand_l',act:'archer'},
+  bullspear:{make:bullspear,bone:'hand_r',act:'spearwall'},
   armband:{make:armband,bone:'lowerarm_r',along:['lowerarm_r','hand_r'],act:'stand'},
   ledger:{make:ledger,bone:'hand_l',act:'write',with:'pen'},
   pen:{make:pen,bone:'hand_r',act:'write'},
 };
 export const HELD_NAMES=Object.keys(HELD);
 // a weapon as it is modeled, before a hand has turned it: the grip at the origin, z ahead, y up (a view of one's own, aritor/arena/things.js)
-export const armModel=name=>({sword:blade,scimitar:curved,axe,warhammer,battlespear,quarterstaff:shaft,rystaff,woodsword}[name]||blade)();
+export const armModel=name=>({sword:blade,scimitar:curved,axe,warhammer,battlespear,quarterstaff:shaft,rystaff,woodsword,longspear:()=>levelspear(1.75,0.75),roundshield}[name]||blade)();
 
 export function heldThing(name){
   const H=HELD[name];if(H?.make)return {at:y=>H.make(y),bone:H.bone,holds:H.at||[H.bone],lift:H.lift||0,act:H.act,t:0,with:H.with,along:H.along,worn:false,dispose(){}};

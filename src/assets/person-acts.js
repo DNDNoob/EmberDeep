@@ -97,6 +97,21 @@ export const PERSON_ACTS={
   bear:{span:8,n:16,carry:true,gait:'load',only:ARENA,pose(t,A){for(const s of [1,-1])A.arm(s,0.22,0.95,0.12);A.lean(-0.05)}},
   shielded:{span:3,n:16,only:ARENA,hold:'sword',pose(t,A){A.knees(0.22);A.lean(0.12,-0.28);A.arm(1,1.25+sway(t,0.04,TAU/3),1.75,0.05,-0.45);A.arm(-1,0.35,1.15,0.25);A.head(0.1,0.1,0)}},
   victor:{span:4,n:24,only:ARENA,hold:'sword',pose(t,A){const u=0.5+0.5*Math.sin(t*TAU/2);A.arm(-1,2.75+0.12*u,0.12,0.1);A.arm(1,0.2,0.5,0.14);A.head(-0.22,0,0);A.lean(-0.05)}},
+  // the battle of the shield walls (aritor/arena/vreh.js MOVE says when): on guard behind the shield with the spear level (2.4 s), a thrust over its rim
+  // (1.0), a blow taken on it (0.7), one that got through (0.7); the same shield carried; a bow held low (2.4) and drawn and loosed (1.9); up on a
+  // skizat, one hand on its yacaks; calling through both hands; and on hands and knees, sick
+  spearwall:{span:4.8,n:96,hold:'longspear',only:ARENA,exact:true,pose(t,A){
+    if(t<2.4){const u=Math.sin(t*TAU/2.4);A.knees(0.24+0.02*u);A.lean(0.14,-0.30);A.arm(1,0.84+0.02*u,1.42,0.10,-0.42);A.arm(-1,-0.10+0.03*u,1.42,0.22);A.head(0.06,0.12,0)}
+    else if(t<3.4){const v=t-2.4,b=ss(0,0.24,v)*(1-ss(0.24,0.38,v)),o=ss(0.26,0.40,v)*(1-ss(0.55,0.95,v));A.knees(0.24+0.10*o);A.lean(0.14+0.20*o-0.06*b,-0.30-0.16*b+0.62*o);A.arm(1,0.84-0.20*o,1.42,0.10+0.18*o,-0.42);A.arm(-1,-0.10-0.42*b+1.30*o,1.42+0.14*b-1.16*o,0.22-0.12*o);A.leg(1,0.30*o,0.35*o);A.leg(-1,-0.22*o,0.18*o);A.head(0.06,0.12-0.2*o,0)}
+    else if(t<4.1){const v=t-3.4,k=ss(0,0.10,v)*(1-ss(0.30,0.68,v));A.knees(0.24+0.34*k);A.lean(0.14-0.10*k,-0.30-0.12*k);A.arm(1,0.84+0.42*k,1.42+0.30*k,0.10,-0.42);A.arm(-1,-0.10-0.12*k,1.42,0.22);A.head(0.06+0.22*k,0.12,0)}
+    else{const v=t-4.1,k=ss(0,0.12,v)*(1-ss(0.32,0.68,v));A.knees(0.24);A.lean(0.14-0.44*k,-0.30+0.5*k);A.arm(1,0.84-0.35*k,1.42-0.5*k,0.10+0.5*k,-0.42);A.arm(-1,-0.10,1.42,0.22+0.3*k);A.leg(-1,-0.5*k,0.35*k);A.head(0.06-0.3*k,0.12,0.15*k)}}},
+  wallwalk:{span:8,n:16,carry:true,hold:'longspear',gait:'walk',only:ARENA,pose(t,A){A.arm(1,0.70,1.45,0.10,-0.42);A.arm(-1,-0.05,1.40,0.20);A.lean(0.08)}},
+  archer:{span:4.3,n:86,hold:'bow',only:ARENA,exact:true,pose(t,A){
+    if(t<2.4){const u=Math.sin(t*TAU/2.4);A.knees(0.10);A.lean(0.06,-0.2);A.arm(1,0.62+0.03*u,0.45,0.10);A.arm(-1,0.30,0.9,0.10,-0.2);A.head(0.02,sway(t,0.12,TAU/2.4),0)}
+    else{const v=t-2.4,up=ss(0,0.45,v)*(1-ss(1.45,1.9,v)),d=ss(0.35,0.95,v)*(1-ss(1.25,1.31,v)),back=ss(1.25,1.33,v)*(1-ss(1.5,1.9,v));A.knees(0.10);A.lean(0.06-0.10*up,-0.2-0.75*up);A.arm(1,0.62+1.10*up,0.45-0.40*up,0.10+0.62*up);A.arm(-1,0.30+1.22*up+0.05*back,0.9+0.55*up+0.85*d,0.10+0.10*up+0.25*back,-0.2-0.55*up+0.45*d);A.head(-0.06*up,0.62*up,0)}}},
+  saddle:{span:2,n:12,hold:'longspear',only:ARENA,pose(t,A){const u=Math.sin(t*TAU/1);A.astride(1.0);A.lean(0.26+0.03*u,0.05);A.arm(1,0.62+0.03*u,0.62,0.04,-0.34);A.arm(-1,0.95+0.05*u,0.95,0.34,0.05);A.head(-0.20,0,0)}},
+  callout:{span:3,n:20,only:ARENA,pose(t,A){const u=ss(0.2,0.6,t)*(1-ss(2.2,2.7,t));for(const s of [1,-1])A.arm(s,0.9+0.30*u,1.95,0.16,-0.62);A.lean(-0.10*u);A.head(-0.32*u,0,0)}},
+  sick:{span:5,n:30,only:ARENA,pose(t,A){const u=ss(0.4,0.7,t)*(1-ss(0.9,1.3,t))+0.7*ss(2.0,2.3,t)*(1-ss(2.6,3.0,t));A.kneels();A.lean(0.98+0.14*u);for(const s of [1,-1])A.arm(s,1.02+0.06*u,0.22,0.12);A.head(0.42+0.22*u,0,0)}},
   // at a stranger's door: three knocks; and written down in the book on the arm, with a look up now and then
   knock:{span:2.4,n:36,hold:'book',only:CALLERS,pose(t,A){A.arm(1,0.22,1.55,0.08,-0.55);const u=t%2.4,up=ss(0,0.35,u)*(1-ss(1.5,2.0,u)),k=u>0.4&&u<1.3?Math.max(0,Math.sin((u-0.4)/0.3*TAU))**2:0;A.arm(-1,0.12+up*1.22-k*0.12,0.3+up*1.0-k*0.32,0.06,-0.1*up);A.lean(0.02+up*0.05);A.head(-0.02,0,0.03)}},
   write:{span:6,n:48,hold:'ledger',only:CALLERS,pose(t,A){const u=t%6,look=ss(4.2,4.6,u)*(1-ss(5.4,5.9,u)),w=(1-look)*(0.6+0.4*Math.sin(u*1.7)),x=u%2.1/2.1;
@@ -168,5 +183,5 @@ export function createActor(rig,hips,skirt=false,limbsOf=()=>null){
   // tipped over onto the back (-1) or the face (1), u of the way, the hips going down to height y; knees: how far they have given first
   A.tip=(way,u,y,knees=0)=>{set('pelvis',way*Math.PI/2*u);sink((H-y)*u+(1-u)*knees*(H-T*0.35-S*0.75))};
   A.hop=h=>{hips.position.y+=h*w};
-  return (name,t,weight=1)=>{const act=PERSON_ACTS[name];if(!act||weight<=0)return;w=Math.min(1,weight);onTop=!!act.carry;act.pose(t,A)};
+  return (name,t,weight=1)=>{const act=PERSON_ACTS[name];if(!act||weight<=0)return;w=Math.min(1,weight);onTop=!!act.carry;act.pose(act.exact?(t%act.span+act.span)%act.span:t,A)};
 }
