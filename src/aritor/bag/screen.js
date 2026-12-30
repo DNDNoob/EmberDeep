@@ -71,7 +71,9 @@ const CSS=`
   #bag .bg-tags{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex:none}
   #bag .bg-tags button{white-space:nowrap;flex:none}
   #bag .bg-tags .bg-gap{display:none}
-  #bag .bg-acts{min-width:120px}
+  #bag .bg-det{grid-template-columns:1fr}
+  #bag .bg-acts{min-width:0;flex-flow:row wrap}
+  #bag .bg-acts>*{flex:1 1 auto}
   #bag .bg-det .bg-lines{max-height:30vh;overflow:auto}
   #bag .bg-hint{display:none}
 }
@@ -82,9 +84,10 @@ const CSS=`
   #bag .bg-worn h4,#bag .bg-slot{flex:none}
   #bag .bg-list{flex:1;overflow:auto}
   #bag .bg-say:empty{display:none}
-  #bag .bg-det{position:static;margin:0;padding:6px 0 0}
+  #bag .bg-det{position:static;margin:0;padding:6px 0 0;grid-template-columns:1fr auto}
   #bag .bg-det .bg-lines{max-height:80px}
-  #bag .bg-acts{flex-direction:row;align-items:flex-start}
+  #bag .bg-acts{flex-flow:row;align-items:flex-start}
+  #bag .bg-acts>*{flex:none}
 }
 @media(pointer:coarse){#bag button{min-height:38px}#bag .bg-bar button{min-height:36px;padding:3px 12px}}
 `;
@@ -173,7 +176,11 @@ export function createBagScreen(parent,{bag,canUse,onOpen=()=>{},onClose=()=>{},
   }
   const hints=()=>[['arrows',device==='controller'?'Stick or D-pad':'Arrows','choose'],['',key('bagTagPrev')+' '+key('bagTagNext'),'tag'],['',key('bagSort'),'sort'],...(keeper?[['',key('bagSide'),{sell:'sell here',buy:'for sale here',carry:'carried'}[nextSide()]]]:[]),['',key('bagClose'),'close']]
     .map(([,k,t])=>'<b>'+esc(k)+'</b> '+esc(t)).join(' &nbsp; ');
-  const show=()=>{el.querySelector('.on')?.scrollIntoView?.({block:'nearest'})};
+  // the row that is chosen, in view: on a phone held upright the box below lies over the list, and is taller for a thing with a long story
+  const show=()=>{
+    const on=el.querySelector('.on'),d=el.querySelector('.bg-det');on?.scrollIntoView?.({block:'nearest'});
+    if(on?.classList?.contains('bg-row')&&d?.getBoundingClientRect){const over=on.getBoundingClientRect().bottom+4-d.getBoundingClientRect().top;if(over>0)el.firstChild.scrollTop+=over}
+  };
   const draw=()=>{build();show()};
 
   /* ---------- doing ---------- */
@@ -249,7 +256,7 @@ export function createBagScreen(parent,{bag,canUse,onOpen=()=>{},onClose=()=>{},
       e.stopPropagation();
       const b=e.target.closest('[data-bag]'),r=e.target.closest('[data-row]'),s=e.target.closest('[data-slot]');
       if(b){const a=b.dataset.bag;if(b.disabled)return;if(a.startsWith('tag:'))setTag(a.slice(4));else DO[a]?.();if(open)build();return}
-      if(r){disarm();line('');zone='list';row=+r.dataset.row;build();return}
+      if(r){disarm();line('');zone='list';row=+r.dataset.row;draw();return}
       if(s){if(side!=='carry')DO.carry();disarm();line('');zone='slots';slot=+s.dataset.slot;build();return}
       if(e.target===el)close('user');
     });

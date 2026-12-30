@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {roll,madeOf,read,isMade,marksFor,fits,STATS_AT,ARMOR_AT,NAME_MAX,ABOUT_MAX,sellPrice,priceOf,setWords,wordsOf,forgetWords,TRADES} from '../src/aritor/items/make.js';
 import {FORMS,STUFF,MARKS,ORIGINS,RARITIES,QUIRKS} from '../src/aritor/items/parts.js';
-import {stockFor,prizeFor,findFor,PIECES,CHANCE,ODDS} from '../src/aritor/items/stock.js';
+import {stockFor,prizeFor,findFor,PIECES,BOTH,CHANCE,ODDS} from '../src/aritor/items/stock.js';
 import {itemAsk,checkWords,cleanMade,createWords,doesWords,readWords,MADE_KEY} from '../src/aritor/items/words.js';
 import {createMade} from '../src/aritor/items/visit.js';
 import {createGear} from '../src/aritor/bag/gear.js';
@@ -60,7 +60,7 @@ const seen=new Set(),names=new Set(),stories=new Set(),used={f:new Set(),m:new S
   }
 }
 assert.ok(seen.size>N*0.99,'hardly ever the same twice: '+seen.size);assert.ok(names.size>N*0.5,'names: '+names.size);assert.ok(stories.size>N*0.6,'stories: '+stories.size);
-for(const [k,T] of [['f',FORMS],['m',STUFF],['k',MARKS],['o',ORIGINS]])for(const id in T)assert.ok(used[k].has(id),'never came up: '+id);
+for(const [k,T] of [['f',FORMS],['m',STUFF],['k',MARKS],['o',ORIGINS]])for(const id in T)assert.equal(used[k].has(id),!T[id].kept,'came up, or not: '+id);
 // how many different ones there could be, by what they do and are made of
 let kinds=0n;for(const f in FORMS)for(const m in STUFF)for(let r=0;r<5;r++)if(fits(f,m,r))kinds+=BigInt(1+marksFor(f,m).length**2);
 assert.ok(kinds>5000n);
@@ -73,6 +73,28 @@ assert.ok(kinds>5000n);
   // every single id one letter away from a real one is either another honest thing or nothing at all
   let honest=0;for(let i=5;i<16;i++)for(const c of 'abcdefghijklmnopqrstuvwxyz01234'){const t=id.slice(0,i)+c+id.slice(i+1),it=madeOf(t);if(it){honest++;assert.ok(cleanItem(it)&&read(t))}}
   assert.ok(honest>0);
+}
+// what was made before Ari's metals had more to do is still what it was: nothing somebody owns is lost or changed
+for(const [id,name,dice,armor,stats] of [
+  ['ari1-rstmoooo2ngu-iid','Trim tomatite round shield','',{rating:2,reduction:1},null],
+  ['ari1-swtstrtg4nrs-r3i','Stonewidow, a trostium short sword','2d6',null,{STR:2}],
+  ['ari1-swtsvafr4nat-eld','Bellsong, a trostium short sword','1d6',null,{DEX:2}],
+  ['ari1-bpiroooo1nsp-3nf','Trim iron battle spear','1d8',null,null],
+  ['ari1-dgfsrcoo3nco-fcr','Racer\'s firesteel dagger','1d4',null,{DEX:2}],
+  ['ari1-cptmlgoo2nlb-q1t','Tomatite cap of the long night','',{rating:1},{CON:2}]]){
+  const it=madeOf(id);assert.deepEqual([it?.name,it?.weaponData?.damageDice.map(d=>d.count+'d'+d.sides).join('+')||'',it?.armorData||null,it?.statModifiers||null],[name,dice,armor,stats],id)}
+// Ari's own metals: each on its own shapes, each with something of its own to do, a word said of it, and never on a plain thing
+{
+  const R=mulberry32(21),mine=Object.keys(STUFF).filter(k=>STUFF[k].ari),met=new Map(mine.map(k=>[k,new Set()]));assert.ok(mine.length>=6);
+  for(const k of mine)for(const w of STUFF[k].say){assert.ok(fair(w)&&!BRITISH.test(w)&&w.length<=100,w)}
+  for(let i=0;i<12000;i++){
+    const id=roll(R,{rarity:1+i%4,trade:['arms','armor','smith'][i%3],kind:i%2?'weapon':'armor',ari:true}),q=read(id),it=madeOf(id);assert.ok(q.m.ari&&q.r>0,id);met.get(q.stuff).add(q.form);assert.ok(q.m.say.some(w=>it.description.includes(w)),'told of its metal: '+id);
+    const w=it.weaponData,a=it.armorData,n=q.m.n;
+    if(n==='trostium')assert.ok(w?w.damageDice.length>1||w.damageDice[0].count>1:it.statModifiers.STR>=1,id);
+    else if(n==='festra')assert.ok(it.statModifiers.DEX>=1,id);else if(n==='firesteel')assert.equal(w.damageType,'Fire');
+    else if(n==='tomatite')assert.ok(q.f.s==='head'?a.rating===2:a.reduction===1,id);else if(n==='wiver-bound')assert.ok(a.resist.includes('Fire'),id);else assert.ok(w.hitDie&&w.isRanged,id);
+  }
+  for(const [k,l] of met)assert.ok(l.size>=3,k+' is used for '+[...l]);
 }
 // no loot box and no library page of the desert market holds one
 {const r=mulberry32(9);for(const b of BOXES)for(let i=0;i<200;i++)for(const id of rollLoot(r,b.id))assert.ok(!isMade(id));assert.ok(!allItems().some(it=>isMade(it.id)))}
@@ -103,6 +125,14 @@ for(const t in PIECES)assert.ok(TRADES.includes(t)&&roll(mulberry32(1),{trade:t}
     const s=stockFor(spot(t,day%7),5,day);assert.deepEqual(s,stockFor(spot(t,day%7),5,day),'a party sees the same');assert.ok(s.length>=PIECES[t][0]-1&&s.length<=PIECES[t][1]);
     for(const q of s){const it=madeOf(q.id);count[RARITIES.indexOf(it.rarity)]++;n++;assert.ok(gearTrades(it).includes(t),t+' takes back what it sells: '+it.name)}
   }
+  // a smith, an armorer and a seller of arms: weapons and armor every day, not the same shape over and over, and something of Ari's own metals
+  let all=0,own=0;
+  for(const t in BOTH)for(const d of ['smith','arena','gate'])for(let day=0;day<200;day++){
+    const l=stockFor(spot(t,day%5,d),9,day).map(q=>({it:madeOf(q.id),q:read(q.id)})),of=k=>l.filter(x=>x.it.kind===k);
+    for(const k in BOTH[t]){assert.ok(of(k).length>=BOTH[t][k]-1&&of(k).length>0,t+' '+day+' '+k+': '+of(k).length);assert.ok(of(k).some(x=>x.q.m.ari),'one '+k+' of Ari\'s metals')}
+    assert.ok(new Set(l.map(x=>x.q.form)).size>=l.length-2,t+' '+day+': '+l.map(x=>x.it.name).join(', '));all+=l.length;own+=l.filter(x=>x.q.m.ari).length;
+  }
+  assert.ok(own>all*0.28&&own<all*0.55,'iron, copper and bronze are still the most of it: '+own+' of '+all);
   assert.equal(count[4],0,'the best of all is never for sale');assert.ok(count[0]>n*0.3&&count[2]>n*0.08&&count[3]>n*0.008&&count[3]<n*0.08,count.join());
   const fine=d=>{let k=0;for(let day=0;day<400;day++)for(const q of stockFor(spot('jewels',1,d),5,day))if(RARITIES.indexOf(madeOf(q.id).rarity)>1)k++;return k};
   assert.ok(fine('noble')>fine('slum')*2,'finer things in a rich street');
