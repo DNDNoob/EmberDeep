@@ -39,6 +39,7 @@ export function createWalk(P){
     P.coaches?.near(x,z,f);   // (the carriages on the road: carriages.js)
     P.herd?.near(x,z,f);   // (carts, horses and hitching rails: herd.js)
     P.fauna?.near(x,z,f);   // (loose horses, cattle, goats and dogs: fauna/)
+    P.mounts?.near(x,z,f);   // (a mount left standing: mounts/)
     const i0=Math.floor((x-1-WORLD.x0)/CHUNK),i1=Math.floor((x+1-WORLD.x0)/CHUNK),j0=Math.floor((z-1-WORLD.z0)/CHUNK),j1=Math.floor((z+1-WORLD.z0)/CHUNK);
     for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const c=chunkIJ(i,j);if(c<0)continue;
       for(const s of P.solidsOf(c))f(s);const e=extra.get(c);if(e)for(const s of e)f(s)}

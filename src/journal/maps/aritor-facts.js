@@ -4,6 +4,7 @@
 import * as M from '../../aritor/map.js';
 import {TAVERNS,SHOPS,PLACE_SIGNS} from '../../aritor/signs.js';
 import {LOT,KIND_NAMES} from '../../aritor/plan.js';
+import {yardsOf} from '../../aritor/mounts/yards.js';
 import {fitAspect} from './geom.js';
 
 const sign=k=>PLACE_SIGNS[k]?.[0]||'';
@@ -84,6 +85,8 @@ export function places(P){
   for(const s of P.ferry?.stops||[])if(s.isle)add('isle',sign(s.key),s.isle.x,s.isle.z,s.isle.r*1.1+20);else add('other',sign(s.key),s.x,s.z,30);
   // and what goes to the village on the island and back: this end of it (the other is on the island's sheet, setil.js)
   for(const s of stopsOfVillage(P))if(!s.away)add('other',s.name,s.x,s.z,30);
+  // where mounts are sold, by the board over the stalls
+  if(P.solidsOf)for(const y of yardsOf(P))add('other',y.name,y.x,y.z,18);
   // a school or a tower of the college that the city has given a name of its own
   for(const p of buildings(P))if(KNOWN.has(p.id)&&p.id!=='tega'&&p.name&&!NEVER.test(p.name))add('other',p.name,p.x,p.z,Math.max(p.w||0,p.d||0,60)*.6);
   for(const o of others(P))add('other',o.name,o.x,o.z,Math.max(o.w,o.d,60)*.6);

@@ -68,6 +68,7 @@ import {WAYSIDE,waysidePiece} from './aritor-wayside.js';
 import * as AP from './aritor-plants.js';
 import * as StP from './setil-plants.js';
 import * as StB from './setil-buildings.js';
+import {mountYard} from './aritor-stables.js';
 import {Kit,catalogMesh as aritorMesh} from './aritor-kit.js';
 import {tideRocks} from './aritor-tiderocks.js';
 import {EVENT_MODELS} from './aritor-events.js';
@@ -554,6 +555,7 @@ ASSETS['setil-field-piece']={group:'prop',build:({kind='vine',variant,lod=0}={})
 // the barns, stables and yard things of Setil Island (setil-buildings.js)
 for(const k of Object.keys(StB.WORKS))ASSETS['setil-'+k]={group:'prop',build:o=>aritorMesh(StB.WORKS[k](o||{})),note:'Setil Island farm building: '+k+' (w, d, h, seed)'};
 ASSETS['setil-yard']={group:'prop',build:({kind='stack',variant,seed=1,lod=0}={})=>aritorMesh(StB.YARD[variant===undefined?kind:Object.keys(StB.YARD)[variant%8]]({seed,lod})),note:'Setil Island yard things (kind: '+Object.keys(StB.YARD).join(', ')+')'};
+ASSETS['aritor-stables']={group:'prop',build:({n=4,seed=1,lod=0}={})=>aritorMesh(mountYard({n,seed,lod})),note:'the yard in Aritor where mounts are sold: a row of open stalls under tiles, a lettered board and two iron horseshoes, hay, a trough and a lantern (n stalls)'};
 // what stands at the places of the side quests (aritor-college.js, aritor-quest.js)
 ASSETS['aritor-great-gadoscope']={group:'prop',build:({lod=0}={})=>aritorMesh(greatScope({lod})),note:'the college roof\'s gadoscope: stone pier, graduated ring, fork and a long drawn tube'};
 for(const [id,build,note] of [

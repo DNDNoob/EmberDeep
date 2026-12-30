@@ -23,6 +23,8 @@ const CSS=`
 .j-mapmark{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
 .j-mapmark[hidden]{display:none}
 .j-mapmark svg{position:absolute;left:-22px;top:-22px;width:44px;height:44px;overflow:visible;filter:drop-shadow(1px 2px 1px rgba(40,16,6,.5))}
+.j-mapsteed svg{left:-13px;top:-13px;width:26px;height:26px}
+.j-mapsteed b{position:absolute;left:0;top:12px;transform:translateX(-50%);white-space:nowrap;font-family:var(--hand);font-weight:700;font-size:15px;line-height:1.1;color:#2c1c11;text-shadow:0 0 3px #f2e5c4,0 0 3px #f2e5c4,0 0 5px #f2e5c4}
 .j-mapmark i{position:absolute;left:-19px;top:-19px;width:34px;height:34px;border:2px solid rgba(166,30,22,.8);border-radius:50%;animation:j-here 1.8s ease-out infinite}
 @keyframes j-here{from{transform:scale(.45);opacity:1}to{transform:scale(1.5);opacity:0}}
 .j-mapbar{position:absolute;right:10px;bottom:10px;display:flex;gap:6px}
@@ -107,13 +109,17 @@ export function mountMap(host,api,map){
   const mark=el('div','j-mapmark',root,{'aria-hidden':'true'});
   mark.innerHTML='<i></i><svg viewBox="-22 -22 44 44"><path d="M0-21 8-6 0-9-8-6Z" fill="#b01e16" stroke="#3a0a06" stroke-width="1.4" stroke-linejoin="round"/><circle r="6.5" fill="#c42a1e" stroke="#fbeccc" stroke-width="2"/><circle r="8" fill="none" stroke="#3a0a06" stroke-width="1"/></svg>';
   mark.hidden=true;
+  // a horseshoe where one's own mount was left (the room's journalMap() says so: src/aritor/mounts/)
+  const steedMark=el('div','j-mapmark j-mapsteed',root,{'aria-hidden':'true'});
+  steedMark.innerHTML='<svg viewBox="-13 -13 26 26"><g fill="none" stroke-linecap="round"><path d="M-5 9C-13-1-8-9 0-9S13-1 5 9" stroke="#fbeccc" stroke-width="7.5"/><path d="M-5 9C-13-1-8-9 0-9S13-1 5 9" stroke="#3a2412" stroke-width="4.6"/><path d="M-7.6 1V1.2M-6.6-4V-3.8M0-8.9V-8.8M6.6-4V-3.8M7.6 1V1.2" stroke="#e8d3a2" stroke-width="1.7"/></g></svg><b></b>';
+  steedMark.hidden=true;
   const where=el('p','j-mapwhere',root,{role:'status','aria-live':'polite'}),bar=el('div','j-mapbar',root);
   const button=(label,text,fn,cls='')=>{const b=el('button',cls,bar,{type:'button','aria-label':label,title:label});b.textContent=text;b.addEventListener('click',fn);return b};
   button('Zoom in','+',()=>zoom(1.6),'sign');button('Zoom out','−',()=>zoom(1/1.6),'sign');button(map.id==='setil'?'Show the whole island':'Show the whole city',map.id==='setil'?'Island':'City',()=>whole());
   const findBtn=button('Find me','Find me',()=>find());
 
   const view={cx:0,cz:0,s:1,w:1,h:1};
-  let sheet=null,dpr=1,min=1,max=1,rest=1,here=null,dead=false,raf=0,settleTimer=0,labels=null,fitted=true;
+  let sheet=null,dpr=1,min=1,max=1,rest=1,here=null,dead=false,raf=0,settleTimer=0,labels=null,fitted=true,steed=null;
   const live=()=>!dead;
   const redraw=()=>{if(!raf&&live())raf=requestAnimationFrame(()=>{raf=0;draw()})};
   const changed=()=>{if(!live())return;redraw();if(!labels||labels.stage!==stage())settle(90)};
@@ -153,6 +159,7 @@ export function mountMap(host,api,map){
   let last='';
   function locate(){
     const p=api.place();here=p&&p.id===map.id?p:null;
+    {const q=p?.mount||null,was=steed&&steed.x+','+steed.z;steed=q;if((q&&q.x+','+q.z)!==was)placeMark()}
     findBtn.hidden=!here;
     if(here&&sheet?.plan){const key=[here.x.toFixed(1),here.z.toFixed(1),here.yaw.toFixed(2)].join();
       if(key!==last){last=key;const at=map.locate(sheet.plan,here.x,here.z);if(where.textContent!==at.text){where.textContent=at.text;if(labels)settle(60)}placeMark()}}
@@ -161,6 +168,8 @@ export function mountMap(host,api,map){
   // the marker stands on the sheet even when the player has flown past its edge
   const onSheet=()=>{const b=sheet.bounds;return [Math.max(b.x0,Math.min(b.x1,here.x)),Math.max(b.z0,Math.min(b.z1,here.z))]};
   function placeMark(){
+    const b=sheet?.bounds;steedMark.hidden=!steed||!b||steed.x<b.x0||steed.x>b.x1||steed.z<b.z0||steed.z>b.z1;
+    if(!steedMark.hidden){const [x,y]=toScreen(view,steed.x,steed.z),name=steedMark.lastChild;steedMark.style.transform='translate('+x.toFixed(2)+'px,'+y.toFixed(2)+'px)';if(name.textContent!==steed.name)name.textContent=steed.name}
     mark.hidden=!here||!sheet;if(mark.hidden)return;
     const [x,y]=toScreen(view,...onSheet());
     mark.style.transform='translate('+x.toFixed(2)+'px,'+y.toFixed(2)+'px)';mark.querySelector('svg').style.transform='rotate('+(here.yaw*180/Math.PI).toFixed(1)+'deg)';
@@ -331,6 +340,7 @@ export function mountMap(host,api,map){
     // the title and the compass are painted on the sheet itself, and show while the whole place does
     if(across>=DETAIL_WIDTH)for(const e of sheet.model.extras||[]){const [x,y]=toScreen(view,e.x,e.z),w=e.wide*view.s/2,h=e.wide*e.h/e.w*view.s/2;reserved.push([x-w,y-h,x+w,y+h])}
     if(here){const [x,y]=toScreen(view,...onSheet());reserved.push([x-13,y-13,x+13,y+13])}
+    if(!steedMark.hidden){const [x,y]=toScreen(view,steed.x,steed.z);reserved.push([x-34,y-13,x+34,y+28])}
     // one setting a name: the first of its places that is free
     const taken=reserved.slice(),seen=new Set(),set=[];
     for(const l of list){

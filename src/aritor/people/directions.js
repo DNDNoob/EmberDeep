@@ -137,7 +137,7 @@ export function createDirections(P,{places,ways,village=null}){
   const named=found=>{const {want:w,site:s}=found,own=s.name&&(s.store?.kind==='tavern'||/,/.test(s.name)||/^the Temple/.test(s.name)||/Market$/.test(s.name))?s.name.split(',')[0]:'';return own&&!w.one?own.replace(/^The /,'the '):''};
 
   // the picture that hangs over its door, for whoever cannot read the name (signs.js); where the board is not to be seen from, nothing
-  const HUNG=/^(?:restroom|bathhouse|healer|inn|guard|barracks|dungeon|mint|customs|embassy|granary|cemetery|playhouse|slavemarket|slavequarters)$/,signed=found=>{const {want:w,site:s}=found,god=/^the Temple of (\w+)/.exec(s.name||'')?.[1]?.toLowerCase();
+  const HUNG=/^(?:restroom|bathhouse|healer|inn|guard|barracks|dungeon|mint|customs|embassy|granary|cemetery|playhouse|slavemarket|slavequarters|stables)$/,signed=found=>{const {want:w,site:s}=found,god=/^the Temple of (\w+)/.exec(s.name||'')?.[1]?.toLowerCase();
     return tellSign(w.key==='villagecart'?(inVillage(s)?'v.green':'v.city'):w.key==='villageferry'?(inVillage(s)?'y.city':'y.cove'):s.store?s.store.sign:god?'temple.'+god:HUNG.test(w.key)?w.key:w.key==='scholars'?'scholarsguild':w.key==='smiths'?'smithsguild':w.key.startsWith('market:')?(w.key==='market:fish'?'fishmarket':w.key.replace('market:','m.')):'')};
   // what goes to the village and back, and when the next one does, as people say it: by the city's clock at this moment (carriages.js keeps it)
   const SOON=w=>w<1?'There is one there now.':w<45?'The next is nearly here.':w<140?'The next will be along before long.':'You have a while before the next.';

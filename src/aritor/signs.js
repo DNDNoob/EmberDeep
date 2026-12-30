@@ -61,7 +61,8 @@ export const PLACE_SIGNS={
 export const HOUSE_SIGNS={barracks:['Barracks','barracks'],dungeon:['Dungeon','dungeon'],slavemarket:['Slave Market','slavemarket'],slavequarters:['Slave Quarters','slavequarters'],scholarsguild:['Scholars Guild','scholarsguild'],
   smithsguild:['Smithing Guild','smithsguild'],granary:['Grain Stores','granary'],embassy:['Embassy','embassy'],bathhouse:['Bathhouse','bathhouse'],healer:['Healer','healer'],customs:['Customs House','customs'],mint:['Mint','mint'],
   cemetery:['Cemetery','cemetery'],playhouse:['Playhouse','playhouse'],inn:['Inn','inn'],carriage:['Carriages','carriage'],
-  'temple.gado':['Temple of Gado','gado'],'temple.tega':['Temple of Tega','tega_'],'temple.kalon':['Temple of Kalon','kalon'],'temple.ari':['Temple of Ari','ari'],'temple.vando':['Temple of Vando','vando'],'temple.tomah':['Temple of Tomah','tomah'],'temple.fraya':['Temple of Fraya','fraya']};
+  'temple.gado':['Temple of Gado','gado'],'temple.tega':['Temple of Tega','tega_'],'temple.kalon':['Temple of Kalon','kalon'],'temple.ari':['Temple of Ari','ari'],'temple.vando':['Temple of Vando','vando'],'temple.tomah':['Temple of Tomah','tomah'],'temple.fraya':['Temple of Fraya','fraya'],
+  stables:['Stables','stables']};   // (where mounts are sold: mounts/yards.js)
 
 // ---- where each lies: the lettering of places at the left, the hanging boards at the right ----
 const RECT=new Map(),cell=(key,i,cols,x0,y0,w,h,o)=>RECT.set(key,{x:x0+(i%cols)*w,y:y0+(i/cols|0)*h,w,h,...o});
@@ -137,7 +138,7 @@ export function spareTavern(stores,quarter){
 const TOLD={baker:'a pretzel',butcher:'a ham',fish:'a blue fish',cloth:'a blue shirt',potter:'a jug',books:'a red book',smith:'an anvil',lanterns:'a lantern',apothecary:'a mortar and pestle',wine:'grapes',jewels:'a ring',armor:'a breastplate',
   rope:'a coil of rope',boot:'a boot',barber:'a comb and shears',secondhand:'an old chair',flowers:'a pink flower',general:'a sack and a lantern',guard:'a red shield and two spears',barracks:'a helmet',dungeon:'a barred door',slavemarket:'shackles and coins',
   slavequarters:'a shackle under a roof',scholarsguild:'a scroll',smithsguild:'a hammer and tongs',granary:'a sheaf of grain',embassy:'three linked rings',bathhouse:'a steaming tub',healer:'a leaf in a hand',customs:'a key',mint:'a stack of coins',
-  cemetery:'a gravestone',playhouse:'two masks',inn:'a bed',carriage:'a carriage',restroom:'three waves and a sponge on a stick',library:'an open book',barbitseum:'two swords over an arch',tega:'a white fist on black',kalonschool:'a flame on red',
+  cemetery:'a gravestone',playhouse:'two masks',inn:'a bed',carriage:'a carriage',stables:'a horse in a horseshoe',restroom:'three waves and a sponge on a stick',library:'an open book',barbitseum:'two swords over an arch',tega:'a white fist on black',kalonschool:'a flame on red',
   tomahschool:'a moon on purple',frayaschool:'a white bird on green',harbor:'an anchor',ferry:'a boat',westgate:'a gate',square:'a fountain',palace:'a crown',sercie:'a tower with a shining stone',
   gado:'the sun',tega_:'two hands holding up a rock',kalon:'a flame and a sword',ari:'a green bowl of water',vando:'an eye in a crystal ball',tomah:'a moon on a purple shield',fraya:'a white bird',
   horn:'a horn with five marks',spear:'a skotter and a spear',shield:'a dented shield',oar:'an oar',wave:'waves',net:'a net',anchor:'an anchor lying down',pearl:'a pearl',book:'an open book',quill:'a quill',anvil:'an anvil',hammer:'a hammer and a loaf',

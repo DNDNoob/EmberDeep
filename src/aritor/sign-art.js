@@ -149,6 +149,9 @@ const pictures=({fill,line,dot,arc,word,eight,rays,flame,sword,awning})=>{const 
   _tower(x,y){fill(stone,[[x-7,y],[x-5,y-24],[x+5,y-24],[x+7,y]]);fill(stone,[[x-9,y-24],[x-9,y-30],[x+9,y-30],[x+9,y-24]]);dot('#ffd76a',x,y-35,4.6);for(const s of [-1,1])fill(cream,[[x+s*17-7,y],[x+s*17-7,y-11],[x+s*17,y-17],[x+s*17+7,y-11],[x+s*17+7,y]])},
   villageboat(){T._cottage(0,-10);T._boat(6)},cityboat(){T._tower(0,-9);T._boat(6)},
   villagecart(){T._cottage(-20,-12);T._cart(18)},citycart(){T._tower(-20,-6);T._cart(18)},
+  stables(){arc(iron,10,0,-3,33,2.05,2.05+5.32,35);for(const a of [2.5,3.0,3.5,4.1,5.3,5.9,6.4,6.9])dot(black,Math.cos(a)*33,-3+Math.sin(a)*35,2.1);
+    fill(wood,[[4,-29],[9,-19],[17,-6],[20,12],[20,33],[-9,33],[-5,17],[-7,8],[-15,11],[-22,13],[-27,8],[-26,1],[-17,-8],[-9,-18],[-3,-21]]);fill(dk,[[4,-29],[11,-22],[21,-8],[26,12],[26,30],[18,32],[17,12],[12,-6],[5,-17]],1.4);
+    line(red,3,[[-19,-6],[-12,9]]);line(red,3,[[-15,2],[2,-12],[5,-19]]);line(red,3,[[-12,9],[10,14]]);dot(cream,-7,-11,2.8);dot(dk,-7.6,-11,1.5);dot(dk,-23,5,1.6);line(dk,1.8,[[-26,9],[-20,8]])},
   palace(){fill(gold,[[-26,8],[-32,-18],[-16,-6],[-9,-26],[0,-10],[9,-26],[16,-6],[32,-18],[26,8]]);for(const [a,b] of [[-32,-20],[-9,-28],[9,-28],[32,-20]])dot(cream,a,b,3.6);line(red,4,[[-24,3],[24,3]]);line(pale,5.4,[[-32,28],[24,28]]);fill(ember,[[22,28],[28,18],[37,22],[37,33],[28,37]])},
   sercie(){fill(stone,[[-12,36],[-9,-4],[9,-4],[12,36]]);fill(stone,[[-14,-4],[-14,-13],[14,-13],[14,-4]]);for(const y of [10,23])line(dk,3.4,[[0,y-3],[0,y+3]]);dot('#ffd76a',0,-24,8.5);rays(gold,3.2,0,-24,13,20,9,-1.57)},
   /* ---- the gods, as their windows show them (sacred.js) ---- */

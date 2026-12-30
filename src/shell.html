@@ -522,6 +522,9 @@
   /* a room with a map in the journal offers it beside Pause */
   #tRoomMap{right:calc(58px + env(safe-area-inset-right));top:calc(4px + env(safe-area-inset-top));width:36px;height:36px;font-size:9px;display:none}
   body.inroom.room-map #tRoomMap{display:flex}
+  /* a mount of one's own to whistle for (src/aritor/mounts/) */
+  #tMount{right:calc(124px + env(safe-area-inset-right));bottom:calc(96px + env(safe-area-inset-bottom));width:52px;height:52px;font-size:11px;display:none}
+  body.inroom.room-mount #tMount{display:flex}
   body.inroom:not(.room-bag) #tInv{display:none}
   body.inroom.room-bag #tInv{left:calc(14px + env(safe-area-inset-left));top:calc(56px + env(safe-area-inset-top));width:46px;height:46px;font-size:11px}
   body.inroom #tPause,body.hub-room #tPause{right:calc(14px + env(safe-area-inset-right));top:calc(4px + env(safe-area-inset-top));width:36px;height:36px}
