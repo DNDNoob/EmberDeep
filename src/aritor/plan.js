@@ -1230,7 +1230,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     clearLanes({ring:P.ring},props);   // the carriages' two lanes on the great road (carriages.js)
     // written signs, notice boards and the curiosities, each on free ground with its collider
     const wet=(x,z,mask)=>{const o=((z-Z0)/OC|0)*OM+((x-X0)/OC|0);return !!built[o]||!!(occ[o]&mask)};
-    layPriceBoards=T_.signsAndCurios({P,props,prop,post,heightAt,taken:(x,z,road)=>wet(x,z,road?WET|STREAM:WET|STREAM|ROAD),lots:P.lots,LOT,KIND_NAMES,flat:FLAG.flat|0,skip:FLAG.store|FLAG.stair});
+    layPriceBoards=T_.signsAndCurios({P,props,prop,post,heightAt,taken:(x,z,road)=>wet(x,z,road?WET|STREAM:WET|STREAM|ROAD),lots:P.lots,LOT,FLAG,KIND_NAMES,flat:FLAG.flat|0,skip:FLAG.store|FLAG.stair});
   }
 
   /* --- a clearing in the woods behind the arrival beach, where a metal dragon is hidden (dragon-ride.js) --- */

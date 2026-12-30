@@ -744,6 +744,7 @@ Surf surface(vec3 Vt,vec3 Lt,bool inside,Cell C){
   else if(id==14){S.al*=0.82+0.36*ifb(uv*9.0+vP.y*3.0+seed*9.0);S.al*=1.0+(in2(uv*90.0)-0.5)*0.2*det(0.015);bumpG(S,grad2(uv*55.0,0.4)*0.2*det(0.02));S.ro=0.66;}
   else if(id==16){   // lettering from the sign atlas (signs.js): uv is atlas coordinates, mt.y 1 is gilt or enamel
     vec4 t=texture(uSign,uv);vec2 q=vec2(vP.x+vP.z,vP.y);S.al=mix(S.al,t.rgb,t.a)*(0.80+0.40*ifb(q*2.3+seed*9.0));S.al*=1.0+(in2(q*40.0)-0.5)*0.2*det(0.02);S.ro=par>0.5?0.42:0.7;S.f0=par>0.5?0.07:0.03;
+    if(par>0.7&&par<0.9){S.ro=0.6;S.f0=0.03;S.em=S.al*vec3(1.0,0.76,0.52)*0.09*uLit;}   // a hanging board: some lamp or window always finds it after dark
     if(par>1.5){S.ro=0.85;S.f0=0.02;S.em=S.al*vec3(1.0,0.82,0.62)*(0.06+0.34*uLit);}}   // a paper to be read: it keeps a little lamplight
   else if(id==17){   // stained glass (sacred.js): the day behind it, or a lamp-lit nave seen from the dark street; mt.y how bright
     vec3 t=texture(uGlass,uv).rgb*vC;float lead=smoothstep(0.03,0.10,max(t.r,max(t.g,t.b))),rough=in2(uv*vec2(420.0,300.0));vec3 sky=skyLight(vec3(0.0,1.0,0.0));S.ro=0.12;S.f0=0.06*lead;
@@ -846,7 +847,7 @@ export function createMaterials({light,glow,height,levels,quality='high'}){
     uRoomLamp:{value:Array.from({length:12},()=>new THREE.Vector4(0,-99,0,0))},uRoomBox:{value:new THREE.Vector4()},uRoomAt:{value:new THREE.Vector4()},
     ...Object.fromEntries(Object.entries(ROOM_LISTS).map(([k,n])=>[k,{value:Array.from({length:n},()=>new THREE.Vector4())}])),uCellN:{value:0},uOpenN:{value:0},uFootN:{value:0},uFeetN:{value:0}};
   if(typeof document==='undefined')U.uSign={value:empty()};
-  else{const t=new THREE.CanvasTexture(signCanvas());t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;own.push(t);U.uSign={value:t}}
+  else{const t=new THREE.CanvasTexture(signCanvas(document,{low:0.5,medium:0.75}[quality]||1));t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;own.push(t);U.uSign={value:t}}
   U.uGlass={value:empty()};U.uMural={value:empty()};
   const fine=quality==='low'?{GLASS:1}:{FINE:1,SHAFTS:1,GLASS:1};
   const make=(vs,defines,shadow=false)=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+vs,fragmentShader:HEAD+(shadow?SHADOW_FS:FS),uniforms:U,defines:{SHTAPS:taps,INST:0,...fine,...defines},side:shadow?THREE.DoubleSide:THREE.FrontSide});own.push(m);return m};

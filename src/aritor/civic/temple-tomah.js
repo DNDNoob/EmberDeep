@@ -6,7 +6,7 @@ import {PI,TAU,DAY,SOME,FEW,RITE,WATCH,SWEEP,FURN,god,six,light,rose,door,S} fro
 const GRAY=[0.36,0.345,0.41],WHITE=[0.66,0.65,0.67],DUSK=[0.40,0.36,0.50],SLATE=[0.10,0.085,0.155],MOON=[0.52,0.36,0.78];
 const face=(x,s)=>[-2.85,-1.35,1.0,2.5].map(z=>({k:'pew',x,z,yaw:s*PI/2,w:1.4,c:[0.12,0.09,0.10]}));
 export default {
-  id:'temple-tomah',god:'tomah',name:'Temple of Tomah',size:[21.4,25.6],stone:GRAY,
+  id:'temple-tomah',hang:[[3.6,4.5,-5.6,'temple.tomah']],god:'tomah',name:'Temple of Tomah',size:[21.4,25.6],stone:GRAY,
   blocks:[{x0:-10,x1:10,z0:-5.6,z1:5.6,h:7.2,roof:'gable',rise:2.6,tile:[11,SLATE]},{x0:-4,x1:4,z0:5.6,z1:12.6,h:15.5,roof:'flat'},{x0:-9.4,x1:-4,z0:5.6,z1:11.4,h:4.2,roof:'flat'},{x0:4,x1:9.4,z0:5.6,z1:11.4,h:4.2,roof:'flat'}],
   rooms:[
     {id:'hall',x0:-9.2,x1:9.2,z0:-4.9,z1:4.9,h:6.4,floor:'marble',pave:[0.42,0.40,0.47],see:'front',wall:[0.50,0.48,0.54],wmat:0,light:2.2},

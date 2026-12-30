@@ -6,7 +6,7 @@ import {sacredKit,sunSign,dove} from '../../assets/aritor-temple-kit.js';
 import {PI,TAU,DAY,SOME,FEW,RITE,SWEEP,FURN,god,six,light,rose,door,S} from './temple-parts.js';
 const SAND=[0.66,0.57,0.38],PALE=[0.74,0.68,0.54],SKY=[0.30,0.48,0.66];
 export default {
-  id:'temple-fraya',god:'fraya',name:'Temple of Fraya',size:[21.8,27.8],stone:SAND,mat:0,
+  id:'temple-fraya',hang:[[6.1,4.6,0.2,'temple.fraya']],god:'fraya',name:'Temple of Fraya',size:[21.8,27.8],stone:SAND,mat:0,
   blocks:[{x0:-6.6,x1:6.6,z0:4.2,z1:13.2,h:8.7,roof:'gable',rise:2.0,tile:[3,[0.42,0.20,0.05]]},{x0:-6.6,x1:6.6,z0:0.2,z1:4.2,h:5.2,roof:'flat'},{x0:-10.4,x1:-6.6,z0:4.2,z1:12.2,h:4,roof:'flat'},{x0:6.6,x1:10.4,z0:4.2,z1:12.2,h:4,roof:'flat'}],
   rooms:[
     {id:'hall',x0:-6,x1:6,z0:4.9,z1:12.5,h:7.6,drum:0.4,dome:2.2,paint:'dome',tint:[0.92,1.0,1.10],floor:'marble',pave:[0.60,0.52,0.36],see:'front',wall:[0.68,0.60,0.42],wmat:0,still:true},

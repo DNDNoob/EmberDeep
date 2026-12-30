@@ -8,6 +8,7 @@ import {mapX,mapZ,chunkAt} from './config.js';
 import {nameStores,PLACE_SIGNS} from './signs.js';
 import {openBarbers} from './barbers.js';
 import {CIVIC} from './civic-sites.js';
+import {hangStores,streetSigns} from './street-signs.js';
 
 export function districtAt(seed,x,z){
   const wx=x+(valueNoise2(x/260,z/260,seed*131+11)-.5)*150,wz=z+(valueNoise2(x/260,z/260,seed*131+12)-.5)*150;let best=1e18,kind='common';
@@ -278,7 +279,7 @@ export function gateways({seed,roads,prop,post,clearAt}){
 /* ---------- the written signs, the notice boards and the curiosities ---------- */
 // P.boards [{id,x,y,z,yaw,w,h}]: blank notice boards, (x,y,z) the middle of the panel's face, looking -z turned by yaw.
 // P.curios [{id,kind,x,y,z,yaw}]: things to find, standing at (x,y,z) and fronting -z turned by yaw.
-export function signsAndCurios({P,props,prop,post,heightAt,taken,lots,LOT,KIND_NAMES,flat,skip}){
+export function signsAndCurios({P,props,prop,post,heightAt,taken,lots,LOT,FLAG,KIND_NAMES,flat,skip}){
   const hash=new Map(),G=8,key=(i,j)=>i*65536+j;
   const file=(x,z,r)=>{for(let i=Math.floor((x-r)/G);i<=Math.floor((x+r)/G);i++)for(let j=Math.floor((z-r)/G);j<=Math.floor((z+r)/G);j++){const k=key(i,j);(hash.get(k)||hash.set(k,[]).get(k)).push([x,z,r])}};
   for(const s of P.solids)file(s.x,s.z,s.r??Math.hypot(s.w,s.d)/2);
@@ -375,5 +376,8 @@ export function signsAndCurios({P,props,prop,post,heightAt,taken,lots,LOT,KIND_N
     props[c].push({kind:'shipboard',x,y,z,yaw,seed:0.61});
     for(const a of [-1.4,-0.7,0,0.7,1.4]){const [px,pz]=toW({x,z,yaw},a,0.03);post(px,pz,Math.abs(a)>1.1?0.18:0.33,2.9)}
     file(x,z,1.9);ships.push({id:'ships'+ships.length,trade:m.trade,x,y,z,yaw})}
+  // and the signs hung out over the streets
+  hangStores(P,P.stores,{LOT});
+  streetSigns(P,{heightAt,LOT,FLAG,KIND_NAMES,put:p=>{const c=chunkAt(p.x,p.z);if(c>=0)props[c].push(p)}});
   };
 }

@@ -10,7 +10,8 @@ import {LOT,FLAG} from './plan.js';
 import {chunkAt} from './config.js';
 import {storeTop} from './stores.js';
 import {frontOf,homeOf,doorstep} from './homes.js';
-import {partyOf} from './links.js';
+import {partyOf,juts} from './links.js';
+import {roundSign} from '../assets/aritor-signs.js';
 import {link} from './links-build.js';
 import {rootOf} from './nimroot-houses.js';
 import {streetRoot} from '../assets/aritor-nimroot.js';
@@ -99,6 +100,7 @@ const BLOOM=[[0.55,0.03,0.04],[0.7,0.25,0.35],[0.75,0.55,0.08],[0.65,0.62,0.55],
 
 // one lot into kit k (cleared by the caller)
 // what the shops of a quarter deal in (houses.js shopFront), where it is not the common mix
+const WARES=['potter','cloth','baker','wine','apothecary','smith','leather','books','rope'];   // what the shelves of trade 0, 1 .. hold, as the signs have it
 const TRADES={2:[8,3,8,0,4],3:[8,5,8,6,5],4:[1,3,1,7,0],5:[7,7,1,7,2],7:[1,4,1,0,3],8:[0,6,3,2,0],9:[5,6,5,5,6]};
 function* emitLot(k,P,i,detail,store,home){
   const L=P.lots,o=i*LOT,x=L[o],z=L[o+1],y=L[o+2],w=L[o+3],d=L[o+4],yaw=L[o+5],floors=L[o+6],style=L[o+7],seed=L[o+8],flags=L[o+11];
@@ -131,6 +133,9 @@ function* emitLot(k,P,i,detail,store,home){
   const step=store||door<0?null:doorstep(P,i,front,home),party=partyOf(P,i),SHUT=party.shut,SIDES=[-1,1].filter(q=>(q<0?SHUT.left:SHUT.right)<0.35),backOpen=SHUT.back<0.5;
   if(step)for(let j=0;j<span;j++)gAt[door+j]=step.sill-y-0.02;
   const gMax=Math.max(...gAt),GT=Math.min(H,store?storeTop(store)-y:Math.ceil((gMax+2.75)/FLOOR-0.05)*FLOOR);
+  // a street's board hangs at one end of some fronts (street-signs.js): nothing else reaches out beside it
+  const end=P.signEnds?.get(i)||0,byBoard=(s0,s1)=>end>0?s0<1.4:end<0&&s1>w-1.4;
+  const jut=!store&&juts(style,floors,seed,district)&&H-GT>2,shown=new Set(),above=[];   // shown: the trades whose picture hangs out already; above: where, over the awnings
 
   // ---- the plinth: stone under whatever stands out over falling ground ----
   const under=(P.foot?P.foot[i]:y)-y;
@@ -218,7 +223,7 @@ function* emitLot(k,P,i,detail,store,home){
   const band=(y0,h,out,tint=1,all=true)=>{trim(tint);fb(-out,y0,0,w+out,y0+h,out,'wentb');if(all){if(SHUT.left<0.8)k.box(-hw-out,y0,-hd,-hw,y0+h,hd,{faces:'wtbs'});if(SHUT.right<0.8)k.box(hw,y0,-hd,hw+out,y0+h,hd,{faces:'etbs'});if(SHUT.back<0.8)k.box(-hw-out,y0,hd,hw+out,y0+h,hd+out,{faces:'stbwe'})}};
   if(stair&&!store)outsideStair(stair);
   // the upper floors of some older houses jut out over the street, on the ends of their joists
-  if(!store&&(style===0||style===1||style===3)&&floors>=3&&H-GT>2&&fract(seed*37.9)<(district===0||district===8?0.55:district===12||district===1?0.25:0.08)){
+  if(jut){
     J=0.45;wood();const from=k.ni;for(let s=0.12;s<w;s+=0.62){fb(s-0.07,GT-0.2,-J-0.05,s+0.07,GT,0.06,'wentb')}k.mid.push(from,k.ni);
     wallMat();windows(H);k.wall(hw,-hd-J,-hw,-hd-J,GT,H,0,GT);k.wall(-hw,-hd-J,-hw,-hd,GT,H,0,GT);k.wall(hw,-hd,hw,-hd-J,GT,H,0,GT);k.win(null);
     wood();fb(-0.04,GT-0.02,-J,w+0.04,GT+0.14,0.04,'wentb');
@@ -383,7 +388,7 @@ function* emitLot(k,P,i,detail,store,home){
     // a timber or cloth hood over the door
     const dg=door>=0?gAt[door]:0;
     if(door>=0&&plain&&style!==4&&chance(style===3?0.6:0.4)){
-      const a=(door+0.5)*bw-0.95,b=a+1.9,y0=dg+2.78;if(y0+0.35<GT+0.2){
+      const a=(door+0.5)*bw-0.95,b=a+1.9,y0=dg+2.78;if(y0+0.35<GT+0.2&&!byBoard(a,b)){
         if(style===3||chance(0.3))cloth(pick(CLOTHS).map(v=>v*0.6+0.05),0.03);else if(chance(0.5))k.mat(MAT.TILE,{color:look.roof.color,seed});else wood([0.20,0.12,0.06]);
         const A=[hw-a,y0+0.32,-hd-0.02],B=[hw-b,y0+0.32,-hd-0.02],C=[hw-b,y0,-hd-0.62],D=[hw-a,y0,-hd-0.62];k.quad(A,B,C,D);k.quad(D,C,B,A);
         wood();for(const s of [a+0.08,b-0.08]){fb(s-0.035,y0-0.06,0,s+0.035,y0,0.6,'wensb');k.tube([[hw-s,y0-0.55,-hd-0.04],[hw-s,y0-0.04,-hd-0.45]],0.028,{seg:4,caps:false})}}}
@@ -443,12 +448,8 @@ function* emitLot(k,P,i,detail,store,home){
       k.quad(D,C,G,E);k.quad(E,G,C,D);k.tri(E,G,m);k.tri(G,E,m);}
     paint(IRON);for(const s of [a+0.05,b-0.05])k.tube([[hw-s,yy-0.75,-hd-0.02],[hw-s,yy-drop-0.02,-hd-reach+0.05]],0.018,{seg:4,caps:false});
   }
-  function sign(s,yy){
-    paint(IRON);fb(s-0.02,yy+0.34,0,s+0.02,yy+0.38,0.95,'wentb');k.tube([[hw-s,yy-0.05,-hd],[hw-s,yy+0.34,-hd-0.6]],0.015,{seg:4,caps:false});
-    paint(pick(PAINTS).map(v=>v*1.3));fb(s-0.035,yy-0.28,0.34,s+0.035,yy+0.26,0.9,'wentsb');k.mat(MAT.GADINIUM,{seed});const [X,Z]=F(s,0.62),e=fract(seed*61.3)*4|0;
-    for(const q of [-0.045,0.045]){if(e===0)k.sphere(X+q,yy,Z,0.012,0.14,0.14,{seg:8,rings:5});else if(e===1){k.sphere(X+q,yy,Z-0.03,0.012,0.09,0.17,{seg:8,rings:4});k.tri([X+q,yy,Z+0.12],[X+q,yy-0.1,Z+0.22],[X+q,yy+0.1,Z+0.22]);k.tri([X+q,yy,Z+0.12],[X+q,yy+0.1,Z+0.22],[X+q,yy-0.1,Z+0.22])}
-      else if(e===2){fb(s+q-0.008,yy-0.16,0.57,s+q+0.008,yy+0.14,0.67,'we');fb(s+q-0.008,yy+0.02,0.47,s+q+0.008,yy+0.09,0.77,'we')}else for(const [dy,dz] of [[0.09,0],[-0.07,-0.11],[-0.07,0.11]])k.sphere(X+q,yy+dy,Z+dz,0.012,0.075,0.075,{seg:6,rings:4})}
-  }
+  // an open shop front has no name over it, only a picture of what it sells
+  function sign(s,yy,trade,out){roundSign(k,'h.'+(style===7?'smith':WARES[trade]),hw-s,yy,-hd-out,{seed})}   // (out: the wall it hangs from, where the upper floors jut out)
   function shopFront(s0,s1,a,b,g,oh,depth,gr,bay){
     const sc=(a+b)/2,open=b-a,own=TRADES[district],r5=Math.floor(fract(seed*41.3)*5+(bay%2)*2)%5,trade=own?own[r5]:r5,edible=trade===2||trade===4||trade===0;
     k.mat(MAT.TIMBER,{color:[0.085,0.055,0.034],seed,ao:0.6});panel(a,b,g,g+oh,-depth);k.mat(MAT.TIMBER,{color:[0.12,0.07,0.035],seed});
@@ -499,7 +500,8 @@ function* emitLot(k,P,i,detail,store,home){
     k.mid.push(fit,k.ni);
     const aw=fract(seed*8.3+bay*0.01);
     if(aw<0.72&&g+oh+0.45<GT+0.3)awning(s0+0.08,s1-0.08,g+oh+0.34,ra(0.4,0.6),ra(1.0,1.45),awnings[Math.floor(fract(seed*23.1+(aw<0.2?bay*0.37:0))*3)],fract(seed*29.9)<0.65);
-    else if(detail>0&&chance(0.85))sign(s0+0.12,g+2.6);
+    // over the awnings where there is room, else beside the opening of a front without one
+    {const high=!byBoard(s0,s0+0.4)&&H>g+4.2,bare=!(aw<0.72&&g+oh+0.45<GT+0.3);if(!shown.has(trade)&&(high||bare)){shown.add(trade);if(high)above.push(s0+0.12);sign(s0+0.12,high?Math.max(g+3.45,jut?GT+0.58:0):g+2.86,trade,high&&jut?0.45:0)}}
     if(detail>0&&chance(0.35))(chance(0.6)?barrel:crate)(b-0.3,gr,0.45);
     if(detail>1&&chance(0.25)){cloth(pick(CLOTHS),0.02);for(let j=0;j<3;j++){const [X,Z]=F(a+0.25+j*0.14,0.5);k.sphere(X,gr+0.22,Z,0.2,0.3,0.2,{seg:6,rings:4})}}
   }
@@ -537,6 +539,7 @@ function* emitLot(k,P,i,detail,store,home){
     k.fine.push(from,k.ni);
   }
   function balcony(s0,s1,f,b0,b1){
+    if(f*FLOOR<GT+2&&(byBoard(s0,s1)||above.some(s=>s>s0-0.3&&s<s1+0.3)))return;
     rails.push([s0,s1,f]);
     if(store&&f*FLOOR<GT+1)return;   // nothing hangs low over a store's sign
     const yy=f*FLOOR+0.08,out=style===2?0.95:0.8;
