@@ -18,6 +18,8 @@ import * as S from './sdf-mobs.js';
 import * as K from './market.js';
 import * as LH from './lifelike-head.js';
 import * as SP from './shared-person.js';
+import {classicHandModel} from './classic-hand.js';
+import {createOwnArms} from './own-arms.js';
 import {heldModel} from './held-things.js';
 import {aritorLook,personRecipe} from './aritor-people.js';
 import {stripes} from './aritor-bodies.js';
@@ -570,3 +572,6 @@ for(const [id,build,note] of [
   ['aritor-young-island',AQ.youngIsland,'a floating island in its first year (r)'],
   ['aritor-ordus-basket',AIS.ordusBasket,'a basket heaped with ordus fruit (ripe 0..2)'],
 ])ASSETS[id]={group:'prop',build:(o={})=>aritorMesh(build(o)),note};
+// the player's own hands (docs/hands.md)
+ASSETS['player-hand']={group:'character',build:({pose='grip',variant,...o}={})=>classicHandModel({...o,pose:variant===undefined?pose:['grip','cup','rest','open'][variant%4]}),note:'the classic crawler\'s hand in its sleeve, wrist at the origin, fingers toward +x (pose: grip, cup, rest, open; side, skin, sleeve, cuff)'};
+ASSETS['own-arms']={group:'character',build:(o={})=>{const a=createOwnArms({body:'man',...o});a.ready.then(ok=>{if(ok)a.pose({l:{at:[0.2,-0.3,0.42],dir:[0,1,0.2]},r:{at:[-0.2,-0.3,0.42],dir:[0,1,0.2]}})});return a.group},note:'the arms of a lifelike character as they see them, from the eye at the origin looking toward +z (a recipe of shared-person.js); fills in when its body has loaded'};

@@ -15,6 +15,7 @@ import {appearanceField} from '../player-appearance.js';
 import {appearanceColor,playerCloakTrim,playerHead} from './head.js';
 import {mimicMaw} from './maw.js';
 import {wornHat,wornBody} from './worn.js';
+import {placeHand,handShape} from '../assets/classic-hand.js';
 
 function draw(p,t,rev,et,ctx){
   const {seg,ball,limb,subF,fpt,rYaw,rX,rZ,m3}=ctx;
@@ -54,6 +55,7 @@ function draw(p,t,rev,et,ctx){
   }
   const la=-sw*0.09;
   let LH=v(0.02+la,0.01,-0.115),LE=v(-0.01+la*0.6,0.11+breath,-0.135),W1=v(0.16,0.17+breath,0.12),RE=v(0.05,0.11+breath,0.15);
+  if(p.weapon&&!p.inside){LH=v(0.115+la,0.075,-0.12);LE=v(-0.045+la*0.6,0.085+breath,-0.145)}   // a weapon is carried in front, the elbow bent
   if(em){const elb=(sh,h,zs)=>[(sh[0]+h[0])/2+0.03*S,(sh[1]+h[1])/2-0.03*S,(sh[2]+h[2])/2+zs*0.04*S];LH=v(...em.L);W1=v(...em.R);LE=elb(v(0,0.225,-0.1),LH,-1);RE=elb(v(0,0.225,0.1),W1,1)}
   if(dz){
     const L2=dl===0?v(0.02,0.4,-0.34):dl===2?v(0.03,0.52,-0.12):dl===1?v(0.16,0.12,-0.1):v(0.04,0.2,-0.2);
@@ -62,14 +64,17 @@ function draw(p,t,rev,et,ctx){
   }
   if(wearing(wear,'heave')){LH=v(0.2,0.3,-0.11);W1=v(0.2,0.3,0.11);LE=v(0.1,0.2,-0.15);RE=v(0.1,0.2,0.15)}   // both hands full of monster
   const armL=way===3?second:cloak,armR=way>=3?second:cloak;
-  limb(U,v(0,0.225+breath,-0.1),LE,LH,0.03*S,0.027*S,0.023*S,armL,armL,skin,0.026*S);
-  limb(U,v(0,0.225+breath,0.1),RE,W1,0.03*S,0.027*S,0.023*S,armR,armR,skin,0.026*S);
+  // the hands: the right round the torch, the left round a weapon or hanging loose, each on the end of its own forearm
+  const lod=p.inside?0:1,to=(a,b)=>[b[0]-a[0],b[1]-a[1],b[2]-a[2]],size=0.94*S,tb=[W1[0]+0.004,W1[1]-0.05,W1[2]],tt=[W1[0]+0.03,W1[1]+0.13,W1[2]],torch=!p.act?.bare,wf=p.weapon&&!p.inside?subF(U,[LH[0]-0.2,LH[1]+0.16,LH[2]+0.16]):null;
+  const held=wf?ctx.heldWeapon(t,p.weapon,wf,[0.2,-0.16,-0.16]):null,wheel=p.act?.grip;   // (a room that has them hold a bar or a wheel says so)
+  for(const [side,sh,el,h,arm,on] of [[1,v(0,0.225+breath,-0.1),LE,LH,armL,held?{at:[held.p[0]+LH[0]-0.2,held.p[1]+LH[1]+0.16,held.p[2]+LH[2]+0.16],dir:held.d}:wheel?{at:LH,dir:wheel}:null],[-1,v(0,0.225+breath,0.1),RE,W1,armR,torch?{at:[W1[0]+0.012*S,W1[1],W1[2]],dir:to(tb,tt)}:wheel?{at:W1,dir:wheel}:null]]){
+    const along=to(el,h),pose=on?'grip':'rest',q=placeHand({pose,side,size,along,at:h,back:[0.15,0.25,-side],...(on||{})});
+    limb(U,sh,el,q.c,0.03*S,0.027*S,0.022*S,arm,arm);ctx.hand(handShape(pose,side,lod),U,q.c,q.R,size,skin);
+  }
   if(way===1)for(const [a,m,h,z] of [[v(0,0.225+breath,-0.1),LE,LH,-1],[v(0,0.225+breath,0.1),RE,W1,1]]){const o=z*0.02*S;seg(U,[a[0],a[1],a[2]+o],[m[0],m[1],m[2]+o],0.013*S,0.012*S,second);seg(U,[m[0],m[1],m[2]+o],[h[0],h[1],h[2]+o],0.012*S,0.01*S,second)}
   if(p.inside)return {torch:fpt(U,v(0.1,0.1,0)),head:null,chest:U};
-  if(p.weapon)ctx.heldWeapon(t,p.weapon,subF(U,[LH[0]-0.2,LH[1]+0.16,LH[2]+0.16]),[0.2,-0.16,-0.16]);
   if(wear)wornBody(ctx,U,v,wear,t,ph,sw);
-  const tb=[W1[0]+0.004,W1[1]-0.05,W1[2]],tt=[W1[0]+0.03,W1[1]+0.13,W1[2]];
-  if(!p.act?.bare){seg(U,tb,tt,0.011,0.013,wood);ball(U,tt,[0.02,0.018,0.02],rag,true)}
+  if(torch){seg(U,tb,tt,0.011,0.013,wood);ball(U,tt,[0.02,0.018,0.02],rag,true)}
   seg(U,v(0,0.27+breath,0),v(0.003,0.31+breath,0),0.027*S,0.026*S,skin);
   const H=subF(U,v(0.003-0.03*rev,0.305+breath+0.02*rev,0),rev?m3(rZ(rev*1.05),rX(rev*0.35+Math.sin(t*23)*0.04*rev)):m3(rZ(clamp(p.rpitch,-0.6,0.6)*0.7),rYaw(em&&em.head||0)));
   const bk=p.bob?3:1,HS={p:H.p,R:H.R.map(q=>q*S*bk)};   // Bobblehead: the head grows from the neck and wobbles

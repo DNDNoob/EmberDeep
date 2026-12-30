@@ -17,6 +17,8 @@ export default {
       jav: lv(L, 4) ? {every: 6 - lv(L, 4), dmg: 2.5, blast: A[4] ? 0.7 : 0} : null}),
   onSwing: (st, X) => { sfx('swingSteel'); },
   onHit: (hits, X) => { sfx('hitSteel'); },
+  // where the hand is on it, and which way it runs there
+  hold: ({e, up, sw}) => ({p: [0.2 + 0.16 * e, -0.179 + up, -0.107 + sw], d: [0.38, 0.1, 0.06]}),
   draw: (D) => {
     const {f, e, up, sw, seg, steel, wood} = D;
     const th=0.16*e,a=[0.12+th,-0.2+up,-0.12+sw],b=[0.5+th,-0.1+up,-0.06+sw];

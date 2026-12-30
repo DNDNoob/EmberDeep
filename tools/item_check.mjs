@@ -90,7 +90,7 @@ for(const d of POTION_DEFS)if(d&&d.recipe&&d.id!==SLUDGE){
 if(POTION_DEFS.filter(d=>d&&d.reviveMsg).length!==1)bad('exactly one potion carries reviveMsg (Smelling Salts)');
 
 // ---- weapons ----------------------------------------------------------------------------------------------------------------
-const KNOWN_W=new Set(['id','kind','style','name','cost','col','blurb','paths','stats','onSwing','onHit','onShoot','draw','prize']);
+const KNOWN_W=new Set(['id','kind','style','name','cost','col','blurb','paths','stats','onSwing','onHit','onShoot','draw','hold','prize']);
 const wids=WEAPON_DEFS.map(w=>w.id);
 if(new Set(wids).size!==wids.length)bad('two weapons share an id');
 const stub=()=>{const calls=[];const f=(...a)=>{calls.push(a);return a[0]};const D={f:{p:[0,0,0],R:[1,0,0,0,1,0,0,0,1],lo:[0,0,0]},h:[0.2,-0.16,-0.16],t:1,p:0.5,e:0.5,up:0,sw:0,dir:(a,b,c)=>[a,b,c],at:(d,k)=>[d[0]*k,d[1]*k,d[2]*k],
@@ -116,7 +116,8 @@ for(const w of WEAPON_DEFS){
   if(w.style==='melee'){if(typeof w.onSwing!=='function'||w.onSwing.length!==2)bad(`${at}: melee weapons need onSwing(st, X)`);if(typeof w.onHit!=='function'||w.onHit.length!==2)bad(`${at}: melee weapons need onHit(hits, X)`)}
   else if(typeof w.onShoot!=='function'||w.onShoot.length!==1)bad(`${at}: shot weapons need onShoot(X)`);
   if(typeof w.draw!=='function'||w.draw.length!==1)bad(`${at}: needs draw(D), the held model`);
-  else{const {D,calls}=stub();try{const r=w.draw(D);if(!calls.length)bad(`${at}: draw emitted nothing`);if(r!==null&&!Array.isArray(r))bad(`${at}: draw returns null or a point`)}catch(e){bad(`${at}: draw threw ${e.message}`)}}
+  else{const {D,calls}=stub();try{const r=w.draw(D);if(!calls.length)bad(`${at}: draw emitted nothing`);if(r!==null&&!Array.isArray(r))bad(`${at}: draw returns null or a point`)}catch(e){bad(`${at}: draw threw ${e.message}`)}
+    if(w.hold)try{const q=w.hold(D);if(!Array.isArray(q?.p)||!Array.isArray(q?.d)||![...q.p,...q.d].every(Number.isFinite))bad(`${at}: hold returns {p,d}, where a hand is on it and the way it runs`)}catch(e){bad(`${at}: hold threw ${e.message}`)}}
   const file=`src/items/weapons/${w.id}.js`;checkCtx(file,read(file));
   const old=WEAPON[w.id];if(!old||old.kind!==w.style||old.name!==w.name)bad(`${at}: WEAPON[${w.id}] in src/weapons.js does not match the descriptor`);
 }

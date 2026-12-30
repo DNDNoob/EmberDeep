@@ -17,6 +17,8 @@ export default {
       burn: A[3] && lv(L, 3) ? 0.5 : 0, mark: lv(L, 4) ? 3 + 2 * lv(L, 4) : 0, markBonus: 0.1 * lv(L, 4), bleed: A[4] && lv(L, 4) ? 0.4 : 0}),
   // Shot weapons call onShoot for every bolt they loose instead of onSwing and onHit.
   onShoot: (X) => { sfx('crossbow'); },
+  // the hand is round the stock, behind the lock
+  hold: ({e, up, sw}) => ({p: [0.15 - 0.02 * e, -0.166 + up + e * 0.01, -0.08 + sw], d: [0.18, 0.02, 0]}),
   draw: (D) => {
     const {f, e, up, sw, seg, steel, wood, dark, W} = D;
     const k=0.02*e,c=[0.24-k,-0.15+up+e*0.01,-0.08+sw];

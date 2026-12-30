@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {adaptPose,sway} from '../lib/anim.js';
 import {glass,glow} from '../lib/materials.js';
 import {shape,lone,rot,bulbs,frameDots,signArt,board,canvasArt,showText,STRIPES,RED,CREAM,GOLD,BLUE,GREEN,PURPLE,PINK,WOOD,DARK,STEEL} from './carnival-kit.js';
+import {classicHandModel} from './classic-hand.js';
 
 const css=n=>'#'+n.toString(16).padStart(6,'0');
 
@@ -370,11 +371,14 @@ export const climbHoldGeometry=type=>shape('hold:'+type,b=>{
   else{b.ball(0xf07a2a,0,0,0.06,0.17,0.12,0.12,12);b.ball(0xf9a05a,0,0.07,0.075,0.12,0.045,0.075,10);b.cyl(STEEL,0,-0.03,0.175,0.02,0.02,0.012,rot(Math.PI/2,0,0),8)}
 }).geometry;
 export const climbLedgeGeometry=w=>shape('ledge'+w,b=>{b.box(0x8a5a34,0,-0.04,0.22,w,0.07,0.44);b.box(0x6e4526,0,-0.1,0.42,w,0.06,0.05);for(let i=0;i<=6;i++)b.bar(0xe8d9b0,[-w/2+i*w/6,-0.02,0.43],[-w/2+i*w/6,-0.3,0.43],0.008,5);for(const s of [-1,1])b.box(0x6e4526,s*(w/2-0.2),-0.2,0.15,0.07,0.3,0.3)}).geometry;
-/** A climbing glove, back toward +z, fingers up, thumb at +x (a left hand). bare leaves the sleeve off. */
+/** The player's hand on a game, back toward +z, fingers up, thumb at +x (a left hand). bare leaves the sleeve off; pose is one of src/assets/classic-hand.js. What it holds goes through its origin, along x. */
 /** The player's own hands: setHands({cloak,skin}) takes the avatar's colors ([r,g,b], src/avatars/rigs.js) before any are made. */
 export const HAND={sleeve:0x3d6fae,skin:0xe0b48c,cuff:0xf6ead0};
 export function setHands(q){if(!q)return;const hex=(c,k)=>new THREE.Color(...c.slice(0,3).map(v=>Math.min(1,v*k))).getHex();Object.assign(HAND,{sleeve:hex(q.cloak,0.72),cuff:hex(q.cloak,0.42),skin:hex(q.skin,1)})}
-export const gloveModel=({bare=false}={})=>shape('glove'+(bare?'B':'')+HAND.sleeve+HAND.skin,b=>{b.ball(HAND.skin,0,0,0.02,0.055,0.065,0.035,12);for(let i=0;i<4;i++)b.limb(HAND.skin,[-0.036+i*0.024,0.045,0.03],[-0.036+i*0.024,0.085,-0.01],0.012);b.limb(HAND.skin,[0.05,0,0.03],[0.065,0.04,0.0],0.013);if(!bare)b.limb(HAND.sleeve,[0,-0.06,0.03],[0.0,-0.34,0.16],0.05);b.cyl(HAND.cuff,0,-0.065,0.03,0.05,0.05,0.03)});
+export function gloveModel({bare=false,pose='grip',length=0.62}={}){
+  const g=new THREE.Group(),h=classicHandModel({pose,skin:HAND.skin,sleeve:bare?null:HAND.sleeve,cuff:HAND.cuff,scale:1.12,tilt:-0.4,length});
+  h.quaternion.set(0.5,0.5,0.5,0.5);h.position.set(-0.012,-0.07,0.006);g.add(h);return g;   // (its fingers, back and thumb turned to this one's up, front and side)
+}
 /** Umbrellas, all in one draw (n of them): the handle's grip at y=0, the canopy at about 0.75. */
 export function umbrellaModel(n=1){
   const one=lone(b=>{const N=8;for(let i=0;i<N;i++){const a=i/N*Math.PI*2,k=i%2?0xffffff:0xd8d4d0;for(let j=0;j<3;j++){const u=(j+0.5)/3,r=0.62*u,h=0.2*(1-u*u);b.box(k,Math.sin(a)*r,0.62+h,Math.cos(a)*r,0.5*u+0.03,0.012,0.235,new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18+0.5*u*0.8,a,0,'YXZ')))}}b.ball(0x6a5a50,0,0.85,0,0.02);b.bar(0x6a5a50,[0,-0.02,0],[0,0.83,0],0.011,5);b.ball(0x5a3420,0,-0.02,0,0.025)});

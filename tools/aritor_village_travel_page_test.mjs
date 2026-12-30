@@ -25,7 +25,7 @@ await context.addInitScript(()=>{
       T.put(to[0],to[1],Math.atan2(q.x-to[0],-(q.z-to[1])),0);return q.k}return -1};
   window.ride=()=>{const S=room(),T=S.test;return {cart:T.coach.riding,boat:T.ferry.aboard,fade:S.fade,setil:T.trade.account.setil,at:[S.walker.b.x,S.walker.b.z],t:S.world.P.coaches.t}};
 });
-const page=async(query='')=>{const p=await context.newPage();p.setDefaultTimeout(200000);p.on('pageerror',e=>errors.push(String(e)));p.on('console',m=>{if(m.type()==='error'&&real(m.text()))errors.push(m.text())});await seedCrawler(p);await p.goto(server.url+query);return p};
+const page=async(query='')=>{const p=await context.newPage();p.setDefaultTimeout(200000);p.on('pageerror',e=>errors.push(String(e)));p.on('console',m=>{if(m.type()==='error'&&real(m.text()))errors.push(m.text())});await seedCrawler(p);await p.goto(server.url+'index.html?intro=0'+query);await p.waitForFunction(()=>window.__game?.genFloor,null,{polling:200});return p};
 const inside=()=>__game.state==='room'&&__game.ROOMS.state()?.bag&&__game.ROOMS.state().t>0.4;
 const frames=(p,n=4)=>p.evaluate(n=>new Promise(r=>{const t=(__game.ROOMS.state()?.t||0)+n*.032,i=setInterval(()=>{if(__game.ROOMS.state()?.t>=t){clearInterval(i);r()}},15)}),n);
 const ask=(p,f,...a)=>p.evaluate(f,...a),hud=p=>ask(p,()=>document.getElementById('roomHud').textContent),ride=p=>ask(p,()=>ride());

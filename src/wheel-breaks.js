@@ -12,6 +12,7 @@ import {TAU,clamp,ease} from './lib/math.js';
 import {sayKnown} from './npc-voice.js';
 import {mat,G,part,grp} from './assets/toy.js';
 import {personModel as person} from './assets/characters.js';
+import {handOn} from './assets/classic-hand.js';
 
 // the toy kit (mat, G, part, grp) is shared with the person model: src/assets/toy.js
 const cvTex=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.userData.cv=c;return t};
@@ -46,7 +47,7 @@ const floral=()=>cvTex(256,256,(x,w,h)=>{x.fillStyle='#e57aa6';x.fillRect(0,0,w,
   for(let i=0;i<70;i++){const cx=r()*w,cy=r()*h,c=['#fff7e0','#ffd84a','#7ac0d8'][i%3];for(let k=0;k<5;k++){const a=k/5*TAU;x.fillStyle=c;x.beginPath();x.arc(cx+Math.cos(a)*6,cy+Math.sin(a)*6,5,0,TAU);x.fill()}x.fillStyle='#c43a72';x.beginPath();x.arc(cx,cy,4,0,TAU);x.fill()}});
 
 /* ---------- the store ---------- */
-function buildWalmart(){
+function buildWalmart(me){
   const sc=new THREE.Scene();sc.background=new THREE.Color(0xdfe4dc);sc.fog=new THREE.Fog(0xdfe4dc,9,22);
   sc.add(new THREE.HemisphereLight(0xffffff,0x9a9a8a,1.5));
   const sun=new THREE.DirectionalLight(0xffffff,1.2);sun.position.set(2,6,3);sc.add(sun);
@@ -111,7 +112,7 @@ function buildWalmart(){
   lane.check=part(sc,'box',0xf0ead8,0,0,0,0.18,0.008,0.08);lane.check.visible=false;
   // you: one bottle of lamp oil in your hand
   const cam=new THREE.PerspectiveCamera(70,16/9,0.05,40);cam.position.set(-0.05,1.62,0.75);sc.add(cam);
-  const hand=grp(cam,0.22,-0.27,-0.5);part(hand,'cap',0xe0b08a,0,-0.05,0.06,0.045,0.06,0.045).rotation.x=0.6;const bt=glowBottle(0.75);bt.position.set(0,-0.05,0);hand.add(bt);lane.hand=hand;
+  const hand=grp(cam,0.22,-0.27,-0.5);hand.add(handOn({pose:'cup',scale:1.12,at:[0,0.03,0],dir:[0,1,0],along:[-0.5,0.25,-1],me}));const bt=glowBottle(0.75);bt.position.set(0,-0.05,0);hand.add(bt);lane.hand=hand;
   return {sc,cam,lane,cashier};
 }
 
@@ -149,7 +150,7 @@ function buildAd(){
 }
 
 /* ---------- the DMV ---------- */
-function buildDmv(){
+function buildDmv(me){
   const sc=new THREE.Scene();sc.background=new THREE.Color(0xd8d4c0);sc.fog=new THREE.Fog(0xd8d4c0,8,18);
   sc.add(new THREE.HemisphereLight(0xfffbe8,0x8a8470,1.35));
   const sun=new THREE.DirectionalLight(0xfff6e0,0.9);sun.position.set(-2,6,4);sc.add(sun);
@@ -197,7 +198,7 @@ function buildDmv(){
   seat(-0.85,1.3);
   const cam=new THREE.PerspectiveCamera(70,16/9,0.05,40);cam.position.set(-0.85,1.3,1.25);sc.add(cam);
   L.ticketT=cvTex(256,320,()=>{});
-  const hand=grp(cam,0.16,-0.24,-0.42);part(hand,'cap',0xe0b08a,0,-0.07,0.02,0.04,0.05,0.04);
+  const hand=grp(cam,0.16,-0.24,-0.42);hand.add(handOn({at:[0.01,-0.055,0],dir:[-0.55,0.8,0],along:[-0.5,0.7,-0.6],me}));
   const tk=new THREE.Mesh(new THREE.PlaneGeometry(0.09,0.11),new THREE.MeshStandardMaterial({map:L.ticketT,roughness:0.8,emissive:0xffffff,emissiveMap:L.ticketT,emissiveIntensity:0.25}));tk.rotation.x=-0.25;hand.add(tk);
   L.hand2=hand;L.panels=panels;
   return {sc,cam,lane:L};
@@ -283,14 +284,14 @@ function buildRoulette(rr,me){
 }
 
 /* ---------- running a break ---------- */
-export function createBreaks(renderer,{onBeep,ui:ui0}){
+export function createBreaks(renderer,{onBeep,ui:ui0,me=()=>null}){
   const ui={...ui0,caption:t=>{ui0.caption(t);sayKnown(t)}};   // every caption that is a catalog line is spoken too
   let cur=null;
   const W53=53,per=0.74,checks={14:2.4,36:2.8},lines={3:'I have coupons for these.',14:'Can you check the price on that?',24:'Oh, these are on sale.',36:'That rang up wrong, honey.',46:'Oh wait! I have three more.'};
   const prices=Array.from({length:W53},(_,i)=>0.48+((i*7919)%1453)/100),names=['Cheese slices','Antacids','AA batteries','Fishing line','Wipes','Dill pickles','Magic eraser','Potato chips','Toothpaste','Dish soap','Undershirts','Paper towels','Chicken soup','Detergent','White bread','Aluminum foil','Lubricant spray','Air freshener','Bleach','Sweatpants XL','Vitamins','Car wax','Trash bags','9V batteries','Frozen pizza','Fruit punch','Soda 12-pack','Ramen 24-pack','Butter','Bandages','Bar soap','Crescent rolls','PB cups','Canned meat','Pasta sauce','Brownie mix','Juice pouches','Pudding','Mustard','Ketchup','Garlic powder','Cake mix','Pickle chips','Crackers','Juice pouches','Mac & cheese','Meat sticks','Party pizza','Reading glasses','Paper plates','Cat litter','Birdseed','Lottery tickets'];
   function drawReg(L,a,b){const c=L.regT.userData.cv,x=c.getContext('2d');x.fillStyle='#062810';x.fillRect(0,0,256,128);x.fillStyle='#5dff8a';x.font='bold 26px monospace';x.fillText(a.slice(0,15),12,48);x.textAlign='right';x.font='bold 34px monospace';x.fillText(b,244,104);x.textAlign='left';L.regT.needsUpdate=true}
   function walmart(onDone){
-    const S=buildWalmart(),L=S.lane;
+    const S=buildWalmart(me()),L=S.lane;
     const times=[];let t0=1.4;for(let i=0;i<W53;i++){t0+=per+(checks[i]||0);times.push(t0)}
     const payStart=t0+0.6,payEnd=payStart+4.4,end=payEnd+2.4;let beeped=-1,lineKey=-2;drawReg(L,'WELCOME','$0.00');
     const st={kind:'walmart',S,t:0,yaw:-0.12,pitch:0.02,end,onDone,
@@ -336,7 +337,7 @@ export function createBreaks(renderer,{onBeep,ui:ui0}){
     return st;
   }
   function dmv(onDone){
-    const S=buildDmv(),L=S.lane,dur=42;
+    const S=buildDmv(me()),L=S.lane,dur=42;
     const drawNum=(n,flash)=>{const c=L.numT.userData.cv,x=c.getContext('2d');x.fillStyle='#120404';x.fillRect(0,0,512,160);x.fillStyle='#ff9a7a';x.font='bold 34px Arial';x.fillText('NOW SERVING',20,46);
       x.fillStyle=flash?'#ffffff':'#ff2a1a';x.font='bold 96px monospace';x.textAlign='right';x.fillText(String(n).padStart(3,'0'),492,140);x.textAlign='left';L.numT.needsUpdate=true};
     const drawTicket=n=>{const c=L.ticketT.userData.cv,x=c.getContext('2d');x.fillStyle='#fffbe8';x.fillRect(0,0,256,320);x.fillStyle='#444';x.font='bold 26px Arial';x.textAlign='center';x.fillText('YOUR NUMBER',128,52);

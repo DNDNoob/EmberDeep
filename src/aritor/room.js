@@ -177,7 +177,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       peers:()=>[...(o.roomPeers?.()?.values?.()||[])].map(q=>q.pose).filter(q=>Number.isFinite(q?.x+q?.z))});
     if(bardSaid)bard.recv(bardSaid);
     // the Kirodon (arena/): its fighters, its crowd and all that is drawn round them
-    if(P.arena){arenaThings=createThings({arena:P.arena,materials:C.materials,light:W.light,scene:W.scene,quality});
+    if(P.arena){arenaThings=createThings({arena:P.arena,materials:C.materials,light:W.light,scene:W.scene,quality,self:()=>S.self,compile:W.compile});
       const seated=createSeated({arena:P.arena,light:W.light,quality});W.scene.add(seated.group);
       games=createGames({P,life:C.life,things:arenaThings,glass:mirrors=createGado({P,W,materials:C.materials,quality}),valleyThings:createValleyThings({arena:P.arena,solid:C.materials.solid,group:arenaThings.group}),stage:createStageThings({arena:P.arena,solid:C.materials.solid,group:arenaThings.group}),letter:()=>(school?.record||o.load?.('ariTega',null))?.letter,seated,say:(t,s)=>o.say?.(t,s),voice:o.voice&&((t,q)=>o.voice(t,q)),snd,send:m=>o.roomEvent?.('games',m),watching:!!A.watching,
         load:k=>o.load?.(k,null),save:(k,v)=>{if(!A.watching)o.save?.(k,v)},purse:()=>trade,achieve:id=>o.achieve?.(id),news:id=>{const [x,z]=P.arena.world(118,-Math.PI/2);society?.news(id,x,z)},gore:()=>!!o.load?.(GORE_KEY,false),
