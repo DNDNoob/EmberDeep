@@ -16,6 +16,7 @@ import {clamp} from './lib/math.js';
 
 export const DEEDS_MAX=40;      // the oldest deed falls off past this (what it already did stays done)
 export const BOUNTY_MAX=99;
+export const OWED_MAX=9;         // the most an unpaid rest of a fine leaves on the books: watched, so it cools off and nobody is chased
 export const FOUND_OUT=0.12;    // one round's chance that the target of an unseen crime works out who did it
 export const FOUND_ROUNDS=12;   // and only while the trail is this fresh
 export const REPEAT_ROUNDS=12;  // the same good deed to the same person within this counts for less each time
@@ -33,6 +34,9 @@ export const CRIME_NAMES={steal:'theft',rob:'robbery',hurt:'assault',kill:'murde
 const DID={steal:'stole from',rob:'robbed',hurt:'hurt',kill:'killed',threaten:'threatened',lie:'lied to',rude:'was rude to',
   kind:'was kind to',play:'played with',help:'helped',charity:'gave charity to',return:'returned something to',quest:'did a job for',amends:'made amends with'};
 
+// what the one the crawler did it to says of it, when nothing better is given (the dead say nothing)
+const MINE={steal:'You stole from me.',rob:'You robbed me.',hurt:'You hurt me.',threaten:'You threatened me.',lie:'You lied to me.',rude:'You were rude to me.',
+  kind:'You were kind to me.',play:'You played with me.',help:'You helped me.',charity:'You gave to me.',return:'You brought back what was mine.',quest:'You did a job for me.',amends:'You made amends with me.'};
 export const WANTED=['clear','watched','wanted','enemy of the state'];
 // lowest first. price: what a trader's price is multiplied by; feel: how someone feels about the actor before they have met
 export const TIERS=[
@@ -84,7 +88,7 @@ export function cleanReputation(saved,book){
     const id=int(d.id),key=str(d.key,KEY_MAX);if(!id||!key)continue;
     const crime=!!DEEDS[d.k].crime;
     R.deeds.push({id,k:d.k,by:d.by,to:isActor(book,d.to)?d.to:'',key,t:str(d.t,TEXT_MAX),w:clamp(num(d.w),-100,100),r:int(d.r),
-      reach:clamp(num(d.reach),0,1),booked:crime&&d.booked===true,open:crime&&d.open===true,...(d.paid===true?{paid:true}:{})});
+      reach:clamp(num(d.reach),0,1),booked:crime&&d.booked===true,open:crime&&d.open===true,...(d.paid===true?{paid:true}:{}),...(str(d.my,TEXT_MAX)?{my:str(d.my,TEXT_MAX)}:{})});
     R.next=Math.max(R.next,id+1);
   }
   R.deeds=R.deeds.slice(-DEEDS_MAX);
@@ -92,8 +96,8 @@ export function cleanReputation(saved,book){
 }
 
 // the engine for one place: book + state. rng is a 0..1 function (seeded in tests); web is the place's gossipWeb, or null;
-// name(actor) gives a display name.
-export function reputation(book,R,{rng=Math.random,web=null,name}={}){
+// name(actor) gives a display name. caps: deed kind -> the score past which such deeds no longer lift the crawler (scores and factions).
+export function reputation(book,R,{rng=Math.random,web=null,name,caps}={}){
   const P=book.people,F=book.factions||{};
   const valid=a=>isActor(book,a);
   const nameOf=a=>name?.(a)||(a==='crawler'?'The crawler':web&&own(P,a)?web.nameOf(a):a||'someone');
@@ -117,21 +121,24 @@ export function reputation(book,R,{rng=Math.random,web=null,name}={}){
   function bumpScore(a,v){
     const b=baseOf(book,a);R.score[a]=clamp((own(R.score,a)?R.score[a]:0)+v,-100-b,100-b);
   }
-  function bumpFac(a,f,v){
-    if(!own(F,f)||!v)return;
+  // as much of a gain as fits under a cap (a loss is never held back, and nothing already higher is lowered)
+  const under=(v,now,cap)=>cap===undefined||v<=0?v:Math.max(0,Math.min(v,cap-now));
+  function bumpFac(a,f,v,cap){
+    if(!own(F,f))return;
+    v=under(v,facRaw(a,f),cap);if(!v)return;
     (R.fac[a]??={})[f]=clamp(facRaw(a,f)+v,-100,100);
   }
   // a deed gets this much further (0..1): the doer's score and each faction's view move by that share of its weight
   function move(d,more){
-    const v=d.w*more,theirs=facOf(d.to);
-    bumpScore(d.by,v);
+    const v=d.w*more,theirs=facOf(d.to),cap=d.by==='crawler'?caps?.[d.k]:undefined;
+    bumpScore(d.by,under(v,baseOf(book,d.by)+(own(R.score,d.by)?R.score[d.by]:0),cap));
     if(theirs){
-      bumpFac(d.by,theirs,v);
-      for(const f of F[theirs].friends||[])bumpFac(d.by,f,v*0.5);
+      bumpFac(d.by,theirs,v,cap);
+      for(const f of F[theirs].friends||[])bumpFac(d.by,f,v*0.5,cap);
       for(const f of F[theirs].rivals||[])bumpFac(d.by,f,-v*0.25);
     }
     const extra=DEEDS[d.k].crime?1:d.w>0?0.3:0;
-    for(const f of laws)if(f!==theirs)bumpFac(d.by,f,v*extra);
+    for(const f of laws)if(f!==theirs)bumpFac(d.by,f,v*extra,cap);
   }
   // count who knows a deed now, apply what is new, and book a crime the law has heard of (once).
   // seen: who saw it or worked it out, for a place with no web (or a witness the web did not keep)
@@ -156,9 +163,12 @@ export function reputation(book,R,{rng=Math.random,web=null,name}={}){
     }
   }
 
-  // something happened. witnesses: the ids of the people who saw it. key: the news key, when the scene wants to choose it
+  // the news of a deed as it is learned: what the crawler did to somebody is theirs to say in the first person
+  const itemOf=d=>{const my=d.by==='crawler'&&d.to&&own(P,d.to)&&(d.my||MINE[d.k]&&MINE[d.k]+' I have not forgotten.');
+    return {key:d.key,text:d.t,about:d.by,tone:DEEDS[d.k].tone,...(my?{mine:{[d.to]:my}}:{})}};
+  // something happened. mine: what the one it was done to says of it to the crawler. witnesses: the ids of the people who saw it. key: the news key, when the scene wants to choose it
   // (one happening, one key). Returns the deed's record plus delta, the change to the doer's score right now, or null.
-  function deed({kind,by='crawler',to='',text,witnesses=[],key}={}){
+  function deed({kind,by='crawler',to='',text,mine,witnesses=[],key}={}){
     if(typeof kind!=='string'||!own(DEEDS,kind)||!valid(by))return null;
     const K=DEEDS[kind],target=valid(to)&&to!==by?to:'';
     const seen=[...new Set(witnesses)].filter(id=>id!==by&&typeof id==='string'&&own(P,id));
@@ -166,9 +176,9 @@ export function reputation(book,R,{rng=Math.random,web=null,name}={}){
     const id=R.next++,t=str(text,TEXT_MAX)||str(nameOf(by)+' '+DID[kind]+' '+whom,TEXT_MAX);
     const repeats=K.tone>0?R.deeds.filter(d=>d.k===kind&&d.by===by&&d.to===target&&R.round-d.r<=REPEAT_ROUNDS).length:0;
     const d={id,k:kind,by,to:target,key:str(key,KEY_MAX)||str('rep-'+id+'-'+by+'-'+kind,KEY_MAX),t,w:K.w/(1+repeats),r:R.round,
-      reach:0,booked:false,open:!!K.crime&&!seen.length};
+      reach:0,booked:false,open:!!K.crime&&!seen.length,...(str(mine,TEXT_MAX)?{my:str(mine,TEXT_MAX)}:{})};
     R.deeds.push(d);trim();
-    for(const w of seen)web?.learn(w,{key:d.key,text:t,about:by,tone:K.tone});
+    for(const w of seen)web?.learn(w,itemOf(d));
     if(d.open&&own(P,target))web?.learn(target,{key:'someone-'+id+'-'+target,text:'Someone '+DID[kind]+' '+whom,about:'',tone:0});
     const {delta}=apply(d,seen);
     return {...d,delta};
@@ -203,7 +213,7 @@ export function reputation(book,R,{rng=Math.random,web=null,name}={}){
       for(const d of R.deeds){
         if(!d.open||!own(P,d.to)||R.round-d.r>=FOUND_ROUNDS||rng()>=FOUND_OUT)continue;
         d.open=false;
-        web?.learn(d.to,{key:d.key,text:d.t,about:d.by,tone:DEEDS[d.k].tone});
+        web?.learn(d.to,itemOf(d));
         const {delta}=apply(d,[d.to]);
         found.push({...d,delta});
       }
@@ -218,10 +228,13 @@ export function reputation(book,R,{rng=Math.random,web=null,name}={}){
     }
     return {found,habits,changed};
   }
-  // the fine is paid (the scene takes the money): the bounty is cleared and the law thinks a little better of them
-  function payFine(a){
+  // the fine is paid (the scene takes the money): the bounty is cleared and the law thinks a little better of them.
+  // left: what could not be paid; the crimes are settled all the same, and so much of it (OWED_MAX at most) stays on the books
+  function payFine(a,{left=0}={}){
     const paid=bounty(a);if(!paid)return 0;
     settle(a);
+    const rest=Math.min(OWED_MAX,paid,int(left));
+    if(rest)R.bounty[a]=rest;
     for(const f of laws)bumpFac(a,f,5);
     return paid;
   }

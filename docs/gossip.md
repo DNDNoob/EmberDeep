@@ -42,6 +42,10 @@ is in the place.
 When a crawler asks someone for gossip (`tell`), they pass on the next piece the crawler hasn't heard, leads first. Someone
 tight-lipped or shy has to be coaxed: the market rolls d20 + Charisma against `coaxDc`, which drops the more they like you.
 
+Nobody tells news about themselves as news: an item that names the teller (or is `about` them) is skipped, unless it has a
+line of theirs in `mine: {personId: line}`, which is then what they say. Give a rumor one where its subject is the only one
+who knows it, or a lead would never be told.
+
 Kind or unkind news about the crawler (`tone` 1 or -1) nudges how each person who hears it later feels about them.
 
 ## Quests

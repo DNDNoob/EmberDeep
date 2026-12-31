@@ -64,6 +64,18 @@ W3.learn('yori',{key:'k2',text:'Zed is looking for a sword'},'crawler');
 ok(W3.tell('yori')===null,'what the crawler told someone does not come back to them as news');
 ok(W3.heardLines('yori',1)[0]==='Zed told you: Zed is looking for a sword','but they remember who told them');
 
+// nobody tells news about themselves as news: the one it was done to has a line of their own, and anybody else passes it on
+{const W5=Gs.gossipWeb(town,Gs.newGossip(),{rng:always,crawler:()=>'Zed'});
+W5.learn('bram',{key:'a',text:'Zed took a loaf from Bram',about:'crawler',mine:{bram:'You took a loaf from me.',nobody:'x'}});
+W5.learn('yori',{key:'a',text:'Zed took a loaf from Bram'});W5.learn('yori',{key:'b',text:'Yori won at dice'});W5.learn('raston',{key:'b',text:'Yori won at dice'});
+{const l=W5.tell('yori')?.line;ok(/Zed took a loaf from Bram\. That was you/.test(l),'another tells it as news: '+l)}
+ok(W5.tell('yori')===null,'and keeps quiet about news of themself');
+ok(W5.tell('raston')?.item.k==='b','which somebody else tells');
+delete W5.G.heard['1'];ok(W5.tell('bram')?.line==='You took a loaf from me.','the victim speaks for themself');
+ok(Gs.cleanGossip(JSON.parse(JSON.stringify(W5.G)),town).news['1'].mine.bram==='You took a loaf from me.','saved');
+const all=M.marketBook(R.PERSONAS),MW=Gs.gossipWeb(all,Gs.newGossip(),{rng:always});MW.seed(all.rumors);
+ok(MW.tell('gravel')?.line.startsWith('I am waiting'),'a lead only its subject knows is still told, in their own words')}
+
 // quest leads: hearing one marks the quest's leads; a quest step can wait for it
 const G4=Gs.newGossip(),W4=Gs.gossipWeb(town,G4,{rng:always});
 W4.seed([{key:'lead-x',quest:'x',lead:true,who:['bram'],text:'The key is under the mat'}]);

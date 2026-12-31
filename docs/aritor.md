@@ -863,6 +863,8 @@ Person ids are spot ids and stay; a save made earlier keeps its old names in its
 
 - **Talk:** use while looking at anybody (2.3 m; 3.2 m across a market stall), in the same room and on the same floor. They greet and the reply
   list opens ("Open talk" below); walking away ends it. The hated and enemies of the state are refused, and somebody asleep is left to sleep.
+  From wanted level 2 everybody sends the player away: they say so and there the talk ends, with no list and no news. A guard at a post can
+  still be paid the fine, and paupers and street children still take alms (the use key). Keepers go on trading.
   The door, the dial, a curio and a street event's target take the press first.
 - **Passers-by:** a grown passer-by becomes a lasting person on the first press (`made.js`, "The crowd" under Jobs). Everybody else, and
   everybody once that list is full or when spoken to aloud (`passers.js`; the reply list opens on them too), is given an entry in the book for the visit: a Koshan name, a role
@@ -872,16 +874,23 @@ Person ids are spot ids and stay; a save made earlier keeps its old names in its
 - **Remarks:** now and then someone close says something: more often a piece of the day's news, which counts as heard, else something about
   the player from what they have heard and how the player stands.
 - **Alms:** use on a pauper or a beggar gives one gem, once a person a visit; after that, or with an empty purse, one talks with them. A street
-  child is talked with: with a hand out, "Give them a gem" is the list's first row.
-- **Stalls:** crouch at the customer's side of a stall and use it: something small, worth a gem, once a stall a visit. The keeper and
+  child is talked with: with a hand out, "Give them a gem" is the list's first row. Alms lift the city's regard (and each faction's) to 20
+  at most (`ALMS_MOST`, well liked); past that it takes jobs and help: about 9 jobs to be respected and 18 to be beloved from nothing, 4 and
+  13 after alms.
+- **Stalls:** crouch at the customer's side of a stall and use it: something small, 3 setil into the city purse (`STALL_PAY`; never a gem).
+  A robbed stall stays robbed for that city day (saved as `stalls`). The keeper and
   whoever is near may see (not if turned away; night and a tight crowd help). Unseen, it is a crime with no name until someone works it out.
+- **Their own news:** nobody passes on news that names them. Whoever the player did something to says it in the first person ("You took a
+  fish from my stall. I have not forgotten.").
 - **Witnesses:** an unnamed City Guard counts as the nearest post sergeant, an unnamed King's Guard as the royal captain, and passers-by
   together as one nearby shopkeeper.
 - **News:** a street event that starts near named people becomes something two or three of them talk about; told to the player, it goes in
   the journal as "Talk of the town". The market's news is not in the gossip web: it travels by word of mouth (`docs/aritor-trade.md`).
 - **The law** (`watch.js`): at level 1 guards keep an eye on you. From level 2 posters go up on the notice boards and one City Guard
   (two at level 3) runs after you: faster than a walk, slower than a sprint. Get 45 m away or out of sight for 10 s and they give up. Caught,
-  you pay what the purse holds and are set down before a guardhouse. At a guard's post you can pay the bounty yourself. The King's Guard
+  the fine is taken from your gems, then from the city purse at 8 setil a gem (`GEM_SETIL`), and you are set down before a guardhouse; what
+  neither covers stays on the books, 9 at most (watched, so it cools off). At a guard's post you can pay the bounty yourself, with setil for
+  what the gems do not cover. The King's Guard
   warns at levels 1 and 2 and joins only at level 3. No chase in the first 8 s, while flying, watching or leaving.
 - **Posters** (`posters.js`): one merged mesh over `P.boards`, drawn with the sign material and the poster's own texture (same program, so
   nothing compiles during play). Use reads one; use again soon after tears it down for the visit.

@@ -44,6 +44,12 @@ as far as people know. Each place has a book of its own, as it does for gossip: 
 The deeds with a bounty are **crimes**. A good deed of the same kind, by the same actor to the same person, within 12 rounds
 counts less each time (a half, a third...), so charity can't be farmed. Crimes never count for less.
 
+A place can stop a kind of deed from lifting the crawler past a score: `reputation(book,R,{caps:{charity:20}})` (Aritor's
+alms). Under it they count as ever; at or above it they add nothing to the score or the factions, and lower nothing.
+
+`deed({mine})` is what the one it was done to says of it to the crawler; left out, a plain line for the kind ("You stole
+from me. I have not forgotten.").
+
 ## How far a deed reaches
 
 A deed moves a score only as far as people know of it: `reachOf(n)` is nothing for nobody, then `0.4 + 0.1 n`, up to all of
@@ -74,7 +80,8 @@ A crime is **booked** once, when someone of a law faction sees it or hears of it
 | 3 | enemy of the state | bounty 30 or more, or 10 or more while a law faction's score is -60 or worse |
 
 The crawler's bounty falls by 1 every five rounds, but never while they are an enemy of the state. `payFine(actor)` clears
-it, settles those crimes and earns a little back with the law; the scene takes the money. `crimesOf(actor)` with
+it, settles those crimes and earns a little back with the law; the scene takes the money. `payFine(actor,{left})` is for a
+fine that could not all be paid: the crimes are settled just the same and `left`, 9 at most (`OWED_MAX`), stays as bounty. `crimesOf(actor)` with
 `CRIME_NAMES` gives the words for a wanted poster.
 
 A guard asks `recognizeChance(level,{dist,range,cover})`, the chance **per second** of recognizing someone: nothing at level 0,

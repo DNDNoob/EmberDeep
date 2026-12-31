@@ -121,7 +121,8 @@ assert.ok(heard()>before,'a piece of news is passed on: '+S.sub);
 assert.ok(asks.at(-1).facts[0]&&/told me|Have you heard/.test(asks.at(-1).facts[0]),'the news is given to the AI as a fact: '+asks.at(-1).facts);
 ai=false;before=heard();
 for(let i=0;i<8&&heard()===before;i++){choose('Ask for gossip');await settle()}
-assert.ok(heard()>before&&/told me|Have you heard/.test(S.line),'without the AI the news itself is the line: '+S.line);
+// (what Andy did to her she says in the first person; anything else as news)
+assert.ok(heard()>before&&/told me|Have you heard|^You .* I have not forgotten\./.test(S.line),'without the AI the news itself is the line: '+S.line);
 choose('Ask about the others');await settle();
 assert.ok(R.PERSONAS.ossi.topics.others.includes(S.line),'and the others get her own line: '+S.line);
 ai=true;
