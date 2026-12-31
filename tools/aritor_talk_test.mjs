@@ -158,6 +158,17 @@ const clear=()=>{for(const a of actors.splice(0))a.remove()};
   clear();V.S.dispose();console.log('  refusal ok:',V.says[0]);
 }
 
+/* ---- wanted, and spoken to out loud: those who know send the player away, the rest answer ---- */
+{
+  const V=visit();V.step();V.S.deed({kind:'rob',to:'captain',witnesses:['captain','maren']});assert.equal(V.S.rep.wanted('crawler'),2);
+  stand('maren',0,-1);stand('dorit',0.9,-0.8);V.step();assert.ok(V.S.aware('maren')&&!V.S.aware('dorit'));
+  const say=async text=>{V.says.length=0;V.spoken.length=0;V.voice.hear(text);await V.settle()};
+  await say('Maren, how are you?');assert.equal(V.spoken.length,0);assert.match(V.says.join(),/^Maren Oakes: "/);
+  await say('Dorit, how are you?');assert.deepEqual(V.spoken.map(s=>s.id),['dorit']);
+  await say('Hello, how are you all?');assert.ok(V.spoken.every(s=>s.id!=='maren'),'whoever knows says nothing more');
+  clear();V.S.dispose();console.log('  wanted and overheard ok');
+}
+
 /* ---- the talk button: they greet and the reply list opens; remembered on the next visit ---- */
 {
   let saved=null;

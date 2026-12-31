@@ -7,6 +7,8 @@ import {SIGN} from '../signs.js';
 import {drawWanted} from '../../art/wanted-poster.js';
 
 const W=0.6,H=0.8,REACH=2.1,AGAIN=8;
+// whoever is within this short walk of a sheet that is up has seen the face on it
+export const POSTER_NEAR=12;
 // what shows round a torn edge: the board's own timber
 const WOOD='#5a3d22';
 
@@ -47,11 +49,13 @@ export function createPosters({P,materials,scene,document:doc=globalThis.documen
     }
     return -1;
   }
+  // is a sheet up, and not torn down, within r of (x,z)?
+  const near=(x,z,r=POSTER_NEAR)=>mesh.visible&&boards.some((b,i)=>!torn.has(i)&&Math.hypot(b.x-x,b.z-z)<=r);
   // use: read it; use it again soon after to tear it down (until the notice changes). t: seconds
   function use(i,t=clock){
     if(asked&&asked.i===i&&t-asked.t<AGAIN){asked=null;tear(i);return {torn:true,line:'You tear the poster down.'}}
     asked={i,t};return {torn:false,line:text};
   }
-  return {mesh,canvas,show,at,use,get text(){return text},get torn(){return torn},
+  return {mesh,canvas,show,at,near,use,get text(){return text},get torn(){return torn},
     dispose(){mesh.removeFromParent();geo.dispose();mat.dispose();tex.dispose()}};
 }

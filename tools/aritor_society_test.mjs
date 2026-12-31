@@ -11,7 +11,7 @@ import {storeQueries} from '../src/aritor/stores.js';
 import {cityBook,savedBook} from '../src/aritor/people/book.js';
 import {writePerson,join} from '../src/aritor/people/made.js';
 import {createSociety,ALMS_MOST,GOSSIP_ROUND} from '../src/aritor/people/society.js';
-import {createPosters} from '../src/aritor/people/posters.js';
+import {createPosters,POSTER_NEAR} from '../src/aritor/people/posters.js';
 import {coinWords} from '../src/aritor/trade/coins.js';
 import {PACE,WATCH,clearLine} from '../src/aritor/people/watch.js';
 import {MOVE,scaleFor} from '../src/movement.js';
@@ -228,16 +228,72 @@ const chaseUntil=(V,move,done,limit=120)=>{let t=0,me;while(t<limit){me=move(t);
   V.S.deed({kind:'charity',to:who[99],witnesses:who.slice(99,110)});assert.equal(V.S.rep.score('crawler'),after,'and alms never lower it');V.end();
   console.log('  alms capped at',ALMS_MOST,'ok');
 }
-/* ---- the wanted are sent away ---- */
+/* ---- the wanted are sent away, by those who have a reason to know ---- */
+const fromBoards=(x,z)=>Math.min(...P.boards.map(b=>Math.hypot(b.x-x,b.z-z)));
+// a shopkeeper nowhere near a notice board
+function farKeeper(){for(let i=0;i<40;i++){const k=keeper(i);if(fromBoards(k.o.x,k.o.z)>POSTER_NEAR+4&&fromBoards(book.people[k.id].x,book.people[k.id].z)>POSTER_NEAR+4&&!['dask','captain'].includes(k.id))return k}assert.fail('no keeper away from the boards')}
+const wantedVisit=(o={})=>{const word=crier(),V=visit({word,...o});V.S.deed({kind:'rob',to:'dask',witnesses:['captain']});assert.equal(V.S.rep.wanted('crawler'),2);V.dice=0.9999;return V};
+const sentAway=(V,k)=>{show(k.me.x,k.me.z);V.S.list.close();V.step(at(k.me.x+30,k.me.z),3);const said=V.press(k.me);assert.ok(said.includes(': "'),'they say so: '+said);assert.equal(V.S.list.id,'','and there the talk ends: '+said);return said};
 {
-  const k=keeper(),word=crier(),V=visit({word});V.S.deed({kind:'rob',to:'dask',witnesses:['captain']});
-  assert.equal(V.S.rep.wanted('crawler'),2);assert.ok(V.S.trades(),'trade is as it was');V.dice=0.9999;show(k.me.x,k.me.z);
-  const said=V.press(k.me);assert.ok(said.includes(': "'),'they say so: '+said);assert.equal(V.S.list.id,'','and there the talk ends');assert.equal(word.got.length,0);
-  // a street child still takes alms, by the press
-  const kid=life.actor({id:'testkid',kind:'urchin',x:k.me.x+k.me.fx,z:k.me.z+k.me.fz}),asks=life.urchins.asks;life.urchins.asks=()=>true;
-  const me=at(k.me.x,k.me.z,kid);assert.equal(V.S.talkable(me)?.kind,'alms');V.press(me);assert.equal(V.gems,9);
-  life.urchins.asks=asks;kid.remove();V.end();
-  console.log('  the wanted are sent away:',said);
+  const k=farKeeper(),lawful=V=>V.S.rep.R.deeds.at(-1).key;
+  // somebody with no way of knowing: exactly as for anybody else
+  let V=wantedVisit();assert.ok(V.S.trades(),'trade is as it was');assert.ok(!V.S.aware(k.id,k.o));show(k.me.x,k.me.z);
+  const hello=V.press(k.me);assert.equal(V.S.list.id,k.id,'the list opens: '+hello);assert.ok(hello.includes(book.people[k.id].role),'introductions: '+hello);
+  const keys=V.S.list.rows().map(r=>r.key);assert.ok(keys.includes('way')&&keys.includes('news'),'ways and news: '+keys);
+  assert.match(V.ask('news'),/Have you heard\? Thing/);
+  // news that names nobody gives nothing away
+  V.S.web.learn(k.id,{key:'someone-99-'+k.id,text:'Someone robbed a carter',about:''});V.step(k.me,3);assert.ok(!V.S.aware(k.id));assert.equal(V.S.list.id,k.id);
+  // the talk goes round to them: the list shuts
+  const tie=book.ties.find(t=>t.a===k.id||t.b===k.id),via=tie.a===k.id?tie.b:tie.a;
+  V.S.web.learn(via,{key:lawful(V),text:'Zed robbed a carter',about:'crawler'});
+  V.dice=0;for(let i=0;i<8&&!V.S.web.whoKnows(lawful(V)).includes(k.id);i++)V.S.web.spread(1);V.dice=0.9999;
+  assert.ok(V.S.web.whoKnows(lawful(V)).includes(k.id),'gossip reaches them');V.step(k.me,3);assert.equal(V.S.list.id,'');
+  const away=sentAway(V,k);V.end();
+  // whoever saw it, and whoever it was done to
+  V=wantedVisit();V.S.deed({kind:'rob',to:'dask',witnesses:[k.id]});assert.ok(V.S.aware(k.id));sentAway(V,k);V.end();
+  V=wantedVisit();V.S.deed({kind:'rob',to:k.id,witnesses:[k.id]});sentAway(V,k);V.end();
+  // the law needs no telling
+  V=wantedVisit();assert.ok(V.S.aware('royalcaptain')&&V.S.aware(book.posts.guard[0].captain));
+  const g=life.actor({id:'testguard1',kind:'guard',x:k.me.x+k.me.fx,z:k.me.z+k.me.fz}),me=at(k.me.x,k.me.z,g);V.step(me,2);const row=life.near(g.x,g.z,1).find(o=>o.id===g.id);assert.equal(row.faction,'city');V.S.speak(row,me);assert.equal(V.S.list.id,'','a guard will not talk');assert.ok(V.says.at(-1).includes(': "'));g.remove();V.end();
+  // a fine paid, and it is forgotten
+  V=wantedVisit();V.S.deed({kind:'rob',to:'dask',witnesses:[k.id]});sentAway(V,k);V.S.rep.payFine('crawler');assert.ok(!V.S.aware(k.id));V.end();
+  console.log('  the wanted are sent away:',away);
+}
+/* ---- a poster near at hand gives the face away, until it is torn down ---- */
+{
+  const V=wantedVisit();assert.ok(V.posters.mesh.visible);
+  // a board with no other in reach of those who stand before it
+  const n=P.boards.findIndex((b,i)=>P.boards.every((q,j)=>i===j||Math.hypot(q.x-b.x,q.z-b.z)>2*POSTER_NEAR+4)),bd=P.boards[n];assert.ok(bd,'a board on its own');
+  const by=(id,d)=>life.actor({id,kind:'townsman',seed:0.3,x:bd.x-Math.sin(bd.yaw)*d,z:bd.z-Math.cos(bd.yaw)*d});
+  const speak=a=>{const me=at(a.x-Math.sin(bd.yaw),a.z-Math.cos(bd.yaw),a);show(me.x,me.z);V.S.list.close();V.says.length=0;V.S.speak(a,me);return me};
+  const a=by('testby0',2),b=by('testby1',3),c=by('testfar',POSTER_NEAR+6);show(bd.x,bd.z);
+  speak(c);assert.ok(V.S.list.id,'too far off to have seen it');
+  speak(a);assert.equal(V.S.list.id,'','by the poster: sent away');const id=a.person;assert.ok(V.S.aware(id,a));
+  assert.ok(V.posters.near(b.x,b.z));V.posters.use(n,0);assert.ok(V.posters.use(n,1).torn);assert.ok(!V.posters.near(b.x,b.z),'torn down');
+  speak(b);assert.ok(V.S.list.id,'and the next one knows nothing: '+V.says);
+  speak(a);assert.equal(V.S.list.id,'','the one who did see it has not forgotten');
+  a.remove();b.remove();c.remove();V.end();
+  console.log('  posters and who has seen them ok');
+}
+/* ---- an enemy of the state the city does not yet hate ---- */
+{
+  const k=farKeeper(),V=visit();for(let i=0;i<6;i++)V.S.deed({kind:'steal',to:'dask',witnesses:['captain']});
+  assert.equal(V.S.rep.wanted('crawler'),3);assert.ok(V.S.rep.score('crawler')>-60,'not hated: '+V.S.rep.score('crawler'));assert.ok(!V.S.trades(),'no trade');
+  V.dice=0.9999;show(k.me.x,k.me.z);V.press(k.me);assert.equal(V.S.list.id,k.id,'somebody who does not know still talks');V.end();
+  const W=visit();for(let i=0;i<6;i++)W.S.deed({kind:'steal',to:'dask',witnesses:['captain',k.id]});W.dice=0.9999;sentAway(W,k);W.end();
+  console.log('  an enemy of the state ok');
+}
+/* ---- alms at wanted: from the list for those who do not know, by the press for those who do ---- */
+{
+  // open ground with nobody about and no board in sight
+  const s=(()=>{for(const m of P.markets)for(let r=20;r<120;r+=10)for(let a=0;a<6;a++){const x=m.x+Math.sin(a)*r,z=m.z+Math.cos(a)*r;
+    show(x,z);if(!P.storeAt(x,z)&&fromBoards(x,z)>POSTER_NEAR+4&&!life.near(x,z,6).length)return {x,z}}assert.fail('no open spot')})();
+  const asks=life.urchins.asks;life.urchins.asks=()=>true;
+  const kid=()=>life.actor({id:'testkid',kind:'urchin',x:s.x,z:s.z-1});
+  let c=kid(),V=wantedVisit(),me=at(s.x,s.z,c);show(me.x,me.z);assert.equal(V.S.talkable(me)?.kind,'talk');V.press(me);assert.ok(V.S.list.rows().some(r=>r.key==='alms'),'the list, with a gem to give');c.remove();V.end();
+  c=kid();V=wantedVisit();V.S.deed({kind:'rob',to:'dask',witnesses:['testkid']});show(me.x,me.z);assert.equal(V.S.talkable(me)?.kind,'alms','they saw it');V.press(me);assert.equal(V.gems,9);
+  c.remove();V.end();life.urchins.asks=asks;
+  console.log('  alms and the wanted ok');
 }
 /* ---- saved and restored; nothing for watchers ---- */
 {

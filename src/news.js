@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-31',title:'Not everybody reads the boards',body:'In trouble with the law in the great city on the lake? Plenty of people there have no idea, and will chat as they always did. Just be careful who you say hello to, and where.'},
   {date:'2026-12-31',title:'An honest day\'s coin',body:'Trade in the great city on the lake is worth your while now, long errands pay better than short ones, and good silk finally earns its price. Quick fingers and endless pit fights earn less than they used to, and talking people round takes patience: if they say no, try again tomorrow. Kind words go further than a pocketful of gems.'},
   {date:'2026-12-31',title:'Loose ends, tied',body:'Several jobs that could get stuck or cut themselves short now play all the way through, the storyteller will gladly tell you an old tale again, and a new crawler in the desert market starts with a truly blank page. Townspeople have also stopped gossiping about themselves.'},
   {date:'2026-12-31',title:'You have mail',body:'The great city on the lake now has a dragon post, with offices in several quarters and rooftops you will want to look up at. If letters are not your strong point, somebody at the counter can help. The carriers are few and much loved, so mind your manners.'},

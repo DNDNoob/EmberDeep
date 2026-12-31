@@ -84,6 +84,9 @@ it, settles those crimes and earns a little back with the law; the scene takes t
 fine that could not all be paid: the crimes are settled just the same and `left`, 9 at most (`OWED_MAX`), stays as bounty. `crimesOf(actor)` with
 `CRIME_NAMES` gives the words for a wanted poster.
 
+The level is the law's; it does not say who else knows. In Aritor a townsperson treats a wanted crawler as wanted only if they
+have a reason to know (`aware` in `src/aritor/people/society.js`, `docs/aritor.md` "Gossip and reputation").
+
 A guard asks `recognizeChance(level,{dist,range,cover})`, the chance **per second** of recognizing someone: nothing at level 0,
 higher with the level and closeness, lower with cover (0 bare-faced, 1 fully hidden). The scene rolls it, as
 `rng() < chance*dt`, and decides what a guard does next.

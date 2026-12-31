@@ -141,13 +141,17 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
   // the player's spoken words
   function hear(text){
     asked='';
-    const list=near();if(!list.length)return;
-    if(shut()){
-      // nobody will talk: whoever was spoken to says so
+    let list=near();if(!list.length)return;
+    const willing=list.filter(p=>!shut(p.id));
+    if(willing.length<list.length){
+      // whoever was spoken to and will not talk says so; the rest of those who will not only keep quiet
       const first=planReplies({words:text,people:list,lastWith:ex?.lastWith,rng:()=>1})[0];if(!first)return;
-      ex?.cancel();engaged.clear();const q=list.find(p=>p.id===first.id);
-      life.attend?.(q.life,here.x,here.z,4);quote(q.id,refusal(personOf(q.id)));
-      return;
+      if(!willing.some(p=>p.id===first.id)){
+        ex?.cancel();engaged.clear();const q=list.find(p=>p.id===first.id);
+        life.attend?.(q.life,here.x,here.z,4);quote(q.id,refusal(personOf(q.id)));
+        return;
+      }
+      list=willing;
     }
     if(!answerNews(text,list)&&!answerWay(text,list))send(text,list);
   }

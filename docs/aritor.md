@@ -898,9 +898,14 @@ Generated names are Koshan: about a third carry a Holy Name (`HOLY_NAMES`, share
 Person ids are spot ids and stay; a save made earlier keeps its old names in its journal copy until the next visit.
 
 - **Talk:** use while looking at anybody (2.3 m; 3.2 m across a market stall), in the same room and on the same floor. They greet and the reply
-  list opens ("Open talk" below); walking away ends it. The hated and enemies of the state are refused, and somebody asleep is left to sleep.
-  From wanted level 2 everybody sends the player away: they say so and there the talk ends, with no list and no news. A guard at a post can
-  still be paid the fine, and paupers and street children still take alms (the use key). Keepers go on trading.
+  list opens ("Open talk" below); walking away ends it. Everybody refuses the hated, and somebody asleep is left to sleep.
+  From wanted level 2 whoever has a reason to know the player is wanted sends them away: they say so (an enemy of the state is refused
+  outright) and there the talk ends, with no list and no news. Everybody else treats them as anybody not wanted. A reason is any of:
+  being the City Guard or King's Guard; having seen, suffered or heard of one of the crimes not yet paid for (so it spreads with the
+  gossip; "someone robbed me" names nobody and does not count); or standing within 12 m of a poster that is still up (`POSTER_NEAR`),
+  so tearing one down helps. Whoever has sent the player away knows them for the rest of the visit; a paid fine clears it. A guard at a
+  post can still be paid the fine, paupers take alms (the use key), and a street child who sends the player away still takes a gem by
+  the same key. Keepers go on trading until the player is an enemy of the state or hated.
   The door, the dial, a curio and a street event's target take the press first.
 - **Passers-by:** a grown passer-by becomes a lasting person on the first press (`made.js`, "The crowd" under Jobs). Everybody else, and
   everybody once that list is full or when spoken to aloud (`passers.js`; the reply list opens on them too), is given an entry in the book for the visit: a Koshan name, a role
@@ -952,7 +957,7 @@ sentence spoken or typed that asks the way ("where is the nearest barber?", "how
   what is next to it. After three turns, or over 1300 m, they tell the first part, where it lies and to ask again, and a carriage where one
   calls near both ends. They point the way (`life.js` `show`), and the words stay up for a while when the player walks off.
 - **Who will not** (`asking.js` `wont`): somebody the player was rude to (their own feeling below 0), anybody when the city thinks badly of the
-  player (disliked or worse, or wanted; a guard already at level 1), the King's Guard on duty, and the **gruff** (`lines.js` `gruff`: about one
+  player (disliked or worse; wanted, where they know it; a guard already at level 1), the King's Guard on duty, and the **gruff** (`lines.js` `gruff`: about one
   grown person in six, by their nature; never a tavern's host, a priest or a child). The last two help somebody they like, the gruff in as few words as
   possible. Gruff people also greet gruffly and their persona says so.
 - **A street child leads there** (`guide.js`): "Take me somewhere, for a coin" on any of them. 2 setil up to 300 m, 3 up to 700 m, 5 up to 1500 m, and no
@@ -980,7 +985,8 @@ Everybody can be talked with, through `src/conversation.js` (`docs/conversations
   their own; counters add a line about the trade, priests, scholars, sercies and workers one about their work) and an `about` row for each tie, in the first person. With no AI those lines are the answers.
 - **Out loud:** with the microphone on, people within 5 feet hear the player (the 3 nearest at most; across a stall's counter counts),
   not through the wall of a store or a home, not a guard giving chase, nobody while flying. They stop, face the player and answer in turn. A question after news ("any news?", "heard anything?", "any rumors?") put to someone with an unheard story gets that story,
-  and it goes in the journal. When nobody will talk (hated, or an enemy of the state), whoever was spoken to says so. Children are captions only.
+  and it goes in the journal. When whoever was spoken to will not talk (the player is hated, or they know the player is wanted), they say so
+  and nobody answers for them; others who know it keep quiet. Children are captions only.
 - **The talk button** (`replies.js`): they greet (the first time with their name and role; someone talked with on an earlier visit greets from
   what they remember) and a reply list opens low on the screen: three replies (`docs/conversations.md`), then the topics that still have
   something behind them ("Heard any news?": a story first, then the town's talk; "Tell me about yourself"; "Who do you know around here?") and
