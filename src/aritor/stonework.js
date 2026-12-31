@@ -5,7 +5,7 @@ import {mulberry32,valueNoise2} from '../lib/rng.js';
 import {TAU,clamp,lerp,smoothstep} from '../lib/math.js';
 import {leaves,blades,GREENS,tone} from '../assets/aritor-wayside.js';
 import {archPanel} from '../assets/aritor-masonry.js';
-import {FACE,BACK,LEAN,STAIR} from './quaywall.js';
+import {FACE,BACK,LEAN,APRON,STAIR} from './quaywall.js';
 
 const RUBBLE=[0.36,0.30,0.215],TREAD=[0.47,0.405,0.305],COPE=[0.45,0.385,0.285],IRON=[0.035,0.033,0.032],BLOOMS=[[0.55,0.05,0.05],[0.68,0.27,0.36],[0.7,0.5,0.08],[0.42,0.14,0.42]];
 const dice=q=>mulberry32(((q.x*73.1+q.z*37.7+q.y0*11.3)*1000)>>>0);
@@ -73,32 +73,49 @@ export function flight(k,q,heightAt,deckAt=()=>null){
 }
 
 // The wall that holds the town over a quay (quaywall.js): courses leaning back from a heavy foot, buttresses between the bays, vaults with
-// plank doors, mooring rings, weep holes with their long stains, a walk with its parapet on top and a stair up the face. Faces -z
+// plank doors, mooring rings, weep holes with their long stains, a walk with its parapet on top and a stair up the face. Behind, the walk
+// steps with risers and slopes down to the ground; shoulders and a turned corner carry it on to the bank. Faces -z
 export function quayWall(k,q,lod=0){
   const R=dice({...q,y0:q.y}),Y=q.y,ASH=[0.40,0.345,0.255],seed=R(),fz=(y,top)=>FACE+(y-Y)*LEAN,S=q.stair;
   // damp and dirt over the vertices added since `from`: green black at the foot, runs of it from above, the sheltered top pale
   const weather=(from,top)=>{const P=k.A[0],C=k.A[3];for(let i=from;i<k.count;i++){const x=P[i*3],y=P[i*3+1]-Y,z=P[i*3+2],u=(x-q.x)*Math.cos(q.yaw)-(z-q.z)*Math.sin(q.yaw),n=valueNoise2(u*0.35+seed*9,y*0.3,5),run=valueNoise2(u*1.9,y*0.12+seed*7,7),foot=1-smoothstep(0.15,1.7,y+(n-0.5)*1.3),wet=smoothstep(0.56,0.78,run)*smoothstep(top-Y,1,y)*0.5;
     const a=clamp(foot*0.62+wet*0.7,0,0.8),v=0.86+0.3*n;for(let c=0;c<3;c++)C[i*3+c]=lerp(C[i*3+c]*v,[0.055,0.062,0.040][c],a)}};
-  k.push({x:q.x,y:0,z:q.z,yaw:q.yaw});
-  const nb=q.bays.length;
-  for(const [bi,B] of q.bays.entries()){const {x0,x1,top}=B,w=x1-x0,H=top-Y,cx=(x0+x1)/2,ft=FACE+H*LEAN,inStair=S&&cx>Math.min(S.x0,S.x1)-2.6&&cx<Math.max(S.x0,S.x1)+2.6;
-    // the face, in lifts so that it can be stained
-    const nx=lod?2:6,ny=lod?3:7;let from=k.count;k.mat(MAT.STONE,{color:tone(ASH,0.92+R()*0.12),seed});
+  // the face, in lifts so that it can be stained
+  const face=(x0,x1,top,nx)=>{const w=x1-x0,H=top-Y,ny=lod?3:7,from=k.count;k.mat(MAT.STONE,{color:tone(ASH,0.92+R()*0.12),seed});
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=x0+w*i/nx,b=x0+w*(i+1)/nx,y0=j?Y+H*j/ny:Y-0.9,y1=Y+H*(j+1)/ny,z0=fz(Math.max(y0,Y)),z1=fz(y1);k.quad([b,y0,z0],[a,y0,z0],[a,y1,z1],[b,y1,z1],{uv:[[-b,y0],[-a,y0],[-a,y1],[-b,y1]]})}
-    weather(from,top);
+    weather(from,top)};
+  // the plinth it stands on, courses of long blocks, each its own shade
+  const plinth=(x0,x1,top,cx=0,open=0)=>{const from=k.count;for(const [y,h,o] of [[Y-0.05,0.5,0.24],[Y+0.45,0.42,0.12]])for(let x=x0;x<x1-0.02;){if(open&&x>cx-open-0.01&&x<cx+open-0.01){x=cx+open;continue}const l=Math.min(0.9+R()*0.9,(open&&x<cx-open?cx-open:x1)-x);k.mat(MAT.STONE,{color:tone(ASH,0.78+R()*0.4),seed:R()});k.box(x+0.008,y,fz(y+h)-o-R()*0.03,x+l-0.008,y+h,fz(y)+0.2,{faces:'wnet',bevel:0});x+=l}weather(from,top)};
+  // the string course, the parapet and its coping
+  const parapet=(a,b,top,ft)=>{if(b-a<0.1)return;
+    k.mat(MAT.STONE,{color:tone(ASH,1.24),seed:R()});k.box(a,top-0.34,ft-0.2,b,top-0.06,ft+0.1,{faces:'wnetb'});
+    k.mat(MAT.STONE,{color:tone(ASH,1.04),seed:R()});k.box(a,top-0.06,ft,b,top+0.86,ft+0.44,{faces:'wenst'});
+    for(let x=a;x<b-0.02;){const l=lod?b-a:Math.min(1.1+R()*0.5,b-x);k.mat(MAT.STONE,{color:tone(COPE,0.95+R()*0.3),seed:R()});k.box(x+0.006,top+0.86,ft-0.09,x+l-0.006,top+1.02,ft+0.53,{faces:'wenstb',bevel:0});x+=l}};
+  const PAVE=[0.35,0.305,0.235],flat=(pts,col)=>{k.mat(MAT.STONE,{color:col,seed:R()});k.quad(...pts,{uv:pts.map(p=>[p[0],p[2]])})};
+  // the walk and the apron that brings it down to the ground
+  const walk=({x0,x1,top,foot})=>{const ft=FACE+(top-Y)*LEAN,z=BACK+APRON;
+    flat([[x0,top,BACK],[x1,top,BACK],[x1,top,ft],[x0,top,ft]],PAVE);flat([[x0,foot,z],[x1,foot,z],[x1,top,BACK],[x0,top,BACK]],tone(PAVE,0.9));k.quad([x0,top-1.4,BACK],[x1,top-1.4,BACK],[x1,top,BACK],[x0,top,BACK])};
+  // the side of a length of walk and of its apron, down to another's profile; `to` is the way it faces along x
+  const side=(x,to,lo,hi)=>{const Q=(a,b,c,d)=>to<0?k.quad(a,b,c,d):k.quad(b,a,d,c),z=BACK+APRON,f=y=>[x,y,FACE+(y-Y)*LEAN];
+    k.mat(MAT.STONE,{color:tone(ASH,0.9),seed});if(hi.top-lo.top>0.005)Q(f(lo.top),[x,lo.top,BACK],[x,hi.top,BACK],f(hi.top));Q([x,lo.top,BACK],[x,lo.foot,z],[x,hi.foot,z],[x,hi.top,BACK])};
+  k.push({x:q.x,y:0,z:q.z,yaw:q.yaw});
+  const nb=q.bays.length,run=[...q.bays,...q.ends||[]].sort((a,b)=>a.x0-b.x0);
+  // every length of walk, a riser at each step with a nosing to show it, and the two outer sides
+  for(const [i,B] of run.entries()){walk(B);const N=run[i+1];if(!N)continue;
+    const up=N.top>B.top,lo=up?B:N,hi=up?N:B,x=N.x0;side(x,up?-1:1,lo,hi);
+    if(hi.top-lo.top>0.005){const a=up?x:x-0.32,b=a+0.32,y=hi.top+0.006;flat([[a,y,BACK],[b,y,BACK],[b,y,FACE+(y-Y)*LEAN+0.44],[a,y,FACE+(y-Y)*LEAN+0.44]],tone(COPE,1.2))}}
+  for(const [e,to,B] of [[run[0].x0,-1,run[0]],[run.at(-1).x1,1,run.at(-1)]])side(e,to,{top:B.top-1.2,foot:B.foot-1.2},B);
+  // the shoulders' own face, outer end and parapet
+  for(const E of q.ends||[]){const {x0,x1,top}=E,ft=FACE+(top-Y)*LEAN,e=E.side<0?x0:x1;face(x0,x1,top,lod?1:3);if(!lod)plinth(x0,x1,top);parapet(x0,x1,top,ft);
+    const from=k.count;k.mat(MAT.STONE,{color:tone(ASH,0.94),seed});const A=[e,Y-0.9,FACE],B=[e,Y-0.9,BACK],C=[e,top,BACK],D=[e,top,ft];E.side<0?k.quad(A,B,C,D):k.quad(B,A,D,C);weather(from,top)}
+  for(const [bi,B] of q.bays.entries()){const {x0,x1,top}=B,w=x1-x0,H=top-Y,cx=(x0+x1)/2,ft=FACE+H*LEAN,inStair=S&&cx>Math.min(S.x0,S.x1)-2.6&&cx<Math.max(S.x0,S.x1)+2.6;
+    face(x0,x1,top,lod?2:6);let from;
     if(bi===0||bi===nb-1){from=k.count;k.mat(MAT.STONE,{color:tone(ASH,0.94),seed});for(const [e,on] of [[x0,bi===0],[x1,bi===nb-1]])if(on){const A=[e,Y-0.9,FACE],B_=[e,Y-0.9,BACK],C=[e,top,BACK],D=[e,top,ft];e===x0?k.quad(A,B_,C,D):k.quad(B_,A,D,C)}weather(from,top)}
     const vault=!inStair&&w>4&&(bi+(seed*7|0))%2===0,open=vault?1.62:0;
-    // the plinth it stands on, courses of long blocks, each its own shade
-    if(!lod){from=k.count;for(const [y,h,o] of [[Y-0.05,0.5,0.24],[Y+0.45,0.42,0.12]])for(let x=x0;x<x1-0.02;){if(open&&x>cx-open-0.01&&x<cx+open-0.01){x=cx+open;continue}const l=Math.min(0.9+R()*0.9,(open&&x<cx-open?cx-open:x1)-x);k.mat(MAT.STONE,{color:tone(ASH,0.78+R()*0.4),seed:R()});k.box(x+0.008,y,fz(y+h)-o-R()*0.03,x+l-0.008,y+h,fz(y)+0.2,{faces:'wnet',bevel:0});x+=l}weather(from,top);
+    if(!lod){plinth(x0,x1,top,cx,open);
       // stones standing a finger proud, others worn back
       from=k.count;for(let i=0;i<w*H*0.42;i++){const y=Y+1+R()*(H-1.7),l=0.3+R()*0.5,x=x0+l+R()*(w-2*l),h=0.24+R()*0.12;k.mat(MAT.STONE,{color:tone(ASH,0.7+R()*0.62),seed:R()});k.box(x-l,y,fz(y)-0.035-R()*0.03,x+l,y+h,fz(y)+0.1,{faces:'wentb'})}weather(from,top)}
-    // the walk on top, the string course, the parapet
-    k.mat(MAT.STONE,{color:[0.35,0.305,0.235],seed:R()});k.quad([x0,top,BACK],[x1,top,BACK],[x1,top,ft],[x0,top,ft],{uv:[[x0,BACK],[x1,BACK],[x1,ft],[x0,ft]]});k.quad([x0,top-1.4,BACK],[x1,top-1.4,BACK],[x1,top,BACK],[x0,top,BACK]);
-    const gap=S&&S.at>x0&&S.at<x1,runs=gap?[[x0,S.at-1.05],[S.at+1.05,x1]]:[[x0,x1]];
-    for(const [a,b] of runs){if(b-a<0.1)continue;
-      k.mat(MAT.STONE,{color:tone(ASH,1.24),seed:R()});k.box(a,top-0.34,ft-0.2,b,top-0.06,ft+0.1,{faces:'wnetb'});
-      k.mat(MAT.STONE,{color:tone(ASH,1.04),seed:R()});k.box(a,top-0.06,ft,b,top+0.86,ft+0.44,{faces:'wenst'});
-      for(let x=a;x<b-0.02;){const l=lod?b-a:Math.min(1.1+R()*0.5,b-x);k.mat(MAT.STONE,{color:tone(COPE,0.95+R()*0.3),seed:R()});k.box(x+0.006,top+0.86,ft-0.09,x+l-0.006,top+1.02,ft+0.53,{faces:'wenstb',bevel:0});x+=l}}
+    const gap=S&&S.at>x0&&S.at<x1;for(const [a,b] of gap?[[x0,S.at-1.05],[S.at+1.05,x1]]:[[x0,x1]])parapet(a,b,top,ft);
     // what is in the bay: a vault with plank doors, or a mooring ring; and always a weep hole or two with its stain
     if(!inStair&&w>4){const dw=2.3,dh=Math.min(3,H-1.6);
       if(vault){const z=fz(Y+0.1)-0.27;
@@ -130,6 +147,14 @@ export function quayWall(k,q,lod=0){
       weather(from,T);
       if(!lod){k.mat(MAT.STONE,{color:tone(COPE,1.1),seed:R()});k.box(x-0.42,T+0.9,fz(T)-0.16,x+0.42,T+1.22,fz(T)+0.6,{faces:'wenstb',bevel:0.03})}}
   }
+  // the wedge where the next wall turns away (quaywall.js): its floor, its face and a parapet across it
+  if(q.corner){const {top,low:[a0,b0],high:[a1,b1],back:[u,v]}=q.corner,at=(p,y)=>[p[0],y,p[1]],mix=(p,r,t)=>[lerp(p[0],r[0],t),lerp(p[1],r[1],t),lerp(p[2],r[2],t)];
+    flat([at(u,top),at(v,top),b1,a1],PAVE);
+    const from=k.count,nx=lod?2:4,ny=lod?3:6;k.mat(MAT.STONE,{color:tone(ASH,0.96),seed});
+    const pt=(i,j)=>mix(mix(a0,a1,j/ny),mix(b0,b1,j/ny),i/nx),len=Math.hypot(b1[0]-a1[0],b1[2]-a1[2]);
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const c=[pt(i+1,j),pt(i,j),pt(i,j+1),pt(i+1,j+1)];k.quad(...c,{uv:c.map((p,n)=>[-len*(i+(n===0||n===3))/nx,p[1]])})}
+    weather(from,top);
+    k.push({x:a1[0],y:0,z:a1[2],yaw:Math.atan2(a1[2]-b1[2],b1[0]-a1[0])});parapet(0,len,top,0);k.pop()}
   // where the bank stands beside the end of the quay, the wall turns the corner and steps down with it
   for(const g of q.wings||[]){for(const [i,e] of g.segs.entries()){const {z0,z1,top}=e,X=g.x,o=g.side*0.9,fx=y=>X+g.side*((y-Y)*LEAN-0.02);let f=k.count;k.mat(MAT.STONE,{color:tone(ASH,0.9+R()*0.14),seed});
       const face=(y0,y1,u0,u1,d=0)=>{const a=[fx(y0)-g.side*d,y0,u0],b=[fx(y0)-g.side*d,y0,u1],c=[fx(y1)-g.side*d,y1,u1],h=[fx(y1)-g.side*d,y1,u0],uv=[[u0,y0],[u1,y0],[u1,y1],[u0,y1]];g.side<0?k.quad(b,a,h,c,{uv:[uv[1],uv[0],uv[3],uv[2]]}):k.quad(a,b,c,h,{uv})};

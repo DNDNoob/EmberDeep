@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import {HEAD} from '../island/gpu.js';
 import {LIGHT,NOISE,BODY_DEFS} from '../island/light.js';
-import {TREE,TREE_KINDS} from './plan.js';
+import {TREE,TREE_KINDS,toWorld} from './plan.js';
+import {quadTrees} from './quad-trees.js';
 import {paintAtlas,treeGeometry,froughterGeometry,vineGeometry,flowerGeometry,smallGeometry,farGeometry,setDense,GREEN,BLOOMS,AW,AH,islandPlant,TALL_KINDS} from '../assets/aritor-plants.js';
 import {createGreenery} from './greenery.js';
 import {WORLD,PALETTE} from './config.js';
@@ -142,11 +143,12 @@ export function createGroves({materials,quality='medium',list}){
     dispose(){K.dispose();group.removeFromParent();shadowGroup.removeFromParent();group.clear();shadowGroup.clear()}};
 }
 
-// the plan's trees, and the small ones that stand in the squares' planters and the market rings (the props draw only the stone)
+// the plan's trees, and those that stand in the squares' planters, the market rings and the college quad (the models draw only the stone)
 function withPlanted(P){
   const add=[],olive=TREE_KINDS.indexOf('olive'),broad=TREE_KINDS.indexOf('broad'),put=(x,y,z,s,k)=>add.push(x,y,z,s,k,hash2(x*7|0,z*7|0));
   for(const list of P.props||[])for(const p of list){if(p.kind==='planter'&&(p.seed*997|0)%3)put(p.x,p.y+0.55,p.z,0.74,olive);else if(p.mark==='marketree')put(p.x,p.y+0.4,p.z,0.72,broad)}
   for(const p of P.places||[])if(p.id==='square')for(let i=0;i<8;i+=2){const a=TAU*i/8-(p.yaw||0);put(p.x+Math.cos(a)*14,p.y+0.55,p.z+Math.sin(a)*14,0.74,olive)}
+  for(const p of P.places||[])if(p.id==='quad')for(const t of quadTrees(p)){const [x,z]=toWorld(p,t.x,t.z);put(x,p.y+0.1,z,t.scale,TREE_KINDS.indexOf(t.kind))}
   const T=new Float32Array(P.trees.length+add.length);T.set(P.trees);T.set(add,P.trees.length);return T;
 }
 const QUAL={low:{near:38,mid:150,under:22,grass:20,far:0.6},medium:{near:60,mid:240,under:36,grass:30,far:0.85},high:{near:85,mid:320,under:48,grass:40,far:1}};

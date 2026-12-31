@@ -371,14 +371,25 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     cam.projectionMatrix.copy(prj);cam.projectionMatrixInverse.copy(prj).invert();
     if(fresh)prev.copy(VP);post.finish(dt,t,prev,jit,target);prev.copy(VP);end();
   };
+  const lens=new THREE.PerspectiveCamera();let gone=false;
+  // run a compile with the renderer aimed at one of our pictures, as the thing will be drawn (three keys a program by there being one, not which)
+  const onto=(target,f)=>{const on=was.on,into=renderer.getRenderTarget();begin();renderer.setRenderTarget(target);try{return f()}finally{if(on)renderer.setRenderTarget(into);else end()}};
+  // start shaders compiling long before they are asked after. Plain compile() only sets them going, so a city dropped meanwhile leaves nothing
+  // polling its thrown-away materials
+  W.ahead=what=>{if(renderer.compileAsync)onto(light.target,()=>renderer.compile(what,lens,scene))};
+  // three picks another program for one material by what wears it: instancing and its colors, a skin, morphs, tangents, colors with alpha
+  const worn=m=>{const g=m.geometry,a=g.morphAttributes;return [[].concat(m.material).map(q=>q.id),!!m.isInstancedMesh,!!m.instanceColor,!!m.morphTexture,!!m.isBatchedMesh,!!m._colorsTexture,!!m.isSkinnedMesh,
+    !!a.position,!!a.normal,!!a.color,(a.position||a.normal||a.color)?.length||0,!!g.attributes.tangent,g.attributes.color?.itemSize===4].join()};
   // get the first frame's needs onto the card in small steps: shaders compiled in the background, then each mesh drawn once on its own
   W.warm=async cam=>{
     begin();post.resize(320,180);const tiny=rt(4,4,{depthBuffer:true}),jobs=[];
     if(renderer.compileAsync){
       const add=(what,into,target)=>{renderer.setRenderTarget(target);jobs.push(renderer.compileAsync(what,cam,into).catch(()=>{}))},rest=async()=>{if(performance.now()-last>slice()){end();await pause();last=performance.now();begin()}};
-      for(const s of [scene,shadowScene,wet]){const seen=new Set(),L=[];s.traverse(m=>{if(m.isMesh&&!seen.has(m.material)){seen.add(m.material);L.push(m)}});for(const m of L){add(m,s,s===shadowScene?light.target:post.T.A);await rest()}}
+      for(const s of [scene,shadowScene,wet]){const seen=new Map();s.traverse(m=>{if(m.isMesh)seen.set(worn(m),m)});const L=[...seen.values()];for(const m of L){add(m,s,s===shadowScene?light.target:post.T.A);await rest()}}
       for(const p of livePasses()){add(p.scene,null,post.T.A);await rest()}
-      add(post.last,null,null);end();await Promise.all(jobs);begin()}
+      add(post.last,null,null);end();await Promise.all(jobs);
+      // (compileAsync watches only a material's last program: wait for the others too, or their first draw stalls the frame on them)
+      while(!gone&&renderer.info?.programs?.some(p=>p.isReady&&!p.isReady()))await new Promise(r=>setTimeout(r,30));begin()}
     const L=9,eyeL=cam.layers.mask;
     for(const s of [scene,shadowScene,wet]){const list=[];s.traverse(m=>{if(m.isMesh)list.push(m)});
       for(const m of list){const k=[m.layers.mask,m.frustumCulled,m.visible];m.layers.set(L);m.frustumCulled=false;m.visible=true;cam.layers.set(L);renderer.setRenderTarget(tiny);renderer.render(s,cam);m.layers.mask=k[0];m.frustumCulled=k[1];m.visible=k[2];cam.layers.mask=eyeL;await ease(0.99,'sky')}}
@@ -386,12 +397,9 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   };
   // the same for one thing that turns up later (the first person met up close): resolves when its shaders are compiled and its pictures are on
   // the card, without holding up a frame. It need not be in the scene, but it is lit as if it were
-  const lens=new THREE.PerspectiveCamera();let gone=false;
   W.compile=async what=>{
     if(!renderer.compileAsync||!post.T?.A)return;
-    const on=was.on,into=renderer.getRenderTarget();let job;begin();renderer.setRenderTarget(post.T.A);
-    try{job=renderer.compileAsync(what,lens,scene)}finally{if(on)renderer.setRenderTarget(into);else end()}
-    await job;
+    await onto(post.T.A,()=>renderer.compileAsync(what,lens,scene));
     const maps=new Set();what.traverse(m=>{for(const k of ['map','normalMap','roughnessMap','metalnessMap'])if(m.material?.[k])maps.add(m.material[k])});
     for(const t of maps){await new Promise(r=>setTimeout(r,16));if(gone)return;renderer.initTexture?.(t)}
   };

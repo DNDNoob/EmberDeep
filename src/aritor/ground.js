@@ -2,7 +2,7 @@
 // Also turns the plan's grids into the textures that the ground, the lake and everything lit by lanterns read (planMaps).
 import * as THREE from 'three';
 import {HEAD,clipGrid,CLIP,dataTex,onlyOnCard} from '../island/gpu.js';
-import {LIGHT,NOISE,BODY_DEFS} from '../island/light.js';
+import {LIGHT,NOISE,NOISE_PIC,BODY_DEFS} from '../island/light.js';
 import {SHORE} from '../island/shorewaves.js';
 import {LAYER} from '../island/textures.js';
 import {MATS_GLSL} from '../island/terrain.js';
@@ -143,7 +143,7 @@ Pave pave(vec2 sd,float hw,vec2 dir,vec2 w,vec3 base,float k,float up,float n2,f
     c=mix(c,base*(1.18+0.22*lh),nose*cord);c*=1.0-(0.42*fall+0.10*(1.0-nose)*smoothstep(0.4,0.0,f))*cord*(1.0-edge);ao*=1.0-0.3*fall*cord;n.x+=(-0.55*nose+0.35*fall)*cord*(1.0-edge)*smoothstep(0.5,0.1,w.x);}
   P.c=c;P.n=dir*n.x+vec2(-dir.y,dir.x)*n.y;P.ao=ao;P.ro=clamp(ro,0.2,0.95);return P;}`;
 
-const FS=`${NOISE}${LIGHT}${SHORE}${HGT}${GLOW_GLSL}
+const FS=`${NOISE}${LIGHT}${SHORE}${NOISE_PIC}${HGT}${GLOW_GLSL}
 uniform sampler2D uGrad,uCover,uRoad,uWay,uField,uPave,uCaustic;uniform vec4 uSq,uFore;uniform vec2 uSqHalf,uForeHalf;uniform sampler2DArray tCol,tNor;in vec3 vP;in vec2 vB;
 ${MATS_GLSL}
 vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
