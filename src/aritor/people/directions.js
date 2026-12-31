@@ -11,6 +11,8 @@ import {lotToWorld} from '../homes.js';
 import {GATE} from '../map.js';
 import {signName,districtLabels,buildings} from '../../journal/maps/aritor-facts.js';
 import {tellSign} from '../signs.js';
+import {cartCall} from '../village-cart.js';
+import {nextCall} from '../ferry.js';
 
 const PACE=0.8,LONG=900,ACROSS=1300,LEGS=4,NEAR=22;
 const COUNT=[[10,'ten'],[20,'twenty'],[30,'thirty'],[40,'forty'],[50,'fifty'],[60,'sixty'],[80,'eighty'],[100,'a hundred'],[120,'a hundred and twenty'],[150,'a hundred and fifty'],[200,'two hundred'],[250,'two hundred and fifty'],[300,'three hundred'],[400,'four hundred'],
@@ -40,7 +42,7 @@ const CURT=L('{N}? Stones. Listen once.|{N}. I will say it one time.|Fine. {N}.'
 const CLOSE_=L('You are nearly standing on it.|You could spit on it from here.|It is right there.|By Kalon\'s fire, it is right in front of you.');
 
 export function createDirections(P,{places,ways,village=null}){
-  const inVillage=p=>!!village&&P.districtAt?.(p.x,p.z)==='village';   // (Setil's: its streets are a net of their own)
+  const Q=P.cove?.stages[1],inVillage=p=>!!village&&(P.districtAt?.(p.x,p.z)==='village'||!!Q&&Math.hypot(p.x-Q.x,p.z-Q.z)<130);   // (Setil's: its streets are a net of their own)
   /* ---------- what one steers by ---------- */
   // {x,z,name,r (how far off its middle one is still beside it),big}: what is pointed to at a corner, the plainer things last
   let marks=null;const CELL=70,bins=new Map(),bin=(x,z)=>Math.floor(x/CELL)+','+Math.floor(z/CELL);
@@ -54,7 +56,7 @@ export function createDirections(P,{places,ways,village=null}){
     for(const p of buildings(P)){if(p.id==='belltower')add(p.x,p.z,'the bell tower',16,3.6);else if(p.id==='well'||p.id==='fountain')add(p.x,p.z,'the '+p.id,14,3.2)}
     for(const list of P.props||[])for(const p of list||[])if(p.kind==='well'||p.kind==='fountain')add(p.x,p.z,'the '+p.kind,9,3);
     for(const s of P.stores||[])if(s.kind!=='tavern'){const w=places.want('shop:'+s.trade);add(s.x,s.z,signName(s.sign).includes(',')?signName(s.sign).split(',')[0]:w?.the,14,2.4,{store:s})}
-    for(const s of P.coach?.stops||[])add(s.x,s.z,'the carriage stop',12,2.8);for(const b of P.boards||[])add(b.x,b.z,'the notice board',8,2.6);
+    for(const s of P.coach?.stops||[])add(s.x,s.z,'the carriage stop',12,2.8);for(const s of P.cart?.signs||[])add(s.x,s.z,'the cart stop',12,2.8);for(const b of P.boards||[])add(b.x,b.z,'the notice board',8,2.6);
     for(const p of buildings(P))if(p.id==='bridge')add(p.x,p.z,'the bridge',14,3);else if(p.id==='college')add(p.x,p.z,'the college',Math.max(p.w,p.d)/2+6,3.4);
     return marks;
   }
@@ -136,7 +138,11 @@ export function createDirections(P,{places,ways,village=null}){
 
   // the picture that hangs over its door, for whoever cannot read the name (signs.js); where the board is not to be seen from, nothing
   const HUNG=/^(?:restroom|bathhouse|healer|inn|guard|barracks|dungeon|mint|customs|embassy|granary|cemetery|playhouse|slavemarket|slavequarters|stables)$/,signed=found=>{const {want:w,site:s}=found,god=/^the Temple of (\w+)/.exec(s.name||'')?.[1]?.toLowerCase();
-    return tellSign(s.store?s.store.sign:god?'temple.'+god:HUNG.test(w.key)?w.key:w.key==='scholars'?'scholarsguild':w.key==='smiths'?'smithsguild':w.key.startsWith('market:')?(w.key==='market:fish'?'fishmarket':w.key.replace('market:','m.')):'')};
+    return tellSign(w.key==='villagecart'?(inVillage(s)?'v.green':'v.city'):w.key==='villageferry'?(inVillage(s)?'y.city':'y.cove'):s.store?s.store.sign:god?'temple.'+god:HUNG.test(w.key)?w.key:w.key==='scholars'?'scholarsguild':w.key==='smiths'?'smithsguild':w.key.startsWith('market:')?(w.key==='market:fish'?'fishmarket':w.key.replace('market:','m.')):'')};
+  // what goes to the village and back, and when the next one does, as people say it: by the city's clock at this moment (carriages.js keeps it)
+  const SOON=w=>w<1?'There is one there now.':w<45?'The next is nearly here.':w<140?'The next will be along before long.':'You have a while before the next.';
+  const next=(key,home)=>{const t=P.coaches?.t;if(!Number.isFinite(t))return '';return SOON(key==='villagecart'?cartCall(P,home?2:0,t,4).wait:nextCall(P,home?1:0,t,P.cove))};
+  const crossing=home=>P.cart&&P.cove?home?'The bruskav cart goes there from the green, and a ferry from the long jetty at the end of the shore road, a setil for either.':'A bruskav cart goes there from Harbor Road, just off the great road, and a ferry from the pier at the foot of it, a setil for either.':'';
   function tell(found,{who=null,me=null,voice='plain',curt=false,rng=Math.random}={}){
     const {want:w,site:s,way,from,out}=found,quarter=(x,z)=>w.key.startsWith('quarter:')?'':inQuarter(x,z),pick=l=>l[Math.floor(rng()*l.length)%l.length],own=named(found);
     const open=t=>t.replaceAll('{n}',w.one?w.the:w.a).replaceAll('{N}',cap(w.one?w.the.replace(/^the /,'The '):w.a)),plural=/s$/.test(w.the)&&!/['’]s$/.test(w.the)?'they are':'it is';
@@ -147,13 +153,17 @@ export function createDirections(P,{places,ways,village=null}){
     const hello=open(pick(curt?CURT:OPEN[voice]||OPEN.plain)),dx=s.x-from.x,dz=s.z-from.z,d=Math.hypot(dx,dz);
     if(!way&&P.float?.isleAt?.(from.x,from.z))return say([hello,'That is over in the city. Take the ferry across to the harbor, then ask on the quay.']);
     // (nobody walks from the city to the village by turns and corners, nor back)
-    if(!way&&inVillage(s)&&!inVillage(from))return say([hello,own?`The nearest is ${own}, in the village by the southwest cove.`:'There is one in the village by the southwest cove.',from.x<GATE.x-60?`Keep to the road, ${wind(dx,dz)} of here, all the way down to the water.`:'Go out by the West Gate and take the road southwest until you reach the water. It is a few hours on foot.'],from.x<GATE.x-60?at:{x:GATE.x,z:GATE.z});
-    if(!way&&from.x<GATE.x-60)return say([hello,'That is in the city. Follow the road '+wind(GATE.x-from.x,GATE.z-from.z)+' to the West Gate, and ask again once you are through it.'],{x:GATE.x,z:GATE.z});
+    const by=P.cart?.stops,cart=home=>{const q=by?.[home?2:0];return q?{x:q.x,z:q.z}:{x:GATE.x,z:GATE.z}};
+    if(!way&&inVillage(s)&&!inVillage(from)){const out_=from.x<GATE.x-60,here=w.key==='village'?'It is by the cove at the southwest of the island.':own?`The nearest is ${own}, in the village by the southwest cove.`:'There is one in the village by the southwest cove.';
+      return out_?say([hello,here,`Keep to the road, ${wind(dx,dz)} of here, all the way down to the water${by?', or wave down the bruskav cart when it comes by':''}.`]):say([hello,here,crossing(false),next('villagecart',false),'On foot it is out by the West Gate and southwest until you reach the water, a few hours.'],cart(false))}
+    if(!way&&inVillage(from)&&by)return say([hello,'That is in the city.',crossing(true),next('villagecart',true)],cart(true));
+    if(!way&&from.x<GATE.x-60&&w.key==='villagecart')return say([hello,'It goes along the road between the West Gate and the village, both ways, all day and all night.','Stand beside the road and wave when you see it.']);
+    if(!way&&from.x<GATE.x-60)return say([hello,'That is in the city. Follow the road '+wind(GATE.x-from.x,GATE.z-from.z)+' to the West Gate, and ask again once you are through it.'+(by?' The bruskav cart will take you, if you wave it down.':'')],{x:GATE.x,z:GATE.z});
     if(!way){const q=quarter(s.x,s.z);return say([hello,`I could not give you every turn of it from here, but ${plural} ${wind(dx,dz)} of us, about ${paces(found.len)}${q?', '+q:''}. Keep that way and ask again when you are closer.`])}
     const nearest=!curt&&own?`The nearest is ${own}.`:'';
     if(d<16||way.len<20){
       const k=side(f.dx,f.dz,dx,dz),rel=out?'just outside the door'+(k==='left'||k==='right'?', to your '+k:''):k==='behind'?'right behind you':k==='ahead'?'just past me':'just to your '+k;
-      return say([d<9?pick(CLOSE_):hello,nearest,`${cap(plural)} ${rel}.`]);
+      return say([d<9?pick(CLOSE_):hello,nearest,`${cap(plural)} ${rel}.`,/^village(?:cart|ferry)$/.test(w.key)?next(w.key,inVillage(from)):'']);
     }
     const G=legs(way.pts),first=G[0],k=side(f.dx,f.dz,first.dx,first.dz),w0=wind(first.dx,first.dz),ahead=way.pts[Math.min(way.pts.length-1,first.b,30)],corner=q=>mark(way.pts[q.b].x,way.pts[q.b].z,8,s,w.the);
     if(curt){
@@ -162,7 +172,7 @@ export function createDirections(P,{places,ways,village=null}){
       for(let i=1;i<Math.min(G.length,LEGS);i++){const m=corner(G[i-1]);bits.push(`${cap(turn(G[i-1],G[i]).replace('turn ',''))}${m?' at '+m.name:''}, ${paces(G[i].len).replace(' paces','')}`)}
       return say([hello,bits.join('. ')+'.',G.length>LEGS?'Then ask somebody else.':cap(there(found,G.at(-1)))+'.'],ahead);
     }
-    const look=signed(found),seek=look?pick([`Look for ${look} on the sign.`,`The sign has ${look} on it.`,`You will see ${look} on the sign.`]):'';
+    const look=signed(found),goes=/^village(?:cart|ferry)$/.test(w.key)?next(w.key,inVillage(from)):'',seek=[look?pick([`Look for ${look} on the sign.`,`The sign has ${look} on it.`,`You will see ${look} on the sign.`]):'',goes].filter(Boolean).join(' ');
     const start=out?`Out of the door, ${k==='ahead'?'straight on':k==='behind'?'round behind the house':'to your '+k}, ${w0}`:k==='behind'?`Go the way behind you, ${w0}`:k==='ahead'?`Go on past me, ${w0}`:`Go to your ${k}, ${w0}`;
     const along=roadOf(first);
     if(G.length===1)return say([hello,nearest,`${start}${along}, about ${paces(way.len)}. ${cap(plural)} ${there(found,first)}.`,seek],ahead);
@@ -170,7 +180,7 @@ export function createDirections(P,{places,ways,village=null}){
       // the far side of the city: where it is, how to set out, and somebody nearer can say the rest
       const q=quarter(s.x,s.z),m=corner(first),c=ride(found);
       return say([hello,nearest,`${pick(way.len>3200?['That is clear across the city','That is a long walk']:['That is a long walk','You have a walk ahead of you'])}: ${paces(way.len)} ${wind(dx,dz)}${q?', '+q:''}.`,
-        `${start}${along}, ${m?'as far as '+m.name:'about '+paces(first.len)}, and ${turn(first,G[1])}.`,c||'Ask again along the way.'],ahead);
+        `${start}${along}, ${m?'as far as '+m.name:'about '+paces(first.len)}, and ${turn(first,G[1])}.`,c||'Ask again along the way.',goes],ahead);
     }
     const parts=[];let m=corner(first),walked=first.len;
     parts.push(`${start}${along}, ${m?'as far as '+m.name:'about '+paces(first.len)}, and ${turn(first,G[1])}.`);

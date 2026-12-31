@@ -53,6 +53,9 @@ export const PLACE_SIGNS={
   'road.elbow':['The Elbow','plate','elbow'],'road.harbor':['Harbor Road','plate','harbor'],'road.middle':['Middle Avenue','plate','middle'],'road.east':['East Avenue','plate','east'],'road.sercie':['Tower Avenue','plate','sercie'],
   'road.gate':['Gate Road','plate','westgate'],'road.north':['North Road','plate','north'],'road.vista':['Vista Road','plate','vista'],'road.south':['South Reach','plate','southreach'],'road.upper':['Upper Road','plate','upper'],
   'road.market':['Market Road','plate','market'],'road.arena':['Arena Road','plate','arena'],'road.noble':['Noble Road','plate','noble'],
+  // where the boat and the cart between the city and the village on Setil's southwest cove call (village-ferry.js, village-cart.js). The village
+  // has no name yet: when it gets one, it goes here
+  'y.cove':['Village Ferry','painted','villageboat'],'y.city':['City Ferry','painted','cityboat'],'v.city':['Village Cart','painted','villagecart'],'v.green':['City Cart','painted','citycart'],
 };
 // the public houses that only have a board hung out over their door (civic/*.js `hang`): [words, picture]
 export const HOUSE_SIGNS={barracks:['Barracks','barracks'],dungeon:['Dungeon','dungeon'],slavemarket:['Slave Market','slavemarket'],slavequarters:['Slave Quarters','slavequarters'],scholarsguild:['Scholars Guild','scholarsguild'],
@@ -84,8 +87,10 @@ const HUNG=new Map();   // key -> {text,pic,shape,kind}
   for(const [k,[text,pic]] of Object.entries(HOUSE_SIGNS))HUNG.set('h.'+k,{text,pic,shape:k.startsWith('temple')?'gable':'arch',kind:k.startsWith('temple')?'temple':'house'});
   // the streets' and the quarters' own, all of one make, so that nobody takes them for a shop's
   for(const k of Object.keys(PLACE_SIGNS).filter(k=>/^road\.|^ring$|^d\./.test(k)))HUNG.set('h.'+k,{text:PLACE_SIGNS[k][0],pic:PLACE_SIGNS[k][2],shape:'notch',kind:k.startsWith('d.')?'quarter':'street'});
-  let i=0;for(const [k,o] of HUNG)cell(k,i++,11,LEFT,0,BW,BH,{...o,hung:true})}
-export const atlasFits=()=>[...RECT.values()].every(r=>r.x+r.w<=(r.hung?SIZE:LEFT)&&r.y+r.h<=TALL);
+  let i=0;for(const [k,o] of HUNG)cell(k,i++,11,LEFT,0,BW,BH,{...o,hung:true});
+  // (the right half is full: these lie along the foot of the left one)
+  i=0;for(const k of ['y.cove','y.city','v.city','v.green']){const o={text:PLACE_SIGNS[k][0],pic:PLACE_SIGNS[k][2],shape:'ogee',kind:'house'};HUNG.set('h.'+k,o);cell('h.'+k,i++,11,0,TALL-BH,BW,BH,{...o,hung:true})}}
+export const atlasFits=()=>[...RECT.values()].every(r=>r.x+r.w<=(r.hung?SIZE:LEFT)&&r.y+r.h<=(r.hung?TALL:TALL-BH));
 export const signKeys=()=>[...RECT.keys()];
 
 export function signRect(key,pic=false){
@@ -140,7 +145,7 @@ const TOLD={baker:'a pretzel',butcher:'a ham',fish:'a blue fish',cloth:'a blue s
   cup:'a gold cup',flat:'an empty purse',step:'a crooked step',heart:'a red heart',gobum:'a blue gobum',bruskav:'a sleeping bruskav',purse:'a padayipm\'s purse',bough:'a flowering bough',moon:'a winking moon',wheel:'a wheel',barrel:'a barrel',
   tree:'a tree',well:'a well',eclipse:'an eclipse',stairs:'seven stairs',fire:'a hearth',bridge:'two bridges',kettle:'a copper kettle',table:'a long table',goose:'a goose',sail:'a patched sail',lamp:'a lamp',sun:'a sun with an eight in it',mast:'a leaning mast',
   mfood:'a steaming bowl under an awning',mveg:'carrots under an awning',marms:'crossed swords under an awning',mtools:'a hammer and a saw under an awning',mfish:'two fish under an awning',mcloth:'rolls of cloth under an awning',
-  mbooks:'three books under an awning',mjewels:'three jewels under an awning',mrope:'a coil of rope under an awning',msecond:'an old chair under an awning',mflowers:'flowers under an awning'};
+  mbooks:'three books under an awning',mjewels:'three jewels under an awning',mrope:'a coil of rope under an awning',msecond:'an old chair under an awning',mflowers:'flowers under an awning',villageboat:'a boat and a cottage',cityboat:'a boat and a tower',villagecart:'a cart and a cottage',citycart:'a cart and a tower'};
 export const tellSign=key=>{const h=hangKey(key);return h&&TOLD[pictureOf(h)]||''};
 
 /* ---------- the painting ---------- */

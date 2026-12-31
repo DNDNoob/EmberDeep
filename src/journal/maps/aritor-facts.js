@@ -65,6 +65,8 @@ export function others(P){
   return out;
 }
 
+// where the village's cart and ferry call: {name,x,z,away: out on the island}
+export const stopsOfVillage=P=>[...(P.cart?.stops||[]).filter(s=>s.id!=='gate').map(s=>({name:sign(s.key),x:s.x,z:s.z,away:s.id==='village'})),...(P.cove?.stops||[]).map((s,i)=>({name:sign(s.key),x:s.x,z:s.z,away:i>0}))];
 // every named place: {name, x, z, kind, r (how far off one is still "at" it)}
 export function places(P){
   const out=[],add=(kind,name,x,z,r=40)=>{if(name)out.push({kind,name,x,z,r})};
@@ -81,6 +83,8 @@ export function places(P){
   // where the lake ferries call
   for(const s of P.coach?.stops||[])add('other',sign(s.key),s.x,s.z,30);
   for(const s of P.ferry?.stops||[])if(s.isle)add('isle',sign(s.key),s.isle.x,s.isle.z,s.isle.r*1.1+20);else add('other',sign(s.key),s.x,s.z,30);
+  // and what goes to the village on the island and back: this end of it (the other is on the island's sheet, setil.js)
+  for(const s of stopsOfVillage(P))if(!s.away)add('other',s.name,s.x,s.z,30);
   // where mounts are sold, by the board over the stalls
   if(P.solidsOf)for(const y of yardsOf(P))add('other',y.name,y.x,y.z,18);
   // a school or a tower of the college that the city has given a name of its own

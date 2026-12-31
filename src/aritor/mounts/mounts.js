@@ -155,6 +155,15 @@ export function createMounts({P,yards,walk,o,b,last,life,W=null,materials,scene,
     if(!straight){const q=comingFrom(K,{walk,barred},b.x,b.z,b.y,S.yaw,28);if(!q){say(SAID.here,3);return true}M.place(q);me.set=false}
     st='come';toward={left:9,x:b.x,z:b.z};heard=0;tell();return true;
   }
+  // left standing in the road, it walks out of the way of a carriage or the village's cart, which waits for it to (carriages.js); where there is
+  // no way out of it, nobody is held up for long
+  let pressed=0,stuck=false;
+  function giveWay(dt){
+    const p=P.coaches?.aside(M.b.x,M.b.z,2.9,true);
+    if(p){pressed=Math.max(0,pressed)+dt;if(pressed>6)stuck=true;const x=M.b.x,z=M.b.z;M.step(dt,{go:0.7,turn:0},Math.atan2(p[0],-p[1]));if(Math.hypot(M.b.x-x,M.b.z-z)>0.6*dt)pressed-=dt*0.8;return}
+    if(M.b.v>0){M.step(dt,{go:0,turn:0},M.b.h);if(!M.b.v){persist();tell()}}
+    if(pressed>-8&&(pressed=Math.min(0,pressed)-dt)<=-8)stuck=false;
+  }
   function come(dt){
     const q=M.b,d=Math.hypot(b.x-q.x,b.z-q.z),h=Math.atan2(b.x-q.x,-(b.z-q.z));toward.left-=dt;
     if(d<2.3+q.v*0.08+q.v*q.v/34||toward.left<0||barred(b.x,b.z,b.y)){M.step(dt,{go:q.v>0.8?-1:0,turn:0},h);if(q.v<0.8&&!q.air){
@@ -236,7 +245,7 @@ export function createMounts({P,yards,walk,o,b,last,life,W=null,materials,scene,
       A.label='';A.used=false;sinceTold+=dt;if(sinceTold>TELL)tell();if(ask&&(ask.left-=dt)<0)ask=null;b.yaw=S.yaw;
       if(watching())return false;
       if(st==='ride'||st==='come'){near=[];const B=M.b;for(const q of life.standing?.()||[])if(Math.abs(q.x-B.x)<9&&Math.abs(q.z-B.z)<9)near.push(q)}
-      if(st==='come')come(dt);
+      if(st==='come')come(dt);else if(st==='stand')giveWay(dt);
       if(watch)return false;   // (sitting somewhere: it may still be on its way)
       const c=k=>o.control?.(k)||'';
       if(st==='ride'){ride(dt,S,input,press);if(st==='ride'){helped+=dt;if(helped<16)A.label=`${c('press')} get down, ${o.inputDevice?.()==='touch'?'push the stick all the way to gallop':c('sprint')+' gallop'}${me.K.leap?', '+c('jump')+' leap':''}${c('camera')?', '+c('camera')+' view':''}`;return true}A.used=true;return true}
@@ -278,6 +287,8 @@ export function createMounts({P,yards,walk,o,b,last,life,W=null,materials,scene,
     snap:()=>st==='ride'?[ORDER.indexOf(me.k),+me.c.toFixed(4),+me.h.toFixed(3)]:null,
     apply(q){const k=Array.isArray(q)&&q.length===3&&q.every(Number.isFinite)&&q[1]>=0&&q[1]<1?ORDER[q[0]]:null;if(!k){watched?.a?.remove();watched=null}else watched=Object.assign(watched||{},{k,c:q[1],h:q[2]})},
     where:()=>st==='stand'||st==='come'?{x:M.b.x,z:M.b.z,name:'Your '+me.K.name}:null,
+    // what the carriages wait for in the road: one's own, standing or on its way
+    get road(){return (st==='stand'||st==='come')&&!stuck?{x:M.b.x,z:M.b.z,more:me.K.nose}:null},
     // (tests) one bought without a coin
     give(k,y=sites[0]){own.own[k]=KINDS[k].tints[0];bring(k,y)},
     dispose(){

@@ -57,7 +57,7 @@ const door=s=>{const p=storePlan(s),[x,z]=storeToWorld(s,p.doorX,-p.hd-2);return
 /* ---- the village on the island sends people to its own doors ---- */
 {
   const V=P.country.village,village=villageWays(P),D2=createDirections(P,{places,ways,village}),at={x:V.x+2,z:V.z-8},L=places.menu('',at);
-  assert.deepEqual(L.map(r=>r.key),['tavern','shop:general','shop:baker','shop:fish','shop:rope','water','>city']);
+  assert.deepEqual(L.map(r=>r.key),['villagecart','villageferry','>city','tavern','shop:general','shop:baker','shop:fish','>@7']);assert.deepEqual(places.menu('@7',at).map(r=>r.key),['shop:rope','water','>']);
   assert.ok(places.menu('city',at).length>3);assert.ok(!places.menu('').some(r=>r.key==='>city')&&!places.menu('shop').some(r=>r.key==='shop:general'),'the city has no general store to send you to');
   for(const s of P.country.stores){
     const key=s.kind==='tavern'?'tavern':'shop:'+s.trade,f=run(D2.find(places.want(key),at)),d=door(s);

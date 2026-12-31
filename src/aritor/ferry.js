@@ -1,6 +1,7 @@
 // The bay's basodor ferries: their line round the farm islands, their timetable, and the boats' own deck. Pure, and a function of the city's
 // clock alone (S.time().t, days), so everybody in a party sees the same boat at the same place.
 //   layoutFerry(P)        P.ferry: {pts,n,length,step,stops:[{name,key,s,x,z,yaw,side,isle|null,stage}],stage (the harbor's)}; names each stop's isle (I.stop)
+//   lineOf(P,k)           the line boat k goes on: P.ferry, or the village's P.cove, which has {boats,period,first (its first boat's number)} as this has
 //   ferryAt(P,k,t,out)    boat k at time t -> {x,z,yaw,s,speed,at (the stop it lies at, or -1),plank 0..1,side,next,till}
 //   toBoat(b,x,z) / fromBoat(b,lx,lz)   a boat's own frame: +z aft, +x to starboard's side of a boat whose bow is -z (yaw as everywhere)
 //   FERRY, deck(lx,lz)    size, benches, rails, posts
@@ -12,7 +13,8 @@ import {DAY_MINUTES} from './config.js';
 import {timetable,legAt} from './timetable.js';
 
 export const FERRY={boats:6,period:2/3,dwell:26,l:16,w:5.4,deck:0.85,gate:1.15,plank:2.1,crew:1};
-const SEC=1/(DAY_MINUTES*60),GAP=1.1,OFF=STAGE.out+STAGE.d/2+GAP+FERRY.w/2,STRAIGHT=44,STEP=4,RAMP=20;
+const SEC=1/(DAY_MINUTES*60),GAP=1.1,STRAIGHT=44,STEP=4,RAMP=20;
+export const OFF=STAGE.out+STAGE.d/2+GAP+FERRY.w/2;   // from the foot of a landing's ramp to the middle of a boat that lies there
 export const HARBOR_STOP={key:'y.harbor'};
 // where the boats call, in order: the map's own islands (nearest to a pixel of the traced map), and the great one
 const CALLS=[['y.basket',656,1172],['y.raft',579,1215],['y.old',600,1542],['y.rows',890,1579],['y.purple',1076,1526],['y.lantern',1017,1283],['y.weaver',749,1164]];
@@ -64,7 +66,7 @@ export function layoutFerry(P){
     const side=-s.out[0]*Math.cos(yaw)+s.out[1]*Math.sin(yaw)>0?1:-1;
     F.stops.push({key:s.key,isle:s.isle,s:at*step+o,x:s.x,z:s.z,yaw,side})}
   // ---- the timetable: a stay at each stop, and one speed for the whole way between (timetable.js)
-  Object.assign(F,timetable(F.stops.map(s=>s.s),F.length,{day:FERRY.period/SEC,dwell:FERRY.dwell,ramp:RAMP}));
+  Object.assign(F,{boats:FERRY.boats,period:FERRY.period,first:0},timetable(F.stops.map(s=>s.s),F.length,{day:FERRY.period/SEC,dwell:FERRY.dwell,ramp:RAMP}));
   return F;
 }
 
@@ -72,8 +74,11 @@ const line=(F,s,out)=>{const q=((s/F.step)%F.n+F.n)%F.n,i=q|0,f=q-i,j=(i+1)%F.n,
 const _a=[0,0],_b=[0,0];
 export function placeOn(F,s,out){line(F,s-7,_a);line(F,s+7,_b);const dx=_b[0]-_a[0],dz=_b[1]-_a[1];out.yaw=Math.atan2(-dx,-dz);line(F,s-2.5,_a);line(F,s+2.5,_b);out.x=(_a[0]+_b[0])/2;out.z=(_a[1]+_b[1])/2;return out}
 const _leg={};
+// every boat of the lake: those of the farm islands' round first, then the village's (village-ferry.js)
+export const lineOf=(P,k)=>k<FERRY.boats?P.ferry:P.cove;
+const turn=(F,k,t)=>(((t/F.period+(k-F.first)/F.boats)%1)+1)%1;
 export function ferryAt(P,k,t,out={}){
-  const F=P.ferry,T=F.day,q=(((t/FERRY.period+k/FERRY.boats)%1)+1)%1*T,L=legAt(F,q,_leg);out.k=k;
+  const F=lineOf(P,k),T=F.day,q=turn(F,k,t)*T,L=legAt(F,q,_leg);out.k=k;
   if(L.stopped){const s=F.stops[L.i];out.s=s.s;out.x=s.x;out.z=s.z;out.yaw=s.yaw;out.speed=0;out.at=L.i;out.side=s.side;out.till=L.till;out.plank=smoothstep(0,2,L.u)*smoothstep(0,2,L.till);out.next=L.i;return out}
   out.s=L.s;out.speed=L.speed;out.at=-1;out.plank=0;out.next=(L.i+1)%F.legs.length;out.till=L.till;
   // which side its next (or last) stage is on, while it is near
@@ -81,7 +86,10 @@ export function ferryAt(P,k,t,out={}){
   return placeOn(F,out.s,out);
 }
 // when a boat next lies at stop i, seconds from t (0 if one is there)
-export function nextCall(P,i,t){let best=1e9;const F=P.ferry,L=F.legs[i];for(let k=0;k<FERRY.boats;k++){const q=(((t/FERRY.period+k/FERRY.boats)%1)+1)%1*F.day,d=q-L.t;best=Math.min(best,d>=0&&d<L.stay-3?0:(F.day-d)%F.day)}return best}
+export function nextCall(P,i,t,F=P.ferry){let best=1e9;const L=F.legs[i];for(let k=0;k<F.boats;k++){const q=turn(F,F.first+k,t)*F.day,d=q-L.t;best=Math.min(best,d>=0&&d<L.stay-3?0:(F.day-d)%F.day)}return best}
+
+// how many seconds until boat k comes to lie at stop i of its line (0 while it does)
+export function boatTill(P,k,i,t){const F=lineOf(P,k),L=F.legs[i],d=((turn(F,k,t)*F.day-L.t)%F.day+F.day)%F.day;return d<L.stay?0:F.day-d}
 
 /* ---------- a boat's own frame and its deck ---------- */
 export const toBoat=(b,x,z)=>{const c=Math.cos(b.yaw),s=Math.sin(b.yaw),dx=x-b.x,dz=z-b.z;return [dx*c-dz*s,dx*s+dz*c]};

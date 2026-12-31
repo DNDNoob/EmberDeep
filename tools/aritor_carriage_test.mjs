@@ -85,7 +85,7 @@ const board=(V,i,dir=1,limit=400)=>{V.put(...at(i,dir));for(let q=0;q<limit;q+=0
   assert.equal(coachClock(mid,{}).pulled,1);for(const k of [0,5,9])assert.ok(Math.abs(wrap(coachAt(P,k,a+1e-4,{}).s-coachAt(P,k,b-1e-4,{}).s))<1e-3,'moved in the dark');
   let was=null,top=0;for(let u=a-40*RATE;u<b+(b-a)*5;u+=0.2*RATE){const s=coachAt(P,0,u,{}).s;if(was!==null){const d=wrap(s-was);assert.ok(d>-1e-4,'went back '+d);top=Math.max(top,d/0.2)}was=s}
   assert.ok(top<=3*MOVE.sprint,'too fast after '+top);const after=b+(b-a)*5;assert.ok(Math.abs(coachClock(after,{}).t-after)<1e-6,'never caught up');
-  const A=createCarriages(P);A.set(mid,0);A.set(mid+2*RATE,2);for(const c of A.list)if(c.on){assert.ok(c.v<0.05);assert.equal(c.off,COACH.pulled)}
+  const A=createCarriages(P);A.set(mid,0);A.set(mid+2*RATE,2);for(const c of A.list)if(c.on){assert.ok(c.v<0.05);assert.equal(c.off,c.cart?0:COACH.pulled)}   // (the village's carts have a lane of their own)
   const out=f=>{let n=0;for(let k=0;k<COACHES;k++)if(inService(k,61+f))n++;return n};assert.ok(out(0.5)===16&&out(0.05)===4&&out(0.8)===8);
   console.log(`ok  they stand through the dark hour (${((b-a)/RATE/60).toFixed(1)} minutes), then catch up at no more than ${top.toFixed(1)} m/s; 16 out by day, 4 by night`)}
 console.log('all good');
