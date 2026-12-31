@@ -10,6 +10,8 @@ export const WARES=[
     {look:'sword',weaponData:{damageDice:[D(1,6)],damageType:'Basic',weaponType:'Light weapons',isRanged:false}}),
   W('hammer','ari-hammer','Trostium hammer','Uncommon','weapon','Made for posts and anvils. It does not mind what it hits.',
     {look:'hammer',weaponData:{damageDice:[D(1,8)],damageType:'Basic',weaponType:'Heavy weapons',isRanged:false}}),
+  W('bow','ari-bow','Hunting bow','Common','weapon','A short bow of one good stave, with a waxed string and six arrows.',
+    {look:'bow',weaponData:{damageDice:[D(1,6)],damageType:'Basic',weaponType:'Bows',isRanged:true}}),
   W('mail','ari-mail','Tomatite mail shirt','Rare','chest','Dark purple rings, each one closed by hand. Heavier than it looks.',{armorData:{rating:2,reduction:1}}),
   W('jerkin','ari-jerkin','Leather jerkin','Common','chest','Boiled bruskav hide with a high collar.',{armorData:{rating:1}}),
   W('coat','ari-coat','Wool coat','Common','chest','Shoagt wool, thick enough to stand up on its own.',{statModifiers:{CON:1}}),

@@ -332,7 +332,7 @@ function animate(rig,morph,hips,R){
     const mouth=speaking*Math.abs(Math.sin(t*11.3)*0.6+Math.sin(t*7.1)*0.4);
     morph('mouthOpen',mouth*0.55);morph('pucker',speaking*Math.max(0,Math.sin(t*5.3+1))*0.35);
     const bt=(t*0.31+0.37*Math.sin(t*0.13))%1;
-    morph('blink',act==='lie'?1:bt<0.035?Math.sin(bt/0.035*Math.PI):0);
+    morph('blink',act==='lie'||act==='fall'&&t>0.7&&t<=1.2?1:bt<0.035?Math.sin(bt/0.035*Math.PI):0);
     if(act)actor(act,t,weight,walk?speed:0);
     if(gait&&(act==='stick'||act==='staff'))gait.cane(cycle,speed,act,style,slope);
     // the head turned toward somebody (radians, + to their left), over whatever else they are doing

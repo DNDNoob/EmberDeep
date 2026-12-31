@@ -19,7 +19,7 @@ export const SKILLS={
   // what jobs ask of a crawler (jobs/): the rank is added to the d20 of a check
   ...Object.fromEntries([['persuasion','Persuasion','talking people round'],['athletics','Athletics','carrying and climbing'],['perception','Perception','noticing things'],
     ['medicine','Medicine','seeing to hurts'],['nature','Nature','what grows and swims'],['history','History','old accounts'],['survival','Survival','making do outdoors'],
-    ['science','Science','the sky and its workings'],['religion','Religion','the temples and their hymns']].map(([id,name,what])=>[id,{name,plain:true,
+    ['science','Science','the sky and its workings'],['religion','Religion','the temples and their hymns'],['sleight','Sleight of hand','light fingers']].map(([id,name,what])=>[id,{name,plain:true,
     ranks:['Untried','Learner','Able','Practiced','Expert','Master'],shows:[0,1,2,3,4,5].map(r=>'that you add '+r+' to checks of '+what)}])),
   // making things at a bench (craft/): the rank is added to the d20, and finer things and harder materials wait for it (craft/recipes.js)
   ...Object.fromEntries([['smithing','Smithing',['Never held a hammer','Striker','Journeyman smith','Smith','Fine smith','Master Smith'],'trostium','tomatite','firesteel'],

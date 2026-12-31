@@ -144,7 +144,7 @@ export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()
       if(part.who){
         const id=bodyId(j,part.who),f=!!folkOf(j,part.who);
         for(const o of around){
-          if(o.id!==id&&(f||o.person!==part.who))continue;
+          if(o.busy||o.id!==id&&(f||o.person!==part.who))continue;
           const d=Math.hypot(o.x-me.x,o.z-me.z),s=facing(o.x,o.z,d);
           if(d>(book.people[part.who]?.kind==='stall'?STALL:REACH)||s<0.55||(P.storeAt?.(o.x,o.z)||null)!==inside)continue;
           if(s-d*0.1>score){score=s-d*0.1;best={...t,life:o.id}}

@@ -2,7 +2,7 @@
 // light, the rolls that say who still stands, dust (or, with the setting for it on, blood), stretchers, and the weapon in one's own hand.
 //   createThings({arena,materials,light,scene,quality}) ->
 //     {bars(open 0..1,only), plug(on), flags(n), beam({x,z}|null,dt), roll(rows,foot), hit(x,y,z,blood), stain(x,z), clear(), stretcher(i,{x,y,z,yaw}|null),
-//      arm(name), hold(cam,{on,t,swing 0..1,block 0..1,walk}), update(dt,eye), dispose()}
+//      arm(name, or 'fists' for none), hold(cam,{on,t,swing 0..1,block 0..1,walk}), update(dt,eye), dispose()}
 import * as THREE from 'three';
 import {Kit} from '../../assets/aritor-kit.js';
 import {arenaFloor,arenaBars,arenaPlug,arenaFlag,arenaRoll} from '../../assets/aritor-arena.js';
@@ -12,9 +12,10 @@ import {ROOM_GLSL} from '../material.js';
 import {SAND,SAND_Y,WALL,MOUTHS,TEGA} from './shape.js';
 import {ARMS} from './script.js';
 import {createHeldHands} from '../held-hands.js';
+import {createBits} from '../bits.js';
 import {TAU,smoothstep as ss} from '../../lib/math.js';
 
-const PUFFS=48,STAINS=120,FLAGS=60;
+const STAINS=120,FLAGS=60;
 export function createThings({arena,materials,light,scene,quality='high',self=()=>null,compile=null}){
   const A=arena,group=new THREE.Group(),own=[],solid=materials.solid;group.name='arena-things';scene?.add(group);
   const mesh=(g,m=solid)=>{own.push(g);const q=new THREE.Mesh(g,m);group.add(q);return q},many=(g,n)=>{own.push(g);const q=new THREE.InstancedMesh(g,solid,n);own.push(q);q.count=0;q.frustumCulled=false;group.add(q);return q};
@@ -40,8 +41,7 @@ export function createThings({arena,materials,light,scene,quality='high',self=()
   const beam=mesh(cone,beamMat);own.push(beamMat);beam.visible=false;beam.renderOrder=5;const poolMat=beamMat.clone();poolMat.opacity=0.42;own.push(poolMat);const disc=new THREE.CircleGeometry(2,32);disc.rotateX(-Math.PI/2);const pool=mesh(disc,poolMat);pool.visible=false;pool.renderOrder=4;const spot={x:0,z:0,k:0};
 
   // dust and blood
-  const ball=c=>{const k=new Kit();k.mat(15,{color:c,ao:1});k.sphere(0,0,0,1,1,1,{seg:7,rings:5});return k.build()};
-  const dust=many(ball([0.55,0.44,0.28]),PUFFS),blood=many(ball([0.20,0.006,0.006]),PUFFS),bits=[];
+  const bits=createBits({group,solid,floor:()=>A.y+SAND_Y});own.push(bits);
   const flat=(()=>{const k=new Kit();k.mat(15,{color:[0.10,0.009,0.008]});const n=40;for(let i=0;i<n;i++){const a=TAU*i/n,b=TAU*(i+1)/n,r=q=>0.72+0.13*Math.sin(q*3+1)+0.08*Math.sin(q*5)+0.05*Math.sin(q*11+2);k.quad([0,0,0],[Math.cos(b)*r(b),0,Math.sin(b)*r(b)],[Math.cos(a)*r(a),0,Math.sin(a)*r(a)],[0,0,0])}return k.build()})();
   const stains=many(flat,STAINS);let stainN=0;
 
@@ -51,7 +51,7 @@ export function createThings({arena,materials,light,scene,quality='high',self=()
 
   // one's own hand on the grip
   const armMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.55,metalness:0.25,side:THREE.DoubleSide});if(light)islandLit(armMat,light.U,{taps:4,inside:materials.U&&{U:materials.U,glsl:ROOM_GLSL}});own.push(armMat);
-  const hand=new THREE.Group(),turnG=new THREE.Group();hand.add(turnG);hand.visible=false;scene?.add(hand);let held=null,heldName='';const arms=new Map();
+  const hand=new THREE.Group(),turnG=new THREE.Group();hand.add(turnG);hand.visible=false;scene?.add(hand);let held=null,heldName='',left=false,blowAt=-1;const arms=new Map();
   const fist=(()=>{const g=new THREE.SphereGeometry(0.041,10,8);g.scale(0.85,1.05,1.2);const s=new THREE.CylinderGeometry(0.032,0.062,0.95,10);s.rotateX(Math.PI/2);s.translate(0,0,-0.5);const col=(q,c)=>{const n=q.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set(c,i*3);q.setAttribute('color',new THREE.BufferAttribute(a,3));return q};col(g,[0.52,0.32,0.21]);col(s,[0.10,0.075,0.055]);own.push(g,s);const q=new THREE.Group();q.add(new THREE.Mesh(g,armMat),new THREE.Mesh(s,armMat));return q})();hand.add(fist);
   // (that is the hand of somebody whose body is not here yet: with it, these are the very hands their friends see on them)
   const hands=createHeldHands({scene,light,inside:materials.U&&{U:materials.U,glsl:ROOM_GLSL},self,compile});
@@ -71,13 +71,16 @@ export function createThings({arena,materials,light,scene,quality='high',self=()
       ink.fillStyle='#cbb98f';ink.fillRect(0,0,1024,544);ink.strokeStyle='#7a6238';ink.lineWidth=8;ink.strokeRect(10,10,1004,524);ink.textBaseline='middle';
       const step=rows.length>3?82:128,h=rows.length>3?28:40;rows.forEach((r,i)=>{const y=(rows.length>3?62:92)+i*step,C=r.ink||COLORS[i],n=r.of||20,w=480/n;ink.fillStyle=C;ink.fillRect(34,y-h,56,h*2);ink.fillStyle='#2a1c10';ink.font='bold 50px Georgia,serif';ink.textAlign='left';ink.fillText(r.name,112,y);ink.fillStyle=C;for(let k=0;k<n;k++){ink.globalAlpha=k<r.up?1:0.13;ink.fillRect(372+k*w,y-h*0.72,w*0.63,h*1.44)}ink.globalAlpha=1;ink.fillStyle='#2a1c10';ink.textAlign='right';ink.fillText(String(r.points),988,y)});
       ink.textAlign='center';ink.font='bold 54px Georgia,serif';ink.fillText(foot,512,488);tex.needsUpdate=true},
-    hit(x,y,z,red,n=5){for(let i=0;i<n;i++){if(bits.length>=PUFFS*2)break;const a=Math.random()*TAU,v=0.6+Math.random()*1.6;bits.push({x,y,z,vx:Math.cos(a)*v,vy:red?0.6+Math.random()*1.6:0.4+Math.random()*0.8,vz:Math.sin(a)*v,t:0,red,s:red?0.018+Math.random()*0.026:0.05+Math.random()*0.09,life:red?0.6:0.8+Math.random()*0.5})}},
+    hit:bits.hit,
     stain(x,z,k=1){const i=stainN++%STAINS;set(stains,i,x,A.ground(x,z,A.y+3)+0.022+(i%7)*0.001,z,i*1.7,(0.35+((i*37)%10)*0.05)*k);stains.count=Math.min(STAINS,stainN);stains.instanceMatrix.needsUpdate=true},
-    clear(){stainN=stains.count=0;bits.length=0;flags.count=0},
+    clear(){stainN=stains.count=0;bits.clear();flags.count=0},
     stretcher(i,q){const o=litters[i];o.visible=!!q;if(q){o.position.set(q.x,q.y,q.z);o.rotation.y=q.yaw}},
-    arm(name){if(name)hands.want();if(name===heldName)return;heldName=name;if(held)turnG.remove(held);held=null;if(!name)return;let q=arms.get(name);if(!q){const g=armModel(name);own.push(g);q=new THREE.Mesh(g,armMat);arms.set(name,q)}turnG.add(held=q);if(ARMS[name]?.shield&&!plate){const g=armModel('roundshield');g.rotateY(Math.PI);own.push(g);guard.add(plate=new THREE.Mesh(g,armMat))}},
+    arm(name){if(name)hands.want();if(name===heldName)return;heldName=name;if(held)turnG.remove(held);held=null;if(!name||name==='fists')return;let q=arms.get(name);if(!q){const g=armModel(name);own.push(g);q=new THREE.Mesh(g,armMat);arms.set(name,q)}turnG.add(held=q);if(ARMS[name]?.shield&&!plate){const g=armModel('roundshield');g.rotateY(Math.PI);own.push(g);guard.add(plate=new THREE.Mesh(g,armMat))}},
     // in front of the camera: swing 0..1 through a blow (or -1), block 0..1, walk a stride
-    hold(cam,{on,swing=-1,block=0,walk=0,t=0}){hand.visible=!!on&&!!held;guard.visible=hand.visible&&!!ARMS[heldName]?.shield;if(!hand.visible){hands.hide();return}const bow=ARMS[heldName]?.style==='bow',staff=ARMS[heldName]?.style==='staff',b=ss(0,1,block);
+    hold(cam,{on,swing=-1,block=0,walk=0,t=0}){
+      if(heldName==='fists'){if(on&&swing>=0&&(blowAt<0||swing<blowAt))left=!left;blowAt=on?swing:-1;guard.visible=false;if(!on)hands.warm();const own=hands.fists(cam,on?{swing,left,walk,t}:null);hand.visible=!!on&&!own;
+        if(hand.visible){const o=swing<0?0:ss(0.14,0.42,swing)*(1-ss(0.5,0.95,swing));fist.visible=true;P.set(0.19-0.15*o,-0.24+0.12*o,-0.42-0.30*o).applyQuaternion(cam.quaternion);hand.position.copy(cam.position).add(P);hand.quaternion.copy(cam.quaternion).multiply(Q.setFromEuler(E.set(0,Math.PI,0)));P.set(-0.12,-0.45,-0.55);fist.quaternion.setFromUnitVectors(S.set(0,0,-1),P.normalize())}return}
+      hand.visible=!!on&&!!held;guard.visible=hand.visible&&!!ARMS[heldName]?.shield;if(!hand.visible){if(heldName)hands.warm();hands.hide();return}const bow=ARMS[heldName]?.style==='bow',staff=ARMS[heldName]?.style==='staff',b=ss(0,1,block);
       let x=0.26,y=-0.255,z=-0.50,pitch=0.95,yaw=0.12,roll=-0.12;y+=Math.sin(t*1.7)*0.006+Math.abs(Math.sin(walk))*0.018;x+=Math.cos(walk)*0.010;
       if(bow){const aim=swing>=0?ss(0,0.2,swing)*(1-ss(0.6,0.9,swing)):0;x=-0.20;y=-0.17+Math.sin(t*1.7)*0.005+Math.abs(Math.sin(walk))*0.014;z=-0.62;pitch=-0.22*(1-aim);yaw=-0.62*(1-aim);roll=0.30;if(swing>=0){const draw=ss(0,0.40,swing)*(1-ss(0.42,0.48,swing)),up=ss(0,0.2,swing)*(1-ss(0.7,1,swing));x+=0.17*up;y+=0.03*up;z-=0.09*draw-0.05*ss(0.42,0.5,swing)*(1-ss(0.5,0.75,swing));roll-=0.22*up}}
       else if(staff){pitch=0.22;yaw=0.06;y=-0.275;if(swing>=0){const back=ss(0,0.3,swing)*(1-ss(0.3,0.5,swing)),out=ss(0.3,0.5,swing)*(1-ss(0.6,1,swing));z+=back*0.20-out*0.46;pitch-=out*0.12;x-=out*0.10}}
@@ -92,8 +95,7 @@ export function createThings({arena,materials,light,scene,quality='high',self=()
       const d=Math.hypot(eye.x-A.x,eye.z-A.z),up=eye.y-A.y>12;group.visible=d<(up?900:170);if(!group.visible)return;
       for(const q of bars){const y=q.position.y-A.y,to=q.userData.open*3.35;if(Math.abs(y-to)>1e-3)q.position.y=A.y+(to>y?Math.min(to,y+dt*1.1):Math.max(to,y-dt*3.2));q.visible=y<3.3}
       for(const g of rolls){const k=g.userData.k??0,to=g.userData.down,n=to>k?Math.min(1,k+dt/2.4):Math.max(0,k-dt/1.6);g.userData.k=n;g.visible=n>0.01;const e=ss(0,1,n);g.scale.set(1,Math.max(0.02,e),1);g.position.y=A.y+WALL-0.05-3.5*e}
-      let i=0,j=0;for(let k=bits.length-1;k>=0;k--){const b=bits[k];b.t+=dt;if(b.t>b.life){bits.splice(k,1);continue}b.vy-=dt*(b.red?6:0.9);b.x+=b.vx*dt;b.y=Math.max(A.y+SAND_Y,b.y+b.vy*dt);b.z+=b.vz*dt;if(!b.red){b.vx*=1-dt*2;b.vz*=1-dt*2}const u=b.t/b.life,s=b.red?b.s:b.s*(1+u*1.6)*(1-u*u);if(b.red){if(i<PUFFS)set(blood,i++,b.x,b.y,b.z,0,s,s*1.3,s)}else if(j<PUFFS)set(dust,j++,b.x,b.y,b.z,0,s,s*0.7,s)}
-      blood.count=i;dust.count=j;if(i)blood.instanceMatrix.needsUpdate=true;if(j)dust.instanceMatrix.needsUpdate=true;
+      bits.update(dt);
     },
     dispose(){group.removeFromParent();hand.removeFromParent();guard.removeFromParent();hands.dispose();for(const o of own)o.dispose?.()},
   };

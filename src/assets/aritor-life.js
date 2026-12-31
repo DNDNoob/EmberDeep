@@ -726,7 +726,7 @@ function material(glow=0){
   m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.82,metalness:0});
   m.onBeforeCompile=s=>{
     s.vertexShader='attribute vec4 mt;\nvarying vec4 vMt;varying vec2 vHair;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvMt=mt;vHair=uv;');
-    s.fragmentShader='varying vec4 vMt;varying vec2 vHair;\n'+FUR_GLSL+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nif(vMt.x>18.5){if(vMt.y>0.0){vec3 h=furStrand(vHair);if(h.x<0.0)discard;diffuseColor.rgb*=h.y;}else diffuseColor.rgb*=furCoat(vHair,vMt.y>-0.75?2.0:1.0);}\ndiffuseColor.rgb*=mix(1.0,vMt.w,0.85);\nfloat id=floor(vMt.x+0.5);')
+    s.fragmentShader='varying vec4 vMt;varying vec2 vHair;\n'+FUR_GLSL+'\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nif(vMt.x>18.5){if(vMt.y>0.0){vec3 h=furStrand(vHair);if(h.x<0.0)discard;diffuseColor.rgb*=h.y;}else diffuseColor.rgb*=furCoat(vHair,vMt.y>-0.75?2.0:1.0);}\ndiffuseColor.rgb*=mix(1.0,vMt.w,0.85);\nfloat id=floor(vMt.x+0.5);')
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=id==7.0?0.12:id==5.0?0.34:id==14.0?mix(0.82,0.28,vMt.y):id==6.0?0.93:0.8;')
       .replace('#include <metalnessmap_fragment>','float metalnessFactor=id==5.0?0.65:0.0;')
       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*${glow.toFixed(2)};`)};

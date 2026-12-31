@@ -2,7 +2,7 @@
 // the bones of aritor-beasts.js, and the small wild dragon, no bigger than an eagle, on bones of its own. Kinds of aritor-life.js:
 // lifeParts(kind,{seed,lod,coat}); coat null leaves the color to each instance (PELTS, aritor-beasts.js).
 //   deer   {antlers}   a stag
-//   poses: pig, deer, donkey 'walk' | 'trot' | 'canter' | 'idle' | 'graze' | 'lie'; rabbit 'walk' (it hops) | 'canter' | 'idle' | 'graze' | 'sit' | 'lie'
+//   poses: pig, deer, donkey 'walk' | 'trot' | 'canter' | 'idle' | 'graze' | 'lie'; rabbit 'walk' (it hops) | 'canter' | 'idle' | 'graze' | 'sit' | 'lie'; pig, deer, rabbit 'dead'
 //          dragon 'fly' (t: a beat) | 'glide' | 'perch' | 'preen' | 'call' | 'sleep'
 import {TAU,clamp,lerp,smoothstep as ss} from '../lib/math.js';
 import {sway,blink} from '../lib/anim.js';

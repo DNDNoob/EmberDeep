@@ -23,6 +23,7 @@ Who they are in Ari (`ariCrawler`) and how their clothes look are something else
 
 - Goods (`aritorTrade`, `docs/aritor-trade.md`) keep their 24 measures. Gear takes none of that room and has no limit.
 - A good with a row in `WARES` can be worn. In the pack it is a good and takes its space; put on, one of it leaves the goods and becomes the item; taken off, it is a good again. With no room for it, it stays on.
+- The hunting bow (`ari-bow`) is a ware like the other arms; worn, it is what `strike` shoots with (`docs/aritor.md` "Crime and hunting").
 - A new ware: a row in `WARES` for a good in `goods.js`, with the good's name, a slot of `EQUIP_SLOTS`, and `lootTier:'none'` (loot boxes and library pages never hold one). Ids are saved: never rename one.
 
 ## Tags

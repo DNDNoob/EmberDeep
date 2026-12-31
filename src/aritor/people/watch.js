@@ -30,15 +30,15 @@ export function clearLine(P,ax,az,bx,bz){
 // say(line); shout(x,z); nameOf(person) a display name; caught() when a guard has held on long enough
 export function createWatch({P,life,rng=Math.random,say=()=>{},shout=()=>{},nameOf=()=>'',caught=()=>{}}){
   const ctx={free:(x,z,r)=>freeAt(P,x,z,r)};
-  const W={chase:false,unseen:0,held:0,calm:0,eye:-1e9,next:0,chasers:[],back:[],crumbs:[]};
+  const W={chase:false,provoked:false,unseen:0,held:0,calm:0,eye:-1e9,next:0,chasers:[],back:[],crumbs:[]};
   const title=o=>(o.person&&nameOf(o.person))||(o.faction==='royal'?'King\'s Guard':'Guard');
 
   function release(c){c.a.giveBack?c.a.giveBack():c.a.remove()}
   // give every borrowed guard back at once
-  function stop(){for(const c of W.chasers)release(c);for(const c of W.back)release(c);W.chasers=[];W.back=[];W.chase=false;W.held=W.unseen=0;W.crumbs=[]}
+  function stop(){for(const c of W.chasers)release(c);for(const c of W.back)release(c);W.chasers=[];W.back=[];W.chase=false;W.provoked=false;W.held=W.unseen=0;W.crumbs=[]}
   // the chase is over: they walk back the way they came
   function end(line){
-    if(!W.chase)return;W.chase=false;W.held=W.unseen=0;W.crumbs=[];W.calm=WATCH.calm;
+    if(!W.chase)return;W.chase=false;W.provoked=false;W.held=W.unseen=0;W.crumbs=[];W.calm=WATCH.calm;
     W.back.push(...W.chasers);W.chasers=[];if(line)say(line);
   }
   function walkBack(dt,me){
@@ -51,7 +51,7 @@ export function createWatch({P,life,rng=Math.random,say=()=>{},shout=()=>{},name
   function start(first,level,me){
     const want=level>=3?2:1;
     // the one who saw, then whoever of the guard is nearest
-    const list=life.near(me.x,me.z,45).filter(o=>o.faction&&(o.faction!=='royal'||level>=3)&&!o.id.startsWith('ev'))
+    const list=life.near(me.x,me.z,45).filter(o=>o.faction&&!o.busy&&(o.faction!=='royal'||level>=3)&&!o.id.startsWith('ev'))
       .sort((a,b)=>(a.id===first.id?-1:0)-(b.id===first.id?-1:0)||dist(a,me)-dist(b,me));
     for(const o of list){
       if(W.chasers.length>=want)break;const a=life.borrow(o.id);if(!a)continue;
@@ -62,16 +62,38 @@ export function createWatch({P,life,rng=Math.random,say=()=>{},shout=()=>{},name
     say(title(first)+': "'+(level>=3?'There! The enemy of the state! Take them!':'Stop right there! Your face is on the boards!')+'"',3.5);
     return true;
   }
+  /* ---------- a blow or a theft a guard has seen (../street/crime.js) ---------- */
+  // this one gives chase whatever the wanted level, or joins the chase that is on
+  function provoke(id,me){
+    if(W.chasers.some(c=>c.id===id)){W.provoked=true;return true}
+    if(W.chasers.length>=4)return false;
+    let c=null;const i=W.back.findIndex(q=>q.id===id);
+    if(i>=0)c=W.back.splice(i,1)[0];
+    else{const o=life.near(me.x,me.z,60).find(q=>q.id===id&&q.faction),a=o&&life.borrow(id);if(!a)return false;c={a,id,at:0,trail:[[a.x,a.z]],o}}
+    c.at=0;W.chasers.push(c);
+    if(!W.chase){W.chase=true;W.unseen=W.held=0;W.crumbs=[[me.x,me.z]];shout(c.a.x,c.a.z);say(title(c.o||{})+': "Stop! Hands off!"',3.5)}
+    else c.at=W.crumbs.length-1;
+    return W.provoked=true;
+  }
+  const actorOf=id=>(W.chasers.find(c=>c.id===id)||W.back.find(c=>c.id===id))?.a||null;
+  // a blow staggers a chaser, and whatever hold there was is lost
+  function stagger(id){const c=W.chasers.find(q=>q.id===id);if(c){c.stun=0.8;W.held=0}}
+  // knocked out: their actor is handed over to whoever asks
+  function fell(id){
+    for(const list of [W.chasers,W.back]){const i=list.findIndex(c=>c.id===id);if(i<0)continue;const [c]=list.splice(i,1);
+      if(!W.chasers.length){W.chase=W.provoked=false;W.held=W.unseen=0;W.crumbs=[]}c.a.speed=0;return c.a}
+    return null;
+  }
   // t: seconds into the visit; level: wanted 0..3; off: no chase at all just now (flying, watching, leaving)
   function update(dt,me,{t,level,off=false,hour=0}){
     W.calm=Math.max(0,W.calm-dt);
-    if(off||level<2&&W.chase){if(W.chase||W.back.length)stop();return}
+    if(off||level<2&&W.chase&&!W.provoked){if(W.chase||W.back.length)stop();return}
     walkBack(dt,me);
     if(!W.chase){
       if(level<1||t<WATCH.grace||W.calm||(W.next-=dt)>0)return;W.next=WATCH.check;
       const range=level>=3?WATCH.rangeEnemy:WATCH.range,cover=(me.crouch?0.5:0)+(hour===HOURS.night||hour===HOURS.eclipse?0.3:0);
       for(const o of life.near(me.x,me.z,range)){
-        if(!o.faction||o.id.startsWith('ev'))continue;const d=dist(o,me);
+        if(!o.faction||o.busy||o.id.startsWith('ev'))continue;const d=dist(o,me);
         if(!clearLine(P,o.x,o.z,me.x,me.z))continue;
         if(rng()>=recognizeChance(level,{dist:d,range,cover})*WATCH.check)continue;
         if(level>=2&&!(o.faction==='royal'&&level<3)&&start(o,level,me))return;
@@ -85,6 +107,7 @@ export function createWatch({P,life,rng=Math.random,say=()=>{},shout=()=>{},name
     for(const [i,c] of W.chasers.entries()){
       const a=c.a,d=dist(a,me),see=clearLine(P,a.x,a.z,me.x,me.z);near=Math.min(near,d);
       if(see){sees=true;c.at=W.crumbs.length-1}
+      if(c.stun>0){c.stun-=dt;a.clip='struck';a.at=Math.min(0.6,0.8-c.stun);a.speed=0;if(c.stun<=0){a.clip='stand';a.at=null}continue}
       if(d>1+i*0.6){
         let to=[me.x,me.z];
         if(!see){while(c.at<W.crumbs.length-1&&Math.hypot(a.x-W.crumbs[c.at][0],a.z-W.crumbs[c.at][1])<0.9)c.at++;to=W.crumbs[c.at]}
@@ -98,5 +121,5 @@ export function createWatch({P,life,rng=Math.random,say=()=>{},shout=()=>{},name
     W.held=holding?W.held+dt:0;
     if(W.held>=WATCH.hold){stop();W.calm=WATCH.calm;caught()}
   }
-  return {W,update,end,stop};
+  return {W,update,end,stop,provoke,actorOf,stagger,fell};
 }

@@ -44,7 +44,7 @@ export function createFauna({P,quality='high',batch,batches,put,still,free,groun
   const live=new Map(),found=[],guests=new Set();let ax=1e9,az=1e9,again=0;
   function survey(eye,first){
     ax=eye.x;az=eye.z;again=4;places.around(ax,az,found);const now=new Set();
-    for(const H of found){now.add(H.id);if(live.has(H.id))continue;for(const b of H.beasts)ask(b.kind);const L=minds.wake(H,first);L.first=true;live.set(H.id,L)}
+    for(const H of found){now.add(H.id);if(live.has(H.id))continue;for(const b of H.beasts)ask(b.kind);const L=minds.wake(H,first);if(api.gone)for(const a of L.beasts)if(api.gone(H,a))a.on=false;L.first=true;live.set(H.id,L)}
     for(const [id,L] of live)if(!now.has(id)&&Math.hypot(L.haunt.x-ax,L.haunt.z-az)>L.haunt.reach*1.12)live.delete(id);
     for(const k in by)by[k].length=0;stats.haunts=live.size;stats.animals=0;for(const L of live.values())for(const a of L.beasts){by[a.kind].push(a);stats.animals++}
   }
@@ -61,7 +61,7 @@ export function createFauna({P,quality='high',batch,batches,put,still,free,groun
     build(first?6:2);frame++;
     // how fast the player (or what they ride) goes, a little smoothed
     const m=Math.hypot(eye.x-px,eye.z-pz);if(dt>0&&m<8)env.pace+=(m/dt-env.pace)*Math.min(1,dt*6);else env.pace=0;px=eye.x;pz=eye.z;
-    env.x=eye.x;env.z=eye.z;env.y=eye.y;env.night=night;env.halt=halt;env.low=true;
+    env.x=eye.x;env.z=eye.z;env.y=eye.y;env.night=night;env.halt=halt;env.low=true;env.hush=api.hush;
     if((again-=dt)<0||first||Math.hypot(eye.x-ax,eye.z-az)>SURVEY)survey(eye,first);
     const lx=look?.x||0,lz=look?.z||0,ll=Math.hypot(lx,lz)||1;stats.drawn=0;let hives=0;
     // the guests first: they are somebody's, and a kind's batch holds only so many
@@ -74,17 +74,19 @@ export function createFauna({P,quality='high',batch,batches,put,still,free,groun
       for(const a of L.beasts)draw(a,eye,look,lx,lz,ll,gate);
     }
   }
-  return {
-    update,calls,stats,live,places,get busy(){return queue.length},
+  // hush: somebody is creeping. gone(haunt,beast): not to be seen again today (../street/hunt.js sets both)
+  const api={
+    hush:false,gone:null,minds,update,calls,stats,live,places,get busy(){return queue.length},
     // everybody of a kind that is about, for the Mob Archive and the journal
     of:kind=>guests.size?[...(by[kind]||[]),...[...guests].filter(a=>a.kind===kind)]:by[kind]||[],guests,ask,
     // the solid ones within a pace of (x,z), for the walker (walk.js): what stands in the way and will not run off at a touch
     near(x,z,f){
       for(const L of live.values()){const H=L.haunt;if(H.kind==='tree'||H.kind==='roost'||Math.abs(H.x-x)>H.reach||Math.abs(H.z-z)>H.reach)continue;
-        for(const a of L.beasts){if(!a.on||a.kind==='rabbit'||a.kind==='cat'||Math.abs(a.x-x)>4||Math.abs(a.z-z)>4)continue;const K=KINDS[a.kind],r=K.r*a.scale*.85,l=(K.len-K.r)*a.scale*.8,s=Math.sin(a.yaw)*l,c=Math.cos(a.yaw)*l,top=a.y+K.tall*a.scale;f({x:a.x-s,z:a.z-c,r,top});f({x:a.x+s,z:a.z+c,r,top})}}
+        for(const a of L.beasts){if(!a.on||a.dead||a.kind==='rabbit'||a.kind==='cat'||Math.abs(a.x-x)>4||Math.abs(a.z-z)>4)continue;const K=KINDS[a.kind],r=K.r*a.scale*.85,l=(K.len-K.r)*a.scale*.8,s=Math.sin(a.yaw)*l,c=Math.cos(a.yaw)*l,top=a.y+K.tall*a.scale;f({x:a.x-s,z:a.z-c,r,top});f({x:a.x+s,z:a.z+c,r,top})}}
     },
     // all the making at once, for tests and pictures
     flush(){build(1e9)},
     reset(){live.clear();ax=1e9;for(const k in by)by[k].length=0},
   };
+  return api;
 }

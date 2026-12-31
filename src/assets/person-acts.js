@@ -7,7 +7,7 @@
 //   createActor(rig,hips,skirt,limbsOf) -> act(name,t,weight)   limbsOf(): the person's createLimbs, or null. rig: rigOf() of shared-person.js; weight 0..1 eases into the act
 //
 // In pose(t,A): arm(side,raise,elbow,out,in) (side 1 left, -1 right; radians, forward and bent are positive), lean(forward,twist),
-// limbs(P) puts hands and feet where they are to be (person-limbs.js), only: the bodies it is baked for (left out: every one), exact: the clip
+// fists() shuts the hands. limbs(P) puts hands and feet where they are to be (person-limbs.js), only: the bodies it is baked for (left out: every one), exact: the clip
 // is not drawn round into its start, same: drawn from that other act's pictures. head(down,turn,tilt), leg(side,hip,knee,out), sit(seat) on a seat that high, astride(y) with the hips at y, kneel() on one knee, kneels() on both, knees(bend).
 import * as THREE from 'three';
 import {smoothstep as ss,clamp,TAU} from '../lib/math.js';
@@ -15,7 +15,7 @@ import {sway} from '../lib/anim.js';
 import {STYLES,poseOf} from './fight-moves.js';
 
 const sat=(t,k,a=0,b=1)=>ss(a,b,Math.sin(t*k));
-const FIGHTERS=['carter','merchant','fighter','brute'],ARENA=['fighter','brute'],FALLERS=['fighter','brute','carter','weaver','boy','girl'],CALLERS=['merchant','carter','robe'];
+const FIGHTERS=['carter','merchant','fighter','brute'],ARENA=['fighter','brute'],FALLERS=['fighter','brute','carter','weaver','boy','girl'],GROWN=['carter','merchant','weaver','matron','robe','gown','guard','royal','sage','fighter','brute'],CALLERS=['merchant','carter','robe'];
 const NURSED={hold:{p:[0.09,1.00,0.27]},off:{p:[-0.005,1.115,0.33],wrist:0.1}};
 const fighting=style=>({span:STYLES[style].span,n:Math.round(STYLES[style].span*30),hold:style==='staff'?'quarterstaff':'sword',only:FIGHTERS,exact:true,pose(t,A){A.limbs(poseOf(style,t))}});
 export const PERSON_ACTS={
@@ -91,7 +91,12 @@ export const PERSON_ACTS={
   armband:{span:6,n:12,carry:true,gait:'stroll',only:FIGHTERS,pose(t,A){A.lean(0.06);A.head(0.16,0,0.03);A.limbs(NURSED)}},
   // the arena's (aritor/arena/): struck down onto the back or the face, and lying there (the clip's last picture); carried by two; the left arm
   // up behind its bracer or shield; and the blade held high when it is over
-  fall:{span:1.2,n:30,only:FALLERS,exact:true,pose(t,A){const u=ss(0.05,0.62,t),give=ss(0,0.25,t)*(1-u);A.tip(-1,u*u*(1.6-0.6*u),0.13);A.lean(-0.35*give+0.02);for(const s of [1,-1]){A.arm(s,0.15+give*1.3+u*0.25,0.6+give*0.5-u*0.35,0.25+u*0.75);A.leg(s,0.5*give+0.12*u*(s>0?1:0.3),0.9*give+0.25*u*(s>0?1:0.4),0.12*u)}A.head(0.2*give-0.1*u,0.4*u,0)}},
+  fall:{span:1.2,n:30,only:[...GROWN,'boy','girl'],exact:true,pose(t,A){const u=ss(0.05,0.62,t),give=ss(0,0.25,t)*(1-u);A.tip(-1,u*u*(1.6-0.6*u),0.13);A.lean(-0.35*give+0.02);for(const s of [1,-1]){A.arm(s,0.15+give*1.3+u*0.25,0.6+give*0.5-u*0.35,0.25+u*0.75);A.leg(s,0.5*give+0.12*u*(s>0?1:0.3),0.9*give+0.25*u*(s>0?1:0.4),0.12*u)}A.head(0.2*give-0.1*u,0.4*u,0)}},
+  // a quarrel in the street (aritor/street/): fists up and weight on the toes; the right one thrown, landing at 0.3 s; and a blow taken
+  fists:{span:2,n:16,only:GROWN,pose(t,A){const u=Math.sin(t*TAU),v=Math.sin(t*TAU/2);A.knees(0.24+0.05*u);A.leg(1,0.42+0.03*u,0.50+0.05*u);A.leg(-1,-0.02+0.03*u,0.48+0.05*u);A.lean(0.16+0.02*u,-0.30+0.05*v);A.arm(1,0.98+0.05*u,1.72,0.06,-0.22);A.arm(-1,0.72+0.05*v,2.02,0.08,-0.22);A.fists();A.head(0.12,0.24,0)}},
+  punch:{span:0.8,n:26,only:GROWN,exact:true,pose(t,A){const b=ss(0,0.14,t)*(1-ss(0.15,0.26,t)),o=ss(0.16,0.30,t)*(1-ss(0.40,0.78,t));A.knees(0.24+0.08*o);A.leg(1,0.42+0.24*o,0.50+0.10*o);A.leg(-1,-0.02-0.30*o,0.48-0.16*o);A.lean(0.16+0.20*o-0.05*b,-0.30-0.24*b+0.95*o);
+    A.arm(1,0.98-0.12*o,1.72+0.15*o,0.06,-0.22);A.arm(-1,0.72-0.45*b+0.86*o,2.02+0.10*b-1.80*o,0.08+0.12*b-0.04*o,-0.22+0.18*o);A.fists();A.head(0.10,0.24-0.62*o+0.15*b,0)}},
+  struck:{span:0.6,n:20,only:GROWN,exact:true,pose(t,A){const k=ss(0,0.09,t)*(1-ss(0.22,0.58,t)),r=ss(0.02,0.15,t)*(1-ss(0.30,0.60,t));A.knees(0.20*r);A.leg(-1,-0.42*r,0.42*r+0.1*k);A.leg(1,0.20*r,0.30*r);A.lean(-0.36*k,0.42*k);A.head(-0.30*k,0.55*k,0.22*k);A.arm(1,0.55*k+0.45*r,0.6+0.9*r,0.10+0.42*k,-0.3*r);A.arm(-1,0.15+0.35*k+0.5*r,0.5+1.0*r,0.10+0.50*k,-0.3*r)}},
   drop:{span:1.4,n:32,only:FALLERS,exact:true,pose(t,A){const k=ss(0,0.35,t),u=ss(0.4,0.85,t);A.tip(1,u,0.12,k);A.lean(0.4*k*(1-u));for(const s of [1,-1]){A.arm(s,0.4*k+u*1.6,0.9*k*(1-u*0.4),0.2+u*0.45);A.leg(s,0.7*k*(1-u),1.7*k*(1-u)+0.12*u,0.10*u)}A.head(0.35*k-0.3*u,0.5*u,0)}},
   borne:{span:4,n:8,only:ARENA,pose(t,A){A.tip(-1,1,0.92+Math.sin(t*TAU/2)*0.012);for(const s of [1,-1]){A.arm(s,0.25,0.4,0.35);A.leg(s,0.18,0.5,0.06)}A.head(-0.25,0.3,0)}},
   bear:{span:8,n:16,carry:true,gait:'load',only:ARENA,pose(t,A){for(const s of [1,-1])A.arm(s,0.22,0.95,0.12);A.lean(-0.05)}},
@@ -192,6 +197,8 @@ export function createActor(rig,hips,skirt=false,limbsOf=()=>null){
   A.lie=y=>{set('pelvis',-Math.PI/2);sink(H-y)};
   // tipped over onto the back (-1) or the face (1), u of the way, the hips going down to height y; knees: how far they have given first
   A.tip=(way,u,y,knees=0)=>{set('pelvis',way*Math.PI/2*u);sink((H-y)*u+(1-u)*knees*(H-T*0.35-S*0.75))};
+  // the fingers shut, thumbs over them
+  A.fists=(k=1)=>{for(const n of ['l','r']){const s=n==='l'?-1:1;for(const f of ['index','middle','ring','pinky'])[1.25,1.45,0.95].forEach((a,i)=>set(f+'_0'+(i+1)+'_'+n,0,0,s*a*k));set('thumb_02_'+n,0,0,s*0.55*k);set('thumb_03_'+n,0,0,s*0.6*k)}};
   A.hop=h=>{hips.position.y+=h*w};
   return (name,t,weight=1)=>{const act=PERSON_ACTS[name];if(!act||weight<=0)return;w=Math.min(1,weight);onTop=!!act.carry;act.pose(act.exact?(t%act.span+act.span)%act.span:t,A)};
 }
