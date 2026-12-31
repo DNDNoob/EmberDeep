@@ -130,7 +130,8 @@ export function createCraft({P,trade,bag,skills,say=()=>{},snd=()=>{},tell=()=>{
     const m=MELTS[id];if(!m||!here?.crafts.includes(m.craft))return {ok:false,why:'away'};
     if(rank(m.craft)<m.rank)return {ok:false,why:'rank'};
     const needs=needsOf(m.needs);
-    if(needs.every(q=>!q.have)&&A.room()<m.gives)return {ok:false,why:'full'};
+    // every bar has to have a place once what is carried of the ingredients has gone into the melt, or nothing is paid for
+    if(A.room()+needs.reduce((n,q)=>n+q.have,0)<m.gives)return {ok:false,why:'full'};
     const why=take(fee(m.fee),needs);if(why)return {ok:false,why};
     const roll=1+Math.floor(rng()*20),good=roll===20||roll>1&&roll+bonusOf(m.craft)>=m.dc;let made=0;
     for(let i=0;i<(good?m.gives:1);i++)if(A.gift(m.good))made++;

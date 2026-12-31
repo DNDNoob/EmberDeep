@@ -36,7 +36,7 @@ Shape, stuff, how fine (Common to Legendary) and what it should be good for (`wa
 - **The roll:** d20 + rank + the stat's modifier + 1 for each good stroke, against 6, 11, 15, 19 or 23 (and 1 or 2 more for a hard stuff). A miss by 5 or less gives the next plainer thing; by more, or a 1, it is spoiled and half the material comes back. A 20 is one rarity finer than was meant.
 - **The strokes:** a mark swings over a bar and is stopped three times over the bright part, which is wider for a better hand and narrower for finer work. Leaving in the middle finishes with the good strokes so far. It is paid for before the first.
 - **Learning:** 8, 16, 28, 42 or 60 skill XP, half for a plainer thing, 3 for a spoiled one, and less for work below one's rank. About 45 pieces make a master.
-- **Melting:** at rank 3 a smith makes firesteel: faddras, tonac and iron give 3 bars (`MELTS`).
+- **Melting:** at rank 3 a smith makes firesteel: faddras, tonac and iron give 3 bars (`MELTS`). A melt is refused, and nothing paid, unless all 3 will fit once the carried ingredients are used.
 
 **Money:** below rank 4 the best order loses a little when it is sold, so learning costs coin and what one makes is worth wearing. A master earns up to about a sixth on Epic work before the price of iron climbs. `tools/aritor_craft_test.mjs --tables` prints it; keep it under 1.35.
 

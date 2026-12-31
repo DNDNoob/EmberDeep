@@ -139,6 +139,12 @@ for(const standing of [()=>1,()=>0.8,()=>1.5])for(const [form,stuff,rarity] of [
   const v=visit({setil:2000,xp:{smithing:320}}),l=v.craft.supplies('smithing');assert.deepEqual(['iron','copper','trostium','tomatite','firesteel','faddras','tonac'].filter(g=>!l.some(r=>r.good===g)),[]);
   const r=l.find(r=>r.good==='tonac'),had=v.account.setil;assert.deepEqual([r.use.length,r.melts],[0,['firesteel bar']]);assert.ok(v.craft.buy('tonac').ok);assert.equal(had-v.account.setil,r.price);assert.equal(v.account.count('tonac'),1);assert.equal(v.craft.buy('silk').why,'none');
   const m=v.craft.melts('smithing')[0],before=v.account.setil;assert.equal(m.needs.find(n=>n.good==='tonac').short,0);let got;for(let i=0;i<20&&!(got=v.craft.melt('firesteel')).good;i++);assert.ok(got.ok&&got.made===3&&v.account.count('firesteel')>=3);assert.ok(before-v.account.setil>=m.total);
+  // a melt is refused before anything is paid unless every bar will have a place once the carried ingredients are used
+  for(const [iron,wheat,ok] of [[1,23,false],[0,22,false],[2,22,false],[0,21,true],[1,21,true],[3,21,false],[3,19,true]]){
+    const w=visit({setil:2000,xp:{smithing:320},lots:[...(iron?[['iron',iron,0,1]]:[]),['wheat',wheat,0,1]]}),r=w.craft.melt('firesteel');
+    assert.equal(r.ok,ok,iron+' iron, '+wheat+' wheat: '+r.why);
+    if(!ok){assert.equal(r.why,'full');assert.equal(w.account.setil,2000);assert.equal(w.account.count('iron'),iron)}else assert.equal(r.made,r.good?3:1);
+  }
   assert.equal(visit({setil:2000}).craft.melt('firesteel').why,'rank');assert.equal(v.craft.melt('gold').why,'away');
   // cheaper than bought, and not to be sold back for more on the spot
   const each=['faddras','tonac','iron'].reduce((n,g)=>n+GOODS[g].base,MELTS.firesteel.fee)/3;assert.ok(each<GOODS.firesteel.base&&each>GOODS.firesteel.base*0.7*0.95,'a bar costs '+each.toFixed(0));

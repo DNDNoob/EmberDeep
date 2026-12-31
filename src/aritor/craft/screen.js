@@ -165,7 +165,7 @@ export function createCraftScreen(parent,{craft,bag=()=>null,canUse,onOpen=()=>{
   function make(){
     if(shelf()){
       const r=list[row];if(!r)return;
-      if(r.melt){const m=C.melt(r.melt.id);if(!m.ok)return refuse(m.why);sfx(m.good?'aritorAnvil':'aritorBellows');said=m.good?'It runs red and clean. '+m.made+' bars of '+m.name.replace(/ bar$/,'')+' go in with your goods.':'It goes dull too soon. You save one bar of it.';return}
+      if(r.melt){const m=C.melt(r.melt.id);if(!m.ok)return refuse(m.why);sfx(m.good?'aritorAnvil':'aritorBellows');said=m.good?'It runs red and clean. '+m.made+(m.made===1?' bar of ':' bars of ')+m.name.replace(/ bar$/,'')+' go in with your goods.':'It goes dull too soon. You save one bar of it.';return}
       const b=C.buy(r.good);if(!b.ok)return refuse(b.why);sfx('key');said=r.name+': yours for '+coinWords(b.price)+'.';return;
     }
     const v=C.view(q);if(!v)return refuse('away');if(v.locked)return refuse('rank');
