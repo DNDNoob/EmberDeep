@@ -372,9 +372,17 @@ picture and a scribe reads and writes for them.
 
 - **Buildings**: `infill` rows after the restrooms in `civic-sites.js`. A descriptor whose `id` starts `post-` has `aerie:{perches,ledges,dragons}` in the
   site's own frame: perches are where a dragon sits (y under its feet, facing -z at yaw 0), ledges where one lands and takes off, facing clear air.
+- **Heights**: the aeries stand over the roofs. `high:[n,H]` gives a tower `n` flights of `H` m, so its deck is at `n*H`: square 24.4 m, harbor and
+  arena 22.4, west gate 21.6, college 20.8, southside 16.2, noble 14.4, each over every roof within 25 m (the test measures it with `air.js`) and about 2.5 m or
+  more over most of those within 40. The numbers are fixed; if a site moves or its neighbors grow, choose again. `climb(...)` in `posts.js` makes the
+  way up: flights and landings, a well with railings, and on each level a small room (`kinds`: satchel racks, a mural, the keeper's sleeping mat). Outside, `shaft` and
+  `roundel` in `assets/aritor-post-kit.js` give string courses, bands in the quarter's color, corbels and the painted sign. Flights above
+  `UPPER` go to the building's `upper` decks (`layout.js`), so they stack.
 - **Flights** (`post/routes.js`, pure): where each dragon is, is a function of the city's clock alone (as the ferries are), so a party sees the same
   dragon in the same place with no messages. A day's flights come from that day's number. A dragon hops from its perch round to the ledge nearest it,
-  flies over the roofs to another office, hops to a spare perch, rests, and comes back. One to a perch and to a ledge. None before morning, after nightfall or in the dark
+  flies over the roofs to another office, hops to a spare perch, rests, and comes back. The line is straight out over the lip, a wide turn (`TURN`), straight
+  across, a wide turn and straight in; it dips as the wings take hold, beats on the climb, beats and glides by turns on the level, sails down and rears to land (`FLY`, `leave`,
+  `arrive`). From the Public Square one is in the air within 220 m about half of the daytime. One to a perch and to a ledge. None before morning, after nightfall or in the dark
   hour of an eclipse. Heights to fly over are a coarse grid from the lots, trees, solids, civic buildings and a table of the great buildings (`TALL`);
   the test flies every route over `air.js`'s true heights, so a new tall building needs a row there.
 - **Drawing** (`post/post.js`): those within sight are `guests` of the animals (`fauna/index.js`), in their `dragon` batch: no model, material or draw
@@ -383,7 +391,7 @@ picture and a scribe reads and writes for them.
 - **Finding one**: ask anybody for the post office, the post, mail, letters, the dragon post, an aerie or a scribe. The journal's map names all seven
   (the one exception to its hiding of anything that says "dragon"; the metal dragon stays hidden).
 
-`node tools/aritor_post_test.mjs`: the offices and aeries; the same place at the same time; no jumps, no roofs, one to a perch, rest by night and in
+`node tools/aritor_post_test.mjs`: the offices and aeries, their decks over the neighbors; the same place at the same time; no jumps, no roofs or towers in the way, one to a perch, rest by night and in
 the dark hour; the way there and the map.
 
 ### Nimroot, the living pipes (`nimroot.js`, `nimroot-houses.js`, `nimroot-rooms.js`)

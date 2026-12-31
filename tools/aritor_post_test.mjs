@@ -68,9 +68,17 @@ assert.equal(flew.size,O.dragons.length,'every dragon gets out');assert.ok(fligh
 /* ---- over the roofs, every way there is ---- */
 {
   const air=createAir(P,createWalk(P));run(air.prepare());let n=0,low=1e9,where='';
+  // the aeries stand over the roofs: each deck above everything within 25 m of the office (and the main one the tallest), but not out of all measure
+  const decks=O.map(o=>{const b=P.civic.find(c=>c.id===o.id),deck=Math.max(...b.def.rooms.filter(r=>r.air).map(r=>r.y||0));let top=-1e9;
+    for(let x=-25;x<=25;x+=0.7)for(let z=-25;z<=25;z+=0.7){if(Math.hypot(x,z)>25||Math.abs(x)<b.w/2+0.3&&Math.abs(z)<b.d/2+0.3)continue;top=Math.max(top,air.floor(...b.world(x,z))-b.F)}
+    assert.ok(deck>top+1.5,`${o.id}: the deck at ${deck} m, a neighbor's roof at ${top.toFixed(1)}`);assert.ok(deck<26,o.id+': too tall');return {id:o.id,deck,top}});
+  console.log('decks over neighbors:',decks.map(d=>`${d.id.slice(5)} ${d.deck.toFixed(1)}/${d.top.toFixed(1)}`).join(', '));
+  assert.equal(decks.reduce((a,d)=>d.deck>a.deck?d:a).id,'post-square');
   for(const [a,A] of O.entries())for(const [b,B] of O.entries())if(a!==b)for(let i=0;i<A.ledges.length;i++)for(let j=0;j<B.ledges.length;j++){
     const F=O.flight(a,i,b,j),ys=heights(O,F);n++;
-    for(let k=0;k<ys.length;k++){const s=F.ss[k];if(s<22||s>F.len-22)continue;const c=ys[k]-air.floor(F.xs[k],F.zs[k]);if(c<low){low=c;where=`${A.id} ledge ${i} to ${B.id} ledge ${j} at ${s|0} of ${F.len|0} m (${F.xs[k]|0},${F.zs[k]|0})`}}
+    for(let k=0;k<ys.length;k++){const s=F.ss[k];if(s<22||s>F.len-22)continue;
+      for(const q of O){const d=Math.hypot(q.mid.x-F.xs[k],q.mid.z-F.zs[k]);assert.ok(d>6||ys[k]>q.tip,`into the tower of ${q.id}, from ${A.id} ledge ${i} to ${B.id} ledge ${j}`)}
+      const c=ys[k]-air.floor(F.xs[k],F.zs[k]);if(c<low){low=c;where=`${A.id} ledge ${i} to ${B.id} ledge ${j} at ${s|0} of ${F.len|0} m (${F.xs[k]|0},${F.zs[k]|0})`}}
   }
   console.log(n,'routes, the least clearance',low.toFixed(1),'m',where);assert.ok(low>1,'through a roof: '+where);
   // by the ledges that are used, over the neighbors (the post's own tower apart): a brush at most
