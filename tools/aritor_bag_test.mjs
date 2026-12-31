@@ -11,9 +11,10 @@ import {createBag,cleanBag,BAG_KEY,GEAR_PRICE,gearTrades,SORTS} from '../src/ari
 import {createVisitBag} from '../src/aritor/bag/visit.js';
 import {ICONS} from '../src/aritor/bag/icons.js';
 import {ITEMS,itemOf,allItems,SLOT_IDS,itemLines,useLibrary,useEpisode} from '../src/market-library.js';
-import {BOXES,newCrawler,armorClass,rollLoot,cleanGear,weaponOf,stat} from '../src/bazaar-rules.js';
+import {BOXES,boxPrice,newCrawler,armorClass,rollLoot,cleanGear,weaponOf,stat} from '../src/bazaar-rules.js';
 import {CRAWLER_KEY} from '../src/crawler.js';
-import {GEM_SETIL} from '../src/aritor/config.js';
+import {GEM_SETIL,GEM_BACK} from '../src/aritor/config.js';
+import {priceFactor} from '../src/reputation.js';
 import {mulberry32} from '../src/lib/rng.js';
 
 const clone=v=>JSON.parse(JSON.stringify(v)),BRITISH=/colour|armour|harbour|grey|favour|jewell/i;
@@ -154,6 +155,13 @@ assert.deepEqual(gearTags({equipSlot:null,tags:['Relic','moon touched','<b>',7,'
 {
   const mean=t=>{const l=ITEMS.filter(i=>i.lootTier===t);return l.reduce((n,i)=>n+(i.gems?i.gems*GEM_SETIL:GEAR_PRICE[i.rarity]),0)/l.length};
   for(const b of BOXES){const worth=b.items*(b.epic*mean('epic')+b.rare*mean('rare')+(1-b.epic-b.rare)*mean('common'));assert.ok(worth<b.cost*GEM_SETIL,`${b.name}: ${worth.toFixed(1)} of ${b.cost*GEM_SETIL}`)}
+  // the same at the lowest price anyone can reach (haggled, and beloved), with the contents really sold: gems come 1 for 1 out of
+  // a box, and the setil go back into gems GEM_BACK at a time
+  const sold=visit({}),sell=it=>{if(it.gems)return it.gems;const keeper={trade:'secondhand',district:'market'};sold.bag.gear.add(it.id);
+    return sold.bag.sell(keeper,[{key:'gear:'+it.id,n:1}]).setil/GEM_BACK};
+  const back=t=>{const l=ITEMS.filter(i=>i.lootTier===t);return l.reduce((n,i)=>n+sell(i),0)/l.length},each={common:back('common'),rare:back('rare'),epic:back('epic')};
+  for(const b of BOXES){const low=boxPrice(b,3,priceFactor(100)).cost,got=b.items*(b.epic*each.epic+b.rare*each.rare+(1-b.epic-b.rare)*each.common);
+    assert.ok(got<low,`${b.name} at ${low} gems brings back ${got.toFixed(2)}`)}
   const v=visit({},{setil:1000}),was=v.account.setil;v.account.buy('mail','arena');v.bag.put('good:mail');v.bag.off('chest');
   v.bag.sell({trade:'armor',district:'arena'},[{key:'good:mail',n:1}]);assert.ok(v.account.setil<was);
 }

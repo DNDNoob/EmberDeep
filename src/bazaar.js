@@ -31,7 +31,7 @@ import {readWords} from './aritor/items/words.js';
 import {DEFAULT_LANGUAGE,DEAD,LANGUAGE_TOMES,DEAD_QUESTIONS,languageName,languageOf,cleanPicks,cyclePick,crawlerLanguages,
   knowsTome,learnTome,presetLine,splitLine,seen,heardAs as soundOf,isGesture,isReal,LANGUAGES} from './market-languages.js';
 import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MAX,pointsLeft,shiftPoint,baseFromPoints,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
-  BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
+  BOXES,boxPrice,waitLeft,takeLoot,startOver,settleQuests,BEAST_GEMS_A_VISIT,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
   allQuests,useQuests,questEvent,claimReward,stepsDone,rewardsClaimed,
   startBout,boutAction,d20,statMod,nudgeFeeling,PERSONAS,BACKSTORY_QUESTIONS,cycleStory,writeStory,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,peekLanguage,talkMemory,warmTo,moodOf,
   SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell,STAT_NAMES,PIT_FIGHTS,gearOf,spellFor,wearItem,takeOff,cleanGear,abilitiesOf,weaponOf,armorWorn} from './bazaar-rules.js';
@@ -41,7 +41,7 @@ import {makeEpisode,planEpisode,revisePlan,cleanPlan,PLAN_STEPS,cleanEpisode,epi
 import {placeSpec,SKIES,SIZES,CREATURES} from './market-places.js';
 import {gossipWeb,cleanGossip,webSvg} from './gossip.js';
 import {reputation,cleanReputation,reputationView,tierOf,TIERS,priceFactor,firstFeeling,willTrade,CRIME_NAMES} from './reputation.js';
-import {marketRepBook} from './market-reputation.js';
+import {marketRepBook,forgetCrawler} from './market-reputation.js';
 import {buildPost,clearLine,guardMinds,wantedPosters,arm,GUARD_LOOK,POST,POST_DESK,SET_DOWN,ROUND as PATROL} from './market-watch.js';
 import {posterFace} from './art/wanted-poster.js';
 import {marketBook,addCast,dropCast,lampRumor,knownPerson} from './market-gossip.js';
@@ -81,7 +81,7 @@ const DOOR={x:0,z:1.2};
 const STALL_MERCHANTS=['ossi','teb','ketch'];
 const reputationLabel=s=>TIERS.find(t=>t.id===tierOf(s)).label;
 const BOWL={x:-1.75,z:-29.6};                     // the alms bowl by the well
-const AGAIN=10*60*1000;                           // the same person can be given to or troubled once in this long
+const AGAIN=10*60*1000;                           // the same person can be given to, haggled with or troubled once in this long
 // what people say as you pass, by the crawler's tier
 const REMARKS={hated:['Keep your hands where I can see them.','Not near my stall.'],
   disliked:['I have heard about you.','Watch your purses, that one is about.'],
@@ -695,13 +695,13 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   function freshCrawler(){const q=cleanCrawler(o.load?.(CRAWLER_KEY,null),{signed:false});if(q&&(q.name===C.name||!C.made)){C.gear=q.gear||{};C.pack=Array.isArray(q.pack)?q.pack:[];C.stats=q.stats??C.stats}}
   let GW=null;   // the market's gossip (set up once the stations and any episode are in place)
   let REP=null,repBook=null;   // and its reputation, right after
-  // gifts and trouble: when each person was last given to, stolen from or roughed up (ms)
+  // gifts, haggles and trouble: when each person was last given to, haggled with, stolen from or roughed up (ms)
   D.trouble=Object.fromEntries(Object.entries(D.trouble&&typeof D.trouble==='object'?D.trouble:{}).filter(([id,v])=>STALL_MERCHANTS.includes(id)&&v&&typeof v==='object')
-    .map(([id,v])=>[id,Object.fromEntries(['gift','steal','rough'].filter(k=>Number.isFinite(v[k])).map(k=>[k,v[k]]))]));
+    .map(([id,v])=>[id,Object.fromEntries(['gift','steal','rough','haggle'].filter(k=>Number.isFinite(v[k])).map(k=>[k,v[k]]))]));
   drawBoard();
 
   /* ---------- the stations ---------- */
-  const S={yaw:0,pitch:0,t:0,since:0,remarkAt:10,in:0,fade:0,seed,bloom:0.35,everyonePlays:true,warn:true,station:null,sel:0,line:'',sub:'',bout:null,talk:false,typing:false,asking:null,visit:{},lastHud:'',focusSay:false,carry:false,lampHome:false,jar:false,spellMenu:false,seen:new Set(),got:new Set(),edge:{}};
+  const S={yaw:0,pitch:0,t:0,since:0,remarkAt:10,in:0,fade:0,seed,bloom:0.35,everyonePlays:true,warn:true,station:null,sel:0,line:'',sub:'',bout:null,talk:false,typing:false,asking:null,visit:{},beastGems:0,lastHud:'',focusSay:false,carry:false,lampHome:false,jar:false,spellMenu:false,seen:new Set(),got:new Set(),edge:{}};
   const walker=createRoomWalker({o,eye:EYE,x:0,z:-0.5,collide:b=>{
     if(S.inPlace&&EP.build){placeCollide(b);return}   // inside an episode's place, out in the dunes
     const q=insideWalk(b.x,b.z);b.x=q[0];b.z=q[1];
@@ -1073,6 +1073,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   }
   {const p=cleanPlan(D.plan);EP.plan=p;if(!p)D.plan=null}
   {const ep=cleanEpisode(D.episode);if(ep)startEpisode(ep,false);else D.episode=null}
+  if(!A.watching&&settleQuests(C).length)drawBoard();   // (kept with the next save: a room being built writes nothing)
   /* ---------- Gossip (src/gossip.js; the market's book is src/market-gossip.js) ---------- */
   // Everyone here has a profile that grows each visit you talk with them (a line of their story, a tie, then their nature),
   // and a web of ties to the others. What they see and what you tell them passes along those ties a round at a time: one
@@ -1145,6 +1146,11 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(!records())return null;
     const r=REP.deed(d);lawNews();save();return r;
   }
+  // a new name in the registry: the market's news about the old one, their standing and their bounty end with their page
+  function forgetOldCrawler(){
+    if(GW){const old=new Set(Object.values(D.gossip.news).filter(n=>n.a==='crawler').map(n=>n.k));GW.forget(k=>!old.has(k))}
+    forgetCrawler(D.rep);guards.end();lastLaw=mine();posterState();
+  }
   // gossip has gone round n times: reputation goes round as often
   function lawRounds(n){if(!records())return;lawNews(REP.tick(n).found)}
   function sour(pid,n){C.npc??={};const m=C.npc[pid]??={feel:0,met:0,haggled:0,secret:false};m.feel=Math.max(-5,Math.min(5,(m.feel|0)-n))}
@@ -1156,9 +1162,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const closest=(x,z)=>whoIsNear(x,z,Infinity).sort((a,b)=>away(a,x,z)-away(b,x,z))[0]||'';
   // prices go by the crawler's standing; a hated one gets no trade
   const trades=()=>willTrade(myScore());
+  const standingTag=(cost,base)=>cost<base?' (friend\'s price)':cost>base?' (they don\'t trust you)':'';
   function priced(base){
     const cost=Math.max(1,Math.round(base*priceFactor(myScore())));
-    return {cost,tag:cost<base?' (friend\'s price)':cost>base?' (they don\'t trust you)':''};
+    return {cost,tag:standingTag(cost,base)};
   }
   const NO_TRADE='"I don\'t sell to your kind of trouble."';
   const JOB_FOR={lamp:'teb',pit:'gravel',oasis:'gravel',haggle:'ossi',spell:'vernon'};
@@ -1168,6 +1175,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const d20For=s=>rigged.length?rigged.shift():d20(dice,C,s);
   const lately=(id,k)=>Date.now()-(D.trouble[id]?.[k]||0)<AGAIN||!!S.visit[id]?.[k];
   const did=(id,k)=>{(D.trouble[id]??={})[k]=Date.now();(S.visit[id]??={})[k]=1};
+  const haggleWait=id=>waitLeft(D.trouble[id]?.haggle,Date.now(),AGAIN);
   // people within r of a stallholder, the walking crowd too (to watch is enough), at most 4
   const eyes=(id,r)=>{const p=stationOf(id).who;return Math.min(4,folk.filter(f=>f!==p&&Math.hypot(f.x-p.x,f.z-p.z)<=r).length)};
   const witnessesAt=(id,r)=>{const p=stationOf(id).who;return [id,...whoIsNear(p.x,p.z,r).filter(w=>w!==id)]};
@@ -1555,10 +1563,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         {label:'Close the ledger',act:close},
         {label:S.confirmNew?'Really start over? Use again to tear out the page':'Start a new crawler',act:()=>{
           if(!S.confirmNew){S.confirmNew=true;return}
-          D.crawler=newCrawler(dice);
-          // what was bought in Aritor is not the page's to tear out (src/aritor/bag/)
-          D.crawler.pack.push(...[...Object.values(C.gear||{}),...(C.pack||[])].filter(id=>wareOf(id)||isMade(id)));
-          Object.assign(C,D.crawler);D.crawler=C;S.confirmNew=false;S.line='';o.snd('key');save();drawBoard();
+          // what was bought in Aritor is not the page's to tear out (src/aritor/bag/); everything else of the old crawler's goes
+          startOver(C,dice,id=>wareOf(id)||isMade(id));forgetOldCrawler();
+          D.discount=0;S.carry=false;S.jar=false;S.bout=null;S.confirmNew=false;S.line='';S.sub='';o.snd('key');save();drawBoard();
         }},
       ]};
   }
@@ -1593,7 +1600,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const rows=[
       {label:'Chat',act:()=>{merchantSays(id,talk(C,id,'chat',dice).line);quest({kind:'chat',who:id});save()}},
       {label:'Talk…',act:startTalk},
-      {label:'Haggle (Charisma '+fmtMod(mod(stat(C,'CHA')))+(haggleSkillBonus(C)?', skills +'+haggleSkillBonus(C):'')+')',act:()=>{
+      {label:'Haggle (Charisma '+fmtMod(mod(stat(C,'CHA')))+(haggleSkillBonus(C)?', skills +'+haggleSkillBonus(C):'')+')'+(haggleWait(id)?' (not again so soon)':''),act:()=>{
+        const wait=haggleWait(id);
+        if(wait){const min=Math.ceil(wait/60000);S.sub=shortOf(id)+' will not haggle again so soon. Try in '+min+' minute'+(min>1?'s':'')+'.';o.snd('key');return}
+        (D.trouble[id]??={}).haggle=Date.now();
         const r=talk(C,id,'haggle',dice);merchantSays(id,r.line);
         S.sub='You roll '+r.roll+' '+fmtMod(r.bonus)+' = '+r.total+' against '+r.dc+'. '+(r.ok?'A coin off your next loot box.':'No deal.')+(r.skillUp?' Persuasion rank '+r.skillUp+'!':'');
         quest({kind:'haggle',who:id});
@@ -1617,8 +1627,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(!signed())return {title:'Mother Ketch',line:'"Boxes are for registered crawlers, dear. Rules are rules."',body:'',rows:[{label:'Talk…',act:startTalk},{label:'Step back',act:close}]};
     if(S.trouble==='ketch')return troublePanel('ketch');
     const rows=BOXES.map((bx,i)=>{
-      const asked=Math.max(1,bx.cost-D.discount),{cost,tag}=priced(asked);
-      return {label:bx.name+' · '+cost+' gem'+(cost>1?'s':'')+(D.discount&&asked<bx.cost?' (haggled)':'')+tag,off:!trades()||purse()<cost,act:()=>{
+      const {cost,plain}=boxPrice(bx,D.discount,priceFactor(myScore())),tag=standingTag(cost,plain);
+      return {label:bx.name+' · '+cost+' gem'+(cost>1?'s':'')+(D.discount&&plain<bx.cost?' (haggled)':'')+tag,off:!trades()||purse()<cost,act:()=>{
         if(!trades())return;
         if(!o.spendGems?.(cost)){S.sub='You do not have '+cost+' gems.';o.snd('key');return}
         D.discount=0;count(C,'gemsSpent',cost);countIn(C,'lootBoxesByTier',bx.id);bartered();
@@ -2058,14 +2068,17 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const fresh=B.log.slice(S.boutLog||0);S.boutLog=B.log.length;
     if(fresh.some(l=>l.startsWith('You roll')&&l.includes('hit')))o.snd('hitSteel');
     if(fresh.some(l=>l.startsWith('Gravel')))gravel.attack=0.01;
-    // loot from beasts that went down: gems and items, minus what was smashed (the app's Looting)
-    if(B.loot&&!B.lootTaken&&B.over){B.lootTaken=true;const L=B.loot,said=[];
-      if(L.gems){o.rewardGems?.(L.gems);count(C,'gemsEarned',L.gems);said.push(L.gems+' gem'+(L.gems>1?'s':''))}
+    // loot from beasts that went down, once the bout is won: gems and items, minus what was smashed (the app's Looting)
+    const L=B.loot,got=takeLoot(C,B,BEAST_GEMS_A_VISIT-S.beastGems);
+    if(got){const said=[];
+      if(got.gems){S.beastGems+=got.gems;o.rewardGems?.(got.gems);count(C,'gemsEarned',got.gems);said.push(got.gems+' gem'+(got.gems>1?'s':''))}
       for(const id of [...L.items,...L.smashed])discover(C,'items',id,SEEN);
-      for(const id of L.items){discover(C,'items',id,KNOWN);const r=stowItem(C,id);if(r.gems){o.rewardGems?.(r.gems);count(C,'gemsEarned',r.gems)}said.push(itemOf(id).name)}
+      for(const id of got.items){discover(C,'items',id,KNOWN);said.push(itemOf(id).name)}
       const lost=L.smashedGems+L.smashed.length;
-      B.lootSaid=(said.length?'Loot: '+said.join(', ')+'.':'')+(lost?' '+lost+' thing'+(lost>1?'s were':' was')+' smashed in the scuffle.':'');
+      B.lootSaid=[said.length?'Loot: '+said.join(', ')+'.':'',got.dry?'The purse is dry for today.':'',
+        lost?lost+' thing'+(lost>1?'s were':' was')+' smashed in the scuffle.':''].filter(Boolean).join(' ');
       if(said.length)o.snd('gem');save()}
+    else if(L&&B.over&&B.over!=='won')B.lootSaid='No loot: only a won bout pays.';
     if(before!==undefined&&B.you.hp<before){o.snd('parry');o.hurtFx?.()}
     if(B.over&&!B.paid&&B.over!=='yielded'){const f=allFights().find(x=>x.id===B.fight),foe=B.fight==='gravel'?'Gravel':f?.name||'a beast';
       // a friendly bout with Gravel won is a good deed to him; the rest is only news

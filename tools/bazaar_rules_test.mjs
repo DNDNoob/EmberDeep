@@ -83,6 +83,13 @@ ok(R.manaCost(old,'missile')===6&&!R.knowsSpell(old,'missile'),'an old save know
 ok(R.learnSpell(old,'missile')&&old.spells.missile===0,'an old save can learn one');
 
 // every quest is on the board and every persona has its fallback lines
+// boxes: the haggled coins off, then standing, never under the floor
+{const price=(d,f)=>R.BOXES.map(b=>R.boxPrice(b,d,f).cost).join();
+  ok(price(0,1)==='1,3,6,12','list prices');ok(price(3,1)==='1,2,5,10','haggled, down to the floor: '+price(3,1));
+  ok(price(3,0.8)==='1,2,5,10'&&price(0,0.8)==='1,2,5,10','standing does not take them under it either');}
+// the ten minutes between haggles, whatever the clock does
+{const T=600000,now=1e12;ok(!R.waitLeft(undefined,now,T)&&R.waitLeft(now,now,T)===T&&R.waitLeft(now-T/2,now,T)===T/2&&!R.waitLeft(now-T,now,T),'ten minutes');
+  ok(R.waitLeft(now+1000,now,T)===T&&!R.waitLeft(now+9*T,now,T),'a clock turned back frees nothing, and locks nothing for good');}
 for(const q of R.QUESTS)ok(q.id&&q.name&&q.desc&&q.gems>0&&q.xp>0,'quest '+q.id+' complete');
 for(const [id,P] of Object.entries(R.PERSONAS))for(const t of ['self','market','others','unheard'])ok(P.topics?.[t]?.length,'persona '+id+' has '+t+' lines');
 ok(R.PERSONAS.vernon&&R.npcAsk(mage,'vernon',{topic:'self'})?.speaker==='bazaar_vernon','Vernon talks through the local AI as bazaar_vernon');

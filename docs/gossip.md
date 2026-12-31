@@ -38,6 +38,7 @@ they fish out. News passes on at most three times (`MAX_HOPS`), only while fresh
 The market runs a round every 40 seconds while the crawler is there, and catches up one round for every ten minutes away
 (at most six) when they come back. So news is cheap to keep: only people with fresh news roll, and nothing runs while nobody
 is in the place.
+When a new crawler is started, the news about the old one is forgotten.
 
 When a crawler asks someone for gossip (`tell`), they pass on the next piece the crawler hasn't heard, leads first. Someone
 tight-lipped or shy has to be coaxed: the market rolls d20 + Charisma against `coaxDc`, which drops the more they like you.

@@ -133,12 +133,21 @@ export function writeStory(c,key,text){
 
 /* ---------- loot boxes (Dirt, Copper, Silver, Gold) ---------- */
 export const BOXES=[
-  {id:'dirt',name:'Dirt Box',cost:1,color:'#8b4513',items:1,rare:0.04,epic:0},
-  {id:'copper',name:'Copper Box',cost:3,color:'#b87333',items:1,rare:0.22,epic:0.03},
-  {id:'silver',name:'Silver Box',cost:6,color:'#c0c0c0',items:2,rare:0.4,epic:0.1},
-  {id:'gold',name:'Gold Box',cost:12,color:'#ffd700',items:2,rare:0.55,epic:0.3},
+  {id:'dirt',name:'Dirt Box',cost:1,floor:1,color:'#8b4513',items:1,rare:0.04,epic:0},
+  {id:'copper',name:'Copper Box',cost:3,floor:2,color:'#b87333',items:1,rare:0.22,epic:0.03},
+  {id:'silver',name:'Silver Box',cost:6,floor:5,color:'#c0c0c0',items:2,rare:0.4,epic:0.1},
+  {id:'gold',name:'Gold Box',cost:12,floor:10,color:'#ffd700',items:2,rare:0.55,epic:0.3},
 ];
 export const boxOf=id=>BOXES.find(b=>b.id===id)||null;
+// What a box costs: the haggled coins come off, then the crawler's standing (factor), and it never goes under the box's floor,
+// so no box pays for itself when what is in it is sold. plain: the price before standing, to say which way standing moved it.
+export function boxPrice(bx,discount=0,factor=1){
+  const at=f=>Math.max(bx.floor,Math.round(Math.max(1,bx.cost-discount)*f));
+  return {cost:at(factor),plain:at(1)};
+}
+// How long (ms) until something done at `last` can be done again, 0 when it can. A stamp within `every` either side of now counts,
+// so turning the clock back a little frees nothing, and one far off (a clock that was badly wrong) locks nothing for good.
+export const waitLeft=(last,now,every)=>Number.isFinite(last)&&Math.abs(now-last)<every?every-Math.max(0,now-last):0;
 // The items themselves are in the library (src/market-library.js), in the DnD app's shape: equipSlot, statModifiers, armorData,
 // weaponData, and abilities such as a potion's Quaff. lootTier says which boxes they come from.
 export {ITEMS,itemOf,itemBonus,itemScore,SPELLS,spellOf,ABILITIES,abilityOf,PIT_FIGHTS,fightOf,allFights,mobOf};
@@ -161,6 +170,30 @@ export function stowItem(c,id){
   const old=it.equipSlot?c.gear[it.equipSlot]:null;
   if(it.equipSlot&&itemScore(it)>itemScore(itemOf(old))){if(old)c.pack.push(old);c.gear[it.equipSlot]=id;bump(c,'gearSwaps');return {gems:0,worn:true}}
   c.pack.push(id);return {gems:0,worn:false};
+}
+// Beast loot is paid only for a won bout, and the pit's beasts hand out at most this many gems a visit, gems from a surplus item
+// among them. left: how many of those are still to be had. Returns null when nothing is to be paid out, else
+// {gems, items (ids that went to the crawler), dry (gems were held back)}; paid once a bout.
+export const BEAST_GEMS_A_VISIT=8;
+export function takeLoot(c,B,left){
+  const L=B?.loot;if(!L||B.lootTaken||B.over!=='won')return null;
+  B.lootTaken=true;
+  let gems=Math.max(0,Math.min(L.gems,left)),dry=L.gems>gems;const items=[];
+  for(const id of L.items){
+    const r=stowItem(c,id),got=Math.max(0,Math.min(r.gems,left-gems));gems+=got;
+    if(got<r.gems)dry=true;
+    if(!r.gems||got)items.push(id);
+  }
+  return {gems,items,dry};
+}
+// A new page in the registry: nothing of the old crawler's is left (every key goes, so a new one cannot be forgotten), except the
+// things keep(id) says are not the page's to tear out, with their upgrades. c is changed in place.
+export function startOver(c,rng,keep=()=>false){
+  const kept=[...Object.values(c.gear||{}),...(c.pack||[])].filter(keep),up=c.upgrades||{};
+  for(const k of Object.keys(c))delete c[k];
+  Object.assign(c,newCrawler(rng));
+  for(const id of kept){c.pack.push(id);const u=up['item:'+id];if(u)(c.upgrades??={})['item:'+id]=u}
+  return c;
 }
 // gear saved before the app's slots: each worn item moves to its library slot; a second one for a slot goes to the pack
 export function cleanGear(c){
@@ -559,8 +592,8 @@ const Q=(id,name,description,gems,xp,steps,rewards)=>({id,name,description,desc:
 export const QUESTS=[
   Q('lamp','Teb\'s Brass Lamp','Teb set his best lamp down somewhere in the market. Find it and bring it back to him.',2,60,
     [['find','Find the brass lamp',{kind:'find',what:'lamp'}],['return','Bring it back to Teb',{kind:'give',what:'lamp',who:'teb'}]],[['Copper','wrap'],['Dirt','dates']]),
-  Q('haggle','A Fair Price','Talk Ossi Dunewalk down on a price.',1,40,
-    [['try','Haggle with Ossi',{kind:'haggle',who:'ossi'}],['win','Talk him into a better price',{kind:'haggleWin',who:'ossi'}]],[['Copper','sash']]),
+  Q('haggle','A Fair Price','Talk Ossi or Teb down on a price.',1,40,
+    [['try','Haggle with Ossi or Teb',{kind:'haggle'}],['win','Talk one of them into a better price',{kind:'haggleWin'}]],[['Copper','sash']]),
   Q('pit','Blood in the Sand','Win a bout in the pit against Gravel.',3,100,
     [['fight','Step into the pit',{kind:'fight'}],['win','Win a bout against Gravel',{kind:'win',who:'gravel'}]],[['Silver','scalevest'],['Copper','draught']]),
   Q('secret','Loose Lips','Get one of the merchants to tell you a secret.',2,80,
@@ -584,7 +617,22 @@ export const questState=(c,id)=>c.quests?.[id];
 // the steps done (ids) and the rewards claimed (ids)
 export const stepsDone=(c,id)=>c.questSteps?.[id]||[];
 export const rewardsClaimed=(c,id)=>c.questClaims?.[id]||[];
-export function takeQuest(c,id){c.quests??={};if(!c.quests[id]&&questOf(id)){c.quests[id]='taken';return true}return false}
+export function takeQuest(c,id){
+  c.quests??={};if(c.quests[id]||!questOf(id))return false;
+  // ticks and claims under a note not yet taken are an old page's
+  delete c.questSteps?.[id];delete c.questClaims?.[id];c.quests[id]='taken';return true;
+}
+// Saves where an old crawler's ticks were left on a new one (quests taken, never finished): a taken quest with every step ticked is
+// done, and nothing of a taken quest can have been claimed. Returns the quests it finished.
+export function settleQuests(c){
+  const out=[];
+  for(const [id,st] of Object.entries(c.quests||{})){
+    const q=questOf(id);if(st!=='taken'||!q)continue;
+    delete c.questClaims?.[id];
+    if(q.steps.every(x=>stepsDone(c,id).includes(x.id))){c.quests[id]='done';out.push(id)}
+  }
+  return out;
+}
 // every step done: the quest is done (also used by older saves and tests to finish a quest outright)
 export function completeQuest(c,id){
   const q=questOf(id);if(c.quests?.[id]!=='taken'||!q)return false;
@@ -627,14 +675,18 @@ export const STEP_KINDS=['find','give','chat','secret','haggle','haggleWin','fig
 export function cleanQuest(q){
   const str=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,n):'';
   const name=str(q?.name,48);if(!name)return null;
-  const steps=(Array.isArray(q.steps)?q.steps:[]).slice(0,5).map((x,i)=>{
+  let steps=(Array.isArray(q.steps)?q.steps:[]).slice(0,20).map(x=>{
     const text=str(x?.text,80),kind=STEP_KINDS.includes(x?.when?.kind)?x.when.kind:null;if(!text||!kind)return null;
     const when={kind};for(const k of ['what','who','where'])if(typeof x.when[k]==='string')when[k]=str(x.when[k],24).toLowerCase();
-    return {id:'s'+i,text,when};
+    return {text,when};
   }).filter(Boolean);
+  // at most five steps; when some must go, never the one that wins the fight
+  if(steps.length>5){let room=5-Math.min(5,steps.filter(x=>x.when.kind==='win').length),wins=5-room;steps=steps.filter(x=>x.when.kind==='win'?wins-->0:room-->0)}
+  steps=steps.map((x,i)=>({id:'s'+i,...x}));
   if(!steps.length)return null;
   const id=(typeof q.id==='string'&&q.id?str(q.id,40):name).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-  const rewards=(Array.isArray(q.rewards)?q.rewards:[]).slice(0,3).filter(r=>itemOf(r?.item)).map((r,i)=>({id:id+'-r'+i,tier:QUEST_TIERS.includes(r.tier)?r.tier:'Copper',item:r.item}));
+  // (a thing listed twice is one reward)
+  const rewards=(Array.isArray(q.rewards)?q.rewards:[]).filter((r,i,a)=>itemOf(r?.item)&&a.findIndex(x=>x?.item===r.item)===i).slice(0,3).map((r,i)=>({id:id+'-r'+i,tier:QUEST_TIERS.includes(r.tier)?r.tier:'Copper',item:r.item}));
   const description=str(q.description,240)||name;
   return {id,name,description,desc:description,gems:Math.max(0,Math.min(6,Math.round(+q.gems||1))),xp:Math.max(10,Math.min(200,Math.round(+q.xp||50))),steps,rewards,made:true};
 }

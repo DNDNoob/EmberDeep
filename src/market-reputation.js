@@ -34,6 +34,13 @@ export const MARKET_HABITS=[
   H('dorrin','help','rosa','Dorrin helped Rosa tie down her caravan'),
 ];
 
+// a new name in the registry: what was thought of the old crawler, and the price on their head, do not follow it (state: D.rep)
+export function forgetCrawler(state){
+  if(!state||typeof state!=='object')return;
+  for(const k of ['score','fac','bounty'])delete state[k]?.crawler;
+  if(Array.isArray(state.deeds))state.deeds.splice(0,state.deeds.length,...state.deeds.filter(d=>d?.by!=='crawler'));
+}
+
 // the book for the people in the market now (the persona map, so an episode's cast is in it, without a faction)
 export function marketRepBook(personas){
   const people={};

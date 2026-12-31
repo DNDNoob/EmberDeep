@@ -29,6 +29,14 @@ let lo=0,hi=0;const r1=mulberry32(1),r2=mulberry32(1);
 for(let i=0;i<4000;i++){lo+=R.d20(r1,c,'DEX');hi+=R.d20(r2,c,'STR')}
 ok(lo/4000<9&&hi/4000>10,'disadvantage rolls lower on average ('+(lo/4000).toFixed(1)+' vs '+(hi/4000).toFixed(1)+')');
 
+// ---- a new page in the registry keeps nothing of the old crawler's but what is not the page's to tear out
+{const old={...R.newCrawler(rng),made:true,xp:500,level:4,gear:{weapon:'ari-sword',ring:'luckring'},pack:['dates','ari-coat'],quests:{pit:'paid'},questSteps:{pit:['fight','win']},questClaims:{pit:['pit-r0']},
+    upgrades:{'item:ari-sword':{xp:40},'item:luckring':{xp:9},'spell:missile':{xp:3}},tomes:['dead'],languages:['dervish','mewmew'],langsSet:true,backstory:{hobby:'Karaoke'},discoveries:{mobs:{jackal:2}}};
+  const was=old,n=R.startOver(old,rng,id=>id.startsWith('ari-'));
+  ok(n===was&&!n.made&&n.level===1&&!n.xp,'the same record, a new crawler');
+  ok(!['questSteps','questClaims','tomes','languages','langsSet','backstory','discoveries'].some(k=>k in n)&&!Object.keys(n.quests).length,'nothing of the old one: '+Object.keys(n).join());
+  ok(n.pack.join()==='ari-sword,ari-coat'&&!Object.keys(n.gear).length&&Object.keys(n.upgrades).join()==='item:ari-sword','Aritor\'s things stay, with their upgrades');}
+
 // ---- the saved copy
 ok(cleanCrawler(null)===null&&cleanCrawler({v:2})===null,'nothing or a wrong shape: no crawler');
 ok(cleanCrawler(R.newCrawler(rng))===null&&cleanCrawler(R.newCrawler(rng),{signed:false}),'an unsigned page counts only where asked');
