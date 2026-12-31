@@ -65,7 +65,7 @@ export const EVENTS=[
     'The Reshav wells are failing, and the codov are dying.|The desert people are going hungry. Few caravans can set out.|Dry wells across the Reshav. The herds cannot walk far.',
     'Water is back in some of the Reshav wells.|The desert tribes are rebuilding their herds.|The Reshav caravans are watering again at the old wells.'),{},1.1,{codov:0.35,scales:0.6,food:0.35,all:0.75}),
   F('famine_maradell','Padorak blight in Maradell','the blight in Maradell','maradell',T(
-    'Sailors say a rot has got into the Maradell padorak.|There is sickness on the padorak trees over in Maradell.|A sailor showed me a padorak leaf from Maradell, all spotted.',
+    'Sailors say a rot has got into the Maradell padorak.|There is sickness on the padorak trees over in Maradell.|A sailor has a padorak leaf from Maradell, all spotted.',
     'Maradell has lost its padorak, and people there are hungry.|The blight has taken everything in Maradell. Send what you can.|Maradell ships come in light and leave loaded with grain.',
     'New shoots in Maradell. They will have a crop again.|Maradell is mending. A ship or two is loading there.|Maradell padorak may be back before long.'),{},1.1,{food:0.35,cider:0.35,all:0.75}),
   F('famine_nandoora','Hunger in Nandoora','the hunger in Nandoora','nandoora',T(
@@ -84,7 +84,7 @@ export const EVENTS=[
     'The last of the big Attarian harvest is in the barns.|The wagons from Attaria are thinning out again.')),
   E('poor_harvest','harvest','Poor harvest in Attaria','a poor harvest','poor harvest',-1,{yields:'rich_harvest',
     regions:{attaria:{output:{wheat:0.65,chedam:0.75,ski:0.85,deram:0.85}}}},{},{wheat:1.08},T(
-    'The grain in Attaria is coming up thin, I hear.|My cousin in Attaria says the ears are half empty.',
+    'The grain in Attaria is coming up thin, I hear.|Word from Attaria is that the ears are half empty.',
     'A poor harvest in Attaria. The bakers are counting sacks.|There is hardly any wheat on the Attaria road.',
     'Grain is starting to come from Attaria again.|The bakers are breathing easier about their flour.')),
   E('ordus_blight','harvest','Blight on the ordus','the ordus blight','blight',-1,{regions:{lake:{output:{ordus:0.65,gaton:0.65}}}},{},{},T(
@@ -106,8 +106,8 @@ export const EVENTS=[
     'The bruskav herds are sick. Beef is scarce.|They are turning bruskav back at the gate. Sickness.',
     'The bruskav are mending, the drovers say.|Healthy herds on the road again.')),
   E('jecooth_run','luck','A great run of jecooth','a run of jecooth','good run',1,{days:[8,16],lead:[1,3]},{jecooth:1.6},{},T(
-    'The fishers say the jecooth are rising early.|Silver shapes all over the deep water, a fisher told me.',
-    'The nets are bursting with jecooth. Have some stew.|Never seen so many jecooth on the quay.',
+    'The fishers say the jecooth are rising early.|Silver shapes all over the deep water, the fishers say.',
+    'The nets are bursting with jecooth. Have some stew.|Nobody has seen so many jecooth on the quay.',
     'The jecooth run is thinning out.|The great run is over. Back to mending nets.')),
   E('empty_nets','luck','Thin catch on the lake','the thin catch','thin catch',-1,{yields:'jecooth_run'},{jecooth:0.65},{},T(
     'The nets came up light twice this week.|Old fishers say the jecooth have gone deep.',
@@ -135,8 +135,8 @@ export const EVENTS=[
     'The mountain has settled. Braskil is sweeping its roads.|Carts are leaving Braskil again, a bit dusty.')),
   E('barbitseum_games','feast','Games at the Barbitseum','the games','',1,{days:[6,12]},{},{skotter_milk:1.4,arms:1.12,drink:1.2,salve:1.25,skideram_pie:1.25,padorak_cake:1.2,leather:1.1},T(
     'The criers say there will be games at the Barbitseum.|The fighters are training hard. Games soon.',
-    'Games at the Barbitseum! The whole city is drinking.|I hear the roar from the Barbitseum from here.',
-    'The games are done. The Barbitseum is swept out.|Well, that was a show. Now back to work.')),
+    'Games at the Barbitseum! The whole city is drinking.|The roar from the Barbitseum carries for streets.',
+    'The games are done. The Barbitseum is swept out.|It was quite a show, they say. Now back to work.')),
   E('weddings','feast','Wedding season','the noble weddings','',1,{days:[14,26]},{},{silk:1.35,garland:1.55,gaton:1.3,wine:1.25,frolt:1.25,wiver:1.2,gadinium:1.15,codov:1.2},T(
     'Two great houses have announced weddings.|The tailors say the nobles are all getting betrothed.',
     'It is wedding after wedding on the hill. Not a garland to spare.|Every noble house is marrying someone off.',
@@ -163,11 +163,11 @@ export const EVENTS=[
     "The burnt forges are roofed again.|Hammers ringing as usual in the Smiths' Quarter.")),
   E('fever','luck','Fever in the Lower Quarter','the fever','',-1,{},{},{medicine:1.45,froughter_leaf:1.2,skotter_milk:1.15,tea:1.15},T(
     'There are a few fevers down in the Lower Quarter.|The apothecaries say people are buying tinctures.',
-    'Fever is going round. The apothecaries are cleaned out.|Half my street is down with the fever.',
+    'Fever is going round. The apothecaries are cleaned out.|Half the Lower Quarter is down with the fever.',
     'The fever is passing, thank Gado.|Fewer sick this week.')),
   E('cold_snap','luck','Cold snap','the cold snap','cold',-1,{days:[7,15],lead:[1,3],season:'winter',regions:{lake:{output:{ordus:0.8,gaton:0.75}}}},{},{cloth:1.25,light:1.2,stew:1.3,timber:1.25,tea:1.15,cider:0.85},T(
     'There is a bite in the air. Get your wool out.|The old ones say a cold snap is coming.',
-    'Bitter cold. Everyone wants a coat and a hot bowl.|Frost on the fountains. Never felt it so cold.',
+    'Bitter cold. Everyone wants a coat and a hot bowl.|Frost on the fountains. Nobody remembers it so cold.',
     'The cold snap has broken.|Warmer today. You can feel your fingers.')),
   E('eclipse','feast','The eclipse','the eclipse','',0,{fixed:true},{},{light:1.4,candles:1.15,garland:1.2},T(
     'The eclipse is near. Folk are laying in lantern oil.|Kalon is closing on Gado. Have you got your lanterns?',

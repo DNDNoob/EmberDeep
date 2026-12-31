@@ -1,7 +1,8 @@
 // Gossip and reputation at work in Aritor (docs/aritor.md "Gossip and reputation"): what the townspeople see and pass on, talking with them,
 // remarks in passing, alms, taking from a stall, news of street events, and the law (watch.js, posters.js). The rules are src/gossip.js and
 // src/reputation.js, the people people/book.js, their words people/lines.js. No THREE and no page, so node can live a visit headless.
-//   createSociety({P,life,book,saved,rng,save,say,snd,purse,takeGems,giveGems,name,face,put,posters,now,self,word}) ->
+//   createSociety({P,life,book,saved,rng,save,say,snd,purse,takeGems,setil,earn,pay,today,name,face,put,posters,now,self,word}) ->
+//     purse/takeGems: the gems. setil()/earn(n)->true/pay(n)->true: the city purse (false while there is none). today(): the city's day
 //     word: the day's news as it is told (trade/trade.js word: {ask(personId), told(story,personId,via), town(text,personId)}) or null. The
 //     talk button, a remark in passing and a spoken question give the player stories they have not heard; nobody cold to them tells any
 //     self: who the crawler is in Ari (cleanSelf, ../self/self.js) or null. With it they go by that name, a few neighbors hear once that
@@ -17,7 +18,7 @@
 //   else is speaking)}
 import {cleanFaces,cleanFace,FACES_KEPT} from '../../journal/faces-data.js';
 import {gossipWeb,cleanGossip} from '../../gossip.js';
-import {reputation,cleanReputation,tierOf,firstFeeling,priceFactor,willTrade,CRIME_NAMES} from '../../reputation.js';
+import {reputation,cleanReputation,tierOf,firstFeeling,priceFactor,willTrade,CRIME_NAMES,DEEDS} from '../../reputation.js';
 import {saveBook,keepNames,nearestPerson} from './book.js';
 import * as lines from './lines.js';
 import {selfLine,selfWhat} from '../self/self.js';
@@ -32,6 +33,7 @@ import {asksWay,asksGuide} from './where.js';
 import {paces} from './directions.js';
 import {createGuide,price,halves} from './guide.js';
 import {coinWords} from '../trade/coins.js';
+import {GEM_SETIL} from '../config.js';
 import {suggest} from '../../conversation.js';
 import {createPassers,placeTalk,MARK} from './passers.js';
 import {PLACE_SIGNS} from '../signs.js';
@@ -41,13 +43,17 @@ import {HOURS,dist} from '../events/kit.js';
 
 export const SAVE_KEY='aritor';
 export const GOSSIP_ROUND=40;
-const TALK=2.3,STALL_TALK=3.2,LEAVE=4.2,STALL=2.3,REMARK_GAP=35,NEWS_ALOUD=0.3,HEAR=90,ASK=10;
+const TALK=2.3,STALL_TALK=3.2,LEAVE=4.2,STALL=2.3,REMARK_GAP=35,NEWS_ALOUD=0.3,HEAR=90,ASK=10,BODY=12;
+// a gem is taken from a stall as so much coin; alms lift the city's regard no further than this
+export const STALL_PAY=3,ALMS_MOST=20;
+const STALLS_KEPT=300;
 const WANTED_NEWS=['The City Guard has lost interest in you.','The City Guard is keeping an eye on you.',
   'You are wanted in Aritor. Your face is going up on the notice boards.','You are an enemy of the state. Every guard in Aritor knows it.'];
 // what a hand can slip off each trade's stall
 const GOODS={food:'a little pie',fish:'a dried fish',veg:'a ripe gobum',cloth:'a ribbon',books:'a small book',jewels:'a brass ring',arms:'a whetstone',
   tools:'an awl',rope:'a hank of twine',secondhand:'an old spoon',flowers:'a posy'};
 const ALMS=['"Bless your door."','"That is supper. Thank you."','"You are kinder than most."','"May your road be short."'];
+const LAW=['guard','royal'];
 const HELD=['"There is something, but it is not for your ears yet."','"I know a thing. Ask me when I know you better."'];
 const CAUGHT=['"That is the end of your run."','"Got you. Now the fine."','"You will not outrun the Guard."'];
 
@@ -60,7 +66,7 @@ const facing=(me,o,d=dist(o,me))=>d<0.7?1:((o.x-me.x)*me.fx+(o.z-me.z)*me.fz)/d;
 // those with a part to play, who speak for themselves (tidewalk/, bardshow/, jobs/)
 const STAGED=/^(tide-.*|bard|job:teller)$/;
 
-export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say=()=>{},snd=()=>{},pay=()=>false,talks=null,saveTalks=()=>{},date=()=>'',purse=()=>0,takeGems=()=>false,giveGems=()=>{},
+export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say=()=>{},snd=()=>{},pay=()=>false,talks=null,saveTalks=()=>{},date=()=>'',purse=()=>0,takeGems=()=>false,setil=()=>0,earn=()=>false,today=()=>0,
   name=()=>'',face=()=>null,put=()=>{},adopt=null,onHeard=()=>{},speech=null,faces=null,saveFaces=()=>{},posters=null,now=()=>Date.now(),exchange=null,onVoice=null,self=null,word=null,
   speakRow,listen,unlisten,more=null}){
   if(saved?.book)keepNames(book,saved.book,saved.gossip?.met);
@@ -69,7 +75,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   const Name=()=>{const n=crawler();return n[0].toUpperCase()+n.slice(1)};
   const G=cleanGossip(saved?.gossip,book),R=cleanReputation(saved?.rep,book);
   const web=gossipWeb(book,G,{rng,crawler});
-  const rep=reputation(book,R,{rng,web,name:id=>id==='crawler'?Name():web.nameOf(id)});
+  const rep=reputation(book,R,{rng,web,caps:{charity:ALMS_MOST},name:id=>id==='crawler'?Name():web.nameOf(id)});
   const tell=(text,s)=>{if(text)say(text,s??seconds(text))};
   // note: words after the line that are not part of it
   // the reply list open on somebody shows their line itself, so it is not captioned too
@@ -100,7 +106,12 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     if(fresh)saveFaces({v:1,faces:Object.fromEntries(seenAs)});
   }
   let t=0,roundAt=0,watching=false,gone=false,fade=0,aimed=null,look=0,talk=null,remarkAt=8,remarkLook=1,remarked='',asked=null;
-  const visit={met:new Map(),alms:new Set(),stalls:new Set(),told:new Set(),asked:new Set()};
+  const visit={met:new Map(),alms:new Set(),told:new Set(),asked:new Set()};
+  // the stalls robbed this city day, kept with the save: {day, at: the stalls' spots}
+  const looted=(()=>{const s=saved?.stalls,day=Number.isInteger(s?.day)&&s.day>=0?s.day:-1;
+    return {day,at:new Set(day<0||!Array.isArray(s.at)?[]:s.at.filter(k=>typeof k==='string'&&/^at-?\d{1,5}\.\d,-?\d{1,5}\.\d$/.test(k)).slice(-STALLS_KEPT))}})();
+  // those robbed today (yesterday's are forgotten)
+  const robbed=()=>{const d=Math.floor(today());if(d!==looted.day){looted.day=d;looted.at.clear()}return looted.at};
 
   // who has just arrived: told once for each identity, kept with the save
   const people_=self&&cultureOf(self.people),who=people_?self.at+':'+self.name:'';
@@ -113,7 +124,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     for(const [id] of close)web.learn(id,{key:'self-'+who,text,about:'crawler',tone:0});
   }
 
-  function persist(){if(watching)return;const kept=passers.forget(G);save({v:1,gossip:kept,rep:passers.forget(R),book:saveBook(book,kept),talk:passers.forget(chat.memories()),...(newcomer?{newcomer}:{})})}
+  function persist(){if(watching)return;const kept=passers.forget(G);save({v:1,gossip:kept,rep:passers.forget(R),book:saveBook(book,kept),talk:passers.forget(chat.memories()),...(newcomer?{newcomer}:{}),...(looted.at.size?{stalls:{day:looted.day,at:[...looted.at].slice(-STALLS_KEPT)}}:{})})}
   const districtOf=(x,z)=>P.districtAt?.(x,z)||'';
 
   /* ---------- the law ---------- */
@@ -143,7 +154,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   const resolve=(id,around)=>{const p=around.get(id)?.person||(has(book.at,id)?book.at[id]:id);return has(people,p)?p:''};
 
   // something the player did. to and witnesses are life ids or person ids; text is third person with {name}
-  function deed({kind,to='',text='',witnesses=[],key}={},at=here){
+  function deed({kind,to='',text='',mine,witnesses=[],key}={},at=here){
     if(watching||gone)return null;
     const around=new Map(life.near(at.x,at.z,30).map(o=>[o.id,o])),target=to?resolve(to,around):'',seen=new Set();
     let passers=false;
@@ -152,12 +163,12 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
       const o=around.get(w);
       if(o?.faction==='city'){const s=sergeant(o);if(s)seen.add(s)}
       else if(o?.faction==='royal'){if(has(people,'royalcaptain'))seen.add('royalcaptain')}
-      else passers=true;
+      else{passers=true;if(DEEDS[kind]?.crime)saw.add(w)}
     }
     // passers-by are nobody in particular: what they saw is street talk that reaches the nearest shopkeeper
     if(passers){const k=nearestKeeper(at);if(k)seen.add(k)}
     const words=String(text).replace(/^\{name\}/,Name()).replace(/\{name\}/g,crawler());
-    const r=rep.deed({kind,by:'crawler',to:target,text:words||undefined,witnesses:[...seen],key});
+    const r=rep.deed({kind,by:'crawler',to:target,text:words||undefined,mine,witnesses:[...seen],key});
     lawNews();persist();
     return r;
   }
@@ -180,13 +191,38 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   }
 
   /* ---------- talk ---------- */
-  const context=id=>{const score=rep.score('crawler');return {score,tier:tierOf(score),level:rep.wanted('crawler'),met:G.met[id]|0,name:crawler(),rng,district:districtOf(people[id].x,people[id].z)}};
-  const shut=()=>!willTrade(rep.score('crawler'))||rep.wanted('crawler')>=3;
+  // who has a reason to know the player is wanted (from wanted level 2): the law; whoever saw, suffered or has heard of a crime of
+  // theirs that is not paid for; anybody a short walk from a poster that is still up; and whoever has once sent them away this visit
+  const recognized=new Set(),saw=new Set();   // person ids; bodies of passers-by who saw a crime
+  const settled=()=>{recognized.clear();saw.clear()};
+  // the body they are in just now, if it is about
+  const bodyOf=id=>around(here.x,here.z,BODY).find(q=>q.person===id);
+  const heardCrime=id=>{
+    const crimes=new Set(rep.R.deeds.filter(d=>d.by==='crawler'&&!d.paid&&DEEDS[d.k].crime).map(d=>d.key));
+    return !!G.knows[id]?.some(x=>crimes.has(G.news[x.n]?.k));
+  };
+  // id: the person ('' for a passer-by nobody has turned to yet); o: their body, where the caller has it
+  function aware(id,o){
+    if(rep.wanted('crawler')<2)return false;
+    if(recognized.has(id))return true;
+    const p=has(people,id)?people[id]:null;o??=p?bodyOf(id):undefined;
+    if(LAW.includes(p?.kind)||LAW.includes(p?.faction)||o?.faction==='city'||o?.faction==='royal'||saw.has(o?.id)||heardCrime(id))return true;
+    const q=o||p;return !!q&&!!posters?.near(q.x,q.z);
+  }
+  // (somebody who has turned them away knows the face from then on, poster or no poster)
+  const recognize=(id,o)=>{if(aware(id,o))recognized.add(id)};
+  // to somebody who has no way of knowing, the player is not wanted at all
+  const context=(id,o)=>{const score=rep.score('crawler'),level=rep.wanted('crawler');return {score,tier:tierOf(score),level:level>=2&&!aware(id,o)?0:level,met:G.met[id]|0,name:crawler(),rng,district:districtOf(people[id].x,people[id].z)}};
+  const hated=()=>!willTrade(rep.score('crawler'));
+  // no dealing at all: the city hates them, or they are an enemy of the state
+  const shut=()=>hated()||rep.wanted('crawler')>=3;
+  // sent away: whoever it is says so and the talk ends there (a child being paid to lead the way has that to finish)
+  const shunned=(id,o)=>hated()||!(guide?.on&&guide.person===id)&&aware(id,o);
   // somebody who thinks little of the player keeps the news to themselves
-  const mute=()=>shut()||['disliked','hated'].includes(tierOf(rep.score('crawler')));
+  const mute=id=>hated()||aware(id)||['disliked','hated'].includes(tierOf(rep.score('crawler')));
   // the next story of theirs the player has not heard: {line,note}, taken as heard; or null
   function story(id){
-    if(mute())return null;
+    if(mute(id))return null;
     const w=word?.ask(id);if(!w)return null;
     // had from somebody they know: that tie is now known to the player
     if(w.via)web.revealTie(id,w.via);
@@ -194,11 +230,15 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   }
   // the talk button: they greet, and the reply list opens (replies.js): what to say, their news, themselves, who they know
   function speak(o,me){
-    if(!o.person&&adopt?.(o,me))return;
+    if(!o.person&&!aware('',o)&&adopt?.(o,me))return;
     const id=o.person??=passers.id(o),p=person(id);
     if(!talk||talk.person!==id)talk={person:id};
     talk.x=o.x;talk.z=o.z;life.attend?.(o.id,me.x,me.z,6);
-    if(shut()){refuse(id);talk.greeted=false;return}
+    if(shunned(id,o)){
+      talk.greeted=false;recognize(id,o);
+      if(shut()){refuse(id);return}
+      list.close();chat.cancel();quote(id,lines.greeting(p,context(id,o)));return;
+    }
     // the list opens on them; a greeting once, until the player has walked off. Somebody met for the first time speaks when they are ready
     // (jobs/visit.js): a player who has walked off by then just hears the line
     const greeted=talk.greeted;talk.greeted=true;
@@ -207,8 +247,8 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     chat.cancel();
     const m=meet(id);
     // somebody talked with on an earlier visit, and still glad of it, greets from what they remember
-    const known=!m.first&&G.met[id]>1&&chat.metBefore(id)&&['plain','warm','dear'].includes(lines.bandOf(context(id)));
-    const line=known?chat.hello(id):lines.greeting(p,context(id));
+    const known=!m.first&&G.met[id]>1&&chat.metBefore(id)&&['plain','warm','dear'].includes(lines.bandOf(context(id,o)));
+    const line=known?chat.hello(id):lines.greeting(p,context(id,o));
     if(line){
       chat.noted(id,line);
       const r=heardIn(id,line);said_.greet(id,r.line);const words='"'+r.line.replace(/^"|"$/g,'')+'"',note=r.note?' ('+r.note+')':'';
@@ -221,7 +261,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   // what else there is to ask them: only what still has something behind it
   function topics(id){
     const out=[],m=visit.met.get(id);
-    if(!mute()&&(word?.ask(id)||web.nextFor(id)))out.push({key:'news',label:'Heard any news?'});
+    if(!mute(id)&&(word?.ask(id)||web.nextFor(id)))out.push({key:'news',label:'Heard any news?'});
     if(m?.detail&&!visit.told.has(id))out.push({key:'about',label:'Tell me about yourself'});
     if(web.hasTie(id))out.push({key:'who',label:'Who do you know around here?'});
     // the way somewhere; a street child also takes one there, and one who is doing so has only that on their mind
@@ -235,7 +275,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   }
   function topic(key,label=''){
     const id=list.id,p=person(id),m=visit.met.get(id);
-    if(shut()){refuse(id);return}
+    if(shunned(id)){refuse(id);return}
     chat.cancel();
     // the way somewhere: a list within the list, and then the asking
     {const m=/^(way|hire)(?:([>:])(.*))?$/.exec(key);if(m){
@@ -305,12 +345,12 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     if(!pay(q.now)){answer(id,'Show me the coin first. Stones, I thought so.');return}
     snd('aritorCoin');told=null;list.close();guide.hire(q.o,{person:id,name:people[id].short||people[id].name,found:q.found,cost:q.cost});persist();
   }
-  // nobody will talk any more: the list shuts and they say so
-  function refuse(id){list.close();chat.cancel();quote(id,lines.refusal(person(id),context(id)))}
+  // they will not talk any more: the list shuts and they say so
+  function refuse(id){recognize(id);list.close();chat.cancel();quote(id,lines.refusal(person(id),context(id)))}
   // a sentence picked or typed, put to the person the list is open on
   function sayTo(text){
     const o=list.person;
-    if(shut()){refuse(list.id);return}
+    if(shunned(list.id)){refuse(list.id);return}
     chat.ask(o,at,text);persist();
   }
   const list=createReplies({
@@ -318,7 +358,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
       const persona=chat.personaOf(id),memory=chat.memory(id),last=String(line||'').replace(/^"/,'').replace(/"( \([^()]*\))?$/,'');
       // after a topic's answer, which is not among what they remember, the replies still follow on from it
       const log=last?[...memory.log,{who:'npc',text:last}]:memory.log;
-      return suggest(persona,{...memory,log},rng).map(x=>x.label);
+      return suggest(persona,{...memory,log},rng,{offline:!chat.ai}).map(x=>x.label);
     },
     topics,say:sayTo,type:sayTo,topic,speakRow,listen,closed:()=>{unlisten?.();bargain=null;asking?.cancel();
     // the way as it was told stays up while the player sets off
@@ -357,50 +397,59 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     return null;
   }
   function pocket(st,me,hour){
-    visit.stalls.add(st.key);
+    robbed().add(st.key);
     const around=life.near(st.p.x,st.p.z,6);
     // whoever is turned this way may see; the dark and a tight crowd help the thief
     const eyes=around.filter(o=>{const d=Math.hypot(me.x-o.x,me.z-o.z)||1;return o.yaw===undefined||(-Math.sin(o.yaw)*(me.x-o.x)-Math.cos(o.yaw)*(me.z-o.z))/d>-0.35});
     const dim=hour===HOURS.dusk||hour===HOURS.eclipse?0.6:hour===HOURS.night?0.45:1,crowd=around.filter(o=>Math.hypot(o.x-me.x,o.z-me.z)<3).length>=4?0.65:1;
     let unseen=1;for(const o of eyes)unseen*=1-(o.person===st.keeper?0.65:0.3)*dim*crowd;
     const seen=rng()<1-unseen,thing=GOODS[st.p.trade]||'something small';
-    giveGems(1);
-    deed({kind:'steal',to:st.keeper,text:'{name} took '+thing+' from '+web.shortOf(st.keeper)+'\'s stall',witnesses:seen?eyes.map(o=>o.id):[]},me);
+    // coin for it, into the city purse (nothing while there is no purse to take it)
+    const got=earn(STALL_PAY)?' (+'+coinWords(STALL_PAY)+')':'';
+    deed({kind:'steal',to:st.keeper,text:'{name} took '+thing+' from '+web.shortOf(st.keeper)+'\'s stall',mine:'You took '+thing+' from my stall. I have not forgotten.',witnesses:seen?eyes.map(o=>o.id):[]},me);
     if(seen){
       snd('aritorShout');life.attend?.(st.spot,me.x,me.z,6);
       const line=lines.reaction(person(st.keeper),'steal',context(st.keeper))||'Thief! I saw that!';
-      tell(web.shortOf(st.keeper)+': "'+line+'" You pocket '+thing+'.');
-    }else tell('You slip '+thing+' into your pocket. Nobody calls out. (+1 gem)');
+      tell(web.shortOf(st.keeper)+': "'+line+'" You pocket '+thing+'.'+got);
+    }else tell('You slip '+thing+' into your pocket. Nobody calls out.'+got);
   }
 
   /* ---------- paying the fine ---------- */
+  // gems first, then coin for the rest at so much a gem: what was taken and how many gems' worth is still owing
+  function collect(owed){
+    let g=Math.min(owed,Math.max(0,Math.floor(purse())));
+    if(g&&!takeGems(g))g=0;
+    let coin=Math.min((owed-g)*GEM_SETIL,Math.max(0,Math.floor(setil())));
+    if(coin&&!pay(coin))coin=0;
+    return {took:[g?gems(g):'',coin?coinWords(coin):''].filter(Boolean).join(' plus '),left:Math.ceil(((owed-g)*GEM_SETIL-coin)/GEM_SETIL)};
+  }
   function fine(o,me){
     const owed=rep.bounty('crawler'),who=(o.person&&people[o.person]?.name)||(o.faction==='royal'?'King\'s Guard':'Guard');
     life.attend?.(o.id,me.x,me.z,6);
     if(!asked||asked.id!==o.id||t-asked.t>ASK){asked={id:o.id,t};tell(who+': "There is a fine of '+gems(owed)+' against your name. Hand it over and it is forgotten. Well?"',6);return}
     asked=null;
-    if(!(purse()>=owed&&takeGems(owed))){tell(who+': "You do not have '+gems(owed)+'. Come back when you do."');return}
-    rep.payFine('crawler');snd('seal');lastLaw=mine();watch.end();posterState();persist();
-    tell(who+': "Paid. Your name is struck off. Keep it that way."');
+    if(Math.max(0,Math.floor(purse()))+Math.floor(setil()/GEM_SETIL)<owed){tell(who+': "You do not have '+gems(owed)+'. Come back when you do."');return}
+    const {took,left}=collect(owed);if(left){tell(who+': "That is not all of it. Come back when you have it."');return}
+    rep.payFine('crawler');settled();snd('seal');lastLaw=mine();watch.end();posterState();persist();
+    tell(who+': "Paid, '+took+'. Your name is struck off. Keep it that way."');
   }
 
   /* ---------- caught ---------- */
   function caught(){
-    const owed=rep.bounty('crawler'),took=Math.min(owed,purse());
-    if(took)takeGems(took);
-    rep.payFine('crawler');lastLaw=mine();
+    const owed=rep.bounty('crawler'),{took,left}=collect(owed);
+    rep.payFine('crawler',{left});settled();lastLaw=mine();
     let g=null,d=1e9;for(const p of P.places){if(p.id!=='townmark'||p.mark!=='guardhouse')continue;const e=dist(p,here);if(e<d){d=e;g=p}}
     let id='';
     if(g){const [x,z]=toWorld(g,0,-g.d/2-2.6);put(x,z,Math.atan2(g.x-x,-(g.z-z)));id=sergeant(g)}
     fade=1;talk=null;snd('seal');posterState();persist();
     const who=has(people,id)?people[id].name:'The sergeant';
-    tell(who+': '+CAUGHT[Math.floor(rng()*CAUGHT.length)]+' '+(!took&&owed?'Your purse is empty, so they call it settled.':took<owed?'They take all you have, '+gems(took)+', and call it settled.':'They take '+gems(took)+' for your fine.'),6);
+    tell(who+': '+CAUGHT[Math.floor(rng()*CAUGHT.length)]+' '+(!owed?'':!left?'They take '+took+' for your fine.':(took?'They take all you have, '+took+'.':'Your purses are empty.')+' The rest, '+gems(rep.bounty('crawler'))+', stays on the books.'),6);
   }
   const watch=createWatch({P,life,rng,say:tell,shout:()=>snd('aritorShout'),nameOf:id=>people[id]?.name,caught});
 
   /* ---------- open talk: out loud, and the small talk after the button's steps ---------- */
-  const chat=createChat({book,P,life,near:around,who:o=>o.person||passers.id(o),together,web,exchange,onVoice,saved:saved?.talk,rng,now,say:tell,quote,name:()=>self?.name||name(),what:()=>selfWhat(self),shut,seconds,knownOf,meet,persist,
-    refusal:p=>lines.refusal(p,context(p.id)),band:id=>lines.bandOf(context(id)),deed:d=>deed(d),chasing:()=>watch.W.chasers.map(c=>c.id),news:story,panel:()=>list,heard:heardIn,wrote:(id,w,text)=>w==='me'?mine_(id,text):said_.heard(id,text),
+  const chat=createChat({book,P,life,near:around,who:o=>o.person||passers.id(o),together,web,exchange,onVoice,saved:saved?.talk,rng,now,say:tell,quote,name:()=>self?.name||name(),what:()=>selfWhat(self),shut:id=>shunned(id),seconds,knownOf,meet,persist,
+    refusal:p=>{recognize(p.id);return lines.refusal(p,context(p.id))},band:id=>lines.bandOf(context(id)),deed:d=>deed(d),chasing:()=>watch.W.chasers.map(c=>c.id),news:story,panel:()=>list,heard:heardIn,wrote:(id,w,text)=>w==='me'?mine_(id,text):said_.heard(id,text),
     way:(id,text,q)=>{const want=asksWay(text)&&ask().find(text);if(!want)return false;const o=life.near(q.x,q.z,3).find(k=>k.id===q.life)||{id:q.life,x:q.x,z:q.z};later=()=>{mine_(id,text);askWay(id,o,want,asksGuide(text),text)};return true}});
   let later=null;   // (asked in the middle of the talk's own step: answered at its next)
 
@@ -413,9 +462,10 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     // at a post the fine can be paid, even with the chase on
     if(rep.bounty('crawler')>0){const o=ahead(()=>2.7,o=>o.faction&&o.id.startsWith('at'));if(o)return {kind:'fine',o}}
     const sheet=posters?posters.at(me):-1;if(sheet>=0)return {kind:'poster',sheet};
-    if(me.crouch){const st=stallAt(me);if(st&&!visit.stalls.has(st.key)&&hourNow!==HOURS.night)return {kind:'steal',st}}
+    if(me.crouch){const st=stallAt(me);if(st&&!robbed().has(st.key)&&hourNow!==HOURS.night)return {kind:'steal',st}}
     // (with nothing to give, one can still talk with them)
-    const poor=purse()>=1&&ahead(()=>TALK,o=>(o.kind==='pauper'||o.kind==='beggar')&&!o.id.startsWith('ev')&&!visit.alms.has(o.id));if(poor)return {kind:'alms',o:poor};
+    // (a street child takes alms from the list; one who sends the wanted away, and so shows none, by the press itself)
+    const poor=purse()>=1&&ahead(()=>TALK,o=>(o.kind==='pauper'||o.kind==='beggar')&&!o.id.startsWith('ev')&&!visit.alms.has(o.id)||rep.wanted('crawler')>=2&&gives(o)&&shunned(o.person||passers.known(o),o));if(poor)return {kind:'alms',o:poor};
     // whoever is most in front, with a lean toward somebody who has an entry of their own (a customer beside the counter does not hide its keeper)
     const own=o=>!!o.person&&!o.person.startsWith(MARK)&&has(people,o.person);
     const o=ahead(o=>own(o)&&people[o.person].kind==='stall'?STALL_TALK:TALK,o=>own(o)||!after.includes(o.id));
@@ -452,7 +502,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     if(!close.length)return;
     const chosen=rng(),welcome=fresh&&welcomes<2&&Math.abs(score)<10;
     // more often than anything about the player, somebody near says a piece of news aloud: the player has heard it
-    if(!welcome&&word&&!mute()&&chosen<NEWS_ALOUD){
+    if(!welcome&&word&&!hated()&&chosen<NEWS_ALOUD){
       for(const q of close.slice(0,4)){
         const s=story(q.person);if(!s)continue;
         remarkAt=t+REMARK_GAP;remarked=q.person;life.attend?.(q.id,me.x,me.z,4);quote(q.person,s.line,undefined,s.note);persist();return;
@@ -476,7 +526,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     if(!list.id)return;
     // (asking after a passer-by keeps their entry fresh, and tells whether they are still that somebody, ./passers.js)
     const o=life.near(me.x,me.z,LEAVE+2).find(q=>q.id===list.person.id),gone=!o||o.asleep||list.id.startsWith(MARK)&&passers.known(o)!==list.id;
-    if(off||watch.W.chase||gone||dist(o,me)>LEAVE||shut()){list.close();return}
+    if(off||watch.W.chase||gone||dist(o,me)>LEAVE||shunned(list.id,o)){list.close();return}
     if((attendIn-=dt)<=0&&t>=showing){attendIn=0.4;life.attend?.(o.id,me.x,me.z,1.5)}
     // (once a press: held down, it does not go on from the list within the list to shut the whole of it)
     const back=me.back&&!backed;backed=!!me.back;
@@ -528,6 +578,8 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     update,news,talkable,holds,rep,web,watch,chat,list,
     // somebody just met for the first time speaks at once (jobs/visit.js)
     speak:(o,me)=>speak(o,me),
+    // whether this one has a reason to know the player is wanted
+    aware,
     // for the market: what a keeper asks of this player, and whether one will deal with them at all
     get factor(){return priceFactor(rep.score('crawler'))},
     trades:()=>!shut(),

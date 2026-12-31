@@ -630,13 +630,14 @@ never writes.
 - **As night falls:** stall covers are drawn over one by one between `night` 0.64 and 0.94 (`drawCover` in `aritor-props.js`, run by `places.js`); a stall's
   price slate is laid down and taken in (`slates.js`); guards fetch and put away their lanterns out of view, and the light at their feet follows `lamp`.
 - **The dial** (`nextHour`): on to the next named hour, never back; its Eclipse step goes to the next winter month's eclipse, and Midday after it
-  to the 16th of the next summer month. Time runs on from there. It never stops at Morning.
+  to the 16th of the next summer month. While a job waits for a quarter, the Eclipse step goes to midday on its first day instead (see Jobs). Time runs on from there. It never stops at Morning.
 - **The sky** (`world.js`): numbers follow every frame. The painted panorama is repainted a few tiles a frame for about 9 seconds ahead and
   melts in; the sun's and dome's light eases from one painting to the next, and the shadows' direction moves in steps of about a third of a
   degree. A leap freezes the old look until the new sky is painted, then changes over five seconds.
 - **Parties:** the leader sends `kind:'time'` `{t,step}` every two seconds and whoever turns the dial sends `{t,step,jump:true}` after the old
   `'hour'` message; the host keeps `room.shared.t`, never an earlier one. A joiner takes it as it stands; after that a client behind hurries and
-  one ahead dawdles, and only a gap of over 3 seconds is leapt. Poses carry `ct`. Older clients send and read only the dial's count.
+  one ahead dawdles, and only a gap of over 3 seconds is leapt. After a job's leap to its quarter the `time` is sent before the `'hour'`, so that
+  nobody's own dial takes them past it. Poses carry `ct`. Older clients send and read only the dial's count.
   The first word of the leader's time after coming in is gone to outright (two who walk in together have no kept time to join by).
 
 `node tools/aritor_clock_test.mjs`.
@@ -828,7 +829,8 @@ every 1-3 minutes of walking, never the same twice running nor within 80 m of th
 People are `life.actor`; props and animals are `stage.js` (models in `src/assets/aritor-events.js`), drawn in the city's material. A party shares
 one event through the room's messages (`kind:'ev'`; the host keeps the last in `room.shared.ev`): the start and seed, what a player does to it,
 and where things stand according to whoever acted last. What the player does in one is a deed (`onDeed`, third person with `{name}`), and each
-start is news for the neighbors (`onStart`). The ball game always has the same two children, and the spilled cart the same carter. `curios.js` works the
+start is news for the neighbors (`onStart`). Fruit put back on the spilled cart stays there, and each cart is one good deed per player, at the
+first fruit put back. The ball game always has the same two children, and the spilled cart the same carter. `curios.js` works the
 gadoscope (hold use), flipper books and wishing basin of `P.curios`. `node tools/aritor_events_test.mjs` runs them all headless.
 
 People of an event can speak (`ctx.say(name,line,actor)`: a caption within earshot, and a voice), say who they are (`actor({as})`, merged by
@@ -896,7 +898,14 @@ Generated names are Koshan: about a third carry a Holy Name (`HOLY_NAMES`, share
 Person ids are spot ids and stay; a save made earlier keeps its old names in its journal copy until the next visit.
 
 - **Talk:** use while looking at anybody (2.3 m; 3.2 m across a market stall), in the same room and on the same floor. They greet and the reply
-  list opens ("Open talk" below); walking away ends it. The hated and enemies of the state are refused, and somebody asleep is left to sleep.
+  list opens ("Open talk" below); walking away ends it. Everybody refuses the hated, and somebody asleep is left to sleep.
+  From wanted level 2 whoever has a reason to know the player is wanted sends them away: they say so (an enemy of the state is refused
+  outright) and there the talk ends, with no list and no news. Everybody else treats them as anybody not wanted. A reason is any of:
+  being the City Guard or King's Guard; having seen, suffered or heard of one of the crimes not yet paid for (so it spreads with the
+  gossip; "someone robbed me" names nobody and does not count); or standing within 12 m of a poster that is still up (`POSTER_NEAR`),
+  so tearing one down helps. Whoever has sent the player away knows them for the rest of the visit; a paid fine clears it. A guard at a
+  post can still be paid the fine, paupers take alms (the use key), and a street child who sends the player away still takes a gem by
+  the same key. Keepers go on trading until the player is an enemy of the state or hated.
   The door, the dial, a curio and a street event's target take the press first.
 - **Passers-by:** a grown passer-by becomes a lasting person on the first press (`made.js`, "The crowd" under Jobs). Everybody else, and
   everybody once that list is full or when spoken to aloud (`passers.js`; the reply list opens on them too), is given an entry in the book for the visit: a Koshan name, a role
@@ -906,16 +915,23 @@ Person ids are spot ids and stay; a save made earlier keeps its old names in its
 - **Remarks:** now and then someone close says something: more often a piece of the day's news, which counts as heard, else something about
   the player from what they have heard and how the player stands.
 - **Alms:** use on a pauper or a beggar gives one gem, once a person a visit; after that, or with an empty purse, one talks with them. A street
-  child is talked with: with a hand out, "Give them a gem" is the list's first row.
-- **Stalls:** crouch at the customer's side of a stall and use it: something small, worth a gem, once a stall a visit. The keeper and
+  child is talked with: with a hand out, "Give them a gem" is the list's first row. Alms lift the city's regard (and each faction's) to 20
+  at most (`ALMS_MOST`, well liked); past that it takes jobs and help: about 9 jobs to be respected and 18 to be beloved from nothing, 4 and
+  13 after alms.
+- **Stalls:** crouch at the customer's side of a stall and use it: something small, 3 setil into the city purse (`STALL_PAY`; never a gem).
+  A robbed stall stays robbed for that city day (saved as `stalls`). The keeper and
   whoever is near may see (not if turned away; night and a tight crowd help). Unseen, it is a crime with no name until someone works it out.
+- **Their own news:** nobody passes on news that names them. Whoever the player did something to says it in the first person ("You took a
+  fish from my stall. I have not forgotten.").
 - **Witnesses:** an unnamed City Guard counts as the nearest post sergeant, an unnamed King's Guard as the royal captain, and passers-by
   together as one nearby shopkeeper.
 - **News:** a street event that starts near named people becomes something two or three of them talk about; told to the player, it goes in
   the journal as "Talk of the town". The market's news is not in the gossip web: it travels by word of mouth (`docs/aritor-trade.md`).
 - **The law** (`watch.js`): at level 1 guards keep an eye on you. From level 2 posters go up on the notice boards and one City Guard
   (two at level 3) runs after you: faster than a walk, slower than a sprint. Get 45 m away or out of sight for 10 s and they give up. Caught,
-  you pay what the purse holds and are set down before a guardhouse. At a guard's post you can pay the bounty yourself. The King's Guard
+  the fine is taken from your gems, then from the city purse at 8 setil a gem (`GEM_SETIL`), and you are set down before a guardhouse; what
+  neither covers stays on the books, 9 at most (watched, so it cools off). At a guard's post you can pay the bounty yourself, with setil for
+  what the gems do not cover. The King's Guard
   warns at levels 1 and 2 and joins only at level 3. No chase in the first 8 s, while flying, watching or leaving.
 - **Posters** (`posters.js`): one merged mesh over `P.boards`, drawn with the sign material and the poster's own texture (same program, so
   nothing compiles during play). Use reads one; use again soon after tears it down for the visit.
@@ -941,7 +957,7 @@ sentence spoken or typed that asks the way ("where is the nearest barber?", "how
   what is next to it. After three turns, or over 1300 m, they tell the first part, where it lies and to ask again, and a carriage where one
   calls near both ends. They point the way (`life.js` `show`), and the words stay up for a while when the player walks off.
 - **Who will not** (`asking.js` `wont`): somebody the player was rude to (their own feeling below 0), anybody when the city thinks badly of the
-  player (disliked or worse, or wanted; a guard already at level 1), the King's Guard on duty, and the **gruff** (`lines.js` `gruff`: about one
+  player (disliked or worse; wanted, where they know it; a guard already at level 1), the King's Guard on duty, and the **gruff** (`lines.js` `gruff`: about one
   grown person in six, by their nature; never a tavern's host, a priest or a child). The last two help somebody they like, the gruff in as few words as
   possible. Gruff people also greet gruffly and their persona says so.
 - **A street child leads there** (`guide.js`): "Take me somewhere, for a coin" on any of them. 2 setil up to 300 m, 3 up to 700 m, 5 up to 1500 m, and no
@@ -969,7 +985,8 @@ Everybody can be talked with, through `src/conversation.js` (`docs/conversations
   their own; counters add a line about the trade, priests, scholars, sercies and workers one about their work) and an `about` row for each tie, in the first person. With no AI those lines are the answers.
 - **Out loud:** with the microphone on, people within 5 feet hear the player (the 3 nearest at most; across a stall's counter counts),
   not through the wall of a store or a home, not a guard giving chase, nobody while flying. They stop, face the player and answer in turn. A question after news ("any news?", "heard anything?", "any rumors?") put to someone with an unheard story gets that story,
-  and it goes in the journal. When nobody will talk (hated, or an enemy of the state), whoever was spoken to says so. Children are captions only.
+  and it goes in the journal. When whoever was spoken to will not talk (the player is hated, or they know the player is wanted), they say so
+  and nobody answers for them; others who know it keep quiet. Children are captions only.
 - **The talk button** (`replies.js`): they greet (the first time with their name and role; someone talked with on an earlier visit greets from
   what they remember) and a reply list opens low on the screen: three replies (`docs/conversations.md`), then the topics that still have
   something behind them ("Heard any news?": a story first, then the town's talk; "Tell me about yourself"; "Who do you know around here?") and
@@ -989,13 +1006,16 @@ Everybody can be talked with, through `src/conversation.js` (`docs/conversations
 Work for a visitor, apart from the desert market's quests (nothing calls `useQuests`; of the desert crawler only the gear is shared, see
 `docs/aritor-bag.md`).
 
-- **A job is data.** `ready/<id>.js` (14, in the Dirt, Copper, Silver and Gold tiers) and `quests/<id>.js` (the six side quests): `{id,title,tier,giver,paper,steps,rewards,lang?,note?,folk?}`; register it in that folder's `index.js`. The step kinds and fields are listed at the top of `rules.js`. The game sets pay by tier (`PAY`): setil through `trade/account.js`, XP to a skill in `../skills.js`.
+- **A job is data.** `ready/<id>.js` (14, in the Dirt, Copper, Silver and Gold tiers) and `quests/<id>.js` (the six side quests): `{id,title,tier,giver,paper,steps,rewards,lang?,note?,folk?}`; register it in that folder's `index.js`. The step kinds and fields are listed at the top of `rules.js`. The game sets pay: setil through `trade/account.js`, XP to a skill in `../skills.js` (XP by tier, `PAY`).
 - `rules.js` (pure: state, checks, deadlines), `engine.js` (actors, things, presses, pay; no THREE, no page), `places.js` (names to spots), `spots.js` (the side quests' places, read from `quest-places.js`), `places-state.js` (below).
+- **Pay** is the tier's setil (Dirt 16, Copper 32, Silver 60, Gold 104) plus about 2 setil for each estimated minute of travel, at most 80 more (`pay.js`, `MOST_EXTRA`). The estimate takes the job's own places in the order written, starting at the job board: straight lines x 1.3 at 7 m/s, and 210 s for every ferry crossing. It is fixed when the job is taken and saved; the board's paper and the journal show the same number, and a save cannot raise it above what the city reckons.
+- **Checks:** a check on a person or a thing can be tried once per city day (a turn of the dial counts as a new one); each earlier try adds +2. A failed lift (`from`) can be tried again after 60 seconds. The failure line says when, and pressing sooner says so without a roll. What was failed is kept by job, step and part (`tried` in the save), so giving up and retaking brings no fresh try. A passed check's 4 XP is banked in the job (`bank`) and paid with it, in the one "Job done" message; giving up loses it. Science (Kalon), religion (the windows), survival (the sparks' third stalk) and perception (the lost parcel, the crown mark) each have a check, DC 9-10.
+- **Waiting for a quarter or an hour:** a `reach` or `hour` step that cannot be done yet says why once, on getting there. While a taken job's open step waits for a quarter (The day nobody signs: Wedan), the Tryst dial's step to the dark hour goes to midday on that quarter's first day instead (`nextHour(t,wanted)`), and on as usual from there.
 - **What a job changes** at its place (the windows' lines clear to a reader of Koshid, stalks cut, beds covered, baskets moved, roots, pods, the young island) is worked out each frame by `placeState` from the jobs' saved state alone, so it is back after a load and gone for a crawler without the job. A finished island keeps its roots and the young one. A step a change hangs on has a `tag`. A party hears it every couple of seconds (room message `quest`) and each sees the most anyone there has done. A step with `from` is a carry: press there, then at `at`.
 - **The board** is the `P.boards` board nearest the Public Square (the wanted posters take the others). `board.js` draws it and the paper taken down; `visit.js` aims and presses. Use a paper, use it again to take it; twice to give one up; walking off puts it back. Progress shows on the journal's Quests tab (`journal.js`). Save key `ariJobs`.
 - **A made thing with the pay**: some papers (all of Gold's, fewer below) name a thing made for that job, handed over as `award(job)` when it is paid (`items/stock.js` `prizeFor`, `docs/aritor-items.md`). A job that pays in goods has none.
-- **The day's troubles** (`made.js`): on each new day up to three, from four kinds, ready-made at once and rewritten by the AI in idle time (forge task `ariJob`). `cleanJob` checks everything from the AI, a save or the party. Each starts as a lead in its giver's head and reaches the board the next day, or as soon as the lead is heard. In a party the leader's list is everybody's (room message `jobs`).
-- **The storyteller** (`story.js`, `visit.js`) sits in the harbor tavern nearest the fish market. Tales are made by `market-episodes.js` with `setting` (tasks `ariPremise`, `ariEpisode`, `ariJob`); without the AI, a ready-made one.
+- **The day's troubles** (`made.js`): on each new day up to three, from four kinds, ready-made at once and rewritten by the AI in idle time (forge task `ariJob`). `cleanJob` checks everything from the AI, a save or the party: a `reach` of a person becomes a `talk`, Silver and Gold need at least three steps (one already under way in a save is kept), and an AI answer cut to its first four steps must still end with the giver. Each starts as a lead in its giver's head and reaches the board the next day, or as soon as the lead is heard. In a party the leader's list is everybody's (room message `jobs`).
+- **The storyteller** (`story.js`, `visit.js`) sits in the harbor tavern nearest the fish market. Tales are made by `market-episodes.js` with `setting` (tasks `ariPremise`, `ariEpisode`, `ariJob`); without the AI, a ready-made one. A tale told again after it was finished is a new job (`tale-x-2`, ...), and the teller does not offer the last one told over again.
 - **Languages** (`tongues.js`): Koshan, Worldspeech and one's own people's tongue are understood; the rest read scrambled (the market's `seen` with `ARITOR_SETTING`). Primers and grammars are sold at a stand by the book market and one by the library. Save key `ariLanguages`.
 - **The crowd** (`../people/made.js`): use a passer-by and they become a person (name, trade, district, family, a tie, a secret; forge task `ariPerson`, ready lines without the AI), kept for this crawler (`ariFolk`, up to 40).
 - Check: `node tools/aritor_jobs_test.mjs` (in `room_check`).

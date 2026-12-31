@@ -199,12 +199,13 @@ export function drawBoard(g,view){
     chalk(g,'What the city is paying today.',w/2,h-44,28,DIM,{align:'center'});
     return;
   }
-  for(const [i,[head,list,dir,color]] of [['Rising',view.up,1,UP],['Falling',view.down,-1,DOWN]].entries()){
+  for(const [i,[head,list,dir,color]] of [['Dear',view.up,1,UP],['Cheap',view.down,-1,DOWN]].entries()){
     const x=40+i*(w/2-20);chalk(g,head,x+4,178,40,color);
     if(!list.length)chalk(g,'nothing much',x+4,236,30,DIM);
-    list.slice(0,7).forEach((q,j)=>{const y=236+j*52;arrow(g,x+14,y,dir,1.3);// the name gets what the percentage leaves, less a clear gap
+    list.slice(0,7).forEach((q,j)=>{const y=236+j*52;   // no arrows: these stand against the usual price, not against last week's
+      // the name gets what the percentage leaves, less a clear gap
       const pct=(dir>0?'+':'-')+q.pct+'%';g.font=`700 32px ${FONT}`;
-      chalk(g,q.name,x+38,y,32,CHALK,{max:w/2-70-38-24-g.measureText(pct).width});chalk(g,pct,x+w/2-70,y,32,color,{align:'right'});
+      chalk(g,q.name,x+4,y,32,CHALK,{max:w/2-70-4-24-g.measureText(pct).width});chalk(g,pct,x+w/2-70,y,32,color,{align:'right'});
       rule(g,x,y+26,w/2-70,0.1)});
   }
 }

@@ -84,5 +84,20 @@ for(let s=0;s<120;s++){
 }
 ok(won>10&&lost>5&&lootSeen>5,'fights are won and lost ('+won+' won, '+lost+' lost)');
 
+// ---- beast loot: only for a won bout, and no more gems than the visit has left (a surplus item's gems among them)
+{
+  const c=R.newCrawler(mulberry32(9));
+  const bout=over=>({over,loot:{gems:5,items:['gempouch','draught'],smashed:[],smashedGems:0}}),pouch=L.itemOf('gempouch');
+  const B=bout('won');
+  for(const over of ['lost','yielded',null])ok(R.takeLoot(c,bout(over),8)===null,'nothing for a bout that was '+over);
+  const got=R.takeLoot(c,B,8);
+  ok(got.gems===Math.min(8,5+pouch.gems)&&got.dry===(5+pouch.gems>8)&&c.pack.includes('draught'),'a won bout pays: '+JSON.stringify(got));
+  ok(R.takeLoot(c,B,8)===null,'once');
+  const low=R.takeLoot(c,bout('won'),5);
+  ok(low.gems===5&&low.dry&&!low.items.includes(pouch.id)&&low.items.includes('draught'),'gems stop at what is left, things still drop');
+  const none=R.takeLoot(c,bout('won'),0);ok(none.gems===0&&none.dry,'a dry purse says so');
+  ok(R.BEAST_GEMS_A_VISIT===8,'eight a visit');
+}
+
 if(fails.length){console.error('market_combat_test FAILED\n - '+[...new Set(fails)].slice(0,25).join('\n - '));process.exit(1)}
 console.log('market_combat_test ok: '+L.MOBS.length+' mobs, '+L.PIT_FIGHTS.length+' fights; '+won+' won, '+lost+' lost; '+asked+' hits asked for a reaction');

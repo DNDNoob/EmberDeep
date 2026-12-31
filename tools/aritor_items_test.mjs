@@ -2,7 +2,7 @@
 // wherever it is read, that a save or a stranger cannot make a better one, what the keepers have out, what jobs pay with, the bag's part in it, and
 // the AI's names with a good AI, a bad one and none.   node tools/aritor_items_test.mjs
 import assert from 'node:assert/strict';
-import {roll,madeOf,read,isMade,marksFor,fits,STATS_AT,ARMOR_AT,NAME_MAX,ABOUT_MAX,sellPrice,priceOf,setWords,wordsOf,forgetWords,TRADES} from '../src/aritor/items/make.js';
+import {roll,craftOne,madeOf,read,isMade,marksFor,fits,STATS_AT,ARMOR_AT,NAME_MAX,ABOUT_MAX,sellPrice,priceOf,setWords,wordsOf,forgetWords,TRADES} from '../src/aritor/items/make.js';
 import {FORMS,STUFF,MARKS,ORIGINS,RARITIES,QUIRKS} from '../src/aritor/items/parts.js';
 import {stockFor,prizeFor,findFor,PIECES,BOTH,CHANCE,ODDS} from '../src/aritor/items/stock.js';
 import {itemAsk,checkWords,cleanMade,createWords,doesWords,readWords,MADE_KEY} from '../src/aritor/items/words.js';
@@ -83,6 +83,39 @@ for(const [id,name,dice,armor,stats] of [
   ['ari1-dgfsrcoo3nco-fcr','Racer\'s firesteel dagger','1d4',null,{DEX:2}],
   ['ari1-cptmlgoo2nlb-q1t','Tomatite cap of the long night','',{rating:1},{CON:2}]]){
   const it=madeOf(id);assert.deepEqual([it?.name,it?.weaponData?.damageDice.map(d=>d.count+'d'+d.sides).join('+')||'',it?.armorData||null,it?.statModifiers||null],[name,dice,armor,stats],id)}
+// ten stuffs that nobody had a reason to pick each do a small thing of their own now, under new keys: the old keys are kept, and what is owned of them is as it was
+{
+  for(const [id,name,type,armor,stats] of [
+    ['ari1-swbzskro3hme-pw2','Nightwake, a bronze short sword','Basic',null,{STR:2,DEX:1}],
+    ['ari1-kncpskoo2hme-pbc','Wrestler\'s copper knife','Basic',null,{STR:2}],
+    ['ari1-hmcpdwoo2hme-ae','Diver\'s copper helmet','',{rating:1},{CON:2}],
+    ['ari1-bkcvskpo3hme-q3l','Emberguard, a codov scale buckler','',{rating:1,resist:['Poison']},{STR:2}],
+    ['ari1-ctsomopo2hme-dof','Shepherd\'s coat of the second cup','',{resist:['Poison']},{CON:1}],
+    ['ari1-hdsddwoo1hme-gpw','Diver\'s shoda wool hood','',null,{INT:1,CON:1}],
+    ['ari1-cksklgec3hme-wvf','Quietstep, a Nandooran silk cloak','',{resist:['Electric']},{CON:2}],
+    ['ari1-risvrooo3hme-kiz','Roof-runner\'s silver ring','',null,{CHA:1,DEX:2}]]){
+    const it=madeOf(id);assert.deepEqual([it?.name,it?.weaponData?.damageType||'',it?.armorData||null,it?.statModifiers||null],[name,type,armor,stats],id);
+  }
+  // new key: what it does, by the slot, at no cost in points
+  const NEW={co:['cp',{weapon:'type Electric',chest:'resist Electric',ringFinger:'resist Electric'}],br:['bz',{weapon:'type Poison',chest:'resist Poison',rightHand:'resist Poison'}],
+    ag:['sv',{ringFinger:'resist Spiritual',head:'resist Spiritual'}],wi:['wv',{ringFinger:'resist Fire',rightHand:'resist Fire'}],fa:['fd',{head:'ar',ringFinger:'stat INT',rightHand:'stat INT'}],
+    fl:['fr',{head:'stat CON',ringFinger:'stat DEX',rightHand:'stat CHA'}],cs:['cv',{chest:'resist Fire',feet:'resist Fire'}],dw:['sd',{head:'resist Electric',legs:'resist Electric'}],
+    ow:['so',{chest:'resist Fire'}],ns:['sk',{chest:'resist Poison',feet:'resist Poison'}]};
+  for(const [k,[was,does]] of Object.entries(NEW)){
+    assert.equal(STUFF[was].kept,k,was);assert.equal(STUFF[k].n,STUFF[was].n);assert.equal(STUFF[k].x,STUFF[was].x,'no dearer');
+    for(const [slot,fx] of Object.entries(does)){
+      const [t,v]=fx.split(' ');assert.deepEqual(STUFF[k].free[slot],v?[t,v]:[t],k+' '+slot);
+      for(const form in FORMS){if(FORMS[form].s!==slot)continue;
+        for(let r=1;r<5;r++){if(!fits(form,was,r)||!craftOne(mulberry32(r),{form,stuff:was,rarity:r}))continue;
+          const id=craftOne(mulberry32(r),{form,stuff:k,rarity:r});assert.ok(id,form+' '+k+' '+r+': nothing that could be made is lost');const it=madeOf(id),q=read(id);if(q.stuff!==k)continue;
+          if(t==='resist')assert.deepEqual(it.armorData.resist,[v],id+': one resistance, and that one');else if(t==='type')assert.equal(it.weaponData.damageType,v,id);
+          else if(t==='ar')assert.equal(it.armorData.rating,(FORMS[form].ar||0)+1,id);else assert.ok(it.statModifiers[v]>=1&&it.statModifiers[v]<=2,id)}
+        // a plain one is as plain as ever
+        if(fits(form,k,0)){const it=madeOf(craftOne(mulberry32(1),{form,stuff:k,rarity:0}));assert.ok(!it.armorData?.resist&&(it.weaponData?.damageType||'Basic')==='Basic',it.id)}
+      }
+    }
+  }
+}
 // Ari's own metals: each on its own shapes, each with something of its own to do, a word said of it, and never on a plain thing
 {
   const R=mulberry32(21),mine=Object.keys(STUFF).filter(k=>STUFF[k].ari),met=new Map(mine.map(k=>[k,new Set()]));assert.ok(mine.length>=6);

@@ -7,7 +7,9 @@ import {createCraft,benchAt,thing,WANTS} from '../src/aritor/craft/craft.js';
 import {FORMS,STUFF,MARKS,ORIGINS,OWN,RARITIES} from '../src/aritor/items/parts.js';
 import {craftOne,wants,madeOf,read,roll,doing,sellPrice,NAME_MAX,ABOUT_MAX} from '../src/aritor/items/make.js';
 import {GOODS,goodsFor} from '../src/aritor/trade/goods.js';
-import {createMarket} from '../src/aritor/trade/market.js';
+import {createMarket,KEEPER} from '../src/aritor/trade/market.js';
+import {DISTRICT} from '../src/aritor/trade/goods.js';
+import {ownPrice,ownSold,SHAPE_FREE,FLOOR} from '../src/aritor/craft/resale.js';
 import {createAccount,CAPACITY} from '../src/aritor/trade/account.js';
 import {createSkills,cleanSkills,SKILLS,MAX_RANK,xpAt} from '../src/aritor/skills.js';
 import {createVisitBag} from '../src/aritor/bag/visit.js';
@@ -76,11 +78,99 @@ for(const bad of [null,{},{craft:'x'},{craft:'smithing',form:'sw',stuff:'bh',rar
   for(let rank=0;rank<=5;rank++)for(const craft of CRAFT_IDS)for(const form of shapes(craft))for(const stuff of stuffsFor(craft,form))for(const rarity of aims(form,stuff)){
     const q={craft,form,stuff,rarity};if(rankNeeded(q)>rank)continue;const b=billOf(q),good=GOODS[b.needs[0].good].base,cost=b.fee+good*b.needs[0].n;let ev=0;
     // (three good strokes every time, and three points of the stat)
-    for(let r=1;r<=20;r++){const j=judge(r,rank+3+STROKES,q);ev+=(j.rarity>=0?worth(form,stuff,j.rarity):Math.floor(b.needs[0].n/2)*good*0.7)/20}
+    for(let r=1;r<=20;r++){const j=judge(r,rank+3+STROKES,q);ev+=(j.rarity>=0?worth(form,stuff,j.rarity):Math.floor(b.needs[0].n/2)*good*KEEPER)/20}
     rows.push({rank,name:RARITIES[rarity]+' '+thing(form,stuff),x:ev/cost});
   }
   const best=r=>rows.filter(q=>q.rank===r).sort((a,b)=>b.x-a.x)[0];if(tables)for(let r=0;r<6;r++)console.log('rank',r,rows.filter(q=>q.rank===r).sort((a,b)=>b.x-a.x).slice(0,4).map(q=>q.name+' '+q.x.toFixed(2)).join(', '));
   for(let r=0;r<=3;r++)assert.ok(best(r).x<1,'rank '+r+' does not pay: '+best(r).name+' '+best(r).x.toFixed(2));assert.ok(best(5).x>1&&best(5).x<1.35,'a master earns a little: '+best(5).name+' '+best(5).x.toFixed(2));
+}
+
+/* ---- what one sells of one's own: a master earns on the first pieces of a day, and however they go about it, not much day after day ---- */
+{
+  // every thing the bench makes, with its mean worth
+  const seen=new Set(),all=[];
+  for(const craft of CRAFT_IDS)for(const form of shapes(craft))for(const stuff of stuffsFor(craft,form))for(const rarity of aims(form,stuff)){
+    const k=form+stuff+rarity;if(seen.has(k))continue;seen.add(k);
+    const R=mulberry32(rarity*7+seen.size),l=Array.from({length:8},()=>madeOf(craftOne(R,{form,stuff,rarity})));
+    all.push({craft,form,stuff,rarity,it:{...l[0],value:l.reduce((n,i)=>n+i.value,0)/l.length}});
+  }
+  const things=new Map(all.map(q=>[q.form+q.stuff+q.rarity,q.it]));
+  // beloved (0.8), the best stat there is (8), rank 5, all three strokes good, the cheapest district for every measure, any shape of any craft
+  const sustained=(stand,mod,least,days=40)=>{
+    const m=createMarket({salt:3}),a=createAccount({market:m,day:4000,standing:()=>stand}),counts={all:0,shape:{}},fade=Math.exp(-1/6),log=[];
+    const O=all.map(q=>{const b=billOf(q),out=new Map();let spoil=0;for(let r=1;r<=20;r++){const j=judge(r,5+mod+STROKES,q);if(j.rarity<0){spoil+=0.05;continue}const it=things.get(q.form+q.stuff+j.rarity);out.set(it,(out.get(it)||0)+0.05)}
+      return {it:q.it,good:b.needs[0].good,n:b.needs[0].n,fee:Math.max(1,Math.round(b.fee*stand)),spoil,out:[...out]}});
+    for(let d=0;d<days;d++){
+      a.setDay(4000+d);counts.all*=fade;for(const k in counts.shape)counts.shape[k]*=fade;
+      const unit={};for(const q of O)unit[q.good]??=Math.min(...Object.keys(DISTRICT).map(x=>m.price(q.good,4000+d,{district:x,standing:stand})));
+      let gain=0,n=0;
+      for(;n<200;){
+        let best=null,most=least;
+        for(const q of O){let ev=Math.floor(q.n/2)*unit[q.good]*KEEPER*q.spoil-q.fee-q.n*unit[q.good];for(const [it,p] of q.out)ev+=p*ownPrice(it,counts);if(ev>most){most=ev;best=q}}
+        if(!best)break;gain+=most;n++;
+        // (the expected count of one piece)
+        for(const [it,p] of best.out){const c={all:0,shape:{}};ownSold(it,c);counts.all+=p*c.all;for(const k in c.shape)counts.shape[k]=(counts.shape[k]||0)+p*c.shape[k]}
+      }
+      log.push({gain,n});
+    }
+    const tail=log.slice(-15);return {first:log[0].gain,pieces:log[0].n,day:tail.reduce((s,q)=>s+q.gain,0)/tail.length};
+  };
+  // a master may hold back and make only what is well worth it: the best of several ways of going about it
+  for(const [stand,mod,most] of [[0.8,8,300],[1,3,100],[0.8,3,200]]){
+    const l=[0,80,160,220,300].map(t=>sustained(stand,mod,t)),day=Math.max(...l.map(q=>q.day));
+    if(tables)console.log('standing',stand,'mod',mod,'first day',l[0].first.toFixed(0),'in',l[0].pieces,'pieces; best day after day',day.toFixed(0));
+    assert.ok(l[0].first>200,'the first pieces pay a master');assert.ok(day<=most,`standing ${stand} mod ${mod}: ${day.toFixed(0)} a day`);
+    if(stand===0.8&&mod===8)assert.ok(day>100,'and it is still worth doing: '+day.toFixed(0));
+  }
+  // a handful of one shape, at any rank below Epic work, sells as it always did; the pile after it does not, and never for more than the materials
+  const it=madeOf(craftOne(mulberry32(1),{form:'bs',stuff:'ir',rarity:2})),counts={all:0,shape:{}},got=[];
+  for(let i=0;i<60;i++){got.push(ownPrice(it,counts));ownSold(it,counts)}
+  assert.deepEqual(got.slice(0,SHAPE_FREE+1),Array(SHAPE_FREE+1).fill(sellPrice(it)));assert.ok(got.every((p,i)=>!i||p<=got[i-1]));
+  const b=billOf({form:'bs',stuff:'ir',rarity:2}),floor=Math.floor(FLOOR*(b.fee+b.needs[0].n*GOODS.iron.base));assert.equal(got.at(-1),floor);assert.ok(FLOOR<=0.4,'the floor can never pay: nothing costs less than 0.4 of its usual price');
+  // found and bought things are not touched
+  const found=madeOf(roll(mulberry32(3),{rarity:3,trade:'arms'}));assert.equal(ownPrice(found,{all:99,shape:{[read(found.id).form]:99}}),sellPrice(found));
+}
+// quoted as paid, one piece or a pile of them; saved, and it comes back day by day
+{
+  const data={},v=()=>{const account=createAccount({saved:data.aritorTrade,market:createMarket({salt:3,events:false}),day:4000});const trade={account,standing:()=>1,keeper:()=>null,title:t=>t,changed:()=>{data.aritorTrade=account.data()}};
+    return {account,bag:createVisitBag({trade,load:(k,d=null)=>k in data?clone(data[k]):d,save:(k,x)=>{data[k]=clone(x)},me:()=>({x:0,y:0,z:0}),rng:mulberry32(6)})}};
+  const a=v(),R=mulberry32(9),ids=[];
+  for(let i=0;i<14;i++){const id=craftOne(R,{form:['bs','sw','ml'][i%3],stuff:'ir',rarity:3});ids.push(id);a.bag.get(id)}
+  const found=roll(mulberry32(5),{rarity:2,trade:'arms',kind:'weapon'});a.bag.get(found);ids.push(found);
+  const keeper={trade:'arms',district:'smith'},picks=a.bag.rows({keeper}).filter(r=>ids.includes(r.id)).map(r=>({key:r.key,n:r.n})),told=a.bag.sale(keeper,picks),full=ids.reduce((n,id)=>n+sellPrice(madeOf(id)),0);
+  assert.ok(told.setil<full&&told.setil>0);const had=a.account.setil,got=a.bag.sell(keeper,picks);assert.ok(got.ok&&got.n===told.n);assert.equal(got.setil,told.setil,'quoted as paid');assert.equal(a.account.setil-had,told.setil);
+  const work=a.account.data().work;assert.ok(work.all>4&&work.shape.bs>4);
+  const b=v(),id=ids[0];b.bag.get(id);const now=b.bag.rows({keeper}).find(r=>r.id===id).price;assert.ok(now<sellPrice(madeOf(id)),'saved with the crawler');
+  // one leap or return, however far, is one day of forgetting at most; the market's marks and the pack's food go by every day of it
+  {
+    const was=b.account.data().work,m={lots:[['bread',1,0,1]],mark:{smith:{iron:0.5}},work:was};
+    for(const days of [1,2,60,231]){
+      const w=createAccount({saved:{v:1,...clone(m),world:{salt:3,day:4000,first:4000}},market:createMarket({salt:3,events:false}),day:4000});w.setDay(4000+days);const d=w.data();
+      assert.ok(Math.abs(d.work.all-was.all*Math.exp(-1/6))<1e-9&&Math.abs(d.work.shape.bs-was.shape.bs*Math.exp(-1/6))<1e-9,days+' days at once');
+      assert.ok(Math.abs((d.mark.smith?.iron||0)-(0.5*Math.exp(-days/6)<0.004?0:0.5*Math.exp(-days/6)))<1e-9);assert.equal(d.lots.length,days<3?1:0);
+      w.setDay(4000);w.setDay(4000+days);assert.equal(w.data().work.all,d.work.all,'turning back and on again counts nothing twice');
+    }
+  }
+  for(let d=4001;d<=4060;d++)b.account.setDay(d);assert.equal(b.bag.rows({keeper}).find(r=>r.id===id).price,sellPrice(madeOf(id)),'and forgotten in time, day by day');
+  for(const bad of [null,7,'x',[],{all:-4,shape:{bs:'x',__proto__:3,zz:5}},{all:1e99,shape:[1]}]){const w=createAccount({saved:{v:1,work:bad}}).data().work;assert.ok(w.all>=0&&w.all<=1000&&Object.keys(w.shape).length===0,JSON.stringify(w))}
+  assert.deepEqual(createAccount({saved:{v:1,setil:4}}).data().work,{all:0,shape:{}},'a save from before');
+}
+
+// buying the three, melting and selling the bars the same day is a small earner and no more
+{
+  // (who keeps what, in the real plan: the smiths' counters are in the smiths' quarter and by the gate, faddras is also at the lantern makers')
+  const m=createMarket({salt:3}),M=MELTS.firesteel;let total=0;const days=100,smiths=['smith','gate'],lamps=['college','market','gate','smith'];
+  for(let d=4000;d<4000+days;d++){
+    const a=createAccount({saved:{v:1,setil:100000},market:m,day:d});
+    for(let k=0;k<60;k++){
+      const at=M.needs.map(n=>[n.good,(n.good==='faddras'?lamps:smiths).reduce((b,x)=>a.costOf(n.good,1,x)<a.costOf(n.good,1,b)?x:b)]),best=smiths.reduce((b,x)=>a.saleOf(M.good,M.gives,x)>a.saleOf(M.good,M.gives,b)?x:b);
+      const gain=0.95*a.saleOf(M.good,M.gives,best)+0.05*a.saleOf(M.good,1,best)-M.fee-at.reduce((s,[g,x])=>s+a.costOf(g,1,x),0);
+      if(gain<=0)break;
+      for(const [g,x] of at){a.buy(g,x);a.take(g)}for(let i=0;i<M.gives;i++){a.gift(M.good);a.sell(M.good,best)}total+=gain;
+    }
+  }
+  if(tables)console.log('melting, setil a day',(total/days).toFixed(0));
+  assert.ok(total/days<=60,'melting pays '+(total/days).toFixed(0)+' a day');
 }
 
 /* ---- a visit ---- */
@@ -105,7 +195,7 @@ const visit=({setil=0,lots=[],xp={},data={},standing=()=>1,willTrade=()=>true,rn
   assert.ok(v.bag.put('gear:'+o.id).ok);assert.equal(v.bag.weapon.id,o.id);
 }
 // asked the same of many, all at once: what the needs cost is what is taken, whoever one is to the city
-for(const standing of [()=>1,()=>0.8,()=>1.5])for(const [form,stuff,rarity] of [['ml','tk',2],['sw','fs',3],['wh','tt',2],['kn','bz',0]]){
+for(const standing of [()=>1,()=>0.8,()=>1.5])for(const [form,stuff,rarity] of [['ml','tk',2],['sw','fs',3],['wh','tt',2],['kn','br',0]]){
   const v=visit({setil:9000,xp:{smithing:760},standing}),q=v.craft.mend({craft:'smithing',form,stuff,rarity}),w=v.craft.view(q),had=v.account.setil;assert.ok(v.craft.begin(q).ok);assert.equal(had-v.account.setil,w.total);assert.equal(v.account.room(),CAPACITY);
 }
 // what stands in the way
@@ -116,7 +206,7 @@ for(const standing of [()=>1,()=>0.8,()=>1.5])for(const [form,stuff,rarity] of [
   const v=visit({setil:900});v.craft.update(1,{...AT,z:-9});assert.equal(v.craft.begin(q).why,'away');assert.equal(v.craft.buy('iron').why,'away');
   const poor=visit({setil:3});poor.craft.begin(q);assert.equal(poor.account.setil,3,'nothing is taken when it cannot be paid');
   // an order for somebody else's bench
-  assert.equal(visit({setil:900}).craft.begin({craft:'tailoring',form:'ck',stuff:'sd',rarity:0}).why,'away');
+  assert.equal(visit({setil:900}).craft.begin({craft:'tailoring',form:'ck',stuff:'dw',rarity:0}).why,'away');
 }
 // spoiled: half comes back
 {
@@ -139,9 +229,15 @@ for(const standing of [()=>1,()=>0.8,()=>1.5])for(const [form,stuff,rarity] of [
   const v=visit({setil:2000,xp:{smithing:320}}),l=v.craft.supplies('smithing');assert.deepEqual(['iron','copper','trostium','tomatite','firesteel','faddras','tonac'].filter(g=>!l.some(r=>r.good===g)),[]);
   const r=l.find(r=>r.good==='tonac'),had=v.account.setil;assert.deepEqual([r.use.length,r.melts],[0,['firesteel bar']]);assert.ok(v.craft.buy('tonac').ok);assert.equal(had-v.account.setil,r.price);assert.equal(v.account.count('tonac'),1);assert.equal(v.craft.buy('silk').why,'none');
   const m=v.craft.melts('smithing')[0],before=v.account.setil;assert.equal(m.needs.find(n=>n.good==='tonac').short,0);let got;for(let i=0;i<20&&!(got=v.craft.melt('firesteel')).good;i++);assert.ok(got.ok&&got.made===3&&v.account.count('firesteel')>=3);assert.ok(before-v.account.setil>=m.total);
+  // a melt is refused before anything is paid unless every bar will have a place once the carried ingredients are used
+  for(const [iron,wheat,ok] of [[1,23,false],[0,22,false],[2,22,false],[0,21,true],[1,21,true],[3,21,false],[3,19,true]]){
+    const w=visit({setil:2000,xp:{smithing:320},lots:[...(iron?[['iron',iron,0,1]]:[]),['wheat',wheat,0,1]]}),r=w.craft.melt('firesteel');
+    assert.equal(r.ok,ok,iron+' iron, '+wheat+' wheat: '+r.why);
+    if(!ok){assert.equal(r.why,'full');assert.equal(w.account.setil,2000);assert.equal(w.account.count('iron'),iron)}else assert.equal(r.made,r.good?3:1);
+  }
   assert.equal(visit({setil:2000}).craft.melt('firesteel').why,'rank');assert.equal(v.craft.melt('gold').why,'away');
   // cheaper than bought, and not to be sold back for more on the spot
-  const each=['faddras','tonac','iron'].reduce((n,g)=>n+GOODS[g].base,MELTS.firesteel.fee)/3;assert.ok(each<GOODS.firesteel.base&&each>GOODS.firesteel.base*0.7*0.95,'a bar costs '+each.toFixed(0));
+  const each=['faddras','tonac','iron'].reduce((n,g)=>n+GOODS[g].base,MELTS.firesteel.fee)/3;assert.ok(each<GOODS.firesteel.base&&each>GOODS.firesteel.base*KEEPER*0.95,'a bar costs '+each.toFixed(0));
 }
 // changing one part of an order keeps the rest where it can
 {

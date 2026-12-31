@@ -22,7 +22,7 @@ import {stories,SOURCES} from './stories.js';
 import {createWord,boardStories} from './word.js';
 import {createNewsBook,BOARD} from '../news-book.js';
 import {prepare,ready,needed} from './forecast.js';
-import {newsView,priceView,slateNote,slateRows,short} from './views.js';
+import {newsView,priceView,slateNote,slateRows,sellersOf,short} from './views.js';
 import {EVENTS} from './world-events.js';
 import {createSkills,SKILLS} from '../skills.js';
 import {skyState} from '../hours.js';
@@ -54,7 +54,7 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,s
     if(offset===null)offset=shared!==null?shared-FIRST_SKY_DAY:running?0:Math.max(Math.floor(Math.max(clock.loadDay()??-1,own?.day??-1))+1,skyDay)-skyDay;
     return skyDay+offset;
   }
-  const slates=createSlates({P,materials,scene,document});
+  const slates=createSlates({P,materials,scene,document}),sellers=sellersOf(slates.spots);
   let day=null,number=1,title='',aimed=null,used=false,pickIn=0,lookIn=0,fresh=true,hot='',work=null,known=false,boards=true,drawn=-1,later=null;
   const heard=createNewsBook({saved:news,save:saveNews});
   // who knows what of the day's news, from who they are and who they know (word.js)
@@ -87,7 +87,7 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,s
   function view(spot,cell,row){
     const district=spot.district,level=rank(),good=row>=0?goodsFor(spot.trade)[row]??null:null;
     return {title:tradeTitle(spot.trade),rows:slateRows({market,account,day,rank:level,trade:spot.trade,district}),
-      note:slateNote({market,day,rank:level,number,good,district,ready:known,heard:stories(market,day).filter(s=>heard.has(s,day))}),
+      note:slateNote({market,day,rank:level,number,good,district,sellers,ready:known,heard:stories(market,day).filter(s=>heard.has(s,day))}),
       setil:coinWords(account.setil),gems:purse(),coins:['1 gem → '+GEM_SETIL+' setil',GEM_BACK+' setil → 1 gem'],refused:!willTrade(),hot:cell};
   }
   const show=()=>{for(const slot of slates.slots)if(slot.spot){const here=aimed?.slot===slot;slates.show(slot,view(slot.spot,here?aimed.cell?.id||'':'',here?aimed.row:-1))}};

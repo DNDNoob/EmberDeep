@@ -15,7 +15,11 @@ for(const q of R.QUESTS){
 let c=R.newCrawler(mulberry32(1),{job:'bard'});c.made=true;
 ok(R.questEvent(c,{kind:'haggle',who:'ossi'}).length===0,'nothing ticks before a quest is taken');
 R.takeQuest(c,'haggle');
-ok(R.questEvent(c,{kind:'haggle',who:'teb'}).length===0,'a step for Ossi does not tick for Teb');
+R.takeQuest(c,'oasis');
+ok(R.questEvent(c,{kind:'give',what:'water',who:'teb'}).length===0,'a step for Gravel does not tick for Teb');
+delete c.quests.oasis;
+{const t=R.newCrawler(mulberry32(4));R.takeQuest(t,'haggle');R.questEvent(t,{kind:'haggle',who:'teb'});R.questEvent(t,{kind:'haggleWin',who:'teb'});
+  ok(R.questState(t,'haggle')==='done','either merchant will do for the haggling job (each haggles only once in ten minutes)');}
 let got=R.questEvent(c,{kind:'haggle',who:'ossi'});
 ok(got.length===1&&got[0].step.id==='try'&&!got[0].done&&R.questState(c,'haggle')==='taken','haggling with Ossi ticks the first step');
 ok(R.questEvent(c,{kind:'haggle',who:'ossi'}).length===0,'a step ticks once');
@@ -41,6 +45,20 @@ ok(R.claimReward(c,'pit','nope')===null,'only the quest\'s own rewards');
 
 // ---- older saves: a quest finished outright still works
 c.quests.lamp='taken';ok(R.completeQuest(c,'lamp')&&R.stepsDone(c,'lamp').length===2,'completeQuest ticks every step');
+
+// ---- an old crawler's ticks left on a new one (saves from before the registry cleared them)
+{const t=R.newCrawler(mulberry32(5));t.quests={pit:'taken',oasis:'taken'};t.questSteps={pit:['fight','win'],oasis:['fill'],lamp:['find','return']};t.questClaims={pit:['pit-r0'],lamp:['lamp-r0']};
+  ok(R.settleQuests(t).join()==='pit'&&t.quests.pit==='done'&&t.quests.oasis==='taken','a taken job with every step ticked is done');
+  ok(R.settleQuests(t).length===0&&R.payQuest(t,'pit')&&!R.payQuest(t,'pit')&&R.claimReward(t,'pit','pit-r0')&&!R.claimReward(t,'pit','pit-r0'),'and is paid and claimed once');
+  R.takeQuest(t,'lamp');ok(!R.stepsDone(t,'lamp').length&&!R.rewardsClaimed(t,'lamp').length,'taking a job starts it clean');}
+
+// ---- trimming a long quest keeps the winning step, and a reward listed again counts once
+{const talk=w=>({text:'Talk to '+w,when:{kind:'talk',who:w}});
+  const q=R.cleanQuest({id:'long',name:'Long',steps:[talk('a'),talk('b'),talk('c'),{text:'Go',when:{kind:'visit',where:'x'}},{text:'Fight',when:{kind:'fight',who:'episode'}},{text:'Win',when:{kind:'win',who:'episode'}}],
+    rewards:[{item:'sash'},{item:'sash'},{item:'sash'},{item:'dates'}]});
+  ok(q.steps.map(x=>x.when.kind).join()==='talk,talk,talk,visit,win'&&q.steps.map(x=>x.id).join()==='s0,s1,s2,s3,s4','the fight step goes, not the win: '+q.steps.map(x=>x.when.kind));
+  ok(q.rewards.map(r=>r.item).join()==='sash,dates','one of each reward: '+q.rewards.map(r=>r.item));
+  ok(JSON.stringify(R.cleanQuest(q).steps)===JSON.stringify(q.steps),'checking it again changes nothing');}
 
 // ---- quests made later are checked
 ok(R.cleanQuest({name:'x',steps:[{text:'Dance',when:{kind:'dance'}}]})===null,'a quest with no step the market knows is refused');

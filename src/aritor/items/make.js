@@ -35,14 +35,17 @@ export function fits(form,stuff,r){
 }
 // (tomatite takes the force out of a blow only where there is enough of it: on the chest and on a shield)
 const gives=(f,m)=>m.by?m.by[f.s]||null:m.gives&&(!m.on||m.on.split(' ').includes(f.s))?m.gives:null;
+// what a stuff does for nothing, on this slot: from Uncommon on. A mark of the same kind is not put on as well (one resistance, one edge).
+// A stat of its own goes to no more than the cap, so shares() turns away marks that would leave it nothing to add
+const free=(f,m,r)=>r>0&&m.free?.[f.s]||null;
 // what is left for the marks to do
 const spare=(f,m,r)=>!f.s?0:(f.st?WORN[r]:POINTS[r])-f.cost-(gives(f,m)?1:0);
 export function marksFor(form,stuff){
-  const f=FORMS[form],m=STUFF[stuff],[have,which]=gives(f,m)||[];
+  const f=FORMS[form],m=STUFF[stuff],[have,which]=gives(f,m)||[],[own_]=m.free?.[f.s]||[];
   if(!f.s)return [];
   return Object.keys(MARKS).filter(k=>{
     const {fx:[t,v],g}=MARKS[k];
-    if(g&&!g.split(' ').includes(m.g)||t===have&&(t!=='stat'||v===which))return false;
+    if(g&&!g.split(' ').includes(m.g)||t===have&&(t!=='stat'||v===which)||t===own_&&t!=='stat')return false;
     return t==='stat'?STATS_AT[f.s].includes(v):FOR[t].includes(f.s)&&(t!=='ar'||(f.ar||0)<ARMOR_AT[f.s]);
   });
 }
@@ -56,7 +59,11 @@ function shares(f,m,r,a,b){
   if(!left)return a||b?null:[0,0,plain];
   if(!a)return null;
   const pa=Math.min(MOST[MARKS[a].fx[0]],left-(b?1:0)),pb=b?Math.min(MOST[MARKS[b].fx[0]],left-pa):0;
-  return pa>0&&pa+pb===left&&(!b||pb>0)?[pa,pb,plain]:null;
+  if(!(pa>0&&pa+pb===left&&(!b||pb>0)))return null;
+  // (a head or a hand carries two stats only, and the finest of all fill both)
+  const h=free(f,m,r);
+  if(h?.[0]==='stat'&&(r<4||STATS_AT[f.s].length>2)&&[[a,pa],[b,pb],[null,+plain]].reduce((t,[k,p])=>t+((k?MARKS[k].fx[1]:f.st)===h[1]?p:0),0)>1)return null;
+  return [pa,pb,plain];
 }
 
 /* ---------- an id, and what it stands for ---------- */
@@ -116,8 +123,13 @@ export function craftOne(R,{form,stuff,rarity=0,want=''}){
   if(!fits(form,stuff,rarity)&&older(stuff))stuff=older(stuff);
   if(!fits(form,stuff,rarity)||!FORMS[form].s)return null;
   const mix=l=>l.map(k=>[R(),k]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]),all=mix(mine(form,stuff)),first=all.filter(k=>doing(k)===want),seed=Math.floor(R()*46656).toString(36),alone=R()<0.5;
-  for(const list of [first,[null],all])for(const a of list)for(const b of !a?[null]:alone?[null,...all]:[...all,null]){
-    const id=make(form,stuff,a,b,rarity,'h',OWN_ORIGIN,seed);if(read(id))return id}
+  const tried=(a,b)=>{const id=make(form,stuff,a,b,rarity,'h',OWN_ORIGIN,seed);return read(id)?id:null};
+  const second=a=>!a?[null]:alone?[null,...all]:[...all,null];
+  for(const list of [first,null,[null],all]){
+    // (what is wanted may have to be the lesser of the two marks, beside a stuff that already does a little of it)
+    if(!list){for(const a of all)for(const b of first){const id=tried(a,b);if(id)return id}continue}
+    for(const a of list)for(const b of second(a)){const id=tried(a,b);if(id)return id}
+  }
   return null;
 }
 // whether there is such a thing at all (a small shield has no use for four points)
@@ -149,7 +161,7 @@ function aboutOf(q,R){
   if(o.own)return [pick(R,STATES[state].say),...marks.map(([k])=>pick(R,OWN[doing(k)])),...(marks.length<2?[pick(R,OWN[f.k]||OWN.other)]:[])].join(' ');
   const out=[pick(R,o.say)];
   // (chosen without R, so that what was told of things made before the metals had a word of their own stays the same)
-  if(m.say)out.push(m.say[hashStr(q.form+q.stuff+q.seed)%m.say.length]);
+  if(m.say&&(!m.free||q.r))out.push(m.say[hashStr(q.form+q.stuff+q.seed)%m.say.length]);
   if(m.g==='cloth'&&R()<0.6)out.push(cap(pick(R,DYES))+(state==='n'?'.':', once.'));
   for(const [k] of marks)out.push(pick(R,MARKS[k].say));
   if(q.r>=2&&!f.s)out.push(pick(R,TALES.say));
@@ -182,7 +194,7 @@ function build(id){
   const st={},add=(k,n)=>{st[k]=(st[k]||0)+n},ar={rating:f.ar||0,reduction:0,resist:[]};
   if(f.w){const [sides,weaponType,look,far]=f.w;it.look=look;it.weaponData={damageDice:[{count:1,sides}],damageType:'Basic',weaponType,isRanged:!!far}}
   if(f.st&&plain)add(f.st,1);
-  const todo=marks.map(([k,n])=>[MARKS[k].fx,n]),g=gives(f,m);if(g)todo.push([g,1]);
+  const todo=marks.map(([k,n])=>[MARKS[k].fx,n]),g=gives(f,m),h=free(f,m,r);if(g)todo.push([g,1]);if(h)todo.push([h,1]);
   for(const [[t,v],n] of todo){
     const w=it.weaponData;
     if(t==='stat')add(v,n);
@@ -195,6 +207,7 @@ function build(id){
   }
   // one die of a kind is written as one
   const dice=it.weaponData?.damageDice;if(dice?.[1]?.sides===dice?.[0].sides&&dice)it.weaponData.damageDice=[{count:2,sides:dice[0].sides}];
+  if(h?.[0]==='stat')st[h[1]]=Math.min(MOST.stat,st[h[1]]);
   if(f.slow)add('DEX',-1);
   for(const k of Object.keys(st))if(!st[k])delete st[k];
   if(Object.keys(st).length)it.statModifiers=st;

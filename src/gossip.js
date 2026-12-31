@@ -1,6 +1,7 @@
 // Gossip: every person in a place has a character profile that grows as the crawler meets them, a web of ties to the others
 // (married to, works with, friends, rivals...), and a head full of news that they pass along those ties.
 // News comes from the world (what someone saw: a bout won, a lamp returned) and from crawlers (what they told someone).
+// Nobody passes on news about themselves as news: what names them they keep, unless the item has a line of their own for it (`mine`).
 // Quests hook in through leads: a piece of news with a quest id, which tells the crawler about a job or how to finish one.
 //
 // This file is plain rules and data: no THREE, no page, no clock of its own, so any scene can use it and node can test it.
@@ -8,6 +9,7 @@
 // The desert market's book is src/market-gossip.js; see docs/gossip.md.
 //
 // book: {people:{id:{name, short?, role, details:[...], traits?}}, ties:[{a, b, label, note?, strength:1..3}], rumors?:[seed]}
+// seed or item: {key?, who?, text, mine?:{person id: what that one says of it to the crawler}, about?, tone?, quest?, lead?, keep?}
 // traits, each 1..5 (3 when left out), shape who passes what on:
 //   talk   shy (1) .. chatterbox (5): how often they pass news on, and how readily they tell a crawler
 //   tight  blabs anything (1) .. tight-lipped (5): how much they hold back, from contacts and from crawlers (a crawler has to coax them)
@@ -44,6 +46,11 @@ export const coaxDc=(t,feel=0)=>4+2*t.tight+(t.talk<=2?2:0)-Math.max(-3,Math.min
 
 const str=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,n):'';
 const obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
+// the lines in the first person of those a piece of news is about: {person id: line}, or null
+const cleanMine=(v,live)=>{const out={};if(obj(v))for(const [id,t] of Object.entries(v)){const s=str(t,TEXT_MAX);if(s&&live(id))out[id]=s}return Object.keys(out).length?out:null};
+// does the text name them (by name or short name, as whole words)?
+const names=(text,p)=>[p?.name,p?.short].some(n=>n&&new RegExp('(?<![\\p{L}\\p{N}])'+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}\\p{N}])','u').test(text));
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 export function newGossip(){
@@ -63,7 +70,8 @@ export function cleanGossip(g,book){
   G.round=Math.max(0,Math.floor(+g.round||0));G.last=Math.max(0,+g.last||0);G.next=Math.max(1,Math.floor(+g.next||1));
   for(const [id,n] of Object.entries(obj(g.news)?g.news:{})){
     if(!obj(n))continue;const t=str(n.t,TEXT_MAX);if(!t)continue;
-    G.news[id]={k:str(n.k,60)||id,t,a:str(n.a,40),r:Math.max(0,Math.floor(+n.r||0)),tone:[-1,0,1].includes(n.tone)?n.tone:0,
+    const mine=cleanMine(n.mine,live);
+    G.news[id]={...(mine?{mine}:{}),k:str(n.k,60)||id,t,a:str(n.a,40),r:Math.max(0,Math.floor(+n.r||0)),tone:[-1,0,1].includes(n.tone)?n.tone:0,
       ...(n.q?{q:str(n.q,40)}:{}),...(n.lead?{lead:true}:{}),...(n.keep?{keep:true}:{})};
   }
   for(const [id,list] of Object.entries(obj(g.knows)?g.knows:{})){
@@ -130,7 +138,7 @@ export function gossipWeb(book,G,opts={}){
     list.push(t);if(list.length>NOTES_MAX)list.shift();return true;
   }
 
-  // someone learns a piece of news, first hand (from '') or from a contact. item: {key?, text, about?, tone?, quest?, lead?, keep?}.
+  // someone learns a piece of news, first hand (from '') or from a contact. item: {key?, text, mine?, about?, tone?, quest?, lead?, keep?}.
   // The same key is the same news: it isn't made twice. Returns the news id, or null.
   function learn(id,item,from='',hops=0){
     if(!has(id))return null;
@@ -143,6 +151,8 @@ export function gossipWeb(book,G,opts={}){
         ...(item.quest?{q:str(item.quest,40)}:{}),...(item.lead?{lead:true}:{}),...(item.keep||item.lead?{keep:true}:{})};
       forgetOld(n);
     }
+    const mine=cleanMine(item.mine,has);
+    if(mine)G.news[n].mine={...G.news[n].mine,...mine};
     return know(id,n,from,hops);
   }
   function know(id,n,from='',hops=0){
@@ -193,9 +203,13 @@ export function gossipWeb(book,G,opts={}){
   function heardLines(id,max=4){
     return (G.knows[id]||[]).slice().reverse().slice(0,max).map(x=>told(id,x)+': '+G.news[x.n].t);
   }
+  // their own words for a piece of news that is about them, or ''
+  const mineOf=(id,it)=>own(it.mine,id)?it.mine[id]:'';
+  // news about themselves is not theirs to tell as news (unless they have words of their own for it)
+  const aboutSelf=(id,it)=>!mineOf(id,it)&&(it.a===id||names(it.t,P[id]));
   // the next thing they would pass on to the crawler: news the crawler hasn't heard yet, leads first, then the newest
   function nextFor(id){
-    const list=(G.knows[id]||[]).filter(x=>!(x.n in G.heard)&&G.news[x.n]&&!opts.skip?.(G.news[x.n]));
+    const list=(G.knows[id]||[]).filter(x=>!(x.n in G.heard)&&G.news[x.n]&&!aboutSelf(id,G.news[x.n])&&!opts.skip?.(G.news[x.n]));
     if(!list.length)return null;
     return list.find(x=>G.news[x.n].lead)||list[list.length-1];
   }
@@ -219,7 +233,8 @@ export function gossipWeb(book,G,opts={}){
   }
   // a line for someone passing it on without the local AI
   function sayNews(id,x){
-    const it=G.news[x.n],t=it.t.replace(/[.!?]+$/,'');
+    const it=G.news[x.n],t=it.t.replace(/[.!?]+$/,''),first=mineOf(id,it);
+    if(first)return first;
     const you=it.a==='crawler'&&opts.crawler?.()&&t.includes(opts.crawler())?' That was you, wasn\'t it?':'';
     return (x.f?shortOf(x.f)+' told me: '+t+'.':'Have you heard? '+t+'.')+you;
   }

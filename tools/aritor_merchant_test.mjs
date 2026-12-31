@@ -15,7 +15,8 @@ import {MAX_HOPS} from '../src/gossip.js';
 import {createMarket} from '../src/aritor/trade/market.js';
 import {stories,truthOf,falseRumors,SOURCES,CITY,MOST_STORIES,LEAST_STORIES} from '../src/aritor/trade/stories.js';
 import {effects,forecast,forecastGood,prepare,MOVE,WIDER} from '../src/aritor/trade/forecast.js';
-import {newsView,priceView,slateNote,slateRows,storyLines,ASK_NOTE,CHANCE_NOTE,NOTHING_HEARD} from '../src/aritor/trade/views.js';
+import {whereWords} from '../src/aritor/trade/titles.js';
+import {newsView,priceView,slateNote,slateRows,storyLines,bestSale,sellersOf,ASK_NOTE,CHANCE_NOTE,NOTHING_HEARD} from '../src/aritor/trade/views.js';
 import {EVENTS,eventDef} from '../src/aritor/trade/world-events.js';
 import {GOODS,goodsFor,DISTRICT} from '../src/aritor/trade/goods.js';
 import {dayNumber} from '../src/aritor/agravosk-system.js';
@@ -62,7 +63,7 @@ const rich=(salt=3,day=D0,saved={v:1,setil:1e6})=>createAccount({saved,market:cr
   const old=rich(3,D0,{v:1,setil:0,lots:[['sword',3,0]]});for(let i=0;i<3;i++)assert.equal(old.sell('sword','old').xp,0);
   // profit: two a setil, and no more than 25 a sale
   const sale=paid=>rich(3,D0,{v:1,setil:0,lots:[['sword',1,0,paid]]}).sell('sword','old');
-  const got=sale(1).price;assert.ok(got>20);assert.equal(sale(1).xp,XP.sale);assert.equal(sale(got-3).xp,6);assert.equal(sale(got).xp,0);assert.equal(sale(got+5).xp,0);
+  const got=sale(1).price;assert.ok(got>20);assert.equal(sale(1).xp,XP.sale);assert.equal(sale(got-3).xp,3*XP.setil);assert.equal(sale(got).xp,0);assert.equal(sale(got+5).xp,0);
   // what the save holds is untrusted
   // (an older save's last read paper is dropped)
   const s=cleanAccount({v:1,lots:[['bread',1,0,-3],['sword',1,0,'9'],['mail',1,0,12]],tried:{bread:1,nothing:1},read:4,world:{salt:-1,day:5},
@@ -227,7 +228,9 @@ const cpuMs=()=>{const u=process.cpuUsage();return (u.user+u.system)/1000};
   const paper=stories(market,day),account=createAccount({saved:{v:1,setil:100},market,day}),at=rank=>({market,paper,day,rank,title:'Market day 1'});
   const goodOf=effects(market,day,paper.find(s=>s.event&&effects(market,day,s).length))[0].good;
   const all=rank=>({news:newsView(at(rank)),price:priceView(at(rank)),rows:slateRows({market,account,day,rank,trade:'baker',district:'market'}),
-    note:slateNote({market,day,rank,number:1,good:goodOf,district:'market',heard:paper})});
+    note:slateNote({market,day,rank,number:1,good:goodOf,district:'market',heard:paper,sellers})});
+  // a keeper of every trade in every district, so that there is always somewhere to sell
+  const sellers=Object.fromEntries(Object.keys(DISTRICT).map(d=>[d,[...new Set(ids.flatMap(id=>GOODS[id].trades))]]));
   const v=[0,1,2,3,4,5].map(all);
   for(const r of [0,1]){
     assert.ok(v[r].news.stories.every(s=>!s.lines.length),'rank '+r+': no forecast');
@@ -255,6 +258,12 @@ const cpuMs=()=>{const u=process.cpuUsage();return (u.user+u.system)/1000};
     for(const good of [null,...ids])for(const l of slateNote({market,day,rank:r,number:3,good,district:'harbor'}))clean(l,'note',80);
   }
   assert.deepEqual(storyLines([],5),[]);
+  // the best place to sell is one where somebody takes the good, and when nobody does nothing is said
+  const only=sellersOf([{district:'slum',trade:'arms'},{district:'villa',trade:'baker'},{district:'slum',trade:'arms'}]);
+  assert.deepEqual(only,{slum:['arms'],villa:['baker']});
+  assert.equal(bestSale(market,day,'sword',only),whereWords('slum'));assert.equal(bestSale(market,day,'bread',only),whereWords('villa'));
+  assert.equal(bestSale(market,day,'jecooth',only),'');assert.equal(bestSale(market,day,'coat',{old:['secondhand']}),whereWords('old'),'second-hand stalls take what can be worn');
+  assert.equal(slateNote({market,day,rank:5,number:1,good:'jecooth',district:'market',sellers:only}).length,2,'nobody takes it: nothing said');
   // the forecast on a slate, as a sentence, for every good over many days
   let said=[0,0];
   for(let d=day;d<day+200;d+=7)for(const good of ids)for(const rank of [3,4,5]){

@@ -8,7 +8,9 @@ import {clamp} from '../../lib/math.js';
 
 export const BURN_IN=80;
 const IDS=Object.keys(GOODS),INDEX=new Map(IDS.map((id,i)=>[id,i]));
-const KEEP=24,LUCK_DAYS=9,LUCK=0.11,KEEPER=0.7,SELL_CAP=0.8;
+// a keeper pays KEEPER of what a thing is worth, and never above SELL_CAP of what they ask: under 1, so that selling on the spot always loses
+export const KEEPER=0.85,SELL_CAP=0.92;
+const KEEP=24,LUCK_DAYS=9,LUCK=0.11;
 // how much of a shortfall the other places and the city's own buyers make up, for a good with more than one source
 const FILL=0.25,ENOUGH=[0.15,1.3];
 const SOURCES=IDS.map(id=>Object.entries(GOODS[id].from||{})),NEEDS=IDS.map(id=>Object.entries(GOODS[id].needs||{}).map(([j,share])=>[INDEX.get(j),share]));

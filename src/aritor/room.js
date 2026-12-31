@@ -67,7 +67,7 @@ import {createBodies} from './self/bodies.js';
 import {createFitting} from './self/fitting.js';
 import {barberMode} from './self/barber.js';
 import {dressingMode} from './self/dressing.js';
-import {skyState,skyAtTime,nextHour,HOUR_NAMES,MORNING,RATE} from './hours.js';
+import {skyState,skyAtTime,nextHour,HOUR,HOUR_NAMES,MORNING,RATE} from './hours.js';
 import {FOREWORD,SEED,WORLD} from './config.js';
 import {HARBOR,GATE} from './map.js';
 import {toWorld} from './plan.js';
@@ -114,7 +114,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   // the city's time (clock.js): a first visit opens on the evening of the 17th, a later one on the morning after the last one ended
   const clock=createClock({load:(k,d)=>o.load?.(k,d),save:(k,v)=>{if(!A.watching)o.save?.(k,v)}});
   const start=visitStart({saved:clock.loadDay(),market:o.load?.(TRADE_KEY,null)?.world?.day,opening:skyState(0).t,morning:MORNING});
-  const city_=createCityTime({t:start,sky:skyAtTime,next:nextHour,rate:RATE});
+  // (wanted: a quarter one of the crawler's jobs waits for, while they turn the dial themselves)
+  let wanted;const city_=createCityTime({t:start,sky:skyAtTime,next:t=>nextHour(t,wanted),rate:RATE});
   let sky=city_.state();
   S.time=()=>({t:city_.t,day:Math.floor(city_.t),hour:sky.hour,frac:sky.frac,name:HOUR_NAMES[sky.hour]});
   S.onDay=fn=>city_.onDay(()=>fn(S.time()));
@@ -236,7 +237,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       craft=createCraft({P,trade,bag,skills:trade.skills,say:(text,s)=>o.say?.(text,s),snd,tell:act=>{if((o.roomPeers?.()?.size||0)>0)o.roomEvent?.('work',act?{act}:null)}})}
     jobStage=createStage({scene:C.W.scene,shadowScene:C.W.shadowScene,materials:C.materials});
     jobs=createVisit({P,C,o,A,self:S.self,book,stage:jobStage,made:()=>bag&&made&&{prize:made.prize,seen:made.seen,name:id=>bag.gear.item(id)?.name||'',award:bag.award},society:()=>society,trade:()=>trade,skills:()=>trade?.skills,
-      clock:()=>{const day=Math.floor(city_.t),d=dateOf(city_.t);return {hour:sky.hour,day,quarter:d.quarter,year:d.year}}});
+      clock:()=>{const day=Math.floor(city_.t),d=dateOf(city_.t);return {hour:sky.hour,day,quarter:d.quarter,turns:S.step}}});
     if(made)namedSaid.splice(0).forEach(made.recv);
     if(made)finds=createFinds({P,places:jobs.engine.places,stage:jobStage,snd});
     if(sharedJobs)jobs.recv(sharedJobs);o.roomEvent?.('market',{salt:trade.salt,day:trade.base})
@@ -277,7 +278,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       word:{ask:id=>trade?.word.ask(id)??null,told:(s,id,via)=>trade?.word.told(s,id,via)??'',town:(text,id)=>trade?.word.town(text,id)},saved:o.load?.(SAVE_KEY,null),save:v=>{if(!A.watching)o.save?.(SAVE_KEY,v)},
       talks:o.load?.(TALKS_KEY,null),saveTalks:v=>{if(!A.watching)o.save?.(TALKS_KEY,v)},date:()=>(sky.title||'').split(',')[0],
       faces:o.load?.(FACES_KEY,null),saveFaces:v=>{if(!A.watching)o.save?.(FACES_KEY,v)},
-      say:(text,s)=>o.say?.(text,s),snd,pay:n=>!!trade?.pay(n),purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),name:()=>who,self:S.self,
+      say:(text,s)=>o.say?.(text,s),snd,pay:n=>!!trade?.pay(n),purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),name:()=>who,self:S.self,
+      setil:()=>trade?.account.setil??0,earn:n=>!!trade&&(trade.earn(n),true),today:()=>Math.floor(city_.t),
       // a crawler who has said who they are is drawn on a poster with the face they gave
       face:()=>posterFace({appearance:o.load?.('appearance',0),jacketColor:o.load?.('jacketColor',0),face:S.self?{style:'lifelike',face:S.self.look.face}:o.load?.('face',null)}),
       // open talk, by voice and by the talk button (people/chat.js)
@@ -310,6 +312,13 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(!validStep(n)||n<=S.step)return;const turns=n-S.step;S.step=n;city_.dial(turns);
     if(!S.world){look_();return}
     leapt();if(!quiet&&!gate){o.snd('aritorDial');o.snd('aritorBell',{vol:0.8,n:3})}
+  };
+  // the crawler turns it
+  const turnDial=()=>{
+    const n=S.step+1,dark=sky.hour===HOUR.night;wanted=jobs?.engine.waitsFor(dateOf(city_.t).quarter);setStep(n);wanted=undefined;
+    const time=()=>o.roomEvent?.('time',{t:+city_.t.toFixed(6),step:n,jump:true}),count=()=>o.roomEvent?.('hour',n);
+    // gone to a job's quarter and not the dark hour: the time is told first, so that nobody turns their own dial past it
+    if(dark&&sky.hour!==HOUR.eclipse){time();count()}else{count();time()}
   };
   // the clock taken to a moment ahead, for everyone here
   const leapTo=t=>{if(city_.set(t)){leapt();o.roomEvent?.('time',{t:+city_.t.toFixed(6),step:S.step,jump:true})}};
@@ -497,7 +506,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       if(press&&!leaving&&free&&!aimedSeat){const r=plank();if(r){ferry.step(r);society?.list.close();press=pressed=false}}
       if(press&&!hold&&!leaving){
         if(atDoor()){leaving=0.001;o.snd('aritorDoor');save()}
-        else if(atDial()&&!C.W.changing()){const n=S.step+1;setStep(n);o.roomEvent?.('hour',n);o.roomEvent?.('time',{t:+city_.t.toFixed(6),step:n,jump:true})}
+        else if(atDial()&&!C.W.changing())turnDial();
       }
       if(leaving){leaving+=dt;S.fade=ss(0.35,1.0,leaving);if(leaving>1.05){finish({k:'leave',why:'aritor'});return}}
     }

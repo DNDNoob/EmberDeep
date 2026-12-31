@@ -1,9 +1,10 @@
 // Aritor's market, wars and coins (docs/aritor-trade.md), headless. `--tables` also prints a sample year and a log of events.
+import {NEWS} from '../src/aritor/people/lines.js';
 import assert from 'node:assert/strict';
 import {GOODS,BY_NEED,goodsFor,districtFactor,DISTRICT} from '../src/aritor/trade/goods.js';
 import {EVENTS,WARS,FAMINES,worldEvents,eventFactors,regionOutput,warmth} from '../src/aritor/trade/world-events.js';
 import {REGIONS,STATES,stateOf} from '../src/aritor/trade/regions.js';
-import {createMarket,arrival,BURN_IN} from '../src/aritor/trade/market.js';
+import {createMarket,KEEPER,SELL_CAP,arrival,BURN_IN} from '../src/aritor/trade/market.js';
 import {coinWords,coinShort,SETIL_PER} from '../src/aritor/trade/coins.js';
 import {createAccount,cleanAccount,CAPACITY,unitShare} from '../src/aritor/trade/account.js';
 import {dateOf,CALENDAR_YEAR,dayNumber} from '../src/aritor/agravosk-system.js';
@@ -48,6 +49,11 @@ for(const [id,r] of Object.entries(REGIONS)){
   for(const g of r.main)assert.ok(r.sends.includes(g),`${id} is known for ${g}, which it does not send`);
 }
 assert.equal(new Set(EVENTS.map(e=>e.id)).size,EVENTS.length);
+// anybody may pass a line on, so none claims the teller's own experience, place or relation
+const OWN_WORDS=/\b(my|me)\b|\bI (?!hear\b)|\bfrom here\b|[Nn]ever (seen|felt)|[Ww]ell, that was/;
+for(const e of EVENTS)for(const line of Object.values(e.talk).flat())assert.doesNotMatch(line,OWN_WORDS,line);
+// and the same of what is said about something that happened in the street
+for(const [,list] of Object.values(NEWS))for(const line of list)assert.doesNotMatch(line,OWN_WORDS,line);
 for(const e of EVENTS){
   for(const k of [...Object.keys(e.supply),...Object.keys(e.demand)])assert.ok(known.has(k),`${e.id}: nothing is called ${k}`);
   for(const [r,x] of Object.entries(e.regions)){
@@ -316,6 +322,9 @@ const districts=Object.keys(DISTRICT);
       trips++;
     }
   assert.ok(trips>5000);assert.ok(unitShare('sword')>0);
+  // what a keeper gives: 85% of what the thing is worth, never above 92% of what they ask (KEEPER, SELL_CAP): enough that districts differ
+  assert.ok(KEEPER===0.85&&SELL_CAP===0.92);
+  for(const id of ids)for(const district of districts){const p=m.price(id,D0,{district}),s=m.sellPrice(id,D0,{district});if(p>=40)assert.ok(s>=Math.floor(p*0.83)&&s<=p*0.92,`${id} ${district}: ${s} of ${p}`)}
 }
 {
   // the player's own trading moves the price against them
@@ -341,7 +350,7 @@ const districts=Object.keys(DISTRICT);
   assert.equal(rich(createMarket(),0).make().change('buyCoins').why,'poor');
 }
 {
-  // carrying goods across the city: a little in it, and it soon dries up
+  // carrying goods across the city: worth the walk, and it still dries up
   let most=0,longest=0,found=0,days=0;
   for(const salt of SALTS){
     const m=createMarket({salt});
@@ -362,7 +371,7 @@ const districts=Object.keys(DISTRICT);
       longest=Math.max(longest,units);
     }
   }
-  assert.ok(most<=0.35,'best route pays '+most);assert.ok(longest<=8,'a route lasts '+longest+' units');assert.ok(found>days/2,'trading never pays');
+  assert.ok(most>=0.4&&most<=0.6,'best route pays '+most);assert.ok(longest<=12,'a route lasts '+longest+' units');assert.ok(found>days/2,'trading never pays');
   if(tables)console.log('best route',most.toFixed(2),'units before it dries',longest);
 }
 {

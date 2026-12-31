@@ -10,8 +10,9 @@ import {bestRoute,along,routeLen,freeAt} from '../src/aritor/events/kit.js';
 import {storeQueries} from '../src/aritor/stores.js';
 import {cityBook,savedBook} from '../src/aritor/people/book.js';
 import {writePerson,join} from '../src/aritor/people/made.js';
-import {createSociety} from '../src/aritor/people/society.js';
-import {createPosters} from '../src/aritor/people/posters.js';
+import {createSociety,ALMS_MOST,GOSSIP_ROUND} from '../src/aritor/people/society.js';
+import {createPosters,POSTER_NEAR} from '../src/aritor/people/posters.js';
+import {coinWords} from '../src/aritor/trade/coins.js';
 import {PACE,WATCH,clearLine} from '../src/aritor/people/watch.js';
 import {MOVE,scaleFor} from '../src/movement.js';
 import {mulberry32} from '../src/lib/rng.js';
@@ -27,12 +28,13 @@ const spots=P.props.flat().filter(p=>p&&p.kind==='spot'),idAt=p=>`at${p.x.toFixe
 const actors=()=>life.near(0,0,1e5).filter(o=>/^(ev|test)/.test(o.id)).length;
 
 // one player, one society
-function visit({saved=null,gems=10,posters=true,word=null,speech=null,onHeard}={}){
-  const V={says:[],sounds:[],saves:[],gems,dice:null,put:null};const roll=mulberry32(5);
+function visit({saved=null,gems=10,setil=0,purse=true,day=100,posters=true,word=null,speech=null,onHeard}={}){
+  const V={says:[],sounds:[],saves:[],gems,setil,day,dice:null,put:null};const roll=mulberry32(5);
   const canvas=()=>({width:0,height:0,getContext:()=>({fillRect(){},drawImage(){}})});
   V.posters=posters?createPosters({P,materials:{solid:new THREE.ShaderMaterial({uniforms:{uSign:{value:null}}})},scene:new THREE.Scene(),document:{createElement:canvas},draw:()=>{}}):null;
   V.S=createSociety({P,life,book,saved,rng:()=>V.dice??roll(),save:v=>V.saves.push(JSON.stringify(v)),say:(t,s)=>{assert.ok(t&&s>=2.5,'a line stays up: '+t);V.says.push(t)},snd:n=>V.sounds.push(n),
-    purse:()=>V.gems,takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,name:()=>'Zed',put:(x,z,yaw)=>V.put={x,z,yaw},posters:V.posters,word,speech,onHeard});
+    purse:()=>V.gems,takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,
+    ...(purse?{setil:()=>V.setil,earn:n=>(V.setil+=n,true),pay:n=>V.setil>=n&&(V.setil-=n,true)}:{}),today:()=>V.day,name:()=>'Zed',put:(x,z,yaw)=>V.put={x,z,yaw},posters:V.posters,word,speech,onHeard});
   V.step=(me,n=1,ctx={})=>{for(let i=0;i<n;i++){show(me.x,me.z);V.S.update(DT,i?{...me,press:false}:me,{hour,...ctx})}};
   // what is said, in captions and in the reply list's panel
   const panel=()=>{const L=V.S.list;return L.id&&L.line?L.name+(L.sub?', '+L.sub:'')+': '+L.line:''};
@@ -105,15 +107,25 @@ function stalls(){
   const there=all.filter(st=>{show(st.me.x,st.me.z);return life.near(st.p.x,st.p.z,3).some(o=>o.id===st.spot)});assert.ok(there.length>3);
   // seen
   const a=there[0];V.dice=0;assert.equal(V.S.talkable(a.me)?.kind,'steal');let said=V.press(a.me);
-  assert.equal(V.gems,1);assert.ok(V.sounds.includes('aritorShout'),'the keeper shouts: '+said);let d=V.S.rep.R.deeds.at(-1);
+  assert.equal(V.gems,0,'never a gem');assert.equal(V.setil,3,'3 setil into the city purse');assert.ok(said.includes('(+3 setil)'),said);assert.ok(V.sounds.includes('aritorShout'),'the keeper shouts: '+said);let d=V.S.rep.R.deeds.at(-1);
   assert.equal(d.k,'steal');assert.equal(d.to,a.keeper);assert.ok(d.t.startsWith('Zed took '),d.t);assert.ok(V.S.web.whoKnows(d.key).includes(a.keeper));assert.ok(!d.open);
   assert.notEqual(V.S.talkable(a.me)?.kind,'steal','once a stall');
   // unseen
   const b=there.find(s=>Math.hypot(s.p.x-a.p.x,s.p.z-a.p.z)>10);V.dice=0.9999;V.sounds.length=0;show(b.me.x,b.me.z);V.step(b.me,6);said=V.press(b.me);
-  d=V.S.rep.R.deeds.at(-1);assert.equal(V.gems,2);assert.equal(d.to,b.keeper);assert.ok(d.open,'nobody knows who');assert.ok(!V.sounds.includes('aritorShout'),said);
+  d=V.S.rep.R.deeds.at(-1);assert.equal(V.gems,0);assert.equal(V.setil,6);assert.ok(said.includes('(+3 setil)'),said);assert.equal(d.to,b.keeper);assert.ok(d.open,'nobody knows who');assert.ok(!V.sounds.includes('aritorShout'),said);
   // standing up, the press is for the keeper
   const c=there.find(s=>s!==a&&s!==b);show(c.me.x,c.me.z);const up=V.S.talkable({...c.me,crouch:false});assert.ok(up&&up.kind==='talk','the keeper can be talked to across the stall');
-  console.log('  stalls ok:',all.length,'stalls; seen and unseen');V.end();
+  // the keeper says it in the first person, and never as news of a stranger
+  const told=V.S.web.tell(a.keeper);assert.ok(/^You took .* from my stall\. I have not forgotten\.$/.test(told?.line),'the robbed keeper: '+told?.line);
+  V.end();
+  // a robbed stall stays robbed for that city day, in the save
+  const saved=V.data();assert.equal(saved.stalls.day,100);assert.equal(saved.stalls.at.length,2);
+  const W=visit({saved});show(a.me.x,a.me.z);assert.notEqual(W.S.talkable(a.me)?.kind,'steal','still robbed after leaving and coming back');
+  W.day=101;W.step(a.me);assert.equal(W.S.talkable(a.me)?.kind,'steal','a new day, a stocked stall');W.end();
+  const J=visit({saved:{v:1,stalls:{day:100,at:['junk',5,null,...saved.stalls.at]}}});show(a.me.x,a.me.z);assert.notEqual(J.S.talkable(a.me)?.kind,'steal');J.end();assert.deepEqual(J.data().stalls,saved.stalls,'cleaned');
+  // with no city purse (no trade account yet) nothing is paid and nothing is said of it
+  const N=visit({purse:false,gems:0});N.dice=0.9999;show(a.me.x,a.me.z);N.step(a.me,6);const quiet=N.press(a.me);assert.ok(/pocket/.test(quiet)&&!/setil|gem/.test(quiet),quiet);N.end();
+  console.log('  stalls ok:',all.length,'stalls; seen and unseen, once a day');
 }
 /* ---- the children's ball ---- */
 {
@@ -164,7 +176,7 @@ const chaseUntil=(V,move,done,limit=120)=>{let t=0,me;while(t<limit){me=move(t);
   assert.ok(V.sounds.includes('aritorShout'));
   // a walker is run down
   assert.ok(chaseUntil(V,q=>{const p=along(route,Math.min(40,6+q*walk*0.7));return at(p.x,p.z)},()=>V.put,60)>=0,'caught');
-  assert.equal(V.gems,0,'the fine, as far as the purse goes');assert.equal(V.S.rep.bounty('crawler'),0);assert.ok(!V.posters.mesh.visible,'posters come down');
+  assert.equal(V.gems,0,'the fine, as far as the purse goes');assert.equal(V.S.rep.bounty('crawler'),9,'the unpaid rest, 9 at most');assert.ok(!V.posters.mesh.visible,'posters come down');
   assert.ok(P.places.some(q=>q.mark==='guardhouse'&&Math.hypot(q.x-V.put.x,q.z-V.put.z)<12),'set down before a guardhouse');
   assert.ok(V.S.fade>0);assert.ok(!V.S.watch.W.chase);show(s.x,s.z);assert.equal(life.near(s.x,s.z,200).filter(o=>o.id===who).length,1,'the guard is back');
   console.log('  chase: a walker is caught');V.end();
@@ -189,6 +201,99 @@ const chaseUntil=(V,move,done,limit=120)=>{let t=0,me;while(t<limit){me=move(t);
   assert.equal(V.S.talkable(me).kind,'fine');const ask=V.press(me);assert.ok(/fine of 20 gems/.test(ask),ask);assert.equal(V.gems,30);
   const paid=V.press(me);assert.ok(/Paid/.test(paid),paid);assert.equal(V.gems,10);assert.equal(V.S.rep.wanted('crawler'),0);
   console.log('  fine ok');V.end();
+}
+/* ---- a fine that is more than the gems ---- */
+{
+  const {g,route}=post(),run=(o,n=2)=>{const V=visit({posters:false,...o});crimes(V,n);const s=along(route,6),stand=at(s.x,s.z,g);V.dice=0;const walk=MOVE.walk*scaleFor(1.6);
+    V.step(stand,Math.round(WATCH.grace/DT)+30);assert.ok(chaseUntil(V,q=>{const p=along(route,Math.min(40,6+q*walk*0.7));return at(p.x,p.z)},()=>V.put,90)>=0,'caught');return V};
+  let V=run({gems:6,setil:200});assert.equal(V.gems,0);assert.equal(V.setil,200-14*8);assert.equal(V.S.rep.bounty('crawler'),0);
+  assert.ok(V.says.some(t=>t.includes('They take 6 gems plus '+coinWords(112)+' for your fine.')),V.says.at(-1));V.end();
+  V=run({gems:6,setil:12});assert.equal(V.gems+V.setil,0);assert.equal(V.S.rep.bounty('crawler'),9,'13 gems unpaid, 9 stay');assert.equal(V.S.rep.wanted('crawler'),1,'watched: nobody gives chase');
+  assert.ok(V.says.some(t=>t.includes('They take all you have, 6 gems plus '+coinWords(12)+'. The rest, 9 gems, stays on the books.')),V.says.at(-1));
+  V.step(at(g.x+200,g.z),Math.round(GOSSIP_ROUND*5.2/DT));assert.ok(V.S.rep.bounty('crawler')<9,'and it cools off');V.end();
+  V=run({gems:16,setil:0});assert.equal(V.S.rep.bounty('crawler'),4,'what is short');V.end();
+  V=run({gems:0,setil:0});assert.equal(V.S.rep.bounty('crawler'),9);assert.ok(V.says.some(t=>t.includes('Your purses are empty. The rest, 9 gems, stays on the books.')),V.says.at(-1));V.end();
+  // at the post, coin covers what the gems do not
+  V=visit({gems:5,setil:130,posters:false});crimes(V);V.dice=0.9999;const [x,z]=toWorld(g,0,-1.5),me=at(x,z,g);show(x,z);V.step(me,6);
+  V.press(me);const paid=V.press(me);assert.ok(paid.includes('Paid, 5 gems plus '+coinWords(120)),paid);assert.equal(V.gems,0);assert.equal(V.setil,10);assert.equal(V.S.rep.wanted('crawler'),0);V.end();
+  console.log('  fines from both purses ok');
+}
+/* ---- alms lift the city's regard only so far ---- */
+{
+  const V=visit(),who=Object.keys(book.people);
+  for(let i=0;i<40;i++)V.S.deed({kind:'charity',to:who[i],witnesses:who.slice(i,i+8)});
+  assert.equal(V.S.rep.score('crawler'),ALMS_MOST);assert.ok(V.S.rep.factionsOf('crawler').every(f=>f.score<=ALMS_MOST));
+  for(let i=0;i<5;i++)V.S.deed({kind:'help',to:who[50+i],witnesses:who.slice(60,70)});
+  const after=V.S.rep.score('crawler');assert.ok(after>=35,'jobs and help go on: '+after);
+  V.S.deed({kind:'charity',to:who[99],witnesses:who.slice(99,110)});assert.equal(V.S.rep.score('crawler'),after,'and alms never lower it');V.end();
+  console.log('  alms capped at',ALMS_MOST,'ok');
+}
+/* ---- the wanted are sent away, by those who have a reason to know ---- */
+const fromBoards=(x,z)=>Math.min(...P.boards.map(b=>Math.hypot(b.x-x,b.z-z)));
+// a shopkeeper nowhere near a notice board
+function farKeeper(){for(let i=0;i<40;i++){const k=keeper(i);if(fromBoards(k.o.x,k.o.z)>POSTER_NEAR+4&&fromBoards(book.people[k.id].x,book.people[k.id].z)>POSTER_NEAR+4&&!['dask','captain'].includes(k.id))return k}assert.fail('no keeper away from the boards')}
+const wantedVisit=(o={})=>{const word=crier(),V=visit({word,...o});V.S.deed({kind:'rob',to:'dask',witnesses:['captain']});assert.equal(V.S.rep.wanted('crawler'),2);V.dice=0.9999;return V};
+const sentAway=(V,k)=>{show(k.me.x,k.me.z);V.S.list.close();V.step(at(k.me.x+30,k.me.z),3);const said=V.press(k.me);assert.ok(said.includes(': "'),'they say so: '+said);assert.equal(V.S.list.id,'','and there the talk ends: '+said);return said};
+{
+  const k=farKeeper(),lawful=V=>V.S.rep.R.deeds.at(-1).key;
+  // somebody with no way of knowing: exactly as for anybody else
+  let V=wantedVisit();assert.ok(V.S.trades(),'trade is as it was');assert.ok(!V.S.aware(k.id,k.o));show(k.me.x,k.me.z);
+  const hello=V.press(k.me);assert.equal(V.S.list.id,k.id,'the list opens: '+hello);assert.ok(hello.includes(book.people[k.id].role),'introductions: '+hello);
+  const keys=V.S.list.rows().map(r=>r.key);assert.ok(keys.includes('way')&&keys.includes('news'),'ways and news: '+keys);
+  assert.match(V.ask('news'),/Have you heard\? Thing/);
+  // news that names nobody gives nothing away
+  V.S.web.learn(k.id,{key:'someone-99-'+k.id,text:'Someone robbed a carter',about:''});V.step(k.me,3);assert.ok(!V.S.aware(k.id));assert.equal(V.S.list.id,k.id);
+  // the talk goes round to them: the list shuts
+  const tie=book.ties.find(t=>t.a===k.id||t.b===k.id),via=tie.a===k.id?tie.b:tie.a;
+  V.S.web.learn(via,{key:lawful(V),text:'Zed robbed a carter',about:'crawler'});
+  V.dice=0;for(let i=0;i<8&&!V.S.web.whoKnows(lawful(V)).includes(k.id);i++)V.S.web.spread(1);V.dice=0.9999;
+  assert.ok(V.S.web.whoKnows(lawful(V)).includes(k.id),'gossip reaches them');V.step(k.me,3);assert.equal(V.S.list.id,'');
+  const away=sentAway(V,k);V.end();
+  // whoever saw it, and whoever it was done to
+  V=wantedVisit();V.S.deed({kind:'rob',to:'dask',witnesses:[k.id]});assert.ok(V.S.aware(k.id));sentAway(V,k);V.end();
+  V=wantedVisit();V.S.deed({kind:'rob',to:k.id,witnesses:[k.id]});sentAway(V,k);V.end();
+  // the law needs no telling
+  V=wantedVisit();assert.ok(V.S.aware('royalcaptain')&&V.S.aware(book.posts.guard[0].captain));
+  const g=life.actor({id:'testguard1',kind:'guard',x:k.me.x+k.me.fx,z:k.me.z+k.me.fz}),me=at(k.me.x,k.me.z,g);V.step(me,2);const row=life.near(g.x,g.z,1).find(o=>o.id===g.id);assert.equal(row.faction,'city');V.S.speak(row,me);assert.equal(V.S.list.id,'','a guard will not talk');assert.ok(V.says.at(-1).includes(': "'));g.remove();V.end();
+  // a fine paid, and it is forgotten
+  V=wantedVisit();V.S.deed({kind:'rob',to:'dask',witnesses:[k.id]});sentAway(V,k);V.S.rep.payFine('crawler');assert.ok(!V.S.aware(k.id));V.end();
+  console.log('  the wanted are sent away:',away);
+}
+/* ---- a poster near at hand gives the face away, until it is torn down ---- */
+{
+  const V=wantedVisit();assert.ok(V.posters.mesh.visible);
+  // a board with no other in reach of those who stand before it
+  const n=P.boards.findIndex((b,i)=>P.boards.every((q,j)=>i===j||Math.hypot(q.x-b.x,q.z-b.z)>2*POSTER_NEAR+4)),bd=P.boards[n];assert.ok(bd,'a board on its own');
+  const by=(id,d)=>life.actor({id,kind:'townsman',seed:0.3,x:bd.x-Math.sin(bd.yaw)*d,z:bd.z-Math.cos(bd.yaw)*d});
+  const speak=a=>{const me=at(a.x-Math.sin(bd.yaw),a.z-Math.cos(bd.yaw),a);show(me.x,me.z);V.S.list.close();V.says.length=0;V.S.speak(a,me);return me};
+  const a=by('testby0',2),b=by('testby1',3),c=by('testfar',POSTER_NEAR+6);show(bd.x,bd.z);
+  speak(c);assert.ok(V.S.list.id,'too far off to have seen it');
+  speak(a);assert.equal(V.S.list.id,'','by the poster: sent away');const id=a.person;assert.ok(V.S.aware(id,a));
+  assert.ok(V.posters.near(b.x,b.z));V.posters.use(n,0);assert.ok(V.posters.use(n,1).torn);assert.ok(!V.posters.near(b.x,b.z),'torn down');
+  speak(b);assert.ok(V.S.list.id,'and the next one knows nothing: '+V.says);
+  speak(a);assert.equal(V.S.list.id,'','the one who did see it has not forgotten');
+  a.remove();b.remove();c.remove();V.end();
+  console.log('  posters and who has seen them ok');
+}
+/* ---- an enemy of the state the city does not yet hate ---- */
+{
+  const k=farKeeper(),V=visit();for(let i=0;i<6;i++)V.S.deed({kind:'steal',to:'dask',witnesses:['captain']});
+  assert.equal(V.S.rep.wanted('crawler'),3);assert.ok(V.S.rep.score('crawler')>-60,'not hated: '+V.S.rep.score('crawler'));assert.ok(!V.S.trades(),'no trade');
+  V.dice=0.9999;show(k.me.x,k.me.z);V.press(k.me);assert.equal(V.S.list.id,k.id,'somebody who does not know still talks');V.end();
+  const W=visit();for(let i=0;i<6;i++)W.S.deed({kind:'steal',to:'dask',witnesses:['captain',k.id]});W.dice=0.9999;sentAway(W,k);W.end();
+  console.log('  an enemy of the state ok');
+}
+/* ---- alms at wanted: from the list for those who do not know, by the press for those who do ---- */
+{
+  // open ground with nobody about and no board in sight
+  const s=(()=>{for(const m of P.markets)for(let r=20;r<120;r+=10)for(let a=0;a<6;a++){const x=m.x+Math.sin(a)*r,z=m.z+Math.cos(a)*r;
+    show(x,z);if(!P.storeAt(x,z)&&fromBoards(x,z)>POSTER_NEAR+4&&!life.near(x,z,6).length)return {x,z}}assert.fail('no open spot')})();
+  const asks=life.urchins.asks;life.urchins.asks=()=>true;
+  const kid=()=>life.actor({id:'testkid',kind:'urchin',x:s.x,z:s.z-1});
+  let c=kid(),V=wantedVisit(),me=at(s.x,s.z,c);show(me.x,me.z);assert.equal(V.S.talkable(me)?.kind,'talk');V.press(me);assert.ok(V.S.list.rows().some(r=>r.key==='alms'),'the list, with a gem to give');c.remove();V.end();
+  c=kid();V=wantedVisit();V.S.deed({kind:'rob',to:'dask',witnesses:['testkid']});show(me.x,me.z);assert.equal(V.S.talkable(me)?.kind,'alms','they saw it');V.press(me);assert.equal(V.gems,9);
+  c.remove();V.end();life.urchins.asks=asks;
+  console.log('  alms and the wanted ok');
 }
 /* ---- saved and restored; nothing for watchers ---- */
 {
@@ -221,7 +326,11 @@ function crier(n=2){
   const w2=crier(),W=visit({word:w2});for(let i=0;i<2;i++)W.S.deed({kind:'rob',to:'captain',witnesses:['captain','post0','post1','post2','post3','post4']});
   assert.ok(W.S.rep.score('crawler')<=-25&&W.S.rep.wanted('crawler')<3,'cold, and not yet refused: '+W.S.rep.score('crawler'));
   W.S.web.learn(k.id,{key:'ev-test',text:'A cart lost a wheel by the fountain'});
-  W.press(k.me);assert.ok(!W.S.list.rows().some(r=>r.key==='news'),'no news row for the cold');for(let i=0;i<3;i++){const t=W.press(k.me);assert.ok(!/Have you heard|cart lost/.test(t),t)}assert.ok(!w2.got.length&&!w2.talk.length);W.end();
+  W.press(k.me);assert.ok(!W.S.list.rows().some(r=>r.key==='news'),'no news row for the cold');
+  const R=visit({word:w2});for(let i=0;i<8;i++)R.S.deed({kind:'rude',to:book.ties[i].a,witnesses:Object.keys(book.people).slice(i*8,i*8+8)});
+  assert.ok(R.S.rep.score('crawler')<=-10);for(let i=0;i<20&&R.S.rep.score('crawler')>-25;i++)R.S.deed({kind:'threaten',to:book.ties[i+20].a,witnesses:Object.keys(book.people).filter(id=>book.people[id].kind==='keeper').slice(i*3,i*3+6)});
+  assert.ok(R.S.rep.score('crawler')<=-25&&R.S.rep.wanted('crawler')<2,'cold, not wanted: '+R.S.rep.score('crawler'));
+  show(k.me.x,k.me.z);R.press(k.me);assert.equal(R.S.list.id,k.id);assert.ok(!R.S.list.rows().some(r=>r.key==='news'));R.end();for(let i=0;i<3;i++){const t=W.press(k.me);assert.ok(!/Have you heard|cart lost/.test(t),t)}assert.ok(!w2.got.length&&!w2.talk.length);W.end();
   // an older save's keepers no longer hold the market's talk
   const O=visit();O.S.web.learn(k.id,{key:'3:war_maja:2:on',text:'Old war talk'});O.S.web.learn(k.id,{key:'ev-ball-1',text:'A game'});O.end();
   const N=visit({saved:O.data()});assert.deepEqual(Object.values(N.S.web.G.news).map(q=>q.k).filter(q=>/^\d|^ev-ball/.test(q)),['ev-ball-1']);N.end();
