@@ -2,6 +2,7 @@
 //   square, market:<trade>, person:<id>, quay:<n>, lamp:<n>, isle:<n> (the n-th ferry stop), the side quests' own (spots.js), or any P.places id
 // A spot may also say where one looks from there (lx,lz).
 import {SPOTS} from './spots.js';
+import {questPlaces} from '../quest-places.js';
 import {layoutFerry} from '../ferry.js';
 import {isleOf} from '../isles.js';
 import {toWorld} from '../plan.js';
@@ -54,5 +55,13 @@ export function createPlaces(P,book){
     }
     return {...s,y:s.fixed??floor(s.x,s.z)};
   }
-  return {at,free,floor,blocked};
+  // which ferry stop serves a point: 0 the mainland. The small farm is reached from the island its bridge is on
+  let F;
+  function stopOf(p){
+    F??=P.ferry||layoutFerry(P);
+    const D=questPlaces(P).island;
+    if(D&&Math.hypot(p.x-D.x,p.z-D.z)<D.isle.r+14)return F.stops.findIndex(s=>s.isle===D.isle.farm.host);
+    return Math.max(0,F.stops.findIndex(s=>s.isle&&Math.hypot(p.x-s.isle.x,p.z-s.isle.z)<s.isle.r*1.05+3));
+  }
+  return {at,free,floor,blocked,stopOf,get stage(){return (F??=P.ferry||layoutFerry(P)).stage}};
 }

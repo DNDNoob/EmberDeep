@@ -13,7 +13,7 @@ export const CAST=['harbormaster','ferryman','trader','maren','dorit','linny','a
 export const PLACES={'square':'the Public Square','market:fish':'the fish market by the harbor','market:cloth':'the cloth market','market:food':'the food market by the West Gate',
   'quay:1':'the near quay','quay:3':'the far quay','isle:1':'the basket island (by ferry)','isle:2':'the raft island (by ferry)','isle:3':'the old island (by ferry)'};
 const PLACE=/^(square|library|market:[a-z]+|person:[a-z0-9]+|quay:\d|isle:\d|lamp:\d)$/;
-const SKILLS_OK=['persuasion','athletics','perception','medicine','nature','history','survival'];
+const SKILLS_OK=['persuasion','athletics','perception','medicine','nature','history','survival','science','religion'];
 // nothing of the main story, its cast, the sky at night or rain
 const NEVER=new RegExp('\\b(?:'+CAST_NAMES.join('|')+'|bard|stars?|starry|starlight|rain\\w*)\\b|[<>{}]|https?:|www\\.','i');
 export const fair=t=>!!t&&!NEVER.test(t);
@@ -22,7 +22,8 @@ const line=(v,n)=>{const t=str(v,n);return fair(t)?t:''};
 const who=(v,folk)=>typeof v==='string'&&(PEOPLE.has(v)||v.startsWith('f:')&&Object.prototype.hasOwnProperty.call(folk,v.slice(2)))?v:'';
 const off=v=>Array.isArray(v)&&v.length===2&&v.every(n=>Number.isFinite(n)&&Math.abs(n)<60)?[v[0],v[1]]:undefined;
 
-export function cleanJob(d){
+// kept: it is a job already under way, from a save, which may be shorter than a new one has to be
+export function cleanJob(d,{kept=false}={}){
   if(!d||typeof d!=='object'||!/^(day|tale)-[\w-]{1,40}$/.test(d.id||''))return null;
   const folk={};
   if(d.folk&&typeof d.folk==='object')for(const [k,f] of Object.entries(d.folk).slice(0,3)){
@@ -32,7 +33,8 @@ export function cleanJob(d){
   const steps=[];
   for(const s of Array.isArray(d.steps)?d.steps.slice(0,6):[]){
     if(!KINDS.includes(s?.kind)||s.kind==='hour'||s.kind==='hear')return null;
-    const o={kind:s.kind,text:line(s.text,90),say:line(s.say,220)};
+    // being somewhere is for places: a person is spoken with
+    const o={kind:s.kind==='reach'&&s.who?'talk':s.kind,text:line(s.text,90),say:line(s.say,220)};
     if(!o.text)return null;
     if(s.who){o.who=who(s.who,folk);if(!o.who)return null}
     else if(PLACE.test(s.at||'')){o.at=s.at;if(off(s.off))o.off=off(s.off)}
@@ -43,9 +45,11 @@ export function cleanJob(d){
     steps.push(o);
   }
   const title=line(d.title,48),paper=line(d.paper,220),giver=who(d.giver,folk);
-  if(steps.length<2||!title||!paper||!giver)return null;
+  const tier=TIERS.includes(d.tier)?d.tier:'Copper';
+  // Silver and Gold ask for more than a there and back
+  if(steps.length<(!kept&&TIERS.indexOf(tier)>=2?3:2)||!title||!paper||!giver)return null;
   const lead=line(d.lead,150);
-  return {id:d.id,title,paper,giver,tier:TIERS.includes(d.tier)?d.tier:'Copper',made:true,lead:lead||title,
+  return {id:d.id,title,paper,giver,tier,made:true,lead:lead||title,
     rewards:{skill:SKILLS_OK.includes(d.rewards?.skill)?d.rewards.skill:'persuasion'},...(Object.keys(folk).length?{folk}:{}),steps};
 }
 
@@ -105,6 +109,8 @@ export function jobFrom(a,{id,tier,skill,folk=null}){
   const steps=a.steps.slice(0,4).map(s=>({kind:['talk','ask','give','find','check','reach'].includes(s?.kind)?s.kind:'talk',who:person(s?.who),at:Object.prototype.hasOwnProperty.call(PLACES,s?.at||'')?s.at:undefined,
     text:s?.text,say:s?.line,skill:s?.skill}));
   const giver=steps[0]?.who;
+  // an answer cut short must still end where it began
+  if(a.steps.length>steps.length&&steps.at(-1).who!==giver)return null;
   return giver?cleanJob({id,tier,title:a.title,paper:a.hook,lead:a.lead,giver,folk:folk||undefined,rewards:{skill},steps}):null;
 }
 

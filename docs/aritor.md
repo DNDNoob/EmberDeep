@@ -596,13 +596,14 @@ never writes.
 - **As night falls:** stall covers are drawn over one by one between `night` 0.64 and 0.94 (`drawCover` in `aritor-props.js`, run by `places.js`); a stall's
   price slate is laid down and taken in (`slates.js`); guards fetch and put away their lanterns out of view, and the light at their feet follows `lamp`.
 - **The dial** (`nextHour`): on to the next named hour, never back; its Eclipse step goes to the next winter month's eclipse, and Midday after it
-  to the 16th of the next summer month. Time runs on from there. It never stops at Morning.
+  to the 16th of the next summer month. While a job waits for a quarter, the Eclipse step goes to midday on its first day instead (see Jobs). Time runs on from there. It never stops at Morning.
 - **The sky** (`world.js`): numbers follow every frame. The painted panorama is repainted a few tiles a frame for about 9 seconds ahead and
   melts in; the sun's and dome's light eases from one painting to the next, and the shadows' direction moves in steps of about a third of a
   degree. A leap freezes the old look until the new sky is painted, then changes over five seconds.
 - **Parties:** the leader sends `kind:'time'` `{t,step}` every two seconds and whoever turns the dial sends `{t,step,jump:true}` after the old
   `'hour'` message; the host keeps `room.shared.t`, never an earlier one. A joiner takes it as it stands; after that a client behind hurries and
-  one ahead dawdles, and only a gap of over 3 seconds is leapt. Poses carry `ct`. Older clients send and read only the dial's count.
+  one ahead dawdles, and only a gap of over 3 seconds is leapt. After a job's leap to its quarter the `time` is sent before the `'hour'`, so that
+  nobody's own dial takes them past it. Poses carry `ct`. Older clients send and read only the dial's count.
   The first word of the leader's time after coming in is gone to outright (two who walk in together have no kept time to join by).
 
 `node tools/aritor_clock_test.mjs`.
@@ -794,7 +795,8 @@ every 1-3 minutes of walking, never the same twice running nor within 80 m of th
 People are `life.actor`; props and animals are `stage.js` (models in `src/assets/aritor-events.js`), drawn in the city's material. A party shares
 one event through the room's messages (`kind:'ev'`; the host keeps the last in `room.shared.ev`): the start and seed, what a player does to it,
 and where things stand according to whoever acted last. What the player does in one is a deed (`onDeed`, third person with `{name}`), and each
-start is news for the neighbors (`onStart`). The ball game always has the same two children, and the spilled cart the same carter. `curios.js` works the
+start is news for the neighbors (`onStart`). Fruit put back on the spilled cart stays there, and each cart is one good deed per player, at the
+first fruit put back. The ball game always has the same two children, and the spilled cart the same carter. `curios.js` works the
 gadoscope (hold use), flipper books and wishing basin of `P.curios`. `node tools/aritor_events_test.mjs` runs them all headless.
 
 People of an event can speak (`ctx.say(name,line,actor)`: a caption within earshot, and a voice), say who they are (`actor({as})`, merged by
@@ -955,13 +957,16 @@ Everybody can be talked with, through `src/conversation.js` (`docs/conversations
 Work for a visitor, apart from the desert market's quests (nothing calls `useQuests`; of the desert crawler only the gear is shared, see
 `docs/aritor-bag.md`).
 
-- **A job is data.** `ready/<id>.js` (14, in the Dirt, Copper, Silver and Gold tiers) and `quests/<id>.js` (the six side quests): `{id,title,tier,giver,paper,steps,rewards,lang?,note?,folk?}`; register it in that folder's `index.js`. The step kinds and fields are listed at the top of `rules.js`. The game sets pay by tier (`PAY`): setil through `trade/account.js`, XP to a skill in `../skills.js`.
+- **A job is data.** `ready/<id>.js` (14, in the Dirt, Copper, Silver and Gold tiers) and `quests/<id>.js` (the six side quests): `{id,title,tier,giver,paper,steps,rewards,lang?,note?,folk?}`; register it in that folder's `index.js`. The step kinds and fields are listed at the top of `rules.js`. The game sets pay: setil through `trade/account.js`, XP to a skill in `../skills.js` (XP by tier, `PAY`).
 - `rules.js` (pure: state, checks, deadlines), `engine.js` (actors, things, presses, pay; no THREE, no page), `places.js` (names to spots), `spots.js` (the side quests' places, read from `quest-places.js`), `places-state.js` (below).
+- **Pay** is the tier's setil (Dirt 16, Copper 32, Silver 60, Gold 104) plus about 2 setil for each estimated minute of travel, at most 80 more (`pay.js`, `MOST_EXTRA`). The estimate takes the job's own places in the order written, starting at the job board: straight lines x 1.3 at 7 m/s, and 210 s for every ferry crossing. It is fixed when the job is taken and saved; the board's paper and the journal show the same number, and a save cannot raise it above what the city reckons.
+- **Checks:** a check on a person or a thing can be tried once per city day (a turn of the dial counts as a new one); each earlier try adds +2. A failed lift (`from`) can be tried again after 60 seconds. The failure line says when, and pressing sooner says so without a roll. What was failed is kept by job, step and part (`tried` in the save), so giving up and retaking brings no fresh try. A passed check's 4 XP is banked in the job (`bank`) and paid with it, in the one "Job done" message; giving up loses it. Science (Kalon), religion (the windows), survival (the sparks' third stalk) and perception (the lost parcel, the crown mark) each have a check, DC 9-10.
+- **Waiting for a quarter or an hour:** a `reach` or `hour` step that cannot be done yet says why once, on getting there. While a taken job's open step waits for a quarter (The day nobody signs: Wedan), the Tryst dial's step to the dark hour goes to midday on that quarter's first day instead (`nextHour(t,wanted)`), and on as usual from there.
 - **What a job changes** at its place (the windows' lines clear to a reader of Koshid, stalks cut, beds covered, baskets moved, roots, pods, the young island) is worked out each frame by `placeState` from the jobs' saved state alone, so it is back after a load and gone for a crawler without the job. A finished island keeps its roots and the young one. A step a change hangs on has a `tag`. A party hears it every couple of seconds (room message `quest`) and each sees the most anyone there has done. A step with `from` is a carry: press there, then at `at`.
 - **The board** is the `P.boards` board nearest the Public Square (the wanted posters take the others). `board.js` draws it and the paper taken down; `visit.js` aims and presses. Use a paper, use it again to take it; twice to give one up; walking off puts it back. Progress shows on the journal's Quests tab (`journal.js`). Save key `ariJobs`.
 - **A made thing with the pay**: some papers (all of Gold's, fewer below) name a thing made for that job, handed over as `award(job)` when it is paid (`items/stock.js` `prizeFor`, `docs/aritor-items.md`). A job that pays in goods has none.
-- **The day's troubles** (`made.js`): on each new day up to three, from four kinds, ready-made at once and rewritten by the AI in idle time (forge task `ariJob`). `cleanJob` checks everything from the AI, a save or the party. Each starts as a lead in its giver's head and reaches the board the next day, or as soon as the lead is heard. In a party the leader's list is everybody's (room message `jobs`).
-- **The storyteller** (`story.js`, `visit.js`) sits in the harbor tavern nearest the fish market. Tales are made by `market-episodes.js` with `setting` (tasks `ariPremise`, `ariEpisode`, `ariJob`); without the AI, a ready-made one.
+- **The day's troubles** (`made.js`): on each new day up to three, from four kinds, ready-made at once and rewritten by the AI in idle time (forge task `ariJob`). `cleanJob` checks everything from the AI, a save or the party: a `reach` of a person becomes a `talk`, Silver and Gold need at least three steps (one already under way in a save is kept), and an AI answer cut to its first four steps must still end with the giver. Each starts as a lead in its giver's head and reaches the board the next day, or as soon as the lead is heard. In a party the leader's list is everybody's (room message `jobs`).
+- **The storyteller** (`story.js`, `visit.js`) sits in the harbor tavern nearest the fish market. Tales are made by `market-episodes.js` with `setting` (tasks `ariPremise`, `ariEpisode`, `ariJob`); without the AI, a ready-made one. A tale told again after it was finished is a new job (`tale-x-2`, ...), and the teller does not offer the last one told over again.
 - **Languages** (`tongues.js`): Koshan, Worldspeech and one's own people's tongue are understood; the rest read scrambled (the market's `seen` with `ARITOR_SETTING`). Primers and grammars are sold at a stand by the book market and one by the library. Save key `ariLanguages`.
 - **The crowd** (`../people/made.js`): use a passer-by and they become a person (name, trade, district, family, a tie, a secret; forge task `ariPerson`, ready lines without the AI), kept for this crawler (`ariFolk`, up to 40).
 - Check: `node tools/aritor_jobs_test.mjs` (in `room_check`).

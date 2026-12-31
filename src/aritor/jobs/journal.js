@@ -10,7 +10,7 @@ export function jobEntries(saved){
     // what is done, and what is asked now; what comes after is not told
     const steps=j.steps.slice(0,p.i+1).map((st,i)=>{const n=parts(st).length,got=Object.keys(p.k).length;
       return {text:st.text+(i===p.i&&n>1?' ('+got+' of '+n+')':''),done:i<p.i}});
-    open.push({name:j.title,description:j.paper,steps,leads:[],gems:0,xp:0});
+    open.push({name:j.title,description:j.paper+(p.pay?' Pays '+p.pay+' setil.':''),steps,leads:[],gems:0,xp:0});
   }
   for(const [id,d] of Object.entries(s.done)){const title=jobDef(id)?.title||d.title;if(title)done.push({name:title,description:'',steps:[],leads:[],gems:0,xp:0})}
   return {open,done};

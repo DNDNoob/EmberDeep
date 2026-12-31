@@ -11,7 +11,7 @@ export default {id:'roots',title:'The island that grew roots',tier:'Gold',giver:
     {kind:'check',tag:'roots',at:'island:edge',thing:'light:#cfe9a0',skill:'nature',dc:10,text:'Watch the edge for new roots',
       say:'There: white threads feeling down into the water. The island is taking hold of itself again.',fail:'Only weed, so far. Look closer.'},
     {kind:'talk',who:'f:owner',text:'Tell Hessa what you saw',say:'New roots! And look, she has dropped seeds. Once in fifty years, my grandmother said.'},
-    {kind:'find',tag:'pods',year:3853,at:'island:pods',text:'Set the seeds in the bed of pods',say:'You bed the six seeds in a ring of old root. Now they want a night on the water.'},
-    {kind:'reach',tag:'young',year:3853,newDay:true,at:'island:young',text:'Come back another day and cross to the young island',say:'A new island, hardly wider than a hut, riding on its own roots. In a lifetime somebody will farm it.'},
+    {kind:'find',tag:'pods',at:'island:pods',text:'Set the seeds in the bed of pods',say:'You bed the six seeds in a ring of old root. Now they want a night on the water.'},
+    {kind:'reach',tag:'young',newDay:true,at:'island:young',text:'Come back another day and cross to the young island',say:'A new island, hardly wider than a hut, riding on its own roots. In a lifetime somebody will farm it.'},
     {kind:'talk',who:'f:owner',text:'Take your share from Hessa',say:'Ordus, and coin, and you may tell people you planted an island.'},
   ]};
