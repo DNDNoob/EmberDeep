@@ -177,7 +177,7 @@ export function reaction(p,kind,ctx={}){
 
 /* ---------- what a street event leaves people saying ---------- */
 // @ is the place
-const NEWS={
+export const NEWS={
   ball:[1,L('The children had their ball game going again by @|Somebody nearly lost a hat to the children\'s ball by @')],
   snatch:[0,L('A padayipm made off with a baker\'s loaf by @|The baker by @ is still shouting about a loaf and a padayipm')],
   spill:[0,L('A cart shed a wheel by @ and there was fruit everywhere|Gobum fruit all over the paving by @, and the carter in a state')],
@@ -188,9 +188,9 @@ const NEWS={
   carriage:[0,L('A grand carriage came through by @ and everyone had to jump|Somebody very important drove past @ without looking at anyone')],
   barbitseum:[0,L('You could hear the horns of the Barbitseum all the way to @|The horns blew, and half of @ argued about the bout')],
   kirodon:[0,L('There was a Kirodon today, and they say a boy from Tega was nearly killed by his own side|You missed it if you were not at the Barbitseum. Forty-eight standing, and the red light on a boy')],
-  vreh:[0,L("They played the Battle of Vreh's Valley today, and somebody rode a herd of skizats straight through it|Did you hear about the panther? As tall as a man. Two of them killed it with one spear between them|Fraya and Kalon had a deal between them today, if you ask me. Much good it did them")],
-  suffer:[-1,L("I left before the end today. I never leave before the end|They called it a battle. My sister was there, and she has not said a word since|Nobody cheered on the way out. Did you hear that? All those people, and nobody cheered")],
-  eclipse:[0,L("Tega took the Fourth Battle! The tower came down in the dark with everybody on it, and there he stood with the flag|They were shouting one name at first light, up and down the whole arena. Ezonai, Ezonai|There were skotters loose in the dark, three of them. I never heard so many people be so quiet")],
+  vreh:[0,L("They played the Battle of Vreh's Valley today, and somebody rode a herd of skizats straight through it|Did you hear about the panther? As tall as a man. Two of them killed it with one spear between them|Fraya and Kalon had a deal between them today, so people say. Much good it did them")],
+  suffer:[-1,L("People left before the end today. People who never leave before the end|They called it a battle. There are some who were there and have not said a word since|Nobody cheered on the way out, they say. All those people, and nobody cheered")],
+  eclipse:[0,L("Tega took the Fourth Battle! The tower came down in the dark with everybody on it, and there he stood with the flag|They were shouting one name at first light, up and down the whole arena. Ezonai, Ezonai|There were skotters loose in the dark, three of them. They say so many people were never so quiet")],
   tega:[0,L('The new boy at the Tega School put the biggest man in the place on his face with a bit of rope|There was shouting over the wall of the Tega School all morning. They say the big one went down like a tree')],
   duel:[0,L('Two men have called each other out by @, and somebody has gone for a lord of law|There is a quarrel by @, and the words Law of Duel have been said aloud')],
   census:[0,L('The census is going from door to door by @, with a ledger as big as a tray|Somebody is counting heads by @. Say you are in, they only come back')],

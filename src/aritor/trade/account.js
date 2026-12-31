@@ -71,16 +71,17 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
   // today: the market day prices are asked of. high: the latest one seen, which alone ages the pack (null until the first is told)
   const start=a.world?.day??(day===null?null:Math.floor(num(day)));
   let M=market,today=start??0,high=start,gemsOut=0;
-  // days pass: food goes off, and the market forgets what was done to it
+  // days pass: food goes off, and the market forgets what was done to it. The crawler's own work is another matter: however far one leap or
+  // return goes, it is forgotten by one day of it at most (days that run turn one at a time), or the dial would sell the same pile again
   function pass(days){
-    const spoiled=[],fade=Math.exp(-days/FADE_DAYS);
+    const spoiled=[],fade=Math.exp(-days/FADE_DAYS),own=Math.exp(-Math.min(days,1)/FADE_DAYS);
     a.lots=a.lots.filter(l=>{l[2]+=days;const s=GOODS[l[0]].spoil;if(s&&l[2]>=s){if(!spoiled.includes(l[0]))spoiled.push(l[0]);return false}return true});
     for(const d in a.mark){
       for(const id in a.mark[d]){a.mark[d][id]*=fade;if(Math.abs(a.mark[d][id])<0.004)delete a.mark[d][id]}
       if(!Object.keys(a.mark[d]).length)delete a.mark[d];
     }
-    a.work.all*=fade;if(a.work.all<0.004)a.work.all=0;
-    for(const k in a.work.shape){a.work.shape[k]*=fade;if(a.work.shape[k]<0.004)delete a.work.shape[k]}
+    a.work.all*=own;if(a.work.all<0.004)a.work.all=0;
+    for(const k in a.work.shape){a.work.shape[k]*=own;if(a.work.shape[k]<0.004)delete a.work.shape[k]}
     return spoiled;
   }
   // a new visit is a later day. A save that knows its day counts from there at the first setDay; an older one counts one day now.

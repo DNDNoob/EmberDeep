@@ -141,7 +141,17 @@ for(const bad of [null,{},{craft:'x'},{craft:'smithing',form:'sw',stuff:'bh',rar
   assert.ok(told.setil<full&&told.setil>0);const had=a.account.setil,got=a.bag.sell(keeper,picks);assert.ok(got.ok&&got.n===told.n);assert.equal(got.setil,told.setil,'quoted as paid');assert.equal(a.account.setil-had,told.setil);
   const work=a.account.data().work;assert.ok(work.all>4&&work.shape.bs>4);
   const b=v(),id=ids[0];b.bag.get(id);const now=b.bag.rows({keeper}).find(r=>r.id===id).price;assert.ok(now<sellPrice(madeOf(id)),'saved with the crawler');
-  b.account.setDay(4060);assert.equal(b.bag.rows({keeper}).find(r=>r.id===id).price,sellPrice(madeOf(id)),'and forgotten in time');
+  // one leap or return, however far, is one day of forgetting at most; the market's marks and the pack's food go by every day of it
+  {
+    const was=b.account.data().work,m={lots:[['bread',1,0,1]],mark:{smith:{iron:0.5}},work:was};
+    for(const days of [1,2,60,231]){
+      const w=createAccount({saved:{v:1,...clone(m),world:{salt:3,day:4000,first:4000}},market:createMarket({salt:3,events:false}),day:4000});w.setDay(4000+days);const d=w.data();
+      assert.ok(Math.abs(d.work.all-was.all*Math.exp(-1/6))<1e-9&&Math.abs(d.work.shape.bs-was.shape.bs*Math.exp(-1/6))<1e-9,days+' days at once');
+      assert.ok(Math.abs((d.mark.smith?.iron||0)-(0.5*Math.exp(-days/6)<0.004?0:0.5*Math.exp(-days/6)))<1e-9);assert.equal(d.lots.length,days<3?1:0);
+      w.setDay(4000);w.setDay(4000+days);assert.equal(w.data().work.all,d.work.all,'turning back and on again counts nothing twice');
+    }
+  }
+  for(let d=4001;d<=4060;d++)b.account.setDay(d);assert.equal(b.bag.rows({keeper}).find(r=>r.id===id).price,sellPrice(madeOf(id)),'and forgotten in time, day by day');
   for(const bad of [null,7,'x',[],{all:-4,shape:{bs:'x',__proto__:3,zz:5}},{all:1e99,shape:[1]}]){const w=createAccount({saved:{v:1,work:bad}}).data().work;assert.ok(w.all>=0&&w.all<=1000&&Object.keys(w.shape).length===0,JSON.stringify(w))}
   assert.deepEqual(createAccount({saved:{v:1,setil:4}}).data().work,{all:0,shape:{}},'a save from before');
 }

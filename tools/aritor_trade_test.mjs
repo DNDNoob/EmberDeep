@@ -1,4 +1,5 @@
 // Aritor's market, wars and coins (docs/aritor-trade.md), headless. `--tables` also prints a sample year and a log of events.
+import {NEWS} from '../src/aritor/people/lines.js';
 import assert from 'node:assert/strict';
 import {GOODS,BY_NEED,goodsFor,districtFactor,DISTRICT} from '../src/aritor/trade/goods.js';
 import {EVENTS,WARS,FAMINES,worldEvents,eventFactors,regionOutput,warmth} from '../src/aritor/trade/world-events.js';
@@ -49,7 +50,10 @@ for(const [id,r] of Object.entries(REGIONS)){
 }
 assert.equal(new Set(EVENTS.map(e=>e.id)).size,EVENTS.length);
 // anybody may pass a line on, so none claims the teller's own experience, place or relation
-for(const e of EVENTS)for(const line of Object.values(e.talk).flat())assert.doesNotMatch(line,/\b(my|me)\b|\bI (?!hear\b)|\bfrom here\b|[Nn]ever (seen|felt)|[Ww]ell, that was/,line);
+const OWN_WORDS=/\b(my|me)\b|\bI (?!hear\b)|\bfrom here\b|[Nn]ever (seen|felt)|[Ww]ell, that was/;
+for(const e of EVENTS)for(const line of Object.values(e.talk).flat())assert.doesNotMatch(line,OWN_WORDS,line);
+// and the same of what is said about something that happened in the street
+for(const [,list] of Object.values(NEWS))for(const line of list)assert.doesNotMatch(line,OWN_WORDS,line);
 for(const e of EVENTS){
   for(const k of [...Object.keys(e.supply),...Object.keys(e.demand)])assert.ok(known.has(k),`${e.id}: nothing is called ${k}`);
   for(const [r,x] of Object.entries(e.regions)){
