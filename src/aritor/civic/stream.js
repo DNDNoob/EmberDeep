@@ -23,6 +23,8 @@ export function createCivic({P,materials}){
   const shown=(b,d,eye)=>{if(!b.def.deep)return d<SHOW;if(P.civicAt(eye.x,eye.z,eye.y)===b)return true;return P.civicAt(eye.x,eye.z)===b.top&&(b.top.def.holes||[]).some(h=>{const [x,z]=b.local(eye.x,eye.z);return Math.hypot(x-(h.x0+h.x1)/2,z-(h.z0+h.z1)/2)<8})};
   const drop=b=>{const e=made.get(b);group.remove(e.mesh);e.mesh.geometry.dispose();for(const m of e.doors)group.remove(m);if(e.pools){group.remove(e.pools);e.pools.dispose()}made.delete(b);stats.disposed++};
   // the lamps of the building the eye is in take the rooms' slots; a near one has what is left free
+  // the floor of the storey the eye is on, so that whoever stands there is lit by its room
+  const floorOf=(b,x,z,y)=>b.def.rooms.reduce((v,r)=>!r.air&&(r.y||0)>v&&r.y<y-b.F-0.4&&x>r.x0-0.3&&x<r.x1+0.3&&z>r.z0-0.3&&z<r.z1+0.3?r.y:v,0);
   const light=eye=>{
     let near=null,best=20;for(const b of made.keys()){const d=dist(b,eye);if(d<=best){best=d;near=b}}
     const at=P.civicAt(eye.x,eye.z,eye.y);if(at)near=at;if(!near||!made.has(near))return;
@@ -32,7 +34,7 @@ export function createCivic({P,materials}){
       .sort((a,c)=>Math.hypot(a[0]-eye.x,a[1]-eye.y,a[2]-eye.z)-Math.hypot(c[0]-eye.x,c[1]-eye.y,c[2]-eye.z));
     if(at){for(const l of lamps)if(n<12)L[n++].set(...l);while(n<12)L[n++].set(0,-999,0,0);
       const [cx,cz]=near.world(0,0);const [ex,ez]=near.local(eye.x,eye.z),yard=near.def.yard&&!near.def.rooms.some(r=>ex>r.x0-0.5&&ex<r.x1+0.5&&ez>r.z0-0.5&&ez<r.z1+0.5);
-      U.uRoomAt.value.set(cx,near.F,cz,yard?0:near.base);U.uRoomBox.value.set(Math.cos(near.yaw),Math.sin(near.yaw),near.w/2-3,near.d/2-3)}
+      U.uRoomAt.value.set(cx,near.F+floorOf(near,ex,ez,eye.y),cz,yard?0:near.base);U.uRoomBox.value.set(Math.cos(near.yaw),Math.sin(near.yaw),near.w/2-3,near.d/2-3)}
     // (seen from the street: the slots the shops left, and if those are too few, the ones of the shops furthest off)
     else{const own=Math.min(lamps.length,best<8?6:4);let free=L.findIndex(v=>v.y<-900);if(free<0)free=12;for(let i=Math.min(free,12-own);i<12;i++)n<lamps.length?L[i].set(...lamps[n++]):0}
   };

@@ -11,12 +11,13 @@ import {nimrootDraw} from './aritor-nimroot.js';
 import {KIT} from './aritor-civic-kit.js';
 import {stained,vaultOver,domeOver,roundWall,archFill,roundArch,TEMPLE} from './aritor-temple-kit.js';
 import {latrineDraw} from './aritor-latrine-kit.js';
+import {postDraw} from './aritor-post-kit.js';
 import {monumentSteps} from './aritor-monuments.js';
 import {caveSkin} from './aritor-deep-kit.js';
 import {thing} from './aritor-housewares.js';
 import {hangKey} from '../aritor/signs.js';
 import {hangingSign} from './aritor-signs.js';
-import {wallBoxes,doorRect,cutRect,wells,RISE,UPPER,POOL} from '../aritor/civic/layout.js';
+import {wallBoxes,doorRect,cutRect,wells,inAir,RISE,UPPER,POOL} from '../aritor/civic/layout.js';
 import {mulberry32} from '../lib/rng.js';
 import {clamp,TAU} from '../lib/math.js';
 
@@ -191,7 +192,7 @@ export function*civicExterior(k,b,lod){
       k.mat(M.tile?.[0]??MAT.TILE,{color:M.tile?.[1]??[0.30,0.075,0.035],seed:0.5});
       if(along){k.quad([x0,top,z0],[x0,top,z1],[mx,r,z1],[mx,r,z0]);k.quad([x1,top,z1],[x1,top,z0],[mx,r,z0],[mx,r,z1]);stone();k.tri([M.x1,top,M.z0],[M.x0,top,M.z0],[mx,r-0.1,M.z0]);k.tri([M.x0,top,M.z1],[M.x1,top,M.z1],[mx,r-0.1,M.z1])}
       else{k.quad([x1,top,z0],[x0,top,z0],[x0,r,mz],[x1,r,mz]);k.quad([x0,top,z1],[x1,top,z1],[x1,r,mz],[x0,r,mz]);stone();k.tri([M.x0,top,M.z0],[M.x0,top,M.z1],[M.x0,r-0.1,mz]);k.tri([M.x1,top,M.z1],[M.x1,top,M.z0],[M.x1,r-0.1,mz])}
-    }else{
+    }else if(M.roof!=='open'){   // (open: what the descriptor's exterior builds over it)
       stone(0.7);{const O=def.rooms.flatMap(r=>r.open||[]);if(M.eye)roofRound(k,M,top);else if(O.length)for(const q of cutRect(M,O))k.quad([q.x0,top,q.z1],[q.x1,top,q.z1],[q.x1,top,q.z0],[q.x0,top,q.z0]);else k.quad([M.x0,top,M.z1],[M.x1,top,M.z1],[M.x1,top,M.z0],[M.x0,top,M.z0]);}
       const P=[[M.x0,M.z0,M.x1,M.z0],[M.x0,M.z1,M.x1,M.z1],[M.x0,M.z0,M.x0,M.z1],[M.x1,M.z0,M.x1,M.z1]];
       if(!far)for(const [x0,z0,x1,z1] of P){
@@ -218,7 +219,7 @@ export function*civicExterior(k,b,lod){
     for(const d of def.doors)if(d.out&&!d.y){const [nx,nz]=d.out,q=(d.t??0.6)/2;stone(1.15);k.push({x:d.x+nx*q,z:d.z+nz*q,yaw:nz<0?0:nz>0?Math.PI:-nx*Math.PI/2});k.box(-d.w/2-0.15,-0.8,-0.34,d.w/2+0.15,F-0.02,0);k.box(-d.w/2-0.3,-0.8,-0.62,d.w/2+0.3,F/2-0.03,-0.34);k.pop()}
     const more=def.exterior?.(X,lod);if(more?.next)yield*more;yield;
   }else{const more=def.exterior?.({...X,banner:()=>0,lantern:()=>0,sign:()=>0,bars:()=>0,buttress:()=>0,arch:()=>0,crenels:()=>0},2);if(more?.next)yield*more}
-  if(!lod)for(const it of b.items)if(it.out){k.push({x:it.x,y:it.y+F,z:it.z,yaw:it.yaw});B.shade=0.9;yield*drawItem(def,B,it);k.pop();yield}
+  if(!lod)for(const it of b.items)if(it.out||inAir(def,it)){k.push({x:it.x,y:it.y+F,z:it.z,yaw:it.yaw});B.shade=0.9;yield*drawItem(def,B,it);k.pop();yield}
 }
 
 /* ---------- the inside ---------- */
@@ -232,7 +233,7 @@ export function*civicInterior(k,b){
   const tiles=(r,cut,size,f)=>{for(const q of cutRect(r,cut)){const nx=Math.max(1,Math.ceil((q.x1-q.x0)/size)),nz=Math.max(1,Math.ceil((q.z1-q.z0)/size));
     for(let u=0;u<nx;u++)for(let v=0;v<nz;v++)f(q.x0+(q.x1-q.x0)*u/nx,q.x0+(q.x1-q.x0)*(u+1)/nx,q.z0+(q.z1-q.z0)*v/nz,q.z0+(q.z1-q.z0)*(v+1)/nz)}};
   for(const [i,r] of def.rooms.entries()){
-    B.room=b.roomId(i);const y=r.y||0,cy=y+r.h,{x0,x1,z0,z1}=r;
+    if(r.air)continue;B.room=b.roomId(i);const y=r.y||0,cy=y+r.h,{x0,x1,z0,z1}=r;
     // a cave: rock all round, its floor too (aritor-deep-kit.js)
     if(r.cave){yield*caveSkin(k,B,r,holes_faces(def,r));continue}
     const [fid,fc]=r.floor==='plank'?[MAT.TIMBER,[0.26,0.155,0.07]]:r.floor==='earth'?[MAT.PAINT,[0.14,0.10,0.06]]:r.floor==='marble'?[MAT.MARBLE,r.pave||[0.60,0.55,0.46]]:[MAT.STONE,r.see==='none'?[0.12,0.115,0.10]:[0.27,0.24,0.20]];
@@ -286,11 +287,11 @@ export function*civicInterior(k,b){
   // raised floors: a chancel, a dais
   for(const q of def.platforms||[]){if(q.bare)continue;const i=roomOfPoint(q.x,q.z);B.room=b.roomId(i);k.push({x:q.x,z:q.z,yaw:q.yaw||0});for(let y=0,n=Math.round(q.y/0.16)||1,j=0;j<n;j++){y=q.y*j/n;const e=(n-1-j)*0.32;B.m(q.id??MAT.MARBLE,q.color||[0.62,0.58,0.50],0,0.66);B.box(-q.w/2-e,y,-q.d/2-e,q.w/2+e,q.y*(j+1)/n,q.d/2+e)}k.pop();yield}
   // the flights inside
-  for(const s of def.steps||[]){if(s.y0<0)continue;const i=roomOfPoint(s.x,s.z,s.y0>=UPPER?s.y0:undefined);if(i<0)continue;B.room=b.roomId(i);
+  for(const s of def.steps||[]){if(s.y0<0||s.bare)continue;const i=roomOfPoint(s.x,s.z,s.y0>=UPPER?s.y0:undefined);if(i<0)continue;B.room=b.roomId(i);
     const n=Math.ceil(Math.abs(s.y1-s.y0)/0.2);for(let j=0;j<n;j++){const h=s.y0+(s.y1-s.y0)*(j+0.5)/n;B.m(MAT.STONE,[0.19,0.175,0.15],0,0.6);B.box(s.x-s.w/2,0,s.z-s.d/2+j*s.d/n,s.x+s.w/2,h,s.z-s.d/2+(j+1)*s.d/n)}yield}
-  for(const h of holes){const r=def.rooms.find(r=>(r.y||0)>=UPPER&&h.x0<r.x1&&h.x1>r.x0&&h.z0<r.z1&&h.z1>r.z0);if(!r)continue;B.room=b.roomId(def.rooms.indexOf(r));
+  for(const h of holes){const r=def.rooms.find(r=>(r.y||0)>=UPPER&&Math.abs(r.y-h.y1)<0.3&&h.x0<r.x1&&h.x1>r.x0&&h.z0<r.z1&&h.z1>r.z0);if(!r||r.air)continue;B.room=b.roomId(def.rooms.indexOf(r));
     for(const x of [h.x0,h.x1]){if(x<=r.x0+0.1||x>=r.x1-0.1)continue;B.wood(DARKOAK,0.7).box(x-0.04,r.y+0.95,h.z0,x+0.04,r.y+1.03,h.z1);for(let z=h.z0;z<=h.z1;z+=0.3)B.box(x-0.025,r.y,z-0.025,x+0.025,r.y+0.95,z+0.025)}}
-  for(const it of b.items){if(it.out)continue;const i=roomOfPoint(it.x,it.z,it.lv);if(i<0)continue;B.room=b.roomId(i);B.shade=0.75;
+  for(const it of b.items){if(it.out||inAir(def,it))continue;const i=roomOfPoint(it.x,it.z,it.lv);if(i<0)continue;B.room=b.roomId(i);B.shade=0.75;
     k.push({x:it.x,y:it.y,z:it.z,yaw:it.yaw});yield*drawItem(def,B,it);k.pop();yield}
   k.pop();
 }
@@ -308,9 +309,10 @@ export function civicFurnitureModel(){
 }
 // the living pipes (aritor-nimroot.js)
 export function nimrootModel(){const k=new Kit();nimrootDraw(brush(k,{seed:0.3,x:0,z:0},false));return catalogMesh(k.build())}
-// and the public restrooms' own, in rows (aritor-latrine-kit.js)
-export function latrineFurnitureModel(){
+// and a building's own furniture, in rows: the public restrooms' (aritor-latrine-kit.js) and the Dragon Post's (aritor-post-kit.js)
+function inRows(list){
   const k=new Kit(),B=brush(k,{seed:0.3,x:0,z:0},false);B.R=mulberry32(5);
-  for(const q of latrineDraw(B,furnitureHelpers)){k.push({x:q.x,z:q.z});const g=q.draw();if(g?.next)for(const s of g)void s;k.pop()}
+  for(const q of list(B,furnitureHelpers)){k.push({x:q.x,y:q.y||0,z:q.z});const g=q.draw();if(g?.next)for(const s of g)void s;k.pop()}
   return catalogMesh(k.build());
 }
+export const latrineFurnitureModel=()=>inRows(latrineDraw),postFurnitureModel=()=>inRows(postDraw);
