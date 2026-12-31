@@ -4,7 +4,7 @@ Weapons, armor, clothing, rings, lamps, charms and keepsakes without end. There 
 
 | File | What it does |
 | --- | --- |
-| `parts.js` | The parts and the words: 65 shapes, 52 stuffs, 39 marks, 16 origins, quirks, tales, names. Pure data |
+| `parts.js` | The parts and the words: 65 shapes, 62 stuffs, 39 marks, 16 origins, quirks, tales, names. Pure data |
 | `make.js` | Rolls one (`roll`), reads one (`madeOf`), and holds the rules for how strong one may be. Pure |
 | `stock.js` | Where they turn up: at keepers, with a job's pay, on the beach. Pure |
 | `words.js` | The AI's part: a name and a story for the finer ones, checked. The save `ariMade` |
@@ -25,7 +25,7 @@ The game sets every number; no AI does.
 
 - **Points:** Common 0, Uncommon 1, Rare 2, Epic 3, Legendary 4. A shape may cost some (a longbow 1, a maul 2), and so may what it is made of (tomatite takes 1 off each hit, firesteel burns). The rest goes to the marks: a stat +1 a point, one armor, a d4 to hit or to harm (a d6 for two), one resistance, another kind of damage.
 - **Plain things** do their own one thing for nothing. A plain coat or ring has +1 of one stat, and that counts from Uncommon on.
-- **Caps** (`STATS_AT`, `ARMOR_AT`): +2 of a stat at most, each stat on three of the eight slots only; armor 2 on the head, 3 on the chest, 1 on legs and feet, 2 on a shield; 1 off each hit, on the chest or a shield.
+- **Caps** (`STATS_AT`, `ARMOR_AT`; the stuffs' own powers stay inside them): +2 of a stat at most, each stat on three of the eight slots only; armor 2 on the head, 3 on the chest, 1 on legs and feet, 2 on a shield; 1 off each hit, on the chest or a shield.
 - Measured against the desert market's own things with its own yardstick (`itemScore`), a rarity is worth about the same in both. A crawler dressed at random in Rare things from head to foot has armor 17.5, in Legendary ones 18.6; in the best of the desert market 20. In the Barbitseum that is 32 to 35 a blow (33 for the desert's best).
 
 ## Ari's own metals
@@ -43,6 +43,25 @@ Iron, copper and bronze make the plain things. From Uncommon on, a weapon or a p
 
 - `by` says what a metal does by slot, and it is used for no other slot; `for` lists its shapes; `say` is the line told of it.
 - **A change to what a metal does needs a new key.** `ts` and `tm` are the first trostium and tomatite: `kept`, so none is made any more, but what people own of them stays exactly as it was. The test holds six of the old ids to that. At the workbench (`docs/aritor-craft.md`) the new ones are what one works in, and `craftOne` falls back on the old one for a shape or a rarity the new one is not for, so a plain trostium knife can still be made.
+## What the other stuffs do
+
+Ten stuffs that did nothing a cheaper one could not now each do a small thing of their own, from Uncommon on, for none of the rarity's points (`free` in `STUFF`, by the slot). The thing gets no mark of the same kind (one resistance a piece, one kind of damage), and a stat of its own still counts toward the +2 cap. A plain (Common) one is as before. Each is a new key; the old one is `kept`, so what people own of it is unchanged.
+
+| Stuff (key, was) | What it does | From the books | Made up here |
+| --- | --- | --- | --- |
+| Copper (`co`, `cp`) | a weapon does Electric damage; anything worn halves Electric | nothing | all of it |
+| Bronze (`br`, `bz`) | a weapon does Poison damage; anything worn halves Poison | nothing | all of it |
+| Silver (`ag`, `sv`) | halves Spiritual | nothing | all of it |
+| Wiver (`wi`, `wv`) | halves Fire | soft and blue; drives water off | that fire minds it |
+| Faddras (`fa`, `fd`) | circlets +1 armor; rings and held things +1 INT | warm, and gives light | that it turns a knock, and that its light helps one think |
+| Frolt (`fl`, `fr`) | circlets +1 CON, rings +1 DEX, held things +1 CHA | light; comes from Nefar | the stats |
+| Codov scale (`cs`, `cv`) | halves Fire | codov come from the Reshav | that the scale turns flame |
+| Shoda wool (`dw`, `sd`) | halves Electric | nothing | all of it |
+| Shoagt wool (`ow`, `so`) | halves Fire | nothing | all of it |
+| Nandooran silk (`ns`, `sk`) | halves Poison | comes from Nandoora | that its close weave turns a sting |
+
+On a head or a hand, which carry two stats only, frolt or faddras can come to the same thing as the other (or add nothing to a Legendary piece whose stats are both full).
+
 - Frolt, faddras, gadinium, wiver and silver by themselves are for jewelry, lamps and keepsakes. The books give no properties for tonac.
 
 No powerstones, and none of the metals the story keeps back (hoviler, gastil).

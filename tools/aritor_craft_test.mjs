@@ -105,7 +105,7 @@ const visit=({setil=0,lots=[],xp={},data={},standing=()=>1,willTrade=()=>true,rn
   assert.ok(v.bag.put('gear:'+o.id).ok);assert.equal(v.bag.weapon.id,o.id);
 }
 // asked the same of many, all at once: what the needs cost is what is taken, whoever one is to the city
-for(const standing of [()=>1,()=>0.8,()=>1.5])for(const [form,stuff,rarity] of [['ml','tk',2],['sw','fs',3],['wh','tt',2],['kn','bz',0]]){
+for(const standing of [()=>1,()=>0.8,()=>1.5])for(const [form,stuff,rarity] of [['ml','tk',2],['sw','fs',3],['wh','tt',2],['kn','br',0]]){
   const v=visit({setil:9000,xp:{smithing:760},standing}),q=v.craft.mend({craft:'smithing',form,stuff,rarity}),w=v.craft.view(q),had=v.account.setil;assert.ok(v.craft.begin(q).ok);assert.equal(had-v.account.setil,w.total);assert.equal(v.account.room(),CAPACITY);
 }
 // what stands in the way
@@ -116,7 +116,7 @@ for(const standing of [()=>1,()=>0.8,()=>1.5])for(const [form,stuff,rarity] of [
   const v=visit({setil:900});v.craft.update(1,{...AT,z:-9});assert.equal(v.craft.begin(q).why,'away');assert.equal(v.craft.buy('iron').why,'away');
   const poor=visit({setil:3});poor.craft.begin(q);assert.equal(poor.account.setil,3,'nothing is taken when it cannot be paid');
   // an order for somebody else's bench
-  assert.equal(visit({setil:900}).craft.begin({craft:'tailoring',form:'ck',stuff:'sd',rarity:0}).why,'away');
+  assert.equal(visit({setil:900}).craft.begin({craft:'tailoring',form:'ck',stuff:'dw',rarity:0}).why,'away');
 }
 // spoiled: half comes back
 {

@@ -82,15 +82,23 @@ export const FORMS={
 
 /* ---------- what it is made of ---------- */
 // n: the word before the shape. g: group. min: the lowest rarity it is used for. x: times the price. gives: what the stuff itself does, for one
-// point of the rarity. not: shapes it is never used for. only: the one kind of shape it is used for
+// point of the rarity. free: what the stuff does by the slot, from Uncommon on, at no cost in points. not: shapes it is never used for. only: the one kind of shape it is used for
 // Ari's own metals (ari:1) are what the finer weapons and armor are made of (roll in make.js), each with something of its own: by: what it does, by the
 // slot (and it is used for no other). for: the only shapes it is used for. say: what is told of the metal. kept: no longer found, but things of it are
 // owned, so it stays as it was; it names the metal that took its place
 // (which the workbench falls back on, craftOne in make.js). The books' own words for each metal, and what is made up, are in docs/aritor-items.md
 const M=(n,g,x,more={})=>({n,g,x,min:0,...more});
+// the same thing done on each of these slots; and a resistance on anything worn that is not a weapon
+const on=(fx,slots)=>Object.fromEntries(slots.split(' ').map(s=>[s,fx]));
+const wards=type=>on(['resist',type],'head chest legs feet leftHand rightHand ringFinger');
 export const STUFF={
-  ir:M('iron','metal',1),cp:M('copper','metal',0.95,{not:'sw sc bs ba bp'}),bz:M('bronze','metal',1.05),
-  sv:M('silver','metal',1.35,{min:1,only:'jewelry curio light'}),
+  ir:M('iron','metal',1),
+  co:M('copper','metal',0.95,{not:'sw sc bs ba bp',free:{weapon:['type','Electric'],...wards('Electric')},
+    say:['The copper in it takes a spark and leads it off somewhere harmless.','It is good red copper, and sparks would sooner run along it than go through.']}),
+  br:M('bronze','metal',1.05,{free:{weapon:['type','Poison'],...wards('Poison')},
+    say:['The bronze has a green bloom in the hollows that no rubbing shifts.','Old bronze, gone green at the joins, and poison seems to know its own.']}),
+  ag:M('silver','metal',1.35,{min:1,only:'jewelry curio light',free:wards('Spiritual'),
+    say:['The silver is kept bright, and bad dreams are said to slide off it.','Silver, rubbed thin in one place by somebody who was often afraid.']}),
   tt:M('trostium','metal',1.35,{ari:1,min:1,for:'ax ba mc wh mu sp bp bs gv',by:{weapon:['dice'],legs:['stat','STR']},
     say:['Trostium hits harder than it should, and must never be dropped on stone.','It is trostium, Tega\'s own gray metal, which would sooner shatter than bend.']}),
   fe:M('festra','metal',1.55,{ari:1,min:1,for:'kn dg sw sc sp bp',by:{weapon:['stat','DEX']},
@@ -105,14 +113,32 @@ export const STUFF={
     say:['A ring of gadinium sits above the grip, and what one aims at looks nearer through it.','The pale gold ring on it is gadinium. A scholar would call it half a gadoscope.']}),
   ts:M('trostium','metal',1.15,{kept:'tt',min:1,only:'weapon'}),
   tm:M('tomatite','metal',1.3,{kept:'tk',min:2,only:'armor',on:'chest leftHand',gives:['red']}),
-  wv:M('wiver','metal',1.25,{min:1,only:'jewelry curio'}),
-  fd:M('faddras','metal',1.2,{min:1,only:'light jewelry curio'}),
-  fr:M('frolt','metal',1.3,{min:1,only:'jewelry curio'}),
+  wi:M('wiver','metal',1.25,{min:1,only:'jewelry curio',free:wards('Fire'),
+    say:['The soft blue wiver in it is always a little damp, and embers go out on it.','It is wiver, blue and soft. A hot coal hisses and dies against it.']}),
+  fa:M('faddras','metal',1.2,{min:1,only:'light jewelry curio',free:{head:['ar'],...on(['stat','INT'],'rightHand ringFinger')},
+    say:['The faddras gives off a warm little light that is good to think by.','There is faddras in it, warm and tough, and a knock seems to slide off it.']}),
+  fl:M('frolt','metal',1.3,{min:1,only:'jewelry curio',free:{head:['stat','CON'],rightHand:['stat','CHA'],ringFinger:['stat','DEX']},
+    say:['The frolt is so light that one forgets it, and moves the easier for it.','Nefar frolt, pale and light. Whoever wears it seldom seems tired of it.']}),
+  wv:M('wiver','metal',1.25,{kept:'wi',min:1,only:'jewelry curio'}),
+  fd:M('faddras','metal',1.2,{kept:'fa',min:1,only:'light jewelry curio'}),
+  fr:M('frolt','metal',1.3,{kept:'fl',min:1,only:'jewelry curio'}),
+  cp:M('copper','metal',0.95,{kept:'co',not:'sw sc bs ba bp'}),bz:M('bronze','metal',1.05,{kept:'br'}),
+  sv:M('silver','metal',1.35,{kept:'ag',min:1,only:'jewelry curio light'}),
   gd:M('gadinium','metal',1.9,{min:2,only:'jewelry curio light'}),
   bh:M('bruskav hide','leather',1),sh:M('skotter hide','leather',1.15,{min:1}),
-  zh:M('skizat hide','leather',1.2,{min:1}),cv:M('codov scale','leather',1.3,{min:1,only:'armor'}),
-  sd:M('shoda wool','cloth',0.95),so:M('shoagt wool','cloth',1.05),li:M('linen','cloth',0.9),
-  sc:M('sailcloth','cloth',0.85),sk:M('Nandooran silk','cloth',1.7,{min:1}),
+  zh:M('skizat hide','leather',1.2,{min:1}),
+  cs:M('codov scale','leather',1.3,{min:1,only:'armor',free:wards('Fire'),
+    say:['The codov scales overlap like roof tiles, and flame runs off them.','Codov scale from the Reshav, where a beast has to stand a great deal of heat.']}),
+  cv:M('codov scale','leather',1.3,{kept:'cs',min:1,only:'armor'}),
+  dw:M('shoda wool','cloth',0.95,{free:wards('Electric'),
+    say:['Shoda wool, dry and springy. A spark gets lost in it.','The shoda wool is thick enough that a spark never finds the skin.']}),
+  ow:M('shoagt wool','cloth',1.05,{free:wards('Fire'),
+    say:['Shoagt wool, still a little greasy, which is why it will not catch.','Good shoagt wool. It smolders when it should burn, and then thinks better of it.']}),
+  sd:M('shoda wool','cloth',0.95,{kept:'dw'}),so:M('shoagt wool','cloth',1.05,{kept:'ow'}),li:M('linen','cloth',0.9),
+  sc:M('sailcloth','cloth',0.85),
+  ns:M('Nandooran silk','cloth',1.7,{min:1,free:wards('Poison'),
+    say:['The silk is woven so close that a sting cannot find its way through.','Nandooran silk, the kind merchants wear to dinners they do not trust.']}),
+  sk:M('Nandooran silk','cloth',1.7,{kept:'ns',min:1}),
   hw:M('heartwood','wood',1),sn:M('snakewood','wood',1.1),tc:M('trestocur root','wood',0.9),
   vk:M('vrak wood','wood',1.1,{min:1}),sb:M('sketorn bark','wood',1.25,{min:1}),sr:M('skideram wood','wood',0.95),
   bn:M('bruskav bone','bone',0.9),hn:M('skotter horn','bone',1.15,{min:1}),

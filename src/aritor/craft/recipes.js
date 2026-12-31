@@ -38,16 +38,16 @@ export const HALLS={smithsguild:{crafts:['smithing'],items:['anvil','hearth']}};
 // more: what the shop adds to the fee for each measure. A stuff that is not here cannot be bought by the measure, so it cannot be worked
 const S=(good,rank=0,hard=0,more=0)=>({good,rank,hard,more});
 export const SOURCE={
-  ir:S('iron'),cp:S('copper'),bz:S('copper',0,0,3),
+  ir:S('iron'),co:S('copper'),br:S('copper',0,0,3),
   tt:S('trostium',1,1),tk:S('tomatite',2,1),wb:S('wiverlump',2,1),fs:S('firesteel',3,2),
-  sv:S('silver',1),fd:S('faddras',1,1),fr:S('frolt',1,1),wv:S('wiverlump',2,1),
-  bh:S('hides'),cv:S('scales',1,1),
-  sd:S('shoda_wool'),so:S('shoagt_wool'),sc:S('sailcloth'),sk:S('silk',1,1),
+  ag:S('silver',1),fa:S('faddras',1,1),fl:S('frolt',1,1),wi:S('wiverlump',2,1),
+  bh:S('hides'),cs:S('scales',1,1),
+  dw:S('shoda_wool'),ow:S('shoagt_wool'),sc:S('sailcloth'),ns:S('silk',1,1),
   hw:S('timber'),sr:S('timber'),
   gg:S('amber_glass'),am:S('amber_glass'),fb:S('frolt',0,1),
 };
 // what a stuff is said to need when its good has another name
-export const WORD={bz:'copper, with tin out of the smith\'s own jar'};
+export const WORD={br:'copper, with tin out of the smith\'s own jar'};
 
 export const shapes=craft=>{const c=CRAFTS[craft];return c?Object.keys(FORMS).filter(k=>{const f=FORMS[k];return f.s&&c.kinds.includes(f.k)&&f.g.some(g=>c.groups.includes(g))&&stuffsFor(craft,k).length}):[]};
 export function stuffsFor(craft,form){

@@ -26,7 +26,7 @@ A shape belongs to a craft by its kind and by the group of its stuff (`shapes`, 
 
 What comes off the bench is an id like every other made thing (`docs/aritor-items.md`), from `craftOne` in `../items/make.js`: state `h`, origin `me`, tag `own work`. Its shapes, powers and caps are the made things' own, so nothing stronger can be made than can be found. It is told of in its own words (`OWN` in `parts.js`), it carries no priest's blessing, and a keeper pays a fifth less for it. `roll` never makes one, and an id cannot claim it.
 
-Ari's metals do at the bench what they do on a keeper's counter (`docs/aritor-items.md`). Festra and gadinium-sighted bows have no raw material for sale yet, so they cannot be made.
+Ari's metals do at the bench what they do on a keeper's counter (`docs/aritor-items.md`). Festra and gadinium-sighted bows have no raw material for sale yet, so they cannot be made. Ten other stuffs do a small thing of their own from Uncommon on (`docs/aritor-items.md` "What the other stuffs do"); a piece of one is not offered the same kind of thing again under "Good for".
 
 ## An order
 
