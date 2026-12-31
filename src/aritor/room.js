@@ -278,7 +278,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       word:{ask:id=>trade?.word.ask(id)??null,told:(s,id,via)=>trade?.word.told(s,id,via)??'',town:(text,id)=>trade?.word.town(text,id)},saved:o.load?.(SAVE_KEY,null),save:v=>{if(!A.watching)o.save?.(SAVE_KEY,v)},
       talks:o.load?.(TALKS_KEY,null),saveTalks:v=>{if(!A.watching)o.save?.(TALKS_KEY,v)},date:()=>(sky.title||'').split(',')[0],
       faces:o.load?.(FACES_KEY,null),saveFaces:v=>{if(!A.watching)o.save?.(FACES_KEY,v)},
-      say:(text,s)=>o.say?.(text,s),snd,pay:n=>!!trade?.pay(n),purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),name:()=>who,self:S.self,
+      say:(text,s)=>o.say?.(text,s),snd,pay:n=>!!trade?.pay(n),purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),name:()=>who,self:S.self,
+      setil:()=>trade?.account.setil??0,earn:n=>!!trade&&(trade.earn(n),true),today:()=>Math.floor(city_.t),
       // a crawler who has said who they are is drawn on a poster with the face they gave
       face:()=>posterFace({appearance:o.load?.('appearance',0),jacketColor:o.load?.('jacketColor',0),face:S.self?{style:'lifelike',face:S.self.look.face}:o.load?.('face',null)}),
       // open talk, by voice and by the talk button (people/chat.js)

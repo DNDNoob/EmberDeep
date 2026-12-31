@@ -47,7 +47,8 @@ export const MARKET_TIES=[
 // leads for the board's jobs: who knows them first. key is what a quest step {kind:'hear', what:key} waits for.
 export const MARKET_RUMORS=[
   {key:'lead-lamp',quest:'lamp',lead:true,who:['teb','ossi'],text:'Teb has lost his best brass lamp again, and there is a note about it on the job board'},
-  {key:'lead-pit',quest:'pit',lead:true,who:['gravel'],text:'Gravel is waiting for a crawler brave enough to beat him in the pit'},
+  {key:'lead-pit',quest:'pit',lead:true,who:['gravel'],text:'Gravel is waiting for a crawler brave enough to beat him in the pit',
+    mine:{gravel:'I am waiting for a crawler brave enough to beat me in the pit.'}},
   {key:'lead-haggle',quest:'haggle',lead:true,who:['ossi','pib'],text:'Nobody has talked Ossi down on a price all season, and the board is paying for it'},
   {key:'lead-secret',quest:'secret',lead:true,who:['ammet','teb'],text:'The merchants only share their secrets with crawlers they have grown fond of'},
   {key:'lead-spell',quest:'spell',lead:true,who:['quillon','vernon'],text:'Vernon\'s Library sells spell tomes, and casting one in the pit is the real test'},

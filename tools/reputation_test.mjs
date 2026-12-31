@@ -223,5 +223,26 @@ ok(P.reputationPlaces(()=>{throw new Error('broken')}).length===0,'a broken stor
   ok(places.length===1&&places[0].id==='market'&&places[0].name==='The desert market'&&places[0].view.standing.label==='disliked'&&places[0].view.people[0].name==='Gravel','the desert market\'s view');}
 ok(P.reputationPlaces(saves({bazaar:{rep:{v:1},gossip:7,episode:{npcs:[null,{name:3}]},crawler:null}})).length===1,'junk beside it is ignored');
 
+// a fine part paid: the crimes are settled, and at most OWED_MAX of the rest stays
+{const {rep}=make();rep.deed({kind:'rob',to:'ossi',witnesses:['dorn']});rep.deed({kind:'rob',to:'teb',witnesses:['dorn']});ok(rep.bounty('crawler')===20,'twenty owed');
+  ok(rep.payFine('crawler',{left:14})===20&&rep.bounty('crawler')===Rp.OWED_MAX&&Rp.OWED_MAX===9&&rep.wanted('crawler')===1&&!rep.crimesOf('crawler').length,'nine stay, watched');
+  for(let i=0;i<50;i++)rep.tick(1);ok(rep.bounty('crawler')===0,'and cool off');
+  rep.deed({kind:'steal',to:'ossi',witnesses:['dorn']});rep.payFine('crawler',{left:2});ok(rep.bounty('crawler')===2,'what is short stays')}
+// a cap on a kind of deed (the city's alms): lifts to it and no further, lowers nothing; without one, as before
+{const give=(caps,before=[])=>{const R=Rp.newReputation(),rep=Rp.reputation(book,R,{rng:never,name:names,caps});
+    for(const d of before)rep.deed(d);const at=rep.score('crawler');
+    for(const to of ['ossi','teb','nix','pip','ann','bo','cy','di','ed','fay'])rep.deed({kind:'charity',to,witnesses:ids});return {at,rep}};
+  const free=give().rep,held=give({charity:20}).rep;
+  ok(free.score('crawler')===60&&held.score('crawler')===20&&held.factionsOf('crawler').every(f=>f.score<=20),'alms stop at the cap: '+held.score('crawler'));
+  const low=give({charity:20},[{kind:'kill',to:'ossi',witnesses:ids}]);ok(low.at===-45&&low.rep.score('crawler')===15,'from below, as ever');
+  const high=give({charity:20},['ossi','teb','nix','pip'].map(to=>({kind:'quest',to,witnesses:ids})));ok(high.at===32&&high.rep.score('crawler')===32,'never lowered')}
+// what was done to somebody is theirs to say in the first person, also once they work it out
+{const {rep,web}=make();rep.deed({kind:'steal',to:'ossi',text:'Zed took tea from Ossi',witnesses:['teb']});
+  const k=web.whoKnows(rep.R.deeds[0].key);ok(k.includes('teb'),'seen');web.learn('ossi',{key:rep.R.deeds[0].key,text:'Zed took tea from Ossi'});
+  ok(web.tell('ossi')?.line==='You stole from me. I have not forgotten.','the victim');
+  const u=make({rng:always});u.rep.deed({kind:'steal',to:'ossi',mine:'You took my tea.'});ok(u.web.nextFor('ossi')===null,'nobody knows who: nothing to say of it');
+  const saved=Rp.cleanReputation(JSON.parse(JSON.stringify(u.rep.R)),book);ok(saved.deeds[0].my==='You took my tea.','their words are saved');
+  u.rep.tick(1);ok(u.web.tell('ossi')?.line==='You took my tea.','worked out')}
+
 if(fails.length){console.error(fails.map(f=>'FAIL: '+f).join('\n'));process.exit(1)}
 console.log('reputation_test: all passed');

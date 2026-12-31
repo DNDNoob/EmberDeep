@@ -48,6 +48,8 @@ for(const [id,r] of Object.entries(REGIONS)){
   for(const g of r.main)assert.ok(r.sends.includes(g),`${id} is known for ${g}, which it does not send`);
 }
 assert.equal(new Set(EVENTS.map(e=>e.id)).size,EVENTS.length);
+// anybody may pass a line on, so none claims the teller's own experience, place or relation
+for(const e of EVENTS)for(const line of Object.values(e.talk).flat())assert.doesNotMatch(line,/\b(my|me)\b|\bI (?!hear\b)|\bfrom here\b|[Nn]ever (seen|felt)|[Ww]ell, that was/,line);
 for(const e of EVENTS){
   for(const k of [...Object.keys(e.supply),...Object.keys(e.demand)])assert.ok(known.has(k),`${e.id}: nothing is called ${k}`);
   for(const [r,x] of Object.entries(e.regions)){

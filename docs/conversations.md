@@ -34,6 +34,9 @@ A place that talks shows three replies, then a **Speak** row, then the type box.
 - **Ready replies at once.** `suggest(persona, memory)` gives three after every line, without waiting for anything. When the
   line ends in a question, answers come first ("Yes, I think so." / "Not really." / "Why do you ask?"), then something
   more to talk about. Nothing said lately is offered again.
+- **With no AI** (`{offline:true}`, or `memory.ai===false`, which the exchange sets from who wrote its last line) only what the
+  ready lines can answer is offered: no question back, no "Tell me more about that.", and of the follow-ups only those in a
+  category's `plain` list. The ordinary topics fill the rest.
 - **Then the AI's.** Give `createExchange` `choices(body, {signal})` (the `/choices` ask) and `onChoices({id, list})`: once
   every line of the turn has been fetched it asks what the player could say back to the first answer (while it is still
   being spoken, ahead of `/notes`). `cleanChoices` keeps up to 3. New words, `leave` and `cancel` abort it; no answer
