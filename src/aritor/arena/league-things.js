@@ -1,14 +1,15 @@
 // What a round of the league needs drawn that is neither a person nor a beast (docs/aritor.md "The league"): pots of oil in the air and what burns where they
 // broke, smoke with a hatch in the sand under it, nets, a flag on each hill in the color of whoever holds it, and the white light.
-//   createLeagueThings({arena,solid,group}) -> {pot(from,to,sec), fires([{x,z,k}]), smoke([{x,z,k}]), nets([{x,y,z,yaw,k}]), flags(on,[color|null],crown), light({x,z}|null,dt),
+//   createLeagueThings({arena,light,solid,group}) -> {pot(from,to,sec), fires([{x,z,k}]), smoke([{x,z,k}]), nets([{x,y,z,yaw,k}]), flags(on,[color|null],crown), light({x,z}|null,dt),
 //      ring({x,y,z}|null) over the head of whom one is to fight, clear(), update(dt), dispose()}      x, z in the world's own meters
 import * as THREE from 'three';
 import {Kit} from '../../assets/aritor-kit.js';
 import {HILLS,SAND_Y} from './shape.js';
+import {islandLit} from '../../island/standard.js';
 import {TAU,clamp,smoothstep as ss} from '../../lib/math.js';
 
 const FLAMES=96,PUFFS=90,NETS=10,POTS=6;
-export function createLeagueThings({arena:A,solid,group}){
+export function createLeagueThings({arena:A,light=null,solid,group}){
   const own=[],keep=g=>{own.push(g);return g},root=new THREE.Group();group.add(root);root.name='league-things';
   const M=new THREE.Matrix4(),Q=new THREE.Quaternion(),P=new THREE.Vector3(),S=new THREE.Vector3(),E=new THREE.Euler(),C=new THREE.Color();
   // a round patch on the ground, as bright and as thick as f says at each distance from its middle (0..1)
@@ -25,7 +26,7 @@ export function createLeagueThings({arena:A,solid,group}){
   const glow=many(patch(d=>(1-d)**1.7),keep(new THREE.MeshBasicMaterial({color:new THREE.Color(1.5,0.5,0.09),vertexColors:true,transparent:true,opacity:0.42,blending:THREE.AdditiveBlending,depthWrite:false,fog:false})),12);glow.renderOrder=4;
   const pots=many((()=>{const k=new Kit();k.mat(15,{color:[0.30,0.13,0.06]});k.lathe([[0.001,-0.10],[0.075,-0.09],[0.11,0],[0.08,0.08],[0.035,0.11],[0.045,0.15],[0.001,0.15]],10);k.mat(8,{color:[1,0.45,0.12],y:0.9,seed:0.3});k.sphere(0,0.19,0,0.05,0.08,0.05,{seg:7,rings:5});return k.build()})(),solid,POTS),L=[];
   /* ---------- smoke ---------- */
-  const puffMat=keep(new THREE.MeshLambertMaterial({color:0xcfcac0,emissive:0x4a4844,transparent:true,opacity:0.92,depthWrite:false})),puffs=many(new THREE.IcosahedronGeometry(1,3),puffMat,PUFFS);puffs.renderOrder=7;
+  const puffMat=keep(new THREE.MeshLambertMaterial({color:0x6a665e,emissive:0xaaa599,transparent:true,opacity:0.92,depthWrite:false})),puffs=many(new THREE.IcosahedronGeometry(1,3),puffMat,PUFFS);puffs.renderOrder=7;
   // (thin at the edge, thick through the middle, so that a heap of them is one cloud)
   puffMat.onBeforeCompile=q=>{q.fragmentShader=q.fragmentShader.replace('#include <opaque_fragment>','diffuseColor.a*=pow(clamp(dot(normal,normalize(vViewPosition)),0.,1.),1.7);\n#include <opaque_fragment>')};puffMat.customProgramCacheKey=()=>'league-smoke';
   const hatch=many((()=>{const k=new Kit();k.mat(4,{color:[0.13,0.085,0.045]});for(const s of [-1,1]){k.box(s*0.78-0.05,0,-0.8,s*0.78+0.05,0.06,0.8);k.box(-0.8,0,s*0.78-0.05,0.8,0.06,s*0.78+0.05)}k.mat(15,{color:[0.008,0.007,0.006]});k.quad([-0.76,0.02,0.76],[0.76,0.02,0.76],[0.76,0.02,-0.76],[-0.76,0.02,-0.76]);k.mat(4,{color:[0.20,0.13,0.07]});for(let i=0;i<4;i++)k.box(-0.76+i*0.38,0.03,-1.55,-0.40+i*0.38,0.09,-0.82);return k.build()})(),solid,16);
@@ -33,10 +34,10 @@ export function createLeagueThings({arena:A,solid,group}){
   // cords over somebody's head and shoulders, down to the ground on every side
   const netGeo=(()=>{const k=new Kit(),n=11,m=7,at=(i,j)=>{const a=i/n*TAU,v=j/m,r=0.10+0.62*Math.sin(Math.min(1,v*1.25)*Math.PI/2)+0.16*Math.max(0,v-0.7),y=1.84-1.76*v**1.35+0.05*Math.sin(i*2.1+j);return [Math.cos(a)*r,Math.max(0.02,y),Math.sin(a)*r]};k.mat(6,{color:[0.40,0.31,0.18],y:0});
     for(let i=0;i<n;i++)for(let j=0;j<m;j++){k.tube([at(i,j),at(i+1,j+1)],0.009,{seg:4});k.tube([at(i+1,j),at(i,j+1)],0.009,{seg:4})}k.mat(5,{color:[0.12,0.12,0.13]});for(let i=0;i<n;i++){const p=at(i,m);k.sphere(p[0],0.03,p[2],0.032,0.032,0.032,{seg:6,rings:4})}return k.build()})(),nets=many(netGeo,solid,NETS);
-  /* ---------- a flag on each hill ---------- */
-  const poles=[],flagGeo=keep(new THREE.PlaneGeometry(1.5,0.95,10,3));flagGeo.translate(0.75,0,0);const base=flagGeo.attributes.position.array.slice();
-  const poleGeo=keep((()=>{const k=new Kit();k.mat(4,{color:[0.36,0.25,0.14]});k.cyl(0,0,0,0.045,0.032,4.1,8);k.mat(5,{color:[0.55,0.42,0.10]});k.sphere(0,4.16,0,0.075,0.075,0.075,{seg:9,rings:6});return k.build()})()),crownGeo=keep((()=>{const k=new Kit();k.mat(5,{color:[0.62,0.46,0.08]});k.cyl(0,4.30,0,0.20,0.17,0.10,14,{caps:false});for(let i=0;i<7;i++){const a=i/7*TAU;k.push().move(Math.cos(a)*0.19,4.38,Math.sin(a)*0.19);k.cyl(0,0,0,0.035,0.004,0.17,5);k.pop()}return k.build()})());
-  for(const [i,h] of HILLS.entries()){const g=new THREE.Group(),m=keep(new THREE.MeshStandardMaterial({roughness:0.95,side:THREE.DoubleSide})),cloth=new THREE.Mesh(flagGeo,m),pole=new THREE.Mesh(poleGeo,solid),crown=new THREE.Mesh(crownGeo,solid);cloth.position.y=3.55;g.add(pole,cloth,crown);const [x,z]=A.at(h.x-Math.cos(h.yaw)*(h.top-0.35),h.z-Math.sin(h.yaw)*(h.top-0.35));g.position.set(x,A.y+h.h,z);g.rotation.y=i*0.7+0.4;g.visible=false;root.add(g);poles.push({g,m,crown,cloth,to:null})}
+  /* ---------- a flag on each hill, over the city's own on the same pole ---------- */
+  const poles=[],flagGeo=keep(new THREE.PlaneGeometry(2.5,1.5,12,4));flagGeo.translate(1.25,0,0);const base=flagGeo.attributes.position.array.slice();
+  const poleGeo=keep((()=>{const k=new Kit();k.mat(4,{color:[0.36,0.25,0.14]});k.cyl(0,4.3,0,0.055,0.036,2.75,8);k.mat(5,{color:[0.55,0.42,0.10]});k.sphere(0,7.10,0,0.075,0.075,0.075,{seg:9,rings:6});return k.build()})()),crownGeo=keep((()=>{const k=new Kit();k.mat(5,{color:[0.62,0.46,0.08]});k.cyl(0,7.26,0,0.30,0.25,0.15,14,{caps:false});for(let i=0;i<7;i++){const a=i/7*TAU;k.push().move(Math.cos(a)*0.28,7.40,Math.sin(a)*0.28);k.cyl(0,0,0,0.05,0.005,0.25,5);k.pop()}return k.build()})());
+  for(const [i,h] of HILLS.entries()){const g=new THREE.Group(),m=keep(new THREE.MeshStandardMaterial({roughness:0.95,side:THREE.DoubleSide,color:0x6b5f4a})),cloth=new THREE.Mesh(flagGeo,m),pole=new THREE.Mesh(poleGeo,solid),crown=new THREE.Mesh(crownGeo,solid);if(light)islandLit(m,light.U,{taps:4});cloth.position.y=6.25;g.add(pole,cloth,crown);const [x,z]=A.at(h.x-Math.cos(h.yaw)*(h.top-0.7),h.z-Math.sin(h.yaw)*(h.top-0.7));g.position.set(x,A.y+h.h,z);g.rotation.y=i*0.7+0.4;g.visible=false;root.add(g);poles.push({g,m,crown,cloth,to:null})}
   /* ---------- the white light from the tower ---------- */
   const beamMat=keep(new THREE.MeshBasicMaterial({color:new THREE.Color(1.5,1.35,0.95),transparent:true,opacity:0.15,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false})),cone=keep(new THREE.CylinderGeometry(0.02,1,1,32,1,true));cone.translate(0,-0.5,0);
   const beam=new THREE.Mesh(cone,beamMat),poolMat=keep(beamMat.clone());poolMat.vertexColors=true;const pool=new THREE.Mesh(keep(patch(d=>0.42+0.10*d+0.48*ss(0.82,0.93,d)-ss(0.95,1,d),20)),poolMat);beam.visible=pool.visible=false;beam.renderOrder=5;pool.renderOrder=4;root.add(beam,pool);const spot={x:0,z:0,k:0,r:5};

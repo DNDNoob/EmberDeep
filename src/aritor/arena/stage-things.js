@@ -1,16 +1,17 @@
 // What stands on the sand for one game (stage.js has its numbers): the barricades of the valley with their ramps, racks and barrels, and the timber
 // tower, which falls (docs/aritor.md "Made to Suffer", "The Fourth Battle").
-//   createStageThings({arena,solid,group}) -> {show(kind|null), lean(k 0..1,side), wreck(on), flag({x,y,z,yaw}|null), tint(school), update(dt), dispose()}
+//   createStageThings({arena,light,solid,group}) -> {show(kind|null), lean(k 0..1,side), wreck(on), flag({x,y,z,yaw}|null), tint(school), update(dt), dispose()}
 // Each is built the first time it is asked for.
 import * as THREE from 'three';
 import {Kit} from '../../assets/aritor-kit.js';
 import {PEN,TIMBER as T,STAGES} from './stage.js';
+import {islandLit} from '../../island/standard.js';
 import {TAU} from '../../lib/math.js';
 import {mulberry32} from '../../lib/rng.js';
 
 const WOOD=[0.27,0.175,0.095],PALE=[0.36,0.25,0.14],DARK=[0.15,0.095,0.05],IRON=[0.10,0.095,0.09];
 const CLOTHS=[[0.36,0.035,0.022],[0.055,0.20,0.075],[0.16,0.045,0.24],[0.52,0.42,0.24],[0.045,0.042,0.042]];
-export function createStageThings({arena:A,solid,group}){
+export function createStageThings({arena:A,light=null,solid,group}){
   const own=[],root=new THREE.Group(),keep=g=>{own.push(g);return g},made={};group.add(root);root.position.set(A.x,A.y,A.z);root.rotation.y=A.yaw;
   const mesh=(g,to=root)=>{keep(g);const q=new THREE.Mesh(g,solid);q.castShadow=true;to.add(q);return q};
   // planks side by side from a to b along x or z, each a little different
@@ -70,7 +71,7 @@ export function createStageThings({arena:A,solid,group}){
     return Object.assign(g,{pivot,body,ramps,wreck});
   }
   // the flag: cloth that takes the color of whoever holds the tower
-  const flagMat=keep(new THREE.MeshStandardMaterial({roughness:0.95,side:THREE.DoubleSide}));let cloth=null,t=0,held=null,color=-1;
+  const flagMat=keep(new THREE.MeshStandardMaterial({roughness:0.95,side:THREE.DoubleSide}));if(light)islandLit(flagMat,light.U,{taps:4});let cloth=null,t=0,held=null,color=-1;
   function flag(){const g=keep(new THREE.PlaneGeometry(1.9,1.1,12,4));g.translate(0.95,0,0);cloth=new THREE.Mesh(g,flagMat);cloth.userData.base=g.attributes.position.array.slice();cloth.castShadow=true;const pole=mesh((()=>{const k=new Kit();k.mat(4,{color:PALE});k.cyl(0,-2.1,0,0.028,0.024,2.75,7);return k.build()})(),cloth);cloth.userData.pole=pole;pole.visible=false;root.add(cloth);cloth.visible=false}
 
   let on=null,over=0;
