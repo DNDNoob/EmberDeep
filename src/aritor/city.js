@@ -27,6 +27,7 @@ import {storeQueries} from './stores.js';
 import {layoutCivic} from './civic/layout.js';
 import {createCivic} from './civic/stream.js';
 import {loadPlan} from './plan-load.js';
+import {createPost} from './post/post.js';
 import {skyState} from './hours.js';
 import {QUALITY} from './config.js';
 import {clamp} from '../lib/math.js';
@@ -36,11 +37,11 @@ export const warmCity=()=>loadPlan();
 
 export function createCity({renderer,quality='high',progress=()=>{},pause=()=>new Promise(r=>setTimeout(r)),slice=()=>24,plan,overrides}){
   const Q={...QUALITY[quality],...overrides};
-  let W=null,M=null,H=null,T=null,S=null,PL=null,L=null,IN=null,HM=null,RL=null,ID=null,CV=null,IS=null,FE=null,CA=null,QV=null,CT=null,CR=null,gone=false,mark=performance.now();
+  let W=null,M=null,H=null,T=null,S=null,PL=null,L=null,IN=null,HM=null,RL=null,ID=null,CV=null,IS=null,FE=null,CA=null,QV=null,PO=null,CT=null,CR=null,gone=false,mark=performance.now();
   const C={ready:false,Q};
   // hand the page back whenever a slice has run long
   const breathe=async(p,label)=>{if(p!==undefined)progress(p,label);if(performance.now()-mark>slice()){await pause();mark=performance.now();if(gone)throw Object.assign(new Error('city dropped'),{dropped:true})}};
-  const free=()=>{S?.dispose();CT?.dispose();CR?.dispose();L?.dispose();IN?.dispose();HM?.dispose();CV?.dispose();IS?.dispose();FE?.dispose();CA?.dispose();QV?.dispose();PL?.dispose();T?.dispose();H?.dispose();M?.dispose();W?.dispose();S=CT=CR=C.country=QV=L=IN=HM=CV=IS=FE=CA=PL=T=H=M=W=C.W=null;C.ready=false};
+  const free=()=>{S?.dispose();CT?.dispose();CR?.dispose();L?.dispose();IN?.dispose();HM?.dispose();CV?.dispose();IS?.dispose();FE?.dispose();CA?.dispose();QV?.dispose();PO?.dispose();PL?.dispose();T?.dispose();H?.dispose();M?.dispose();W?.dispose();S=CT=CR=C.country=QV=PO=C.post=L=IN=HM=CV=IS=FE=CA=PL=T=H=M=W=C.W=null;C.ready=false};
 
   // spawn: {x,z} where the player will stand; eye: a Vector3 at that spot; step: the dial's count; state: the moment, if the clock has its own
   const at=v=>typeof v==='number'?skyState(v):v;
@@ -64,6 +65,7 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
       PL=C.places=createPlaces({P,materials:M,light:W.light,quality,ownStream:true});
       IS=C.isles=createIsles({P,materials:M,quality});PL.isleUp=IS.up;IS.addTo(W.scene,W.shadowScene);FE=C.ferries=createFerries({P,materials:M,quality});PL.ferries=FE;FE?.addTo(W);for(const _ of IS.warm()){void _;await breathe()}
       L=C.life=createLife({P,materials:M,light:W.light,quality,full:Q.full,compile:m=>W?.compile(m)});
+      PO=C.post=createPost({P,fauna:L.fauna});for(const _ of PO.warm()){void _;await breathe()}
       CA=C.carriages=createCarriageView({P,materials:M});CA?.addTo(W);
       QV=C.questView=createQuestView({P,materials:M,quest:C.quest=questPlaces(P)});QV.addTo(W);for(const _ of QV.warm()){void _;await breathe()}
       IN=C.interiors=createInteriors({P,materials:M,quality});IN.addTo(W.scene);

@@ -8,6 +8,9 @@ import {openArena} from '../arena/shape.js';
 import {toWorld} from '../plan.js';
 import {chunkAt} from '../config.js';
 
+// a room marked `air` is an open deck over the rooms (the aeries of civic/posts.js): walked on and walled like any upstairs, but drawn by the outside and lit by
+// the sky. inAir(def,o): whether an item, spot or lamp of that level stands on it
+export const inAir=(def,o)=>o.lv!==undefined&&def.rooms.some(r=>r.air&&r.y===o.lv);
 export const RISE=0.15;   // the floor over the site's level
 export const UPPER=2.5;   // a room whose floor is this high or more is an upstairs, one may walk under it
 // footprint [w, d, height; 0 = walked over or on a wall]
@@ -72,13 +75,13 @@ function lay(P,def,p){
       const c=Math.cos(p.yaw),s=Math.sin(p.yaw),[x,z]=b.world((r.x0+r.x1)/2,(r.z0+r.z1)/2),yaw=p.yaw+Math.atan2(-nx,-nz);void c;void s;
       const o={kind:'civicstep',x,z,yaw,w:d.w+0.4,d:0.6,y0:p.y,y1:F,rail:false};b.decks.push(o);P.addDeck(o)}}
   // raised floors, and the wall of a round room: a ring of blocks, open at its doors
-  for(const q of def.platforms||[]){const [x,z]=b.world(q.x,q.z),o={kind:'civicfloor',x,z,yaw:p.yaw+(q.yaw||0),w:q.w,d:q.d,y0:F+q.y,y1:F+q.y,rail:false};b.decks.push(o);P.addDeck(o)}
+  for(const q of def.platforms||[]){if((q.lv??0)>=UPPER){b.upper.push({...box(q.x,q.z,q.w,q.d),y:q.y});continue}const [x,z]=b.world(q.x,q.z),o={kind:'civicfloor',x,z,yaw:p.yaw+(q.yaw||0),w:q.w,d:q.d,y0:F+q.y,y1:F+q.y,rail:false};b.decks.push(o);P.addDeck(o)}
   for(const r of def.rooms)if(r.round){const R=(r.x1-r.x0)/2,cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,n=48,w=2*Math.PI*(R+0.8)/n;
     const block=(lx,lz,yaw,w,d)=>{const [x,z]=b.world(lx,lz),o={x,z,yaw:p.yaw+yaw,w,d,top:F+r.h};b.solids.push(o);if(!def.deep)P.addSolid(o)};
     for(let i=0;i<n;i++){const a=(i+0.5)/n*Math.PI*2,x=cx+Math.cos(a)*(R+0.4),z=cz+Math.sin(a)*(R+0.4);if(!def.doors.some(d=>Math.hypot(d.x-x,d.z-z)<d.w/2+w/2+0.4))block(x,z,Math.PI/2-a,w,0.8)}
     for(const d of def.doors)if(d.axis==='x'&&Math.abs(Math.hypot(d.x-cx,d.z-cz)-R)<1)for(const s of [-1,1])block(d.x+s*(d.w/2+0.65),d.z+(d.z<cz?0.1:-0.1),0,1.3,0.9)}
   for(const q of def.pools||[])(def.deep?(r,y)=>b.floors.push({...r,y0:y,y1:y}):deck)(q,F+(q.y??levelAt(def,(q.x0+q.x1)/2,(q.z0+q.z1)/2))-POOL);
-  for(const s of def.steps||[])if(def.deep)b.floors.push({...box(s.x,s.z,s.w,s.d),y0:F+s.y0,y1:F+s.y1});else deck(box(s.x,s.z,s.w,s.d),F+s.y0,F+s.y1);
+  for(const s of def.steps||[])if(def.deep)b.floors.push({...box(s.x,s.z,s.w,s.d),y0:F+s.y0,y1:F+s.y1});else if((s.lv??0)>=UPPER)b.upper.push({...box(s.x,s.z,s.w,s.d),y:s.y0,y1:s.y1});else deck(box(s.x,s.z,s.w,s.d),F+s.y0,F+s.y1);
   b.items=def.items.map(it=>{const [w0,d0,h]=def.furniture?.[it.k]?.size||ITEMS[it.k],L=it.w??w0,D=it.d??d0,q=Math.abs(Math.sin(it.yaw||0))>0.7,o={yaw:0,...it,L,D,h,w:q?D:L,d:q?L:D,y:(it.y??0)+(it.out?-RISE:levelAt(def,it.x,it.z,it.lv))};
     if(h&&it.solid!==false)solid(box(o.x,o.z,o.w,o.d),F+o.y+h,(it.lv??0)>=UPPER?F+it.lv:undefined);return o});
   // people
@@ -148,7 +151,7 @@ export function layoutCivic(P,defs=CIVIC_DEFS){
       let y=under(x,z);if(foot===undefined)return y;
       const b=P.civicAt(x,z);if(!b?.upper.length)return y;
       const [lx,lz]=b.local(x,z);
-      for(const u of b.upper){const q=b.F+u.y;if(q<=foot+0.55&&(y===null||q>y)&&hit(u,lx,lz))y=q}
+      for(const u of b.upper){const q=b.F+(u.y1===undefined?u.y:u.y+(u.y1-u.y)*(lz-u.z0)/(u.z1-u.z0));if(q<=foot+0.55&&(y===null||q>y)&&hit(u,lx,lz))y=q}
       return y;
     };
   }

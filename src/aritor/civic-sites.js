@@ -42,4 +42,12 @@ CIVIC.push(
   I('latrine-arena',1160,-1112,240,22,15.4,'arena','Barbitseum Restrooms'),
   I('latrine-gate',-3084,-526,90,9.6,7.2,'gate','West Gate Restrooms'),
   I('latrine-baths',500,-848,150,14,11.4,undefined,'Bathhouse Restrooms'),
-  I('latrine-college',-232,-1112,190,14,11.4,'college','College Restrooms'));
+  I('latrine-college',-232,-1112,190,14,11.4,'college','College Restrooms'),
+  // the Dragon Post, after the restrooms so that those stay where they are (civic/posts.js)
+  I('post-square',840,-260,260,22,15.4,'market','Dragon Post'),
+  I('post-harbor',-1995,-185,70,14,11.4,'harbor','Harbor Dragon Post'),
+  I('post-gate',-3045,-315,70,14,11.4,'gate','West Gate Dragon Post'),
+  I('post-college',-355,-905,70,14,11.4,'college','College Dragon Post'),
+  I('post-noble',-380,605,70,14,11.4,'noble','Noble Dragon Post'),
+  I('post-south',890,2490,70,14,11.4,'south','Southside Dragon Post'),
+  I('post-arena',1450,-770,70,14,11.4,'arena','Arena Dragon Post'));

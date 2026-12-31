@@ -237,7 +237,8 @@ const model={lake:{x:0,z:3000}},said=[...MAPS[0].labels(P,model).map(l=>l.text),
   ...P.places.map(p=>Facts.locate(P,p.x,p.z).text)].join(' | ');
 ok(Facts.places(P).length>12&&Facts.stores(P).length>100&&Facts.districtLabels(P).length>=8,'map: it has names to show');
 const secret=/agravosk|dragon|aritea|guard|\bcourt\b|\bden\b|trail|poster|wanted/i;
-ok(!secret.test(said),'map: nothing hidden is named: '+said.match(secret)?.[0]);
+// (the Dragon Post says so over its doors: those two words only)
+const open_=said.replace(/\bDragon Post\b/g,'');ok(!secret.test(open_),'map: nothing hidden is named: '+open_.match(secret)?.[0]);
 
 const {CIVIC}=await load('src/aritor/civic-sites.js'),civicNames=CIVIC.filter(c=>c.built).map(c=>c.name);
 for(const o of Facts.others(P).filter(o=>o.p.id==='civic')){const p=P.places.find(p=>p.id==='civic'&&p.name===o.name&&p.x===o.p.x&&p.z===o.p.z);ok(p&&o.w===p.w&&o.d===p.d&&o.p.yaw===p.yaw&&!o.round,'map: a civic building on its own ground: '+o.name)}
@@ -257,7 +258,7 @@ const of=late=>CIVIC.filter(c=>c.built&&!!c.infill===late).map(c=>c.name);   // 
 ok(Facts.others(grown).map(o=>o.name).join()===[...of(false),...hillNames,...of(true),...newNames].join()&&Facts.others(grown).find(o=>o.name==='Cemetery').open,'map: and drawn plainly, a burial ground as open ground');
 ok(Facts.buildings(grown).length===P.places.length-CIVIC.filter(c=>!c.built).length+added.length,'map: nothing hidden is drawn');
 ok(Facts.locate(grown,200,-300).text.includes('the Barracks'),'map: and one is said to be near it: '+Facts.locate(grown,200,-300).text);
-for(const [i,[id]] of banned.entries()){const x=200+(added.length+i)*90,t=Facts.locate(grown,x,-300).text;ok(!/dragon|catacomb|clearing|Aritea|Shrine|Vault|Shaft|Event/i.test(t+' | '+shown.join(' | ')),'map: never named: '+id)}
+for(const [i,[id]] of banned.entries()){const x=200+(added.length+i)*90,t=Facts.locate(grown,x,-300).text;ok(!/dragon|catacomb|clearing|Aritea|Shrine|Vault|Shaft|Event/i.test((t+' | '+shown.join(' | ')).replace(/\bDragon Post\b/g,'')),'map: never named: '+id)}
 for(const f of ['aritor.js','aritor-facts.js','aritor-paint.js','view.js'])ok(!/\.(curios|den|beats)\b|ARITEA_COURT/.test(readFileSync(resolve(root,'src/journal/maps',f),'utf8')),'map: '+f+' reads nothing hidden');
 
 {const up=new Set(P.props.flat().filter(p=>p.form==='hung').map(p=>Facts.signName(p.key.replace(/^h\./,'')))),lettered=Facts.namedRoads(P).map(r=>r.name);

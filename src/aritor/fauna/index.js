@@ -64,6 +64,8 @@ export function createFauna({P,quality='high',batch,batches,put,still,free,groun
     env.x=eye.x;env.z=eye.z;env.y=eye.y;env.night=night;env.halt=halt;env.low=true;
     if((again-=dt)<0||first||Math.hypot(eye.x-ax,eye.z-az)>SURVEY)survey(eye,first);
     const lx=look?.x||0,lz=look?.z||0,ll=Math.hypot(lx,lz)||1;stats.drawn=0;let hives=0;
+    // the guests first: they are somebody's, and a kind's batch holds only so many
+    for(const a of guests){ask(a.kind);draw(a,eye,look,lx,lz,ll,gate)}
     for(const L of live.values()){
       const H=L.haunt,d=Math.hypot(H.x-eye.x,H.z-eye.z);if(leapt)L.first=true;
       // the far ones take their turn every third frame
@@ -71,7 +73,6 @@ export function createFauna({P,quality='high',batch,batches,put,still,free,groun
       if(H.hive&&batches['wild-hive']&&d<DRAW.flomgogem.reach&&hives<HIVES){hives++;const [x,y,z]=H.tree.at(H.tree.h);if(!gate||gate.person(x,y,z))put(batches['wild-hive'],x,y,z,H.tree.yaw,null,0,1,0)}
       for(const a of L.beasts)draw(a,eye,look,lx,lz,ll,gate);
     }
-    for(const a of guests){ask(a.kind);draw(a,eye,look,lx,lz,ll,gate)}
   }
   return {
     update,calls,stats,live,places,get busy(){return queue.length},

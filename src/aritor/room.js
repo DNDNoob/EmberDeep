@@ -477,6 +477,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     air.tide=C.W.tide||0;
     // what floats is where the clock says, and whoever stands on a ferry goes with it
     C.P.float.set(city_.t,air.tide);if(!ride.riding&&!ride.roof)ferry.carry(S);
+    C.post?.update(dt,city_.t,main.position);   // the post dragons (post/)
     // and the carriages stop for whoever is in the road
     C.P.coaches.set(city_.t,dt,{eye:main.position,jumps:city_.jumps,people:[...C.life.standing(),...(ride.riding||seats.seat?[]:[mounts.riding?{x:b.x,z:b.z,more:1.3}:b]),...(mounts.road?[mounts.road]:[]),...[...(o.roomPeers?.()?.values?.()||[])].map(q=>q.pose).filter(q=>Number.isFinite(q?.x+q?.z))]});coach.carry(S);
     if(A.watching&&(S.fb||S.cb)){const p=S.fb?ferry.apply(S.fb):coach.apply(S.cb);if(p){Object.assign(b,p);last.x=b.x;last.z=b.z}}

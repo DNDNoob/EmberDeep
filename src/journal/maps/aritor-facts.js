@@ -47,7 +47,9 @@ const KNOWN=new Set(['setil',   // (the country's barns and stables: setil.js)
 // NEVER on the map: the dragon and its clearing, street events, the curiosities, catacombs and the ways into them, the palace's private
 // court, and anything flagged hidden or secret. An entry whose words say any of that is left out altogether.
 const NEVER=/dragon|\bden\b|lair|clearing|catacomb|crypt|ossuar|undercroft|sewer|curio|\bevents?\b|aritea|\bcourt(yard)?\b|hidden|secret/i;
-export const hush=p=>!p||!!p.hidden||!!p.secret||Object.entries(p).some(([k,v])=>typeof v==='string'?NEVER.test(v):!!v&&NEVER.test(k));
+// (one exception: the Dragon Post's offices, which say so over their doors. Only those words, and only on those sites)
+const never=(p,v)=>NEVER.test(p.site?.startsWith('post-')?v.replace(/\bDragon Post\b/g,''):v);
+export const hush=p=>!p||!!p.hidden||!!p.secret||Object.entries(p).some(([k,v])=>typeof v==='string'?never(p,v):!!v&&NEVER.test(k));
 export const buildings=P=>P.places.filter(p=>!hush(p));
 const titled=v=>String(v||'').replace(/([a-z])([A-Z])/g,'$1 $2').split(/[\s_.-]+/).filter(Boolean).map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');
 const givenName=p=>p.name||p.label||p.title||signName(p.sign)||'';
@@ -59,7 +61,7 @@ export function others(P){
     if(KNOWN.has(p.id))continue;
     const w=p.w||(p.r?p.r*2:0),d=p.d||(p.r?p.r*2:0),id=['building','landmark','place'].includes(p.id)?p.kind:p.id;
     const name=givenName(p)||sign(p.id)||(w&&d?titled(id):'');
-    if(!name&&!(w&&d)||NEVER.test(name))continue;
+    if(!name&&!(w&&d)||never(p,name))continue;
     out.push({p,x:p.x,z:p.z,w,d,round:!p.w&&!!p.r,open:!!p.open||/cemeter|grave|burial|garden|park|orchard|field/i.test(id+' '+name),name});
   }
   return out;
@@ -88,7 +90,7 @@ export function places(P){
   // where mounts are sold, by the board over the stalls
   if(P.solidsOf)for(const y of yardsOf(P))add('other',y.name,y.x,y.z,18);
   // a school or a tower of the college that the city has given a name of its own
-  for(const p of buildings(P))if(KNOWN.has(p.id)&&p.id!=='tega'&&p.name&&!NEVER.test(p.name))add('other',p.name,p.x,p.z,Math.max(p.w||0,p.d||0,60)*.6);
+  for(const p of buildings(P))if(KNOWN.has(p.id)&&p.id!=='tega'&&p.name&&!never(p,p.name))add('other',p.name,p.x,p.z,Math.max(p.w||0,p.d||0,60)*.6);
   for(const o of others(P))add('other',o.name,o.x,o.z,Math.max(o.w,o.d,60)*.6);
   return out;
 }

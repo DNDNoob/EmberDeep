@@ -67,6 +67,7 @@ export function createPlaces(P){
 
   const latrines=civic('latrine').map(p=>front(p,1.8)),one=(site,out)=>civic(site).map(p=>front(p,out));
   add('restroom','a public restroom','the public restroom',latrines,W('rest ?rooms?|bath ?rooms?|toilets?|latrines?|priv(?:y|ies)|loo|lavator(?:y|ies)|wash ?rooms?|outhouse|somewhere to (?:go|pee|piss)|relieve myself'));
+  add('post','a Dragon Post','the Dragon Post',civic('post').map(p=>front(p,2.2)),W('dragon ?(?:post|mail)|post ?office|(?<!(?:guard|lamp|bell) )post|mail|letters?|aer(?:ie|y)s?|eyr(?:ie|y)s?|scribe|(?:send|write) (?:a )?(?:message|word home)'));
   add('bathhouse','the bathhouse','the bathhouse',one('bathhouse'),W('bath ?houses?|baths?|bathe|somewhere to wash'));
   add('healer','a healer',"the healer's",one('healer'),W('healers?|doctors?|physicians?|infirmary|hospital|somebody hurt'));
   add('inn','an inn','the inn',one('inn'),W('inns?|lodgings?|(?:somewhere|a place|a bed) to sleep|room for the night'));
@@ -110,7 +111,7 @@ export function createPlaces(P){
   mark('slavemarket','Slave Market','the slave market','slave market');mark('slavequarters','Slave Quarters','the slave quarters','slave quarters');
   // the narrower names go ahead of the plain words they contain ("slave market", "Kalon School")
   rows.sort((a,b)=>rank(a[1])-rank(b[1]));
-  function rank(k){return k.startsWith('sign:')?0:/^village(?:cart|ferry)$/.test(k)?1:k.startsWith('temple:')?1:/school$|^slave|^smiths$|^scholars$|^customs$|^ferry$|^carriage$/.test(k)?2:k.startsWith('market:')?3:k==='restroom'||k==='bathhouse'?4:k==='water'||k==='market'||k==='guard'?8:5}
+  function rank(k){return k.startsWith('sign:')?0:/^village(?:cart|ferry)$/.test(k)?1:k.startsWith('temple:')?1:/school$|^slave|^smiths$|^scholars$|^customs$|^ferry$|^carriage$/.test(k)?2:k.startsWith('market:')?3:k==='restroom'||k==='bathhouse'||k==='post'?4:k==='water'||k==='market'||k==='guard'?8:5}
 
   let quarters=null;
   // the quarters by name: their middle
@@ -135,7 +136,7 @@ export function createPlaces(P){
         :name==='temple'?[go('temple','The nearest temple'),...GODS.map(g=>go('temple:'+g,'The Temple of '+cap(g)))]
         :name==='shop'?TRADES.filter(t=>t[0]!=='barber'&&t[0]!=='general').map(t=>go('shop:'+t[0]))
         :name==='market'?[...MARKETS].map(t=>go('market:'+t[0]))
-        :name==='more'?['bathhouse','inn','guard','stables','carriage','ferry','village','villagecart','villageferry','water','square','harbor','palace','library','barbitseum','tega','playhouse','gate'].map(k=>go(k))
+        :name==='more'?['post','bathhouse','inn','guard','stables','carriage','ferry','village','villagecart','villageferry','water','square','harbor','palace','library','barbitseum','tega','playhouse','gate'].map(k=>go(k))
         :[go('shop:barber'),go('restroom'),go('tavern'),go('healer'),{key:'>temple',label:'A temple…'},{key:'>shop',label:'A shop…'},{key:'>market',label:'A market…'},{key:'>more',label:'Somewhere else…'}]).filter(Boolean);
       // eight at a time, so that a number key picks any of them
       return L.length<=PAGE?L:[...L.slice(+from,+from+PAGE-1),+from+PAGE-1<L.length?{key:'>'+name+'@'+(+from+PAGE-1),label:'More…'}:{key:'>'+name,label:'Back to the first…'}];
