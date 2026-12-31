@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-30',title:'Eight kinds of cloth',body:'The arena in the great city on the lake has filled its calendar: eight schools, a table on the wall that people argue about, and hardly two days alike on the sand. Stop at the windows by the gates if you think you know who is good. And if somebody asks you to carry something, you did not hear it from us.'},
   {date:'2026-12-30',title:'The whole story',body:'Under the arena in the great city on the lake, and behind the wall with the black banners, people now say and do everything they always meant to. Come down among the cells early on the morning of a first game, stay after a feast, and walk along with whoever gets up from the table. It is not a gentle story.'},
   {date:'2026-12-30',title:'Look at your hands',body:'You have proper hands now: fingers, knuckles, nails and all. They wear your skin and your sleeves, whoever you made at the mirror, and they close round whatever you pick up, from a torch to a tightrope pole. In the great city on the lake they are the very hands of the person you built there. Your friends can see them too.'},
   {date:'2026-12-30',title:'Tired feet',body:'The great city on the lake is a long way across, and somebody has finally done something about it. Look for the horse in its shoe, bring your coins, and pick something with legs. It is yours for good, and it knows your whistle.'},

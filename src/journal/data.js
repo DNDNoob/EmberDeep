@@ -15,6 +15,7 @@ import {extraOf} from '../aritor/self/extras.js';
 import {cityTrade} from './city-trade.js';
 import {cleanNews,SAVE_KEY as NEWS_KEY} from '../aritor/news-book.js';
 import {headStart,createSkills,SKILLS as ARI_SKILLS,MAX_RANK as ARI_MAX,xpAt} from '../aritor/skills.js';
+import {season,placeOf} from '../aritor/arena/league.js';
 import {cleanTalks,SAVE_KEY as TALKS_KEY} from '../aritor/people/talk-book.js';
 import {STATS,STAT_NAMES,raceOf,jobOf,stat,mod,LEVEL_XP,MAX_LEVEL,BACKSTORY_QUESTIONS,QUESTS,PERSONAS,cleanQuest,itemOf} from '../bazaar-rules.js';
 import {cleanItem,itemBonus} from '../market-library.js';
@@ -201,8 +202,11 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
   const bardNight=safe(()=>{const r=read('ariBard');return obj(r)&&r.v===1&&Number.isInteger(r.day)?{date:text(r.date,60)}:null},null);
   // the Kirodons of the Barbitseum, watched or fought in (aritor/arena/)
   const kirodon=safe(()=>{const r=read('ariKirodon');return obj(r)&&r.v===1&&(Number.isInteger(r.seen)||num(r.fights)>0)?{date:text(r.date,60),fights:num(r.fights),stood:num(r.stood),best:num(r.best)}:null},null);
+  // the league between them, once a round of it has been seen, a coin laid on one or a man kept (aritor/arena/league-desk.js keeps the book)
+  const league=safe(()=>{const b=read('ariKirodon')?.league;if(!obj(b)||b.v!==1||!(num(b.seen)>0||b.back||Array.isArray(b.slips)&&b.slips.length||num(b.upto)>0&&num(b.owed)>0))return null;const T=season(num(b.upto),{results:obj(b.res)?b.res:{},mine:obj(b.mine)?b.mine:{}});
+    return {seen:num(b.seen),rounds:T.rounds,over:T.over,place:placeOf(T,4),points:T.me,ranked:!!b.rank,titles:Array.isArray(b.titles)?b.titles.length:0,man:text(b.back?.name,40),slips:Array.isArray(b.slips)?b.slips.length:0,owed:num(b.owed)}},null);
   const discoveries={
-    tide:tideWalk,bard:bardNight,kirodon,
+    tide:tideWalk,bard:bardNight,kirodon,league,
     doors:maze(()=>readDoors(read),[]),
     achievements:safe(()=>{const a=read('ach');return obj(a)?Object.entries(a).filter(([id,at])=>own(ACHIEVEMENTS,id)&&at&&earned(id,scope))
       .map(([id,at])=>({title:ACHIEVEMENTS[id].title,desc:ACHIEVEMENTS[id].desc,at:num(at)})).sort((x,y)=>x.at-y.at):[]},[]),

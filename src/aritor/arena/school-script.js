@@ -76,6 +76,9 @@ export const WOKE=[['ezonai','Ouch.'],['barna','By Kalon\'s Fire, kid. First, yo
   ['ezonai','Fayodan, he\'s the whole reason I\'m here and in this mess. Well, not entirely.'],['ezonai','How bad is it?'],{tell:'A long welt runs across his back.',wait:2.6},['barna','Well, I\'ve seen worse, and you\'re fortunate it doesn\'t look like he damaged your spine, but hopefully over the next few days the swelling will go down.'],
   ['barna','I applied a salve we have on hand which should help, but unfortunately, that\'s the extent of my medical knowledge.'],['ezonai','Well, thanks for saving my life, again, Barna.'],['barna','Ezonai, I\'d avoid being alone for the next couple days at least. Teg might still try something, but he probably won\'t try to train you, not after that.'],
   ['barna','How did you do it, anyways? I\'ve never seen someone with so little training move with that much intuition.'],['ezonai','I\'ll let you know when I find out.']];
+// what the Veiled Mistress sent: Fayodan calls Ezonai over from his practice, and Barna stands by (school.js sponsored; the words in league-lines.js)
+const CALL=[CORNER.x-4.6,CORNER.z-2.6],COMES=[CALL[0]+1.25,CALL[1]+0.7],BY_=[CALL[0]+1.5,CALL[1]+2.4];
+export const SENT=L=>{const g=L.findIndex(([,t])=>/This is yours/.test(t))+1;return [{go:{fayodan:AT(CALL,COMES,null,{arm:'patronsword'})}},...L.slice(0,1),{go:{ezonai:AT(COMES,CALL),barna:AT(BY_,CALL)}},...L.slice(1,g),{act:{fayodan:null},go:{ezonai:AT(COMES,CALL,null,{arm:'patronsword'})},wait:1.2},...L.slice(g),{wait:1.5}]};
 // the night of the feast: from the table, to Teg's cell with a plate, to the tree round the corner
 const BARS=[HALL.x-0.72,TBED.z-0.55],SAT=[TREE.x-1.5,TREE.z-1.3],BESIDE=[SAT[0]-1.85,SAT[1]+0.6],ROUND=[CORNER.x-3.6,CORNER.z-1.6];
 export const NIGHT={plate:[HALL.x-1.62,BARS[1]],say:[
@@ -192,7 +195,8 @@ export const LINES={
   sign:'Good. The third cell on the left, past the door. The key is yours. No blood inside these walls.',
   signed:['Work your way up that ring and I will keep less of what you win. That is how it goes here.','Third in the league. Do not cost me that.'],
   rank:n=>['You have beaten nobody yet. Start with Sangi.','You are fifth in the yard. The twins next.','Fourth. Vandian will not make it easy. He will make it annoying.','Third. Barna is waiting for you.','Second. There is only Teg.','First in the yard. I keep a fifth of what you win now, and I pay your healer. Do not tell the others.'][n],
-  game:(d,kind='kirodon')=>'The next game is '+({vreh:"the Battle of Vreh's Valley, ",suffer:'one they will not put a name to, ',eclipse:'the Fourth Battle, on the day of the eclipse, '}[kind===true?'vreh':kind]||'the Kirodon, ')+(d<1?'today':d===1?'tomorrow':'in '+d+' days')+', at midday. Be in the cells under the arena that morning.',
+  // (rests: a round of the league that Tega has no part in)
+  game:(d,kind='kirodon',rests=false)=>rests?'The next is a round of the league, '+(d<1?'today':d===1?'tomorrow':'in '+d+' days')+', and we are not in it. Rest your arms. You can watch who we meet after.':'The next game is '+({league:'a round of the league, ',vreh:"the Battle of Vreh's Valley, ",suffer:'one they will not put a name to, ',eclipse:'the Fourth Battle, on the day of the eclipse, '}[kind===true?'vreh':kind]||'the Kirodon, ')+(d<1?'today':d===1?'tomorrow':'in '+d+' days')+', at midday. Be in the cells under the arena that morning.',
   // the letter, read to the table
   letter:['Radiatories. Good work in the last game. We pushed out Kalon School, and we are now ranked number three in the league!','As for the next game, I have the instructions from the game masters. It will be a reenactment of the Battle of Vreh\'s Valley: us, Kalon School and Fraya School. We fight as Attarian rebels, in a shield wall shaped like a V.','Teg, as the most senior radiatorie in the school, will command. We train until the day is set.'],
   // (as he comes in with it)
