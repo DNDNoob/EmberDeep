@@ -2,6 +2,7 @@
 //   POST        furniture, taken with postKit('pigeonholes','postcounter',..)
 //   letterDragon(B,s,{body,wing,letter,both})   the mark of the post: a small dragon on the wing with a letter, s across, in the plane z 0 looking -z
 //   aerie(X,A,lod)      a generator: the open deck, its posts, roof, upper loft, ledges and perches over a tower, from A (posts.js aeriePlan)
+//   shaft, roundel      the tower's walls from storey to storey, and the mark in a round of stone
 //   pentRoof, saddle    a lean roof over a door, a ridged roof along the street that dies into the tower
 import {TAU} from '../lib/math.js';
 const PI=Math.PI,OAK=[0.20,0.11,0.05],DARK=[0.11,0.062,0.03],PINE=[0.33,0.21,0.10],PAPER=[0.66,0.58,0.42],PAPERS=[PAPER,[0.70,0.64,0.51],[0.56,0.45,0.28],[0.62,0.55,0.44]],WAX=[0.40,0.03,0.02],WAXES=[WAX,[0.05,0.10,0.26],[0.05,0.16,0.07],[0.36,0.22,0.03]],
@@ -107,12 +108,51 @@ export const POST={
   postcloth:P(1.3,0.06,0,(B,it)=>{const w=it.L,y=0,h=1.75,c=it.c||[0.30,0.05,0.03];B.wood(OAK,0.7);B.k.tube([[-w/2-0.12,y+h,0],[w/2+0.12,y+h,0]],0.026,{seg:6});B.cloth(c.map(v=>v*1.3),0.95);B.box(-w/2,y,-0.012,w/2,y+h,0.012);B.cloth([0.55,0.42,0.14],0.95);for(const v of [0.05,h-0.13])B.box(-w/2,y+v,-0.018,w/2,y+v+0.06,-0.010);B.k.push({y:y+h*0.5,z:-0.03});letterDragon(B,w*0.72,{body:[0.62,0.48,0.17],wing:[0.62,0.48,0.17]});B.k.pop()}),
   // a handrail up an open stair: pts, its foot on the treads
   stairrail:P(1,0.1,0,(B,it)=>{const p=it.pts,h=0.95;B.wood(OAK,0.75);B.k.tube(p.map(([x,y,z])=>[x,y+h,z]),0.042,{seg:7});B.k.tube(p.map(([x,y,z])=>[x,y+h*0.52,z]),0.024,{seg:5});for(let i=0;i<p.length;i++){const a=p[i],b=p[i+1],n=b?Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])/0.9)):1;for(let j=0;j<n;j++){const t=j/n,q=b?a.map((v,m)=>v+(b[m]-v)*t):a;B.box(q[0]-0.035,q[1]-0.12,q[2]-0.035,q[0]+0.035,q[1]+h+0.03,q[2]+0.035)}}}),
+  // the turn of an open stair of timber, a storey of it, over the floor it stands on: f1 the first flight and f2 the second, each from its foot to its
+  // head, land the corners of the landing between them, fw how wide. The floor is open under f2 where the storey below comes up: edged, and railed at the end
+  timberstair:P(1,0.1,0,function*(B,it){const {f1,f2,land,fw}=it,k=B.k,out=Math.sign(f1[0][0]-f2[0][0]),h=0.95,rail=pts=>{B.wood(OAK,0.75);for(const [q,r] of [[h,0.04],[h*0.52,0.023]])k.tube(pts.map(([x,y,z])=>[x,y+q,z]),r,{seg:6});for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[2]-a[2])/0.85));for(let j=i?1:0;j<=n;j++){const [x,y,z]=a.map((v,m)=>v+(b[m]-v)*j/n);B.box(x-0.032,y-0.1,z-0.032,x+0.032,y+h+0.02,z+0.032)}}};
+    for(const [a,b] of [f1,f2]){const n=Math.ceil((b[1]-a[1])/0.19),dz=(b[2]-a[2])/n,dy=(b[1]-a[1])/n,s=Math.sign(dz);B.wood(OAK,0.8);for(let i=0;i<n;i++){const y=a[1]+(i+1)*dy,z=a[2]+i*dz;B.box(a[0]-fw/2,y-0.055,Math.min(z-s*0.03,z+dz),a[0]+fw/2,y,Math.max(z-s*0.03,z+dz))}
+      B.wood(DARK,0.7);for(const e of [-1,1]){const x=a[0]+e*(fw/2-0.03),u=x-0.03,v=x+0.03,P=(X,t,y)=>[X,a[1]+(b[1]-a[1])*t+y,a[2]+(b[2]-a[2])*t];for(const [X,f] of [[u,s],[v,-s]]){const Q=[P(X,0,-0.22),P(X,0,0.03),P(X,1,0.03),P(X,1,-0.22)];f>0?k.quad(...Q):k.quad(...Q.reverse())}const U=[P(v,0,-0.22),P(u,0,-0.22),P(u,1,-0.22),P(v,1,-0.22)];s>0?k.quad(...U.reverse()):k.quad(...U)}yield}
+    const [[lx0,ly,lz0],[lx1,,lz1]]=land,x0=Math.min(lx0,lx1),x1=Math.max(lx0,lx1);B.wood(OAK,0.8);for(let i=0,n=Math.round((lz1-lz0)/0.23);i<n;i++)B.box(x0,ly-0.06,lz0+i*(lz1-lz0)/n+0.004,x1,ly,lz0+(i+1)*(lz1-lz0)/n-0.004);B.wood(DARK,0.7).box(x0,ly-0.24,lz0,x1,ly-0.06,lz0+0.1).box(x0,ly-0.24,lz1-0.1,x1,ly-0.06,lz1);
+    const px=out>0?x1-0.06:x0+0.06;for(const z of [lz0+0.05,lz1-0.06])B.box(px-0.06,0,z-0.05,px+0.06,ly-0.06,z+0.05);yield;
+    const o=f1[0][0]+out*(fw/2-0.03);rail([[o,f1[0][1],f1[0][2]+0.05],[o,ly,lz0+0.03],[o,ly,lz1-0.06]]);const q=f2[0][0]+out*(fw/2-0.03);rail([[q,f2[0][1],f2[0][2]],[q,f2[1][1]-0.55,f2[1][2]+(f2[0][2]-f2[1][2])*0.17]]);
+    const a=f2[0][0]-fw/2,b=f2[0][0]+fw/2,z0=f2[1][2],z1=f2[0][2];rail([[a+0.03,0,z1+0.04],[b-0.03,0,z1+0.04]]);B.wood(DARK,0.6).box(a-0.03,-0.36,z0,a,0.012,z1).box(b,-0.36,z0,b+0.03,0.012,z1).box(a,-0.36,z0-0.03,b,0.012,z0).box(a,-0.36,z1,b,0.012,z1+0.03)}),
+  // painted on the plaster of the stair by somebody with time: the city from up there, the lake, and the dragons of the house going out with the morning's letters
+  postmural:P(3.2,0.04,0,function*(B,it){const L=it.L,k=B.k,y0=0.75,H=1.75,X=u=>-L/2+u*L,Y=v=>y0+v*H;let z=-0.006;const box=(c,u0,v0,u1,v1)=>{B.paint(c,0.85);k.box(X(u0),Y(v0),z,X(u1),Y(v1),z+0.004,{faces:'n'})},poly=(c,p)=>{B.paint(c,0.85);const q=p.map(([u,v])=>[X(u),Y(v),z]);k.poly(q,[0,0,-1])};
+    [[0.62,0.40,0.22],[0.60,0.46,0.32],[0.46,0.46,0.42],[0.31,0.41,0.47],[0.20,0.33,0.46]].forEach((c,i)=>box(c,0,0.36+i*0.128,1,0.36+(i+1)*0.128));box([0.10,0.24,0.29],0,0.24,1,0.36);z-=0.003;
+    B.paint([0.66,0.44,0.14],0.95);k.poly(Array.from({length:20},(_,i)=>[X(0.72)+Math.cos(i/20*TAU)*0.17,Y(0.47)+Math.sin(i/20*TAU)*0.17,z]),[0,0,-1]);z-=0.003;poly([0.27,0.27,0.30],[[1,0.34],[0,0.34],[0,0.45],[0.12,0.52],[0.22,0.44],[0.36,0.49],[0.5,0.40],[0.64,0.36],[0.82,0.42],[1,0.38]]);z-=0.003;box([0.13,0.29,0.33],0,0.25,1,0.345);for(let i=0;i<9;i++)box([0.30,0.42,0.42],0.05+i*0.105,0.27+(i%3)*0.022,0.10+i*0.105,0.275+(i%3)*0.022);yield;
+    const W=[[0.50,0.40,0.26],[0.42,0.31,0.20],[0.55,0.46,0.33],[0.44,0.26,0.17]],R=[[0.34,0.10,0.05],[0.27,0.08,0.045],[0.12,0.16,0.19]];
+    for(let row=0;row<3;row++){z-=0.003;for(let u=-0.02+row*0.02;u<0.99;){const w=ra(B,0.05,0.10),b=0.20-row*0.10,h=ra(B,0.08,0.15),e=Math.min(1,u+w),a=Math.max(0,u);if(e-a>0.02){const c=of(B,W).map(v=>v*(0.78+row*0.13));box(c,a,Math.max(0,b-0.1),e,b+h);poly(of(B,R),[[e,b+h],[a,b+h],[a+(e-a)*0.25,b+h+0.05],[e-(e-a)*0.25,b+h+0.05]]);z-=0.001;for(let i=0;i<3;i++)box([0.07,0.05,0.04],a+(e-a)*(0.2+i*0.25),b+h*0.45,a+(e-a)*(0.2+i*0.25)+0.007,b+h*0.45+0.035);z+=0.001}u+=w+0.004}yield}
+    // the tower of the post among them, and a green dome
+    z-=0.004;box([0.60,0.51,0.37],0.30,0,0.37,0.52);box([0.20,0.11,0.05],0.29,0.52,0.38,0.57);for(const u of [0.297,0.332,0.367])box([0.20,0.11,0.05],u,0.57,u+0.007,0.67);poly([0.10,0.23,0.20],[[0.395,0.67],[0.275,0.67],[0.335,0.83]]);poly([0.10,0.27,0.22],Array.from({length:12},(_,i)=>[0.60+Math.cos(i/11*PI)*0.045,0.26+Math.sin(i/11*PI)*0.13]));
+    const C=[[[0.05,0.20,0.10],[0.45,0.14,0.05]],[[0.42,0.09,0.05],[0.55,0.30,0.08]],[[0.06,0.14,0.36],[0.20,0.30,0.45]],[[0.48,0.34,0.07],[0.52,0.44,0.20]],[[0.25,0.08,0.28],[0.42,0.20,0.34]]];[[0.16,0.74,0.42],[0.47,0.86,0.30],[0.58,0.66,0.52],[0.83,0.80,0.36],[0.90,0.60,0.22]].forEach(([u,v,s],i)=>{k.push({x:X(u),y:Y(v),z:z-0.03});letterDragon(B,s,{body:C[i][0],wing:C[i][1]});k.pop()});yield;
+    B.paint([0.34,0.09,0.05],0.8);for(const v of [-0.03,1])B.box(-L/2-0.05,Y(v),-0.02,L/2+0.05,Y(v+0.03),0);for(const u of [-L/2-0.05,L/2])B.box(u,Y(-0.03),-0.02,u+0.05,Y(1.03),0)}),
 };
 export const postKit=(...n)=>Object.fromEntries(n.map(q=>[q,POST[q]]));
 // for the catalog: one of each, in rows
-export const postDraw=(B,H)=>Object.keys(POST).map((n,i)=>({n,x:(i%5)*3.2-6.4,z:(i/5|0)*2.8,y:n==='letterbasket'?2.6:0,draw:()=>POST[n].draw(B,{L:n==='pigeonholes'?2.6:n==='nest'?1.2:Math.min(2.6,POST[n].size[0]),D:POST[n].size[1],y:0,hh:n==='landing'?0.6:undefined,pts:[[-1,0,0],[0,0.7,0],[1,0.7,0]]},H)}));
+export const postDraw=(B,H)=>Object.keys(POST).map((n,i)=>({n,x:(i%5)*3.2-6.4,z:(i/5|0)*2.8,y:n==='letterbasket'?2.6:0,draw:()=>POST[n].draw(B,{L:n==='pigeonholes'?2.6:n==='nest'?1.2:Math.min(2.6,POST[n].size[0]),D:POST[n].size[1],y:0,hh:n==='landing'?0.6:undefined,pts:[[-1,0,0],[0,0.7,0],[1,0.7,0]],f1:[[-0.5,0,-0.9],[-0.5,0.8,0.3]],f2:[[0.4,0.8,0.3],[0.4,1.6,-0.9]],land:[[-0.9,0.8,0.3],[0.8,0.8,1.0]],fw:0.8},H)}));
 
 /* ---------- outside ---------- */
+// The tower's shaft between the roofs and the aerie, a storey at a time: a molded course and a painted band at each floor, pilasters that meet in round
+// arches under the deck, bands of colored stone (deco 'stripes'), hoods and shutters to the front windows. T: {r,D,S,n,trim,deco,stripe,wins:[x..],foot}, foot:
+// how high the houses' roofs hide it. A generator; from afar only the courses and the dark of the windows are left
+export function*shaft(X,T,lod){
+  const {k,B}=X,{r,D,S,n,trim}=T,F=0.15,wx=r.x1-r.x0,wz=r.z1-r.z0,cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,sides=[[cx,r.z0,0,wx],[cx,r.z1,PI,wx],[r.x0,cz,PI/2,wz],[r.x1,cz,-PI/2,wz]];
+  const ring=(y0,y1,o)=>{if(lod>1){k.box(r.x0-o,y0,r.z0-o,r.x1+o,y1,r.z1+o,{faces:'nsewt'});return}k.box(r.x0-o,y0,r.z0-o,r.x1+o,y1,r.z0);k.box(r.x0-o,y0,r.z1,r.x1+o,y1,r.z1+o);k.box(r.x0-o,y0,r.z0,r.x0,y1,r.z1);k.box(r.x1,y0,r.z0,r.x1+o,y1,r.z1)};
+  for(let i=1;i<n;i++){const y=F+i*S;X.stone(1.2);ring(y-0.12,y+0.10,0.11);if(lod<2){X.stone(1.05);ring(y+0.10,y+0.17,0.05);B.paint(trim,0.9);ring(y-0.50,y-0.12,0.018)}yield}
+  if(lod>1){k.mat(15,{color:[0.05,0.042,0.035],seed:0.2});for(const [x,z,yaw,w] of sides){k.push({x,z,yaw});for(let i=1;i<n;i++)for(const s of [-1,1])k.box(s*w*0.25-0.32,F+i*S+1.15,-0.015,s*w*0.25+0.32,F+i*S+2.65,0,{faces:'n'});k.pop()}return}
+  if(T.deco==='stripes'){k.mat(1,{color:T.stripe||[0.42,0.19,0.12],seed:0.31});for(let y=T.foot;y<D-2.6;y+=1.35){const q=(y-F)%S;if(q<0.6||q>S-0.9)continue;ring(y,y+0.32,0.012)}yield}
+  // pilasters at the corners and up the middle of each side, and the arches they carry
+  const top=F+D-1.25;for(const [x,z,yaw,w] of sides){k.push({x,z,yaw});const half=w/2-0.42,rad=half/2-0.13,spring=top-rad-0.12,mid=0.15;X.stone(1.1);
+    for(const [a,b] of [[-w/2,-w/2+0.42],[-mid,mid],[w/2-0.42,w/2]])k.box(a,T.foot,-0.085,b,spring,0,{faces:'new'});
+    for(const s of [-1,1]){const c=s*(mid+(w/2-0.42))/2,R=(w/2-0.42-mid)/2,m=lod?5:10;k.push({x:c});for(let i=0;i<m;i++){const p=i/m*PI,q=(i+1)/m*PI,P=(t,e)=>[Math.cos(t)*(R+e),spring+Math.sin(t)*Math.min(R,1.0)*(1+e/R),-0.085],A=P(p,0),C=P(q,0),E=[C[0],top,-0.085],G=[A[0],top,-0.085];k.quad(A,C,E,G);k.quad([A[0],A[1],0],[C[0],C[1],0],C,A)}k.pop()}
+    k.box(-mid,spring,-0.085,mid,top,0,{faces:'n'});for(const s of [-1,1]){const a=s>0?w/2-0.42:-w/2;k.box(a,spring,-0.085,a+0.42,top,0,{faces:'new'})}
+    X.stone(1.2);k.box(-w/2-0.06,top,-0.14,w/2+0.06,top+0.14,0);if(!lod){for(const c of [-w/2+0.21,0,w/2-0.21])k.box(c-0.25,spring-0.10,-0.13,c+0.25,spring+0.03,0)}k.pop();yield}
+  // the front windows: a hood of stone and shutters in the color of the house
+  if(!lod)for(let i=1;i<n;i++)for(const x of T.wins){const y=F+i*S;k.push({x,z:r.z0});X.stone(1.22);k.tube(Array.from({length:9},(_,j)=>{const a=j/8*PI;return [Math.cos(a)*0.52,y+2.72+Math.sin(a)*0.30,-0.05]}),0.07,{seg:5});for(const s of [-1,1]){const q=s*0.62;B.wood(trim.map(v=>v*0.7+0.03),0.9);k.box(q-0.19,y+1.16,-0.07,q+0.19,y+2.58,-0.01);B.wood(DARK);for(const h of [1.35,2.3])k.box(q-0.19,y+h,-0.085,q+0.19,y+h+0.06,-0.07)}k.pop()}
+}
+// the mark of the post in a round of stone, s across, looking -z
+export function roundel(X,x,y,z,s,trim){const {k,B,lod}=X;k.push({x,y,z,scale:s});k.mat(2,{color:[0.68,0.64,0.56],seed:0.3});const n=lod?14:26,g=(q,d=-0.03)=>Array.from({length:n},(_,i)=>{const a=i/n*TAU;return [Math.cos(a)*q,Math.sin(a)*q,d]});k.poly(g(0.62),[0,0,-1]);B.m(5,[0.50,0.34,0.12]);k.tube([...g(0.62),g(0.62)[0],g(0.62)[1]],0.05,{seg:5,caps:false});B.paint(trim,0.9);k.poly(g(0.54,-0.035),[0,0,-1]);k.push({y:-0.02,z:-0.07});letterDragon(B,0.92,{gilt:true});k.pop();k.pop()}
 // a lean roof of tile on two brackets over a door
 export function pentRoof(X,x,z,w,y,roof,wood=DARK,depth=0.95){
   const {k,B}=X;k.mat(roof[0],{color:roof[1],seed:0.5});k.quad([x+w/2,y,z-depth],[x-w/2,y,z-depth],[x-w/2,y+0.5,z],[x+w/2,y+0.5,z]);B.wood(wood);k.quad([x-w/2,y-0.02,z-depth],[x+w/2,y-0.02,z-depth],[x+w/2,y+0.48,z],[x-w/2,y+0.48,z]);k.box(x-w/2,y-0.1,z-depth,x+w/2,y,z-depth+0.1);
@@ -153,7 +193,7 @@ const vane=(X,x,y,z,s,yaw)=>{const {k,B,lod}=X;B.iron();k.cyl(x,y-0.1,z,0.05,0.0
 export function*aerie(X,A,lod){
   const {k,B}=X,{r,D,E,loft}=A,F=0.15,y=F+D,top=F+D+1.0,wood=(q=1)=>B.wood(A.oak.map(v=>v*q),0.8),roof=(q=1)=>k.mat(A.roof[0],{color:A.roof[1].map(v=>v*q),seed:0.5}),far=lod>1,in_=0.3,out=0.17;k.win(null);
   // the stone under it: corner stones, a course, brackets that carry the deck out over the wall
-  if(!far){X.stone(1.2);for(const x of [r.x0,r.x1])for(const z of [r.z0,r.z1]){if(lod)continue;for(let i=0,h=0.42;(i+1)*h<y-0.5;i++){const a=i&1?0.52:0.34,b=i&1?0.34:0.52,sx=x===r.x0?1:-1,sz=z===r.z0?1:-1;k.box(Math.min(x-sx*0.045,x+sx*a),i*h+0.02,Math.min(z-sz*0.045,z+sz*b),Math.max(x-sx*0.045,x+sx*a),(i+1)*h-0.02,Math.max(z-sz*0.045,z+sz*b))}}
+  if(!far){X.stone(1.2);for(const x of [r.x0,r.x1])for(const z of [r.z0,r.z1]){if(lod)continue;for(let i=0,h=0.42;(i+1)*h<y-0.5;i++){const a=i&1?0.48:0.34,b=i&1?0.34:0.48,sx=x===r.x0?1:-1,sz=z===r.z0?1:-1;k.box(Math.min(x-sx*0.045,x+sx*a),i*h+0.02,Math.min(z-sz*0.045,z+sz*b),Math.max(x-sx*0.045,x+sx*a),(i+1)*h-0.02,Math.max(z-sz*0.045,z+sz*b))}}
     yield;const n=(a,b)=>Math.max(2,Math.round((b-a)/(lod?1.6:0.85))),br=(x,z,yaw)=>{k.push({x,y:y-0.2,z,yaw});wood(0.9);k.box(-0.08,-0.16,-out-0.06,0.08,0,0.02);if(!lod)k.tube([[0,-0.62,0],[0,-0.36,-0.07],[0,-0.12,-out-0.0]],0.06,{seg:5});k.pop()};
     for(let i=0,m=n(r.x0,r.x1);i<m;i++){const x=r.x0+(i+0.5)*(r.x1-r.x0)/m;br(x,r.z0,0);br(x,r.z1,PI)}for(let i=0,m=n(r.z0,r.z1);i<m;i++){const z=r.z0+(i+0.5)*(r.z1-r.z0)/m;br(r.x0,z,PI/2);br(r.x1,z,-PI/2)}yield}
   // the breastwork of boards, waist high, with a broad worn rail that dragons like to sit on

@@ -45,9 +45,9 @@ CIVIC.push(
   I('latrine-college',-232,-1112,190,14,11.4,'college','College Restrooms'),
   // the Dragon Post, after the restrooms so that those stay where they are (civic/posts.js)
   I('post-square',840,-260,260,22,15.4,'market','Dragon Post'),
-  I('post-harbor',-2150,-150,220,14,11.4,'harbor','Harbor Dragon Post'),
-  I('post-gate',-2960,-560,240,14,11.4,'gate','West Gate Dragon Post'),
-  I('post-college',-120,-1010,240,14,11.4,'college','College Dragon Post'),
-  I('post-noble',-400,500,260,14,11.4,'noble','Noble Dragon Post'),
-  I('post-south',mapX(1330),mapZ(1370),260,14,11.4,'south','Southside Dragon Post'),
-  I('post-arena',mapX(1450),mapZ(560),280,14,11.4,'arena','Arena Dragon Post'));
+  I('post-harbor',-1995,-185,70,14,11.4,'harbor','Harbor Dragon Post'),
+  I('post-gate',-3045,-315,70,14,11.4,'gate','West Gate Dragon Post'),
+  I('post-college',-355,-905,70,14,11.4,'college','College Dragon Post'),
+  I('post-noble',-380,605,70,14,11.4,'noble','Noble Dragon Post'),
+  I('post-south',890,2490,70,14,11.4,'south','Southside Dragon Post'),
+  I('post-arena',1450,-770,70,14,11.4,'arena','Arena Dragon Post'));

@@ -287,9 +287,9 @@ export function*civicInterior(k,b){
   // raised floors: a chancel, a dais
   for(const q of def.platforms||[]){if(q.bare)continue;const i=roomOfPoint(q.x,q.z);B.room=b.roomId(i);k.push({x:q.x,z:q.z,yaw:q.yaw||0});for(let y=0,n=Math.round(q.y/0.16)||1,j=0;j<n;j++){y=q.y*j/n;const e=(n-1-j)*0.32;B.m(q.id??MAT.MARBLE,q.color||[0.62,0.58,0.50],0,0.66);B.box(-q.w/2-e,y,-q.d/2-e,q.w/2+e,q.y*(j+1)/n,q.d/2+e)}k.pop();yield}
   // the flights inside
-  for(const s of def.steps||[]){if(s.y0<0)continue;const i=roomOfPoint(s.x,s.z,s.y0>=UPPER?s.y0:undefined);if(i<0)continue;B.room=b.roomId(i);
+  for(const s of def.steps||[]){if(s.y0<0||s.bare)continue;const i=roomOfPoint(s.x,s.z,s.y0>=UPPER?s.y0:undefined);if(i<0)continue;B.room=b.roomId(i);
     const n=Math.ceil(Math.abs(s.y1-s.y0)/0.2);for(let j=0;j<n;j++){const h=s.y0+(s.y1-s.y0)*(j+0.5)/n;B.m(MAT.STONE,[0.19,0.175,0.15],0,0.6);B.box(s.x-s.w/2,0,s.z-s.d/2+j*s.d/n,s.x+s.w/2,h,s.z-s.d/2+(j+1)*s.d/n)}yield}
-  for(const h of holes){const r=def.rooms.find(r=>(r.y||0)>=UPPER&&h.x0<r.x1&&h.x1>r.x0&&h.z0<r.z1&&h.z1>r.z0);if(!r||r.air)continue;B.room=b.roomId(def.rooms.indexOf(r));
+  for(const h of holes){const r=def.rooms.find(r=>(r.y||0)>=UPPER&&Math.abs(r.y-h.y1)<0.3&&h.x0<r.x1&&h.x1>r.x0&&h.z0<r.z1&&h.z1>r.z0);if(!r||r.air)continue;B.room=b.roomId(def.rooms.indexOf(r));
     for(const x of [h.x0,h.x1]){if(x<=r.x0+0.1||x>=r.x1-0.1)continue;B.wood(DARKOAK,0.7).box(x-0.04,r.y+0.95,h.z0,x+0.04,r.y+1.03,h.z1);for(let z=h.z0;z<=h.z1;z+=0.3)B.box(x-0.025,r.y,z-0.025,x+0.025,r.y+0.95,z+0.025)}}
   for(const it of b.items){if(it.out||inAir(def,it))continue;const i=roomOfPoint(it.x,it.z,it.lv);if(i<0)continue;B.room=b.roomId(i);B.shade=0.75;
     k.push({x:it.x,y:it.y,z:it.z,yaw:it.yaw});yield*drawItem(def,B,it);k.pop();yield}

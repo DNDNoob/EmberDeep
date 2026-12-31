@@ -56,7 +56,7 @@ export const SPECIES=[
   animal('rabbit','Rabbit','aritor-rabbit','Small, soft and brown or gray, it feeds in the meadows and bolts for cover when anybody comes close.',{},{turn:2.0,tilt:0.12}),
   animal('dog','Dog','aritor-dog','It belongs to a yard, or to a whole street. It will trot over to see who you are if you stand still.',{},{turn:2.0,tilt:0.12}),
   animal('cat','Cat','aritor-cat','It sits on the warm side of the street and moves only when it has to.',{},{turn:2.0,tilt:0.12}),
-  animal('dragon','Wild dragon','aritor-dragon','No bigger than an eagle, in every color. It circles over the hills, sleeps on open ground and belongs to nobody.',{},{turn:2.4,tilt:0.3}),
+  animal('dragon','Wild dragon','aritor-dragon','No bigger than an eagle, in every color. It circles over the hills, sleeps on open ground and belongs to nobody. Only the post keeps a few of its own.',{},{turn:2.4,tilt:0.3}),
   animal('flomgogem','Flomgogem','aritor-flomgogem','It clings high on a tree trunk with its long tongue in a hive of vine bugs. The bugs do not seem to bother it.',{},{turn:2.4,tilt:0.12}),
   animal('treeosk','Tree osk','aritor-treeosk','A round-eared climber with enormous eyes. It holds on to its trunk by day and looks about at night.',{},{turn:2.6,tilt:0.12}),
   animal('vinebug','Vine bug','aritor-vinebug','A finger-long bug with clear wings that builds hives like knotted vines in the woods. They come out in a cloud if you go too near.',{},{turn:2.2,tilt:0.35}),
