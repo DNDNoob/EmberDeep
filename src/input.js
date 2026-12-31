@@ -88,6 +88,9 @@ export const ACTIONS={
   // ---- a mount of one's own in Aritor (src/aritor/mounts/): the whistle that brings it ----
   mount:row(K('KeyR'),[PAD.UP],'tMount',['R','D-pad ↑','CALL'],['room']),
 
+  // ---- a blow, a hunting arrow (src/aritor/street/) ----
+  strike:row(K('KeyG'),[PAD.RT],'tStrike',['G','RT','HIT'],['room']),
+
   // ---- the workbench in Aritor (src/aritor/craft/screen.js): the press opens it at a bench, and these work inside it ----
   craftClose:row(K('Escape','KeyI'),[PAD.B,PAD.START],null,['Esc','B','Close'],['craft']),
   craftUp:row(K('ArrowUp','KeyW'),[PAD.UP],null,['↑','D-pad ↑',''],['craft']),

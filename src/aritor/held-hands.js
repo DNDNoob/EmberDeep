@@ -2,6 +2,8 @@
 // threshold (assets/own-arms.js, self/look.js), in the city's light. The scene keeps placing the thing itself; this closes a hand round it.
 //   createHeldHands({scene,light,inside,self,compile}) -> {want(), hold(cam,name,{at,turn,swing,guard,bow}) -> bool, hide(), dispose()}
 //     self(): who the player is (cleanSelf); inside: as islandLit() takes it; compile: W.compile, so that nobody waits for a shader
+//     fists(cam,{swing,left,walk,t}|null) -> bool: empty-handed, both up; left: which one strikes
+//     warm()   out of sight, but got ready to be drawn
 //     want()   they will be needed soon: make them ready
 //     hold     at: where the grip is in the world; turn: the group that turns the thing before the eye (z along it, -y its edge); swing 0..1 through
 //              a blow, or -1; block: held up against one (a bow is then in one hand); guard: the shield on the other arm; bow: the mesh of the bow, whose string and arrow are drawn from here.
@@ -9,6 +11,7 @@
 import * as THREE from 'three';
 import {createOwnArms} from '../assets/own-arms.js';
 import {personRecipe} from '../assets/aritor-people.js';
+import {paintedRods,arrowShape} from '../assets/held-things.js';
 import {islandLit} from '../island/standard.js';
 import {smoothstep as ss} from '../lib/math.js';
 import {lookOf} from './self/look.js';
@@ -18,16 +21,6 @@ import {readFace} from '../player-face.js';
 const GRIPS={sword:{r:0.0145,at:-0.020,slant:1.22},scimitar:{r:0.0145,at:-0.022,slant:1.22},axe:{r:0.0175,at:-0.02,slant:1.28},warhammer:{r:0.0215,at:-0.02,slant:1.3},
   battlespear:{r:0.0195,round:true,slant:1.12},longspear:{r:0.0195,round:true,slant:1.12},quarterstaff:{r:0.0185,round:true,slant:1.12},rystaff:{r:0.0195,round:true,slant:1.12},woodsword:{r:0.0165,at:-0.022,slant:1.22}};
 const NOCK=0.074,REST=-0.185,TIP=0.64;   // on the bow: how far over the hand the arrow lies; where the string hangs, and is tied
-
-function paintedRods(list){
-  const P=[],N=[],C=[],I=[];let n=0;for(const [g,hex] of list){const c=new THREE.Color(hex),k=g.attributes.position.count;P.push(...g.attributes.position.array);N.push(...g.attributes.normal.array);for(let i=0;i<k;i++)C.push(c.r,c.g,c.b);for(const i of g.index.array)I.push(n+i);n+=k;g.dispose()}
-  const g=new THREE.BufferGeometry();for(const [k,a] of [['position',P],['normal',N],['color',C]])g.setAttribute(k,new THREE.Float32BufferAttribute(a,3));g.setIndex(I);return g;
-}
-const rod=(a,b,l,z,n=6)=>new THREE.CylinderGeometry(a,b,l,n).rotateX(Math.PI/2).translate(0,0,z);
-function arrowShape(){
-  const L=[[rod(0.0036,0.0036,0.66,0.33),0xb08a52],[rod(0.0005,0.0085,0.05,0.675,4),0x9aa0a8],[rod(0.0048,0.0048,0.018,0.008),0x3a2618]];
-  for(let i=0;i<3;i++){const v=new THREE.PlaneGeometry(0.018,0.085,1,1).rotateX(Math.PI/2).translate(0.011,0,0.075);v.rotateZ(i*Math.PI*2/3+Math.PI/2);L.push([v,i?0xe6dcc4:0x8c2a1c])}return paintedRods(L);
-}
 
 export function createHeldHands({scene,light,inside=null,self=()=>null,compile=null}){
   const BACK=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI),Qi=new THREE.Quaternion(),Qg=new THREE.Quaternion(),A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0),own=[];
@@ -59,6 +52,18 @@ export function createHeldHands({scene,light,inside=null,self=()=>null,compile=n
   return {
     want,
     hide(){if(arms)arms.group.visible=false},
+    warm(){ready()},
+    // nothing in them: both fists up, and one or the other thrown (swing 0..1, out farthest where the blow lands). null puts them away
+    fists(cam,o){
+      if(!o||!ready()){if(arms)arms.group.visible=false;return false}
+      const g=arms.group,{swing,left,walk,t}=o;g.position.copy(cam.position);g.quaternion.copy(cam.quaternion).multiply(BACK);
+      const back=swing<0?0:ss(0,0.16,swing)*(1-ss(0.16,0.32,swing)),out=swing<0?0:ss(0.16,0.42,swing)*(1-ss(0.50,0.95,swing)),bob=Math.sin(t*2.1)*0.006+Math.abs(Math.sin(walk))*0.014;
+      const hand=(s,mine)=>{const u=mine?out:0,b=mine?back:0,away=mine?0:out;   // s: 1 the left. The other one comes in to guard the chin
+        const m=(p,q)=>p+(q-p)*u;   // from the guard (knuckles up, the thumb toward the face) to the blow (knuckles ahead, the palm down)
+        return {key:'fist',p:[s*(0.112-0.080*u+0.03*b-0.015*away),-0.100+bob*(s>0?1:0.6)+0.020*u-0.03*b+0.02*away,(s>0?0.43:0.38)+0.17*u-0.08*b-0.03*away],
+          dir:[-s*m(0.50,1),m(0.45,0.12),m(-0.60,0)],edge:[-s*m(0.15,0.05),m(0.75,-0.02),m(0.62,1)],r:0.0075,slant:1.42,fist:true,elbow:[s*m(0.35,0.5),-1,-0.2]}};
+      arms.pose({l:hand(1,left),r:hand(-1,!left)});return true;
+    },
     hold(cam,name,{at,turn,swing=-1,block=0,guard=null,bow=null}){
       if(!ready()){if(arms)arms.group.visible=false;return false}
       const g=arms.group;g.position.copy(cam.position);g.quaternion.copy(cam.quaternion).multiply(BACK);Qi.copy(g.quaternion).invert();

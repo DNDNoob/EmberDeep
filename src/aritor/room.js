@@ -54,6 +54,10 @@ import {NATURE_KEY} from '../journal/nature-data.js';
 import {FACES_KEY} from '../journal/faces-data.js';
 import {createTrade,validSalt,validDay,SAVE_KEY as TRADE_KEY} from './trade/trade.js';
 import {createSkills,headStart,SAVE_KEY as SKILLS_KEY} from './skills.js';
+import {createCrime} from './street/crime.js';   // pockets and blows
+import {createHunt} from './street/hunt.js';
+import {createStreetView} from './street/view.js';
+import {createTally,SAVE_KEY as STREET_KEY} from './street/rules.js';
 import {createVisitBag} from './bag/visit.js';   // the crawler's bag
 import {createMade} from './items/visit.js';   // made things: at the keepers, with a job's pay, on the beach
 import {createFinds} from './items/finds.js';
@@ -97,6 +101,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   let seats=null,aimedSeat=null;   // sitting
   let tide=null,tideStage=null,tideSaid=null,bard=null,bardStage=null,bardSaid=null,games=null,arenaThings=null,mirrors=null,gamesSaid=null,school=null,schoolSaid=null;
   let jobs=null,jobStage=null,sharedJobs=null,events=null,society=null,trade=null,curios=null,curioStage=null,wash=null,nature=null,zoom=1,sharedEv=null,sharedSalt=null,sharedBase=null;
+  let crime=null,armed=null;   // the player's hand among the townspeople and the game (street/)
   let bag=null,sellIn=0,sells='';   // what the crawler wears and carries (bag/), and what the keeper here would do about it
   let made=null,finds=null,namedSaid=[];   // the made things of the day (items/), those on the beach, and the names friends told before there was a city
   let craft=null;const workers=new Map();   // the bench within reach (craft/), and which friends are at one
@@ -234,7 +239,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
         tell:q=>{if((o.roomPeers?.()?.size||0)>0)o.roomEvent?.('named',q)},owned:()=>bag?[...bag.gear.pack().keys(),...bag.gear.slots().map(s=>s.id).filter(Boolean)]:[],
         seed:S.self?.seed||0,jobs:()=>Object.keys(jobs?.engine.state.active||{}).map(id=>jobs.engine.job(id)).filter(Boolean)});
       bag=createVisitBag({trade,made,standing:()=>trade.standing(),load:(k,d)=>o.load?.(k,d),save:(k,v)=>o.save?.(k,v),me:()=>({x:walker.b.x,y:walker.b.y,z:walker.b.z})});
-      craft=createCraft({P,trade,bag,skills:trade.skills,say:(text,s)=>o.say?.(text,s),snd,tell:act=>{if((o.roomPeers?.()?.size||0)>0)o.roomEvent?.('work',act?{act}:null)}})}
+      craft=createCraft({P,trade,bag,skills:trade.skills,say:(text,s)=>o.say?.(text,s),snd,tell:act=>{if((o.roomPeers?.()?.size||0)>0)o.roomEvent?.('work',act?{act}:null)}});
+      crime=streetHand(P,snd)}
     jobStage=createStage({scene:C.W.scene,shadowScene:C.W.shadowScene,materials:C.materials});
     jobs=createVisit({P,C,o,A,self:S.self,book,stage:jobStage,made:()=>bag&&made&&{prize:made.prize,seen:made.seen,name:id=>bag.gear.item(id)?.name||'',award:bag.award},society:()=>society,trade:()=>trade,skills:()=>trade?.skills,
       clock:()=>{const day=Math.floor(city_.t),d=dateOf(city_.t);return {hour:sky.hour,day,quarter:d.quarter,turns:S.step}}});
@@ -289,6 +295,17 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       put:(x,z,yaw)=>put(x,z,yaw,0),adopt:(q,me)=>!!jobs?.takes(q,me),onHeard:k=>jobs?.onHeard(k),speech:(id,line)=>jobs?.speech(id,line),
       // the job board has its own board; the wanted posters go on the others
       posters:createPosters({P:{...P,boards:(P.boards||[]).filter(q=>q!==jobBoard(P))},materials:C.materials,scene:C.W.scene})});
+  }
+  // pockets, blows and the hunt (street/): seen by this player alone
+  function streetHand(P,snd){
+    const say=(text,s)=>o.say?.(text,s),skills=trade.skills,xp=(id,n)=>{if(skills.earn(id,n))say('Your '+id+' is better: rank '+skills.rank(id)+'.',4)};
+    const tally=createTally({saved:o.load?.(STREET_KEY,null),save:v=>{if(!A.watching)o.save?.(STREET_KEY,v)},today:()=>Math.floor(city_.t)});
+    const hunt=createHunt({fauna:C.life.fauna,tally,say,snd,gift:id=>trade.gift(id),room:()=>trade.account.room(),xp});
+    const hand=createCrime({P,life:C.life,book,society,hunt,tally,say,snd,xp,skill:id=>skills.rank(id),
+      view:createStreetView({light:C.W.light,scene:C.W.scene,shadowScene:C.W.shadowScene,materials:C.materials,ground:(x,z)=>walk.ground(x,z)}),
+      earn:n=>(trade.earn(n),true),setil:()=>trade.account.setil,pay:n=>trade.pay(n),put:(x,z,yaw)=>put(x,z,yaw,0),
+      crawler:()=>bag?.gear.crawler||null,weapon:()=>bag?.weapon||null,gore:()=>!!o.load?.(GORE_KEY,false),hurtFx:()=>o.hurtFx?.(),rumble:(...a)=>o.rumble?.(...a)});
+    society.street=hand;return hand;
   }
   // the market: the player's own purse, goods and skills, one market for the whole party (the first one's salt and day)
   function market(P,snd){
@@ -416,6 +433,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   // a ferry's plank within reach, from either end
   const plank=()=>aloft()||leaving?null:ferry?.reach(Math.sin(S.yaw),-Math.cos(S.yaw));
   const carriageAt=()=>aloft()||leaving?null:coach?.aimed(Math.sin(S.yaw),-Math.cos(S.yaw));
+  // whether a blow has anything to meet, or a weapon is out (the touch button in game.js)
+  Object.defineProperty(S,'canStrike',{get:()=>!!S.bag&&!!crime?.can});
   // the bag, for the screen (game.js) and for whatever reads what is worn; null while there is nobody to carry it
   Object.defineProperty(S,'bag',{get:()=>gate||leaving||!S.world||A.watching?null:bag});
   // whether a whistle would bring anything (the touch button in game.js)
@@ -453,7 +472,11 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     const nu=!!input.navUp,nd=!!input.navDown,step=nu&&!nav.up?-1:nd&&!nav.down?1:0;nav.up=nu;nav.down=nd;
     society?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,fx:me.fx,fz:me.fz,press:used&&!busy&&!worked&&!trade?.used,crouch,
       tap:press&&!A.watching,nav:step,back:!!input.back},{hour,watching:A.watching,aloft:aloft(),leaving:!!leaving,busy:wanted||!!trade?.aimed||!!plank(),quiet:tide.speaking||bard.speaking||events.speaking||!!games?.speaking||!!school?.speaking||!!school?.busy||gaming});
-    jobs?.after(dt,{...at,press:used&&!busy&&!worked&&!trade?.used&&!society?.aimed},{busy:hold||busy||!!trade?.aimed||!!society?.aimed||!!plank(),aloft:up});
+    {// a blow, a pocket under way, and whoever has been struck
+      const off=A.watching||!!leaving||aloft()||coach.riding>=0||ferry.aboard>=0;
+      if(C.life.fauna)C.life.fauna.hush=crouch&&!mounts.riding;
+      crime?.update(dt,{...at,crouch},{hour,strike:!!input.strike,away:off,able:!seats.seat&&!gaming&&!games?.grip&&!school?.busy&&!school?.grip&&!lists(),jumps:city_.jumps,watching:!!A.watching})}
+    jobs?.after(dt,{...at,press:used&&!busy&&!worked&&!trade?.used&&!society?.aimed},{busy:hold||busy||!!trade?.aimed||!!society?.aimed||!!plank()||!!crime?.reaching({...at,crouch}),aloft:up});
     craft?.update(dt,{...at,press:used&&!busy&&!worked&&!trade?.used&&!society?.aimed&&!jobs?.used},{busy:hold||busy||!!trade?.aimed||!!society?.aimed||!!jobs?.aimed,aloft:up,watching:A.watching});
     // the gadoscope: a narrow view while use is held; looking about stays as it was, only finer
     zoom+=((seen.zoom?0.18:1)-zoom)*(1-Math.exp(-dt*9));const fov=CAMERA.fov*zoom+ride.fov+mounts.fov;if(Math.abs(main.fov-fov)>1e-3){main.fov=fov;main.updateProjectionMatrix()}
@@ -526,8 +549,12 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(fitting){const cp=Math.cos(S.pitch),e=main.position;fitting.update(dt,{x:b.x,z:b.z,eye:[e.x,e.y,e.z],dir:[Math.sin(S.yaw)*cp,Math.sin(S.pitch),-Math.cos(S.yaw)*cp],watching:!!A.watching,busy:hold||atDoor()||atDial()||!!society?.list.id,aloft:aloft()||!!leaving})}
     ride.draw(dt,main.position);mounts.draw(dt,main.position);sight3=ride.camera(dt,S,main)||mounts.camera(dt,S,main);street(dt,input,pressed,hold);if(!leaving&&society)S.fade=Math.max(S.fade,society.fade);if(!leaving&&games)S.fade=Math.max(S.fade,games.fade,games.gloom,games.flood*0.72*(0.8+0.2*Math.sin(S.t*9)));   // (every soul at once)
     if(!leaving&&school)S.fade=Math.max(S.fade,school.fade);
+    if(!leaving&&crime)S.fade=Math.max(S.fade,crime.fade);
     if(!leaving&&long){long.update(dt,!!input.alternate&&!hold);S.fade=Math.max(S.fade,long.fade)}
-    if(arenaThings){const g=(o.cameraView?.()||'first')==='first'&&!sight3&&(games?.grip||school?.grip);arenaThings.hold(main,{on:!!g,...g,walk:b.bob||0});arenaThings.update(dt,sight3?.position||main.position)}people(dt);C.update(dt,sight3||main);
+    if(arenaThings){const g=(o.cameraView?.()||'first')==='first'&&!sight3&&(games?.grip||school?.grip||crime?.grip);
+      // (the street's own weapon goes in the hand as it comes out; the games and the school set theirs)
+      const mine=!games?.grip&&!school?.grip&&(crime?.grip||crime?.can)?crime.arm:null;if(mine&&mine!==armed)arenaThings.arm(mine);armed=mine;
+      arenaThings.hold(main,{on:!!g,...g,walk:b.bob||0});arenaThings.update(dt,sight3?.position||main.position)}people(dt);C.update(dt,sight3||main);
     if((look-=dt)<0){look=0.25;S.ambience=soundscape();
       if(!A.watching&&!leaving){const e=(sight3||main).matrixWorld.elements;nature?.check(0.25,e[12],e[13],e[14],-e[8],-e[9],-e[10]);sight();if(!ring.done&&!below()&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
     voices(dt);folk(dt);
@@ -541,12 +568,14 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const words=open=>{
     if(A.watching)return '<small>'+(A.label||'')+'</small>';
     if(leaving)return '';
-    const key=id=>o.control?.(id)||'',press=t=>t&&key('press')+' '+t,deal=sells&&!open?sells+key('bag'):'',first=ride.label||(mounts.riding||toMount()?mounts.label:'')||(coach.riding>=0&&long?.label(null,null)||'')||press(fitting?.label||tide?.label||bard?.label||games?.label||school?.label||events?.label||wash?.label||(finds?.aimed?'open':'')||jobs?.label()||(atBench()&&!open?craft.label:'')||(aimedSeat?'sit':open?'':society?.offer))||(open||aloft()?'':long?.label(carriageAt(),plank())||'');   // sitting; and the way to the village
+    const key=id=>o.control?.(id)||'',press=t=>t&&key('press')+' '+t,deal=sells&&!open?sells+key('bag'):'',first=ride.label||(mounts.riding||toMount()?mounts.label:'')||(coach.riding>=0&&long?.label(null,null)||'')||crime?.label||press(fitting?.label||tide?.label||bard?.label||games?.label||school?.label||events?.label||wash?.label||(finds?.aimed?'open':'')||jobs?.label()||(atBench()&&!open?craft.label:'')||(aimedSeat?'sit':open?'':society?.offer))||(open||aloft()?'':long?.label(carriageAt(),plank())||'');   // sitting; and the way to the village
     const label=[first,ride.riding||mounts.riding?'':deal,open||aloft()?'':long?.nap()].filter(Boolean).join(' · ');
-    const by=o.inputDevice?.(),keys=by==='touch'||by==='controller'&&o.archiving?.()?'':by==='controller'?`<b>${key('bag')}</b> bag <b>${key('pause')}</b> journal and map${mounts.owns&&!mounts.riding?` <b>${key('mount')}</b> call mount`:''}`:`<b>${key('bag')}</b> bag <b>${key('journal')}</b> journal <b>${key('journalMapKey')}</b> map${mounts.owns&&!mounts.riding?` <b>${key('mount')}</b> call mount`:''}`;
+    const extra=(mounts.owns&&!mounts.riding?` <b>${key('mount')}</b> call mount`:'')+(crime?.can?` <b>${key('strike')}</b> strike`:'');
+    const by=o.inputDevice?.(),keys=by==='touch'||by==='controller'&&o.archiving?.()?'':by==='controller'?`<b>${key('bag')}</b> bag <b>${key('pause')}</b> journal and map${extra}`:`<b>${key('bag')}</b> bag <b>${key('journal')}</b> journal <b>${key('journalMapKey')}</b> map${extra}`;
     const G=games?.hud,bout=G?'<span class="ari-bout">'+(G.hp!==undefined?'<i class="ari-life'+(G.hurt>0.4?' hit':'')+'"><u style="width:'+Math.round(G.hp*100)+'%"></u></i>':'')+(G.head||'<b>'+G.standing+'</b> standing'+(G.over||G.t<0?'':' · <b>'+Math.max(0,G.standing-G.left)+'</b> to go'))+(G.points!==undefined&&!G.verbs?' · <b>'+G.points+'</b> '+(G.points===1?'point':'points'):'')+(G.hp!==undefined&&G.t>0&&!G.over&&!games.riding?'<br><b>'+key('press')+'</b> '+(G.verbs?.[0]||'strike')+' · <b>'+key('alternate')+'</b> '+(G.verbs?.[1]||'block'):'')+(G.marked?'<br><em>The red light is on you</em>':'')+(G.goal?'<br><em class="ari-goal">'+G.goal+'</em>':'')+'</span>':'';
     const tip=school?.hud?.hint;if(tip&&!G)return '<span class="ari-bout">'+tip+(school.training?'<br><b>'+key('press')+'</b> strike · <b>'+key('alternate')+'</b> guard · <b>'+key('crouch')+'</b> crouch':'')+'</span>'+(label&&!open?'<span class="ari-prompt">'+label+'</span>':'');
     if(G)return bout+(label&&!open?'<span class="ari-prompt">'+label+'</span>':'');
+    const H=!open&&crime?.hud;if(H)return '<span class="ari-bout"><i class="ari-life'+(H.hurt?' hit':'')+'"><u style="width:'+Math.round(H.hp*100)+'%"></u></i><br><b>'+key('strike')+'</b> strike</span>'+(label?'<span class="ari-prompt">'+label+'</span>':'');
     return (label?open?'<small>'+label+'</small>':'<span class="ari-prompt">'+label+'</span>':'')+(keys?'<span class="ari-keys">'+keys+'</span>':'');
   };
   // the time is everyone's (docs/multiplayer.md): the leader tells it every couple of seconds, whoever turns the dial tells where it leapt. An
@@ -582,7 +611,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(id!==undefined&&avatar.visible&&bodies?.friend(id,avatar,q=>ride?.leanOf(id,q),S.t,mounts?.rides(id)))avatar.visible=false;
     ride?.poseAvatar(avatar,id)};
   S.apply=q=>{for(const k of ['x','z','y','a','p'])if(!Number.isFinite(q[k]))return;if(Math.abs(q.x)>24000||Math.abs(q.z)>24000)return;walker.watch(0.1,q.x,q.z,clamp(q.y,-3,700));S.yaw=q.a;S.pitch=clamp(q.p,-1.3,1.3);S.st=!!q.st;/* sitting */last.x=walker.b.x;last.z=walker.b.z;if(validTime(q.ct))follow(q.ct,q.h,true);else setStep(q.h,true);S.fb=ferry?.apply(q.fb)?q.fb:null;S.cb=coach?.apply(q.cb)?q.cb:null;ride?.apply(q.dr);mounts?.apply(q.mt)};
-  S.test={get fitting(){return fitting},get seats(){return seats},/* sitting */event:id=>events?.direct(sky.hour,id),get sky(){return sky},get tide(){return tide},get bard(){return bard},get games(){return games},get school(){return school},time:t=>{if(city_.set(t))leapt()},save,get events(){return events},get society(){return society},get jobs(){return jobs},get trade(){return trade},get made(){return made},get craft(){return craft},get workers(){return workers},get finds(){return finds},step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get air(){return air},get ride(){return ride},get mounts(){return mounts},get ferry(){return ferry},get coach(){return coach},get ring(){return ring},met};
-  onClear(()=>{save();gone=true;rush=false;hush();fitting?.dispose();fitting=null;gate?.dispose();gate=null;freeBodies?.();freeBodies=null;events?.dispose();tide?.dispose();tideStage?.dispose();bard?.dispose();bardStage?.dispose();school?.dispose();games?.dispose();mirrors?.dispose();games=arenaThings=mirrors=null;jobs?.dispose();jobStage?.dispose();jobs=jobStage=null;finds?.dispose();finds=null;made?.dispose();made=null;trade?.dispose();bag=null;society?.dispose();bodies?.dispose();bodies=null;curios?.dispose();wash?.dispose();wash=null;ride?.dispose();if(mounts)mounts.dispose();else yards?.dispose();mounts=yards=null;ride=sight3=ferry=coach=null;curioStage?.dispose();events=society=trade=curios=curioStage=tide=tideStage=bard=bardStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
+  S.test={get fitting(){return fitting},get seats(){return seats},/* sitting */event:id=>events?.direct(sky.hour,id),get sky(){return sky},get tide(){return tide},get bard(){return bard},get games(){return games},get school(){return school},time:t=>{if(city_.set(t))leapt()},save,get events(){return events},get society(){return society},get jobs(){return jobs},get trade(){return trade},get crime(){return crime},get made(){return made},get craft(){return craft},get workers(){return workers},get finds(){return finds},step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get air(){return air},get ride(){return ride},get mounts(){return mounts},get ferry(){return ferry},get coach(){return coach},get ring(){return ring},met};
+  onClear(()=>{save();gone=true;rush=false;hush();fitting?.dispose();fitting=null;gate?.dispose();gate=null;freeBodies?.();freeBodies=null;events?.dispose();tide?.dispose();tideStage?.dispose();bard?.dispose();bardStage?.dispose();school?.dispose();games?.dispose();mirrors?.dispose();games=arenaThings=mirrors=null;jobs?.dispose();jobStage?.dispose();jobs=jobStage=null;finds?.dispose();finds=null;made?.dispose();made=null;trade?.dispose();bag=null;crime?.dispose();crime=null;society?.dispose();bodies?.dispose();bodies=null;curios?.dispose();wash?.dispose();wash=null;ride?.dispose();if(mounts)mounts.dispose();else yards?.dispose();mounts=yards=null;ride=sight3=ferry=coach=null;curioStage?.dispose();events=society=trade=curios=curioStage=tide=tideStage=bard=bardStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
   return S;
 }

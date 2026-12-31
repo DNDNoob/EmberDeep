@@ -4,7 +4,7 @@
 // The rest of them (pig, rabbit, deer, donkey, the wild dragons) are in aritor-fauna-wild.js, made with what this exports.
 //   goat, dog, cat (p,r,lod,{coat})   coat null leaves the color to each instance (PELTS, aritor-beasts.js)
 //   FAUNA_POSE[kind](P,t,speed,state)
-//     goat, dog, cat, skotter   'walk' | 'trot' | 'canter' (t: the share of a stride) | 'idle' | 'graze' (a dog sniffs) | 'sit' (dog, cat) | 'lie'
+//     goat, dog, cat, skotter   'walk' | 'trot' | 'canter' (t: the share of a stride) | 'idle' | 'graze' (a dog sniffs) | 'sit' (dog, cat) | 'lie' | 'dead' (goat)
 //     flomgogem, treeosk   'cling' (belly to a trunk at z=0, head up) | 'sleep' | 'call' | 'climb' (t: a round of all fours)
 //     vinebug   'fly' (t: a beat) | 'rest' (wings shut: a leaf) | 'bask'
 //   vineHive({seed,lod})   what the bugs build: plaited strands and leaf cells down a trunk whose face is at z=0, 1.5 m from top (y 0) to tip
@@ -239,9 +239,21 @@ export function vineHive({seed=1,lod=0}={}){
 export const BENDS={pig:{neck:-0.62,head:0.10,dip:-0.05,trot:0,run:-0.05,down:0.265},rabbit:{neck:-0.62,head:0.30,dip:-0.10,trot:0,run:-0.10,down:0.050},deer:{neck:-1.95,head:0.62,dip:-0.10,trot:0.05,run:-0.12,down:0.545},donkey:{neck:-1.62,head:0.85,dip:-0.08,trot:0,run:-0.12,down:0.50},goat:{neck:-1.86,head:0.42,dip:-0.10,trot:0.02,run:-0.10,down:0.405},dog:{neck:-1.35,head:0.45,dip:-0.10,trot:-0.10,run:-0.30,down:0.300},cat:{neck:-1.15,head:0.50,dip:-0.08,trot:-0.25,run:-0.45,down:0.140},skotter:{neck:-0.52,head:-0.02,dip:-0.03,trot:0,run:0,down:0.50}};
 // sitting: how far it leans back, how far aft and how far down
 const SIT={cat:[0.80,0.018,0.062],dog:[0.66,0.030,0.128],rabbit:[0.34,0.004,-0.014]};
+// fallen on its left side: half its thickness, how far the neck and head hang to the ground, how far the legs are drawn up
+const DEAD={goat:[0.150,0.16,0.20,1],pig:[0.180,0.08,0.10,0.8],deer:[0.150,0.15,0.16,1],rabbit:[0.050,0.20,0.22,1.4]},OVER=1.52;
+function poseDead(kind,P){
+  const F=FRAMES[kind],[half,neck,head,bent]=DEAD[kind],c=Math.cos(OVER),s=Math.sin(OVER),down=half-F.body[1];P.body={p:[0,down,0],r:[0,0,OVER]};
+  for(const [side,end] of LEGS){
+    // each leg hangs from the world, not from the trunk: it is carried round with it. The upper ones sag toward the ground
+    const J=F[end][0],x=(side==='L'?-1:1)*J[0],y=J[1]-F.body[1],up=side==='R',k=end==='fore'?1:-1;P[boneOf(side,end,0)]={p:[x*c-y*s-x,half+x*s+y*c-J[1],0],r:[k*(up?-0.10:-0.34),0,OVER-(up?0.20:0.02)]};
+    for(let i=1;i<4;i++)P[boneOf(side,end,i)]={r:[[0,0.30,-0.42,0.34][i]*k*bent*(up?1.25:0.7),0,0]};
+  }
+  P.neck={r:[kind==='deer'||kind==='goat'?-0.32:-0.06,neck,0]};P.head={r:[0.12,head,0]};P.jaw={r:[-0.10,0,0]};P.tail1={r:[-0.1,0.25,0]};P.tail2={r:[0,0.2,0]};P.earL={r:[0,0.1,0.1]};P.earR={r:[0,-0.1,0.25]};P.wool={};P.lidL={r:[0,0,0.85]};P.lidR={r:[0,0,-0.85]};
+}
 const _h=[0,0,0],_b={y:0,z:0,a:0};
 export function poseWalker(kind,P,t,state){
   const F=FRAMES[kind],q=GAITS[kind][state],G=BENDS[kind],B=_b,small=kind==='cat'||kind==='dog'||kind==='rabbit',heavy=kind==='skotter';
+  if(state==='dead')return poseDead(kind,P);
   if(q){
     const a=t*TAU,run=state==='canter'||q.hop,two=run?1:2;trunkAt(kind,state,t,B);P.body={p:[0,B.y,B.z],r:[B.a,q.roll*0.35*Math.sin(a),q.roll*Math.sin(a+0.5)]};
     for(const [s,end] of LEGS)stand(P,F,s,end,hoofAt(q,t-q.at[end+s],_h),B);

@@ -224,7 +224,7 @@ export function createVisit({P,C,o,A,self=null,book,society=()=>null,trade=()=>n
   function passer(me){
     let best=null,score=0.6;const inside=P.storeAt?.(me.x,me.z)||null;
     for(const q of life.near(me.x,me.z,STOP)){
-      if(q.person||q.id.startsWith('job:')||q.id.startsWith('ev')||!canStop(q.kind)||(P.storeAt?.(q.x,q.z)||null)!==inside)continue;
+      if(q.busy||q.person||q.id.startsWith('job:')||q.id.startsWith('ev')||!canStop(q.kind)||(P.storeAt?.(q.x,q.z)||null)!==inside)continue;
       const d=Math.hypot(q.x-me.x,q.z-me.z),f=d<0.6?1:((q.x-me.x)*me.fx+(q.z-me.z)*me.fz)/d;
       if(f>score){score=f;best=q}
     }

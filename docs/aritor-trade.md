@@ -55,6 +55,10 @@ journal's tabs (`src/journal/news.js`; `trade.js`, `city-trade.js`).
 
 ## Regions (`regions.js`, `goods.js`)
 
+The hunter's goods (venison, deerskin, rabbits, goat, pork) come mostly from the street's hunt (`docs/aritor.md` "Crime and hunting") and are sold
+like any other. A slate holds six, so the joints of goat and pork are on the vintners' slates, rabbits on the food stalls' and deerskin with the
+cloth; the hunting bow is with the arms. Append new goods at the end of `GOODS`, so older ones keep their dice.
+
 `goods.js` holds `from:{region:share}` (shares sum to 1; `city` is the city's own part; a good with none is made in Aritor) and `needs:{good:share}`
 (never in a circle; the test checks). `REGIONS[id].sends` is read off `from`. The place words among a good's tags (`attaria`, `orchard`...) only
 price it by district (`DISTRICT`); they do not say where supply comes from.
@@ -269,6 +273,11 @@ when something going on will end.
 The tables take about a second in all and are worked out in slices of 1.5 ms a frame, today's first; until then a slate says it is still
 weighing the talk. **If the market's rules or the events change, refit `MODEL`** until `aritor_merchant_test` passes: over many salts and
 days collect each forecast's `x` and whether the price moved, and fit one logistic curve to the true stories and one to the false.
+
+## Street skills
+
+`sleight` (a hand in a pocket: 8 XP for what is lifted, 2 for being caught) and `survival` (8 for a deer, 4 for a rabbit, once taken) are earned in
+the street (`docs/aritor.md` "Crime and hunting").
 
 ## How to add a skill
 

@@ -247,6 +247,17 @@ export const HELD_NAMES=Object.keys(HELD);
 // a weapon as it is modeled, before a hand has turned it: the grip at the origin, z ahead, y up (a view of one's own, aritor/arena/things.js)
 export const armModel=name=>({sword:blade,patronsword,scimitar:curved,axe,warhammer,battlespear,quarterstaff:shaft,rystaff,woodsword,platter,longspear:()=>levelspear(1.75,0.75),roundshield,bow}[name]||blade)();
 
+// painted rods as one shape ([geometry, color] rows); and an arrow, its nock at the origin and its point ahead (+z)
+export function paintedRods(list){
+  const P=[],N=[],C=[],I=[];let n=0;for(const [g,hex] of list){const c=new THREE.Color(hex),k=g.attributes.position.count;P.push(...g.attributes.position.array);N.push(...g.attributes.normal.array);for(let i=0;i<k;i++)C.push(c.r,c.g,c.b);for(const i of g.index.array)I.push(n+i);n+=k;g.dispose()}
+  const g=new THREE.BufferGeometry();for(const [k,a] of [['position',P],['normal',N],['color',C]])g.setAttribute(k,new THREE.Float32BufferAttribute(a,3));g.setIndex(I);return g;
+}
+const shaftOf=(a,b,l,z,n=6)=>new THREE.CylinderGeometry(a,b,l,n).rotateX(Math.PI/2).translate(0,0,z);
+export function arrowShape(){
+  const L=[[shaftOf(0.0036,0.0036,0.66,0.33),0xb08a52],[shaftOf(0.0005,0.0085,0.05,0.675,4),0x9aa0a8],[shaftOf(0.0048,0.0048,0.018,0.008),0x3a2618]];
+  for(let i=0;i<3;i++){const v=new THREE.PlaneGeometry(0.018,0.085,1,1).rotateX(Math.PI/2).translate(0.011,0,0.075);v.rotateZ(i*Math.PI*2/3+Math.PI/2);L.push([v,i?0xe6dcc4:0x8c2a1c])}return paintedRods(L);
+}
+
 export function heldThing(name){
   const H=HELD[name];if(H?.make)return {at:y=>H.make(y),bone:H.bone,holds:H.at||[H.bone],lift:H.lift||0,act:H.act,t:H.t||0,with:H.with,along:H.along,worn:false,dispose(){}};
   const q=citizenParts({role:H.role,seed:3,lod:0}).find(p=>p.name===(H.part||'prop'));if(!q)return null;

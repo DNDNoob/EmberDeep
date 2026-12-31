@@ -183,7 +183,7 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
       for(const [id,q] of engaged){
         const o=around.find(p=>p.id===q.life);if(o){q.x=o.x;q.z=o.z}
         // (who() keeps a passer-by's entry fresh; another body under the same id is somebody else)
-        if(o&&who(o)!==id||Math.hypot(q.x-me.x,q.z-me.z)>LEAVE){ex.leave(id);engaged.delete(id)}
+        if(o&&(o.busy||who(o)!==id)||Math.hypot(q.x-me.x,q.z-me.z)>LEAVE){ex.leave(id);engaged.delete(id)}
         else life.attend?.(q.life,me.x,me.z,1.5);   // stopped, and facing the player
       }
     },

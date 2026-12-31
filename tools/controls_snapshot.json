@@ -3564,7 +3564,9 @@
    "vis": "",
    "body": "inroom kilnroom",
    "keys": "KeyG",
-   "ri": {},
+   "ri": {
+    "strike": true
+   },
    "jumpQ": false,
    "sel": 0,
    "depth": 2,
@@ -4720,7 +4722,9 @@
    "vis": "",
    "body": "inroom kilnroom",
    "keys": "",
-   "ri": {},
+   "ri": {
+    "strike": true
+   },
    "jumpQ": false,
    "sel": 0,
    "depth": 2,
@@ -8864,7 +8868,9 @@
    "vis": "",
    "body": "inroom",
    "keys": "KeyG",
-   "ri": {},
+   "ri": {
+    "strike": true
+   },
    "jumpQ": false,
    "sel": 0,
    "depth": 2,
@@ -10020,7 +10026,9 @@
    "vis": "",
    "body": "inroom",
    "keys": "",
-   "ri": {},
+   "ri": {
+    "strike": true
+   },
    "jumpQ": false,
    "sel": 0,
    "depth": 2,
@@ -18585,7 +18593,9 @@
    "vis": "pause",
    "body": "inroom kilnroom",
    "keys": "",
-   "ri": {},
+   "ri": {
+    "strike": true
+   },
    "jumpQ": false,
    "sel": 0,
    "depth": 2,

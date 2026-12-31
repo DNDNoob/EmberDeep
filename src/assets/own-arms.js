@@ -8,7 +8,8 @@
 //     arms.pose({r,l,walk,t})       each hand: null, or {p:[x,y,z],dir,edge?,r,...}: p where the middle of the grip is, from the eye, in meters;
 //                                   dir which way the thing points from the thumb side; edge which way the knuckles look (left out for a round
 //                                   shaft, which then turns to suit the wrist); r how thick it is there. slant: how steeply it crosses the palm.
-//                                   elbow: a direction it is held out in, instead of down. hook: three fingers on a string or a strap instead of a fist round a shaft
+//                                   elbow: a direction it is held out in, instead of down. hook: three fingers on a string or a strap instead of a fist round a shaft.
+//                                   fist: shut on nothing
 //     arms.dispose()
 // The hands get what a hand has at arm's length and a figure across a street does not need: nails, creases over the joints, veins, pores, and
 // skin that is redder where it is thin. All of it is worked out from where the joints are, once a body.
@@ -102,7 +103,7 @@ export function measures(rig,tips,side){
     thumb:{r:0.0098*len/0.105,j:[...['01','02','03'].map(q=>at('thumb_'+q)),tips['thumb_'+side]].map(p=>p.clone().sub(h))}};
 }
 // how the fingers lie round a shaft of radius r that crosses the palm at `slant` from the line of the hand. Everything from the wrist, hand hanging
-export function gripOf(H,r,slant,{hook=false,loose=0}={}){
+export function gripOf(H,r,slant,{hook=false,loose=0,fist=false}={}){
   const {s,f0,u,palm}=H,f=f0.clone().normalize(),axis=f.clone().multiplyScalar(Math.cos(slant)).addScaledVector(Z,Math.sin(slant)).normalize();
   const at=f0.clone().multiplyScalar(hook?1.36:0.86).addScaledVector(palm,(hook?0.024:0.0115)*u+r);   // (just short of the knuckles; a string lies in the first joints)
   const off=p=>V().crossVectors(V().subVectors(p,at),axis).length(),turns={},laid=[],qa=Q(),qs=Q();
@@ -110,7 +111,7 @@ export function gripOf(H,r,slant,{hook=false,loose=0}={}){
   H.fingers.forEach((F,i)=>{
     // (the fingers close side by side: whatever they fan out from the middle one in the file is taken back first)
     const bend=[],pts=[F.j[0].clone()],shut=Q().setFromAxisAngle(X,(fan(F)-mid)*(hook?0.6:0.85));qs.copy(shut);
-    if(hook&&i===3){bend.push(0.9,1.2,0.7)}
+    if(hook&&i===3){bend.push(0.9,1.2,0.7)}else if(fist)bend.push(1.30,1.52,0.62)
     for(let k=0;k<3;k++){
       const bone=F.j[k+1].clone().sub(F.j[k]),max=[1.62,1.88,1.25][k],rr=(r+F.r*(k===0?0.98:k===1?0.86:0.70));let a=bend[k]??(k?0.12:0);
       if(bend[k]===undefined){for(;a<max;a+=0.03){qa.setFromAxisAngle(Z,-s*a).multiply(qs);const e=bone.clone().applyQuaternion(qa);let d=9;for(const t of [0.35,0.6,0.85,1])d=Math.min(d,off(e.clone().multiplyScalar(t).add(pts[k])));if(d<rr){a=Math.max(k?0.08:0,a-0.03);break}}
@@ -123,10 +124,11 @@ export function gripOf(H,r,slant,{hook=false,loose=0}={}){
   const T=H.thumb,rnd=mulberry32(5),e=new THREE.Euler(),bones=[0,1,2].map(k=>T.j[k+1].clone().sub(T.j[k])),over=laid[0][1].clone().lerp(laid[0][2],0.75).lerp(laid[1][1].clone().lerp(laid[1][2],0.7),0.35);
   const out=over.clone().sub(at);out.addScaledVector(axis,-out.dot(axis)).normalize();
   // (round something thicker than the fingers can close on it lies against the near side, across from them)
-  const goal=r>0.022?at.clone().addScaledVector(palm,0.80*(r+T.r)).addScaledVector(f,-0.60*(r+T.r)).addScaledVector(axis,0.022*u):hook?laid[0][0].clone().addScaledVector(palm,0.016*u).addScaledVector(f,0.01):over.clone().addScaledVector(out,(H.fingers[0].r+T.r)*0.86);
-  const fk=c=>{const q=Q(),p=[T.j[0].clone()];for(let k=0;k<3;k++){q.premultiply(qa.setFromEuler(e.set(c[k*3],c[k*3+1],c[k*3+2])));p.push(bones[k].clone().applyQuaternion(q).add(p[k]))}return p};
+  // (a fist's lies across the middle joints of the first two fingers)
+  const goal=fist?laid[0][1].clone().lerp(laid[0][2],0.55).lerp(laid[1][1].clone().lerp(laid[1][2],0.55),0.62).addScaledVector(palm,(H.fingers[0].r+T.r)*0.80):r>0.022?at.clone().addScaledVector(palm,0.80*(r+T.r)).addScaledVector(f,-0.60*(r+T.r)).addScaledVector(axis,0.022*u):hook?laid[0][0].clone().addScaledVector(palm,0.016*u).addScaledVector(f,0.01):over.clone().addScaledVector(out,(H.fingers[0].r+T.r)*0.86);
+  const fk=c=>{const q=Q(),p=[T.j[0].clone()];for(let k=0;k<3;k++){qa.setFromEuler(e.set(c[k*3],c[k*3+1],c[k*3+2]));if(fist)q.multiply(qa);else q.premultiply(qa);p.push(bones[k].clone().applyQuaternion(q).add(p[k]))}return p};
   const cost=c=>{const p=fk(c);let w=p[3].distanceToSquared(goal)*9;
-    for(let k=0;k<3;k++)for(const t of k?[0.3,0.65,1]:[0.7,1]){const m=p[k].clone().lerp(p[k+1],t);w+=Math.max(0,r+T.r*0.92-off(m))**2*60;
+    for(let k=0;k<3;k++)for(const t of k?[0.3,0.65,1]:[0.7,1]){const m=p[k].clone().lerp(p[k+1],t);if(!fist)w+=Math.max(0,r+T.r*0.92-off(m))**2*60;
       if(!(k===2&&t===1))for(const L of laid.slice(0,2))for(let j=0;j<3;j++)w+=Math.max(0,(T.r+H.fingers[0].r)*0.80-near(m,L[j],L[j+1]))**2*40}
     for(let k=0;k<9;k++)w+=c[k]*c[k]*(k<3?0.000022:k%3===1?0.00007:0.00003);return w};
   let best=[0,0,0,0,0,0,0,0,0],bc=cost(best);for(let i=0,step=0.5;i<1500;i++){if(i%300===299)step*=0.5;const c=best.map((v,k)=>clamp(v+(rnd()-0.5)*step,k<3?-1.1:-1.15,k<3?1.1:1.15)),w=cost(c);if(w<bc){bc=w;best=c}}
@@ -147,7 +149,7 @@ export function createOwnArms(recipe,{age=0.3}={}){
   });
   const sh=V(),qB=Q(),qC=Q(),q1=Q(),q2=Q(),W=Q(),M=new THREE.Matrix4(),a=V(),b=V(),c=V(),p=V(),d=V(),e=V(),u=V(),k=V(),wr=V(),f=V(),el=V();
   const frame=(dir,pole,out)=>{a.copy(dir).normalize();b.copy(pole).addScaledVector(a,-pole.dot(a)).normalize();c.crossVectors(a,b);return out.setFromRotationMatrix(M.makeBasis(a,b,c))};
-  function gripFor(side,o){const key=[side,o.r?.toFixed(4),o.slant||1.2,o.hook?1:0,o.loose||0].join();let g=grips.get(key);if(!g)grips.set(key,g=gripOf(H[side],o.r||0.012,o.slant||1.2,o));return g}
+  function gripFor(side,o){const key=[side,o.r?.toFixed(4),o.slant||1.2,o.hook?1:0,o.fist?1:0,o.loose||0].join();let g=grips.get(key);if(!g)grips.set(key,g=gripOf(H[side],o.r||0.012,o.slant||1.2,o));return g}
   // where the hand is, thing turned by `roll` about itself and the elbow swung by `swing`; leaves W (the hand's turn), wr (the wrist) and el (the elbow)
   function reach(h,g,o,roll,swing){
     d.fromArray(o.dir).normalize();if(o.edge)e.fromArray(o.edge);else e.set(-h.s*0.5,-0.2,1);e.addScaledVector(d,-e.dot(d));if(e.lengthSq()<1e-5)e.set(0,-1,0).addScaledVector(d,d.y);e.normalize().applyAxisAngle(d,roll);

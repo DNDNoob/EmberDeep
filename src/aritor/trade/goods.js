@@ -99,6 +99,14 @@ export const GOODS={
   tomatite:G('Tomatite, bar',72,'armor','metal',26,0.65,{from:{braskil:.7,maja:.3},say:'tomatite'}),
   silver:G('Silver, small bar',58,'jewels','metal luxury',22,0.85,{from:{kosha:.6,maja:.4}}),
   wiverlump:G('Wiver, lump',64,'jewels','reshav luxury',26,0.65,{from:{reshav:1}}),
+
+  // what a hunter brings in (../street/hunt.js), and the bow they do it with. A slate holds six, so the meat goes where there is room: taverns take a joint
+  venison:G('Venison, haunch',16,'butcher','woods food fresh',4,0.55,{spoil:4,season:{winter:{supply:0.8},summer:{supply:1.15}}}),
+  deerskin:G('Deerskin',14,'cloth','woods leather',15,0.6),
+  rabbits:G('Rabbits, brace',7,'food','food fresh',3,0.5,{spoil:4,season:{winter:{supply:0.8},summer:{supply:1.15}}}),
+  goatmeat:G('Goat, joint',9,'wine','food fresh',3,0.5,{spoil:4,season:{winter:{supply:0.8},summer:{supply:1.15}},say:'goat'}),
+  pork:G('Pork, joint',10,'wine','food fresh',3,0.5,{spoil:4,season:{winter:{supply:0.8},summer:{supply:1.15}}}),
+  bow:G('Hunting bow',56,'arms','arms timber',25,0.55,{say:'hunting bows'}),
 };
 
 const own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);

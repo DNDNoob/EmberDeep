@@ -65,6 +65,9 @@ Round and beyond the square lies the rest of Setil Island (see "The country"): `
 | `people/oaths.js` | The curses and sayings of the books, laid over what everybody says. Pure |
 | `people/passers.js` | A name, a trade and a nature for whoever has no entry in the book, so anybody can be talked to. Pure |
 | `people/watch.js`, `people/posters.js` | The guards' minds (recognize, chase, catch) and the WANTED posters on the notice boards |
+| `street/rules.js`, `street/crime.js`, `street/hunt.js` | Pockets, blows, those struck, the player's health and the hunt ("Crime and hunting"). No THREE |
+| `street/view.js` | The arrow in flight (it stays a while in a wall or the ground) and the puff where a blow lands |
+| `bits.js` | Dust and blood, for the street and the arena's sand |
 | `room.js` | The visit: walking, door, dial, date, sounds, Mob Archive |
 
 Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `aritor-sercie.js`, `aritor-props.js`, `aritor-boats.js`, `aritor-isles.js`, `aritor-life.js`.
@@ -549,8 +552,8 @@ then takes them out.) Setil's own small dragon died out long ago, so the wild on
 
 - **`places.js`** (pure): who lives where. A *haunt* is `{id,kind,x,z,r,reach,beasts}`; `around(x,z,out)` lists those near enough to be awake. They
   come from what is already there (pasture parcels, farm yards and pens, estate paddocks, the village, beaches, the city's lots by district, single tree
-  trunks in the woods) or from a hashed grid (`wild`: deer glades, rabbit warrens, dragon roosts). Always the same; nothing is saved or sent, so in a
-  party each player sees their own animals about the same places.
+  trunks in the woods) or from a hashed grid (`wild`: deer glades, rabbit warrens, dragon roosts). Always the same; nothing is sent, so in a party
+  each player sees their own animals about the same places. Only what a player has killed or taken is saved, until the next day ("Crime and hunting").
 - **`minds.js`** (pure): `KINDS` has a row a kind: clips, speeds, how near one may come at a stand, a walk and a run (`shy`), what it does by day and by
   night. `onFoot` walks, grazes and bolts; `race` runs a band of horses along the beach; `roost` flies the dragons; `climber` and `bugs` live on trunks.
 - **`index.js`** draws them in life.js's batches, a near and a far shape a kind (`DRAW`: how many, how far). A kind is sculpted the first time one is
@@ -565,6 +568,32 @@ then takes them out.) Setil's own small dragon died out long ago, so the wild on
 
 `node tools/aritor_fauna_test.mjs` checks who there is, that they keep to open ground and out of the lake, who runs from whom, the dragons' flights and
 what a frame costs.
+
+## Crime and hunting (`src/aritor/street/`)
+
+`rules.js` holds the numbers, `crime.js` pockets, blows and those struck, `hunt.js` the animals; `room.js` builds them for whoever is not watching.
+In a party, what a player does here is seen only by themselves, like the chase. `node tools/aritor_crime_test.mjs` plays it through.
+
+- **Who is never touched:** children, anybody staged or moved by an event, a job, the arena or the school, a street child guide, other players and
+  guests. Only the street's own walkers, people at their places and guards can be (`life.own`).
+- **Pockets:** crouch beside a grown person (1.6 m) and Use. It takes 1.2 s, staying crouched and within 1.9 m. The chance of being felt
+  (`noticeOdds`) goes by the side you are on, the dark, a crowd, their rank, whether they sleep, the `sleight` skill, DEX and how many you have tried
+  today. Takings are setil into the city purse by who they are, 24 a city day at most, each person once a day. Felt: they shout, and it is a `steal`.
+  Unfelt: whoever is turned your way may still see; a theft nobody sees is an open crime. A stall's goods keep the press first.
+- **Blows:** `strike` (G, RT, HIT) with the worn weapon (the arena's `ARMS`, a bow, or fists), on foot anywhere in the city. Townspeople are knocked
+  out, never killed: they lie 40 s, can be searched (`rob`, same takings and cap), and get up. The first blow is a `hurt` deed; a blow from behind
+  that fells at once has no witness in its victim. Those struck run or fight back (the tough trades, and one in four of others); walkers who see it
+  run; a borrowed walker goes on their way afterwards (`life.borrow`). `o.busy` in `life.near` keeps talk and jobs off them meanwhile.
+- **How it looks:** `fists`, `punch`, `struck` and `fall` in `src/assets/person-acts.js` (every grown body), `dead` in `poseWalker` (deer, rabbit, goat,
+  pig). One's own fists are `arenaThings.arm('fists')`, closed by `gripOf(...,{fist:true})` in `src/assets/own-arms.js`.
+- **Guards:** one struck, or one who sees a blow or a theft that was noticed, gives chase whatever the wanted level (`watch.provoke`); a blow
+  staggers a chaser, and a felled one is out of it. Caught with nothing owed, one is let off with a warning.
+- **Health** is the player's `strengthOf` hit points, back at 12 a second after 6 s of peace. At none they wake before the healer's door, up to
+  6 setil poorer.
+- **The hunt:** deer and rabbits are game; goats and pigs are somebody's, and killing one is a `steal`. Nothing else is hurt, though shy beasts near
+  a blow or an arrow bolt. One hit but not felled runs slower; a felled one lies until it is taken (Use) into the pack or its haunt sleeps. Crouching
+  lets a player come more than twice as close (`fauna.hush`). What is killed or taken stays gone until the next city day.
+- **Save** `ariStreet`: `{v:1,day,took,picked:[...],gone:[...]}`, emptied on a new city day, never written while watching.
 
 ## Greenery (trees.js, greenery.js)
 
@@ -932,7 +961,8 @@ Person ids are spot ids and stay; a save made earlier keeps its old names in its
   the fine is taken from your gems, then from the city purse at 8 setil a gem (`GEM_SETIL`), and you are set down before a guardhouse; what
   neither covers stays on the books, 9 at most (watched, so it cools off). At a guard's post you can pay the bounty yourself, with setil for
   what the gems do not cover. The King's Guard
-  warns at levels 1 and 2 and joins only at level 3. No chase in the first 8 s, while flying, watching or leaving.
+  warns at levels 1 and 2 and joins only at level 3. No chase in the first 8 s, while flying, watching or leaving. A blow, or a theft a
+  guard sees noticed, starts one at any level and at once ("Crime and hunting").
 - **Posters** (`posters.js`): one merged mesh over `P.boards`, drawn with the sign material and the poster's own texture (same program, so
   nothing compiles during play). Use reads one; use again soon after tears it down for the visit.
 

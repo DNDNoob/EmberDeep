@@ -4,7 +4,7 @@
 // The plain townspeople are lifelike (LIFELIKE): crowd-person.js draws each as richly as their distance deserves, whatever they are doing. Until
 // its models have loaded, or where they can't, they are the old figures; so are the kinds with no lifelike body yet.
 // createLife({P,materials,light,quality}) -> {group,shadowGroup,addTo(scene,shadowScene),warm(),update(dt,t,eye,W),seen(kind,eye,look),
-//   guests,actor({id,kind,seed,x,z,yaw,scale,person}),near(x,z,r),borrow(id),attend(id,x,z,seconds),show(id,x,z,seconds),personOf,dispose(),stats}
+//   guests,actor({id,kind,seed,x,z,yaw,scale,person}),near(x,z,r),own(id),borrow(id),attend(id,x,z,seconds),show(id,x,z,seconds),personOf,dispose(),stats}
 // personOf(id) -> who of people/book.js that is (set by people/society.js); near() then says so.
 // Guards, keepers and children keep an id from the plan (the spot or beat they belong to); passers-by are 'walk<n>' while they are about.
 import * as THREE from 'three';
@@ -232,10 +232,10 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   const walkers=Array.from({length:CROWD},(_,i)=>({i,on:false,x:0,y:0,z:0,yaw:0,speed:1.2,road:-1,d:0,dir:1,off:0,ox:0,oz:0,who:0,scale:1,tint:0,f:0,wait:0,look:0,go:0,clip:'stand',path:[],act:null,doing:0,lead:null,side:0,stuck:0,moving:false}));
   const at=[0,0,0,0];
   const pace=k=>k===KIND.elder?ra(0.5,0.65):k===KIND.noble||k===KIND.priest||k===KIND.scholar?ra(0.75,1.0):k===KIND.porter||k===KIND.waterbearer?ra(0.8,1.05):ra(0.9,1.35);
-  function fresh(w,who){w.face=w.to=null;w.go=1;w.who=who;w.speed=pace(who);w.scale=ra(0.93,1.07);w.tint=rand();w.ox=w.oz=0;w.f=rand()*20;w.wait=0;w.look=rand();w.path.length=0;w.act=null;w.doing=0;w.lead=null;w.stuck=0;w.folk=folkOf(who,w.tint);w.id='walk'+w.i;w.on=true}
+  function fresh(w,who){w.face=w.to=null;w.go=1;w.who=who;w.speed=pace(who);w.scale=ra(0.93,1.07);w.tint=rand();w.ox=w.oz=0;w.f=rand()*20;w.wait=0;w.look=rand();w.path.length=0;w.act=null;w.doing=0;w.lead=null;w.stuck=0;w.folk=folkOf(who,w.tint);w.id='walk'+w.i;w.passing=false;w.on=true}
   // in company: a child beside a grown-up, a servant behind a noble, two friends
   function company(w){
-    const n=walkers[w.i+1];if(!n||n.on||w.i+1>=want||rand()>0.42)return;
+    const n=walkers[w.i+1];if(!n||n.on||w.i+1>=want||borrowed.has('walk'+n.i)||rand()>0.42)return;
     const noble=w.who===KIND.noble,child=!noble&&!night()&&hour!==1&&rand()<0.45;
     const x=w.x+Math.cos(w.yaw)*0.7,z=w.z-Math.sin(w.yaw)*0.7;if(!free(x,z,0.25))return;
     fresh(n,noble?KIND.servant:child?oneOf('boy','girl'):rand()<0.5?w.who:whoAt(x,z));
@@ -496,14 +496,26 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     Object.defineProperty(a,'look',{get:()=>a.folk?.look||null,set:v=>{if(a.folk&&v)a.folk.look=v}});
     actors.add(a);return a;
   }
-  // take a posted or marching guard (or anyone who stands somewhere) out of the drawing, and give back an actor in the same place with the same
-  // look and id, to be moved about. giveBack() or remove() puts the original back. It outlasts a new gathering and a change of hour.
+  // whose own an id is just now: the street's (what borrow can take), never an actor's or a guest's
+  const own_=id=>walkers.some(w=>w.on&&w.id===id)?'walk':squadMen.some(g=>g.on&&g.id===id)?'guard':fixed.some(s=>s.shown&&s.id===id)?'fixed':null;
+  // take a posted or marching guard (or anyone who stands somewhere, or a passer-by) out of the drawing, and give back an actor in the same place
+  // with the same look and id, to be moved about. giveBack() or remove() puts the original back; a passer-by walks on from where they are
+  // until out of view, or is gone at once if already out of it. It outlasts a new gathering and a change of hour.
   function borrow(id){
     if(borrowed.has(id))return null;
-    const o=squadMen.find(g=>g.on&&g.id===id)||fixed.find(s=>s.shown&&s.id===id);if(!o)return null;
+    const o=squadMen.find(g=>g.on&&g.id===id)||fixed.find(s=>s.shown&&s.id===id);if(!o)return borrowWalker(id);
     const a=actor({id,kind:CITIZEN_ROLES[o.who],seed:o.seed??0.5,x:o.x,z:o.z,yaw:o.yaw,person:api.personOf?.(id)});
     if(o.folk){a.folk={...o.folk};a.arms=o.folk.carry}a.scale=o.scale;a.tint=o.tint;
     borrowed.add(id);o.on=o.shown=false;a.remove=a.giveBack=()=>{actors.delete(a);borrowed.delete(id)};return a;
+  }
+  function borrowWalker(id){
+    const w=walkers.find(q=>q.on&&q.id===id);if(!w)return null;
+    const a=actor({id,kind:CITIZEN_ROLES[w.who],seed:w.tint,x:w.x+w.ox,z:w.z+w.oz,yaw:w.yaw,person:api.personOf?.(id)});
+    if(w.folk){a.folk={...w.folk};a.arms=w.folk.carry}a.scale=w.scale;a.tint=w.tint;a.walker=true;
+    borrowed.add(id);w.on=false;
+    a.remove=a.giveBack=()=>{if(!actors.delete(a))return;borrowed.delete(id);
+      if(inView(a.x,a.z))Object.assign(w,{on:true,passing:true,x:a.x,y:a.y,z:a.z,yaw:a.yaw,ox:0,oz:0,road:-1,lead:null,act:null,doing:0,wait:0,face:null,to:null,go:0,stuck:0,path:[]})};
+    return a;
   }
   // somebody who stands somewhere turns to (x,z) and talks for a while, then turns back; somebody walking stops. The seated stay as they are.
   function attend(id,x,z,seconds=4){
@@ -531,7 +543,7 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   function nearby(x,z,r=10){
     const out=[],see=o=>{const dx=o.x+(o.ox||0),dz=o.z+(o.oz||0);if(!o.id||Math.hypot(dx-x,dz-z)>r)return;const kind=o.kind&&typeof o.kind==='string'?o.kind:CITIZEN_ROLES[o.who],asleep=o.clip==='lie',person=o.person??api.personOf?.(o.id),sex=ARITOR_BODIES[o.folk?.look?.body]?.sex;
       // (body: who it is that has this id just now, since the ids of those walking by are used again)
-      out.push({id:o.id,kind,x:dx,y:o.y,z:dz,yaw:o.yaw,body:String(o.folk?.from?.[0]??o.tint??''),...(asleep&&{asleep}),...(person&&{person}),...(o.as&&{as:o.as}),...(sex&&{sex}),...(kind==='guard'||kind==='lampguard'?{faction:'city'}:kind==='royal'?{faction:'royal'}:null)})};
+      out.push({id:o.id,kind,x:dx,y:o.y,z:dz,yaw:o.yaw,body:String(o.folk?.from?.[0]??o.tint??''),...(o.busy&&{busy:true}),...(asleep&&{asleep}),...(person&&{person}),...(o.as&&{as:o.as}),...(sex&&{sex}),...(kind==='guard'||kind==='lampguard'?{faction:'city'}:kind==='royal'?{faction:'royal'}:null)})};
     for(const a of actors)if(a.on)see(a);for(const g of squadMen)if(g.on)see({...g,kind:null});for(const s of fixed)if(s.shown)see(s);for(const w of walkers)if(w.on)see(w);for(const g of guests)if(g.on&&g.person&&!g.busy&&Math.hypot(g.x-x,g.z-z)<=r)out.push({id:g.id,kind:'townsman',x:g.x,y:g.y,z:g.z,yaw:g.yaw,body:g.person,person:g.person,sex:g.sex||'m',...(g.act==='lie'&&{asleep:true})});
     return out;
   }
@@ -641,6 +653,8 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
       if(s.afloat)s.y=ground(s.x,s.z)+(s.up||0);person(s,s.x,s.y,s.z,yaw,clip,f);if(s.bowl)put(batches.bowl,s.bowl[0],ground(s.bowl[0],s.bowl[1]),s.bowl[1],s.seed*TAU,null,0,1,0)}
     want=Math.round(CROWD*share);
     for(let i=0;i<walkers.length;i++){const w=walkers[i];
+      if(borrowed.has('walk'+i))continue;   // (somebody has this one: borrow)
+      if(w.passing&&w.on&&!inView(w.x,w.z))w.on=false;
       // as the night comes on they go home: those in view walk on until they are out of it
       if(i>=want&&(!w.on||leapt||!inView(w.x,w.z))){w.on=false;continue}
       if(w.on&&Math.hypot(w.x-eye.x,w.z-eye.z)>R*1.15)w.on=false;
@@ -689,6 +703,6 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   }
   const addTo=(scene,shadowScene)=>{scene.add(group);shadowScene?.add(shadowGroup)};
   function dispose(){group.traverse(o=>{if(o.isInstancedMesh)o.dispose()});herd.dispose();urchins.dispose();P.herd=P.fauna=null;actors.clear();borrowed.clear();attended.clear();crowd.dispose();group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
-  const api={standing,group,shadowGroup,casters:crowd.casters,addTo,warm,update,seen,roofed,actor,near:nearby,lookOf,seedOf,retire,borrow,attend,show,glad,personOf:null,dispose,stats,crowd,guests,lists:{walkers,fixed,beasts:herd.beasts,padys,tides,guards:squadMen,hits},streets,herd,urchins,pady,fauna,onTheft:null,zone:null};   // zone: {x,z,r} kept clear (events)
+  const api={own:own_,standing,group,shadowGroup,casters:crowd.casters,addTo,warm,update,seen,roofed,actor,near:nearby,lookOf,seedOf,retire,borrow,attend,show,glad,personOf:null,dispose,stats,crowd,guests,lists:{walkers,fixed,beasts:herd.beasts,padys,tides,guards:squadMen,hits},streets,herd,urchins,pady,fauna,onTheft:null,zone:null};   // zone: {x,z,r} kept clear (events)
   return api;
 }
