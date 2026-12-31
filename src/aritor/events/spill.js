@@ -24,21 +24,24 @@ export default {
     face(E.carter,p.x,p.z);E.carter.clip=E.t%9<4?'load':'talk';
     if(E.t>4){if(go(ctx,E.helper,p.x-Math.sin(E.cart.yaw)*1.7,p.z-Math.cos(E.cart.yaw)*1.7,1.3,dt,0.3)){face(E.helper,p.x,p.z);E.helper.clip='load'}}
     // children run in, take one and run off
-    for(const [i,k] of E.kids.entries()){if(E.t<6+i*5)continue;const f=k.got||E.fruit.find(f=>f.visible&&f!==E.hand);
+    for(const [i,k] of E.kids.entries()){if(E.t<6+i*5)continue;const f=k.got||E.fruit.find(f=>f.visible&&!f.put&&f!==E.hand);
       if(!k.got){if(f&&go(ctx,k,f.x,f.z,2.6,dt,0.4)){k.got=f;f.visible=false;ctx.sfx('aritorKidLaugh',k.x,k.z)}}else go(ctx,k,k.home[0],k.home[1],2.8,dt,0.4)}
     // the cart comes up as the helper heaves
     const up=Math.max(0,Math.min(1,(E.t-14)/8));E.cart.roll=0.3*(1-up*0.8);
     if(E.hand){
       const f=E.hand;if(E.mine){f.x=me.x-Math.sin(me.yaw)*0.55+Math.cos(me.yaw)*0.25;f.z=me.z-Math.cos(me.yaw)*0.55-Math.sin(me.yaw)*0.25;f.y=me.y+1.05;
-        if(ctx.target(E.cart,3)&&ctx.use()){Object.assign(f,{x:E.cart.x,y:E.cart.y+1,z:E.cart.z});E.hand=null;E.mine=false;ctx.deed({kind:'help',to:E.carter.id,text:'{name} put spilled fruit back on the carter\'s cart'});ctx.sfx('aritorCheer',p.x,p.z,{v:0.4});ctx.act('put')}
+        if(ctx.target(E.cart,3)&&ctx.use()){Object.assign(f,{x:E.cart.x,y:E.cart.y+1,z:E.cart.z,put:true});E.hand=null;E.mine=false;
+          // back on the cart it stays, and a cart is one good turn however much of it one gathers
+          if(!E.helped){E.helped=true;ctx.deed({kind:'help',to:E.carter.id,text:'{name} put spilled fruit back on the carter\'s cart'})}ctx.sfx('aritorCheer',p.x,p.z,{v:0.4});ctx.act('put')}
         else if(Math.hypot(me.x-p.x,me.z-p.z)>14&&!E.stole){E.stole=true;ctx.deed({kind:'steal',to:E.carter.id,text:'{name} walked off with fruit from a spilled cart'});ctx.sfx('aritorShout',p.x,p.z)}}
     }else{
-      const f=E.fruit.find(f=>f.visible&&ctx.target(f,1.9,0.25));
+      const f=E.fruit.find(f=>f.visible&&!f.put&&ctx.target(f,1.9,0.25));
       if(f&&ctx.use()){E.hand=f;E.mine=true;ctx.sfx('aritorBall',f.x,f.z,{v:0.3});ctx.act('take')}
     }
     return E.t>120;
   },
-  snap:ctx=>({g:ctx.E.fruit.map(f=>f.visible?1:0),h:ctx.E.hand?ctx.E.fruit.indexOf(ctx.E.hand):-1}),
-  apply(ctx,s){if(!Array.isArray(s?.g))return;const E=ctx.E;s.g.forEach((v,i)=>{if(E.fruit[i])E.fruit[i].visible=!!v});
-    const h=E.fruit[s.h];if(h&&!E.mine){E.hand=h;h.visible=false}else if(!h&&E.hand&&!E.mine){E.hand.visible=true;Object.assign(E.hand,{x:E.cart.x,y:E.cart.y+1,z:E.cart.z});E.hand=null}},
+  // (g: 0 taken, 1 lying, 2 back on the cart)
+  snap:ctx=>({g:ctx.E.fruit.map(f=>f.visible?f.put?2:1:0),h:ctx.E.hand?ctx.E.fruit.indexOf(ctx.E.hand):-1}),
+  apply(ctx,s){if(!Array.isArray(s?.g))return;const E=ctx.E;s.g.forEach((v,i)=>{const f=E.fruit[i];if(!f)return;f.visible=!!v;if(v===2&&!f.put)Object.assign(f,{x:E.cart.x,y:E.cart.y+1,z:E.cart.z,put:true})});
+    const h=E.fruit[s.h];if(h&&!E.mine){E.hand=h;h.visible=false}else if(!h&&E.hand&&!E.mine){Object.assign(E.hand,{visible:true,put:true,x:E.cart.x,y:E.cart.y+1,z:E.cart.z});E.hand=null}},
 };
