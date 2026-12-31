@@ -139,6 +139,7 @@ where `load(key, default)` reads the save.
   first seconds after arriving.
 - Deeds: gifts, theft and roughing up at the three stalls (once per person per ten minutes), the alms bowl, jobs paid at the
   board, the lamp, the water, a friendly bout with Gravel, and kind or rude talk. The captain takes fines and amends.
+- Starting a new crawler ends the old one's standing, bounty and deeds (`forgetCrawler`), and the gossip about them.
 - A score changes box and tome prices (`priceFactor`), turns away the hated (`willTrade`), sets how a stranger first feels
   (`firstFeeling`) and draws remarks in passing. The local AI gets `say('crawler')` first in `heard`.
 

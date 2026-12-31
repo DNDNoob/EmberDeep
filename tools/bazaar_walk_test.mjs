@@ -362,17 +362,37 @@ assert.ok(text().includes('your kind of trouble'),'Vernon will not sell to the h
   assert.ok(app('person:gravel').includes('Standing:'),'and each profile shows their standing');}
 W().rep.R.score.crawler=0;at(0,-6);
 
+// one haggle a merchant in ten minutes
+{stall(-2.45,-11,-3.9,-11);assert.equal(S.station,'ossi');const tries=()=>saved.bazaar.crawler.stats.haggles|0,was=tries();
+  choose('Haggle');assert.equal(tries(),was+1);choose('Haggle');assert.ok(tries()===was+1&&S.sub.includes('so soon'),'too soon: '+S.sub);
+  assert.ok(Number.isFinite(saved.bazaar.trouble.ossi.haggle),'and the time is saved');key('back');}
+// the pit's beasts pay a won bout only, eight gems a visit in all
+{stall(5.7,-31,7.4,-31);assert.equal(S.station,'pit');const had=gems;
+  choose('Fight Two Sand Rats');while(S.bout.turn==='react')choose('Take the hit');choose('Yield');assert.equal(gems,had,'nothing for a bout given up');
+  for(let n=0;n<12;n++){choose('Fight Two Sand Rats');S.bout.you.hp=S.bout.you.max=999;
+    for(let i=0;i<80&&!S.bout.over;i++){for(const f of S.bout.foes)if(f.hp>1)f.hp=1;choose(S.bout.turn==='react'?'Take the hit':'Attack')}
+    assert.equal(S.bout.over,'won')}
+  assert.equal(gems-had,8,'twelve won bouts, eight gems');assert.ok(S.bout.lootSaid.includes('purse is dry'),'and it says so: '+S.bout.lootSaid);key('back');}
+// a new crawler: nothing of the old one's, their bounty least of all
+{W().deed({kind:'rob',to:'sabra',witnesses:['sabra']});assert.ok(W().rep.bounty('crawler')>0);
+  stall(-2.45,-4,-3.6,-4);assert.equal(S.station,'registry');choose('Start a new crawler');choose('Really start over');
+  const c=saved.bazaar.crawler;assert.ok(!c.made&&!c.tomes&&!c.questSteps&&!c.discoveries&&!c.backstory&&!Object.keys(c.quests).length,'a clean page: '+Object.keys(c).join());
+  assert.ok(W().rep.bounty('crawler')===0&&W().rep.score('crawler')===0&&!saved.bazaar.rep.deeds.some(d=>d.by==='crawler'),'no bounty or standing follows the new name');
+  assert.ok(!Object.values(saved.bazaar.gossip.news).some(n=>n.a==='crawler'),'nor the talk about the old one');key('back');}
+
 // back home through the door
 route('home',[[0,-3],[0,0.4]]);lookAt(0,1.2,1.2);press();
 assert.ok(finished?.k==='leave','the door takes you home');
 for(const f of clears)f();
 // a street built ahead of time, and the crawler has been to Aritor since (docs/aritor-bag.md): what they put on there is still on them, and saved so
 {
+  saved.crawler={...saved.crawler,quests:{pit:'taken'},questSteps:{pit:['fight','win']}};
   const g=new THREE.Group(),off=[],D=bazaarRoom({group:g,scene:new THREE.Scene(),cam:new THREE.PerspectiveCamera(),renderer:{shadowMap:{enabled:true}},o,A:{watching:false},finish(){},onClear:f=>off.push(f),seed:7});
   // (another record than the one the street was built with)
   saved.crawler=JSON.parse(JSON.stringify({...saved.crawler,gear:{...saved.crawler.gear,weapon:'ari-sword'},pack:[...(saved.crawler.pack||[]),'ari-coat']}));const name=saved.crawler.name;
   for(let i=0;i<4;i++)D.update(DT,{mx:0,my:0,lx:0,ly:0});
   assert.ok(saved.crawler.gear.weapon==='ari-sword'&&saved.crawler.pack.includes('ari-coat')&&saved.bazaar.crawler.gear.weapon==='ari-sword'&&saved.crawler.name===name,'gear from Aritor is kept by a street built before it');
+  assert.equal(saved.crawler.quests.pit,'done','a job left fully ticked by an old crawler can be collected');
   for(const f of off)f();
 }
 console.log('bazaar_walk_test ok: walked every part of the town, '+gems+' gems left, '+said.length+' lines said');

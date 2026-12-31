@@ -15,7 +15,7 @@ What the crawler wears and carries in the city, on one screen: eight gear slots,
 
 Gear and the pack live on the save `crawler` (`src/crawler.js`), which the desert market plays with, and are changed only by the market's rules (`wearItem`, `takeOff`, `cleanGear` in `bazaar-rules.js`). So whatever is on the crawler in one place is on them in the other, upgrades and curses included. Somebody who has never been to the market gets the unsigned page its registry would open with; nothing is saved until something is put on. A thing no library knows just now (an ended story's treasure) is kept, and shown as "Something put away".
 
-The market may be built on a floor before the player walks into it, so on its first frame it reads the gear again (`freshCrawler` in `bazaar.js`). Starting a new crawler there leaves the city's own wares in the new one's pack.
+The market may be built on a floor before the player walks into it, so on its first frame it reads the gear again (`freshCrawler` in `bazaar.js`). Starting a new crawler there (`startOver` in `bazaar-rules.js`) clears every key of the record: quests and their ticks and claims, upgrades, languages, tomes, story, discoveries. Only the city's own wares and made things stay, in the new one's pack, with their upgrades. The market also forgets the old crawler's standing, bounty and talk (`docs/reputation.md`). A save left with a taken job whose steps are all ticked gets it marked done on load, to be collected once (`settleQuests`).
 
 Who they are in Ari (`ariCrawler`) and how their clothes look are something else: slots here are for what a thing does, never for the figure's look.
 
@@ -31,11 +31,18 @@ A tag is a plain lowercase word. A good's come from `goods.js` (without the plac
 
 ## Selling in bulk
 
-`keeper()` is the keeper whose slate is looked at, else the nearest within 2.8 m in the same room. They buy the goods of their trade and the gear of it (`gearTrades`); second-hand stalls buy any gear. Made things of Ari's (`docs/aritor-items.md`) go by a price of their own (`gearPrice`). Goods go one after another at the falling price the slate would give, and `sale()` tells the exact sum beforehand. Gear from the desert has a fixed price by rarity (`GEAR_PRICE`), low enough that a loot box never pays for itself. "Sell all" takes what the chosen tag shows, never what is worn or kept, and asks for a second press; so does any gear, which cannot be bought back. Kept things (save `ariBag`, `{v:1,sort,keep}`) are not sold until they are let go.
+`keeper()` is the keeper whose slate is looked at, else the nearest within 2.8 m in the same room. They buy the goods of their trade and the gear of it (`gearTrades`); second-hand stalls buy any gear. Made things of Ari's (`docs/aritor-items.md`) go by a price of their own (`gearPrice`). Goods go one after another at the falling price the slate would give, and `sale()` tells the exact sum beforehand. Gear from the desert has a fixed price by rarity (`GEAR_PRICE`), and a box never costs less than its floor (below), so a loot box never pays for itself. "Sell all" takes what the chosen tag shows, never what is worn or kept, and asks for a second press; so does any gear, which cannot be bought back. Kept things (save `ariBag`, `{v:1,sort,keep}`) are not sold until they are let go.
 
 ## The screen
 
 I, R3, or BAG on a touch screen, in a room that has a `bag` (`S.bag`; null in the threshold, for a watcher and on the way out). `game.js` holds the player as the journal does: alone the city waits, a shared game goes on. Beside a keeper who would buy something it opens on the selling side. Bindings are the `bag…` rows in `src/input.js`, scene `bag`.
+
+## The desert market's gems
+
+- Loot boxes cost 1, 3, 6 and 12 gems. A won haggle takes a coin off the next one (three at most) and standing moves the price, but it never goes under 1, 2, 5 and 10 (`boxPrice`, the box's `floor`).
+- Each merchant haggles once in ten minutes (saved as `trouble.<id>.haggle`). The haggling job counts Ossi or Teb.
+- Beasts in the pit pay their loot only for a won bout, and at most 8 gems a visit in all (`BEAST_GEMS_A_VISIT`, `takeLoot`), gems from a surplus item such as dates among them. After that the loot line says the purse is dry for today. Gravel's bout and jobs pay as before.
+- A job made by the Dungeon AI has at most five steps; trimming never drops the winning step, and a reward listed twice counts once (`cleanQuest`).
 
 ## For a fight
 
