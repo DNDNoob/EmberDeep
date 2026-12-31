@@ -13,6 +13,8 @@ export const R_OUT=90,R_IN=86.5,SAND=45,WALL=4.6,SAND_Y=0.08,TOP=19,ROWS=26,ROW=
 export const GATES=Array.from({length:5},(_,k)=>-Math.PI/2+k*TAU/5),AISLES=Array.from({length:10},(_,i)=>TAU*(i+0.5)/10-Math.PI/2);
 // a gate's way in: the porch behind its doors, then a flight up under the seats that comes out among them
 export const PORCH={half:4.4,from:74,to:R_OUT+0.4,h:7.5},FLIGHT={half:2.5,from:74,to:56.18,open:60.96,y:8.42};
+// where the bets are taken in each porch: a counter across from the gatekeeper, v from the middle, u from the axis of the gate
+export const WINDOW={v:84.4,u:3.35,len:2.2},windowSide=i=>i===TEGA?1:-1;
 export const NOBLES={half:0.55,gate:1,r:55,y:9.4};            // the nobles' box: its half angle round east, the gate that leads to it
 export const HILLS=[0.72,2.28,3.85,5.42].map((a,i)=>({a,r:25.5,top:3.1,h:2.05,ramp:5.2,w:1.15,yaw:a+[0.5,-0.4,0.35,-0.55][i]}));   // yaw: which way the ramp runs down (an angle)
 for(const h of HILLS){h.x=Math.cos(h.a)*h.r;h.z=Math.sin(h.a)*h.r;h.fx=h.x+Math.cos(h.yaw)*(h.top+h.ramp+0.5);h.fz=h.z+Math.sin(h.yaw)*(h.top+h.ramp+0.5)}
@@ -84,6 +86,7 @@ export function openArena(P){
   // round the outside, bay by bay, but for the gates. The street's own people keep out of the doorways: only a crawler goes in (off: walk.js)
   const N=72,W=2*R_OUT*Math.tan(Math.PI/N)+0.06,city=o=>{P.addSolid(o);return o};
   for(let i=0;i<N;i++){const a=TAU*(i+0.5)/N-Math.PI/2,k=GATES.findIndex(g=>Math.abs(near(a,g))<0.075);if(k<0)wall(a,R_OUT-0.9,0,W,1.8,22,undefined,city)}
+  for(const [i,g] of GATES.entries())wall(g,WINDOW.v,windowSide(i)*WINDOW.u,0.54,WINDOW.len+0.12,1.1);
   for(const g of GATES){for(const s of [-1,1]){wall(g,R_OUT-0.9,s*(PORCH.half+2.1),4.2,3,22,undefined,city);if((g===GATES[TEGA]||g===GATES[NOBLES.gate])&&s>0)for(const [a,b] of [[PORCH.from-0.3,79],[81.35,88.3]]){wall(g,(a+b)/2,PORCH.half+0.3,0.6,b-a,PORCH.h);wall(g,a<76?b-0.25:a+0.25,PORCH.half-0.3,1.1,0.5,3.3)}   // (the way to the cells, and to the lounge, between two piers)
       else wall(g,(PORCH.from+88)/2,s*(PORCH.half+0.3),0.6,88-PORCH.from+0.6,PORCH.h);
       wall(g,PORCH.from-0.3,s*(FLIGHT.half+PORCH.half+0.3)/2,PORCH.half-FLIGHT.half+0.3,0.6,PORCH.h);

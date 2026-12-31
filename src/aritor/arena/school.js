@@ -8,8 +8,10 @@
 import {createDuel,BEATS} from './duel.js';
 import {createBout} from './bout.js';
 import {SUFFER,ECLIPSE} from './later-lines.js';
-import {SAVE_KEY,PRE,FOLK,NAMED,FEAST,EVENING,WOKE,NIGHT,seat as seatAt,partOf,placeFor,LADDER,TERMS,canSpar,foeOf,RING_LINES,DUEL_LINES,LINES} from './school-script.js';
-import {isGameDay,nextGame,WHEN} from './script.js';
+import {VEIL} from './league-lines.js';
+import {fixture,roundOn} from './league.js';
+import {SAVE_KEY,PRE,FOLK,NAMED,FEAST,EVENING,WOKE,NIGHT,SENT,seat as seatAt,partOf,placeFor,LADDER,TERMS,canSpar,foeOf,RING_LINES,DUEL_LINES,LINES} from './school-script.js';
+import {isGameDay,nextGame,WHEN,GIFTED} from './script.js';
 import {CELLS,CORNER,HALL,POLES,ROPE,RING,WELL,SPARE} from '../civic/tegaschool.js';
 import {aritorLook} from '../../assets/aritor-people.js';
 import {momentOf,STYLES,PAIRS} from '../../assets/fight-moves.js';
@@ -53,7 +55,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
 
   /* ---------- the people ---------- */
   const folk=new Map(),looks=new Map(),extras=[];
-  function lookOf(k){let L=looks.get(k);if(L)return L;const q=FOLK[k];L=aritorLook(q.seed,{people:q.people,body:q.body,role:'fighter'});Object.assign(L,q.look);if(q.body==='brute')L.cloth=L.skin;L.face={...L.face,...q.face};looks.set(k,L);return L}
+  function lookOf(k){let L=looks.get(k);if(L)return L;const q=FOLK[k];L=aritorLook(q.seed,{people:q.people,body:q.body,role:'fighter'});Object.assign(L,q.look);if(q.body==='brute')L.cloth=L.skin;L.face={...L.face,...q.face};if(k==='ezonai'&&rec.gift!==undefined)Object.assign(L,GIFTED);looks.set(k,L);return L}
   // who can be here: all of them, but for Ezonai before the story has brought him; and on the morning of a game the yard is empty
   const away=k=>k==='ezonai'&&kirodon()?.seen===undefined||(isGameDay(day,kirodon()?.seen!==undefined)||games(day))&&f>=WHEN.morning-0.01&&f<WHEN.after-0.06;
   const make=k=>{enroll();const g={id:PRE+k,person:PRE+k,k,on:false,x:0,y:0,z:0,lx:0,lz:0,yaw:0,ly:0,look:lookOf(k),walk:0,talk:0,act:null,at:undefined,near:1,arm:null,carry:null,path:null,want:null,talkFor:0};life?.guests?.add(g);folk.set(k,g);return g};
@@ -166,6 +168,9 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
     if((p.t+=dt)>=(q.wait||0)){p.i++;p.t=0}
   }
   function evening(){if(!scene&&eve()&&!watching&&!waits.length&&speaking<=0&&inRoom(lx,lz)?.id==='barracks'&&lz>-3){rec.eve=day;keep();play(EVENING.say,0.3,EVENING.at)}}
+  // the Veiled Mistress's purse has come to Fayodan: he calls Ezonai out of the yard's practice the next time a crawler is there to see it
+  function sponsored(){if(kirodon()?.league?.veil!=='sent'||rec.gift!==undefined||scene||watching||waits.length||speaking>0||D||L||bout||partOf(f)!=='train'||spent()||Math.hypot(lx-CORNER.x+3,lz-CORNER.z)>13)return;
+    rec.gift=day;keep();play(SENT(VEIL.told),0.12);later(24,()=>{looks.delete('ezonai');const g=folk.get('ezonai');if(g)g.look=lookOf('ezonai')});achieve('aritorSponsored')}
   const stage=()=>{const s=staged();return scene?{...s,...scene.at}:s};
   function staged(){
     if(eve())return EVENING.at;
@@ -268,7 +273,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
     const k=K(id);if(!k)return {line:''};
     if(key==='sign'){if(!signed()){rec.signed=day;keep();later(5.5,()=>say('You have signed on with the Tega School. Your cell is in the barracks: in by the door, third on the left.',6));achieve('aritorTega')}return {line:LINES.sign}}
     if(key==='rank')return {line:LINES.rank(Math.min(5,rec.rank||0))};
-    if(key==='game'){const t=Math.floor(next_(sky.t)??nextGame(sky.t,kirodon()?.seen!==undefined));return {line:LINES.game(t-day,kind(t))}}
+    if(key==='game'){const t=Math.floor(next_(sky.t)??nextGame(sky.t,kirodon()?.seen!==undefined));return {line:LINES.game(t-day,kind(t),kind(t)==='league'&&!fixture(roundOn(t)??0).five.includes(4))}}
     if(key==='lesson'){if(rec.lesson===day)return {line:LINES.lesson.done};if(Math.hypot(lx-CORNER.x,lz-CORNER.z)>9)return {line:'Not here. Round the corner, by the skideram tree.'};later(0.05,lesson);return null}
     if(key==='duel'){rec.thanked=true;keep();const T=LINES.thanks;return {line:rec.took?T.took:(rec.helped||0)>=5?T.full:(rec.helped||0)>0?T.some:T.none}}
     if(key==='spar'){
@@ -291,7 +296,7 @@ export function createSchool({P,life,yard=null,say=()=>{},voice=null,snd=()=>{},
       if(sick&&f>=0.475)sick=false;
       // it begins when the lesson is over, or when somebody is about and the sun is well up
       if(!L&&!D&&!bout&&!aloft&&lead()&&!w&&pendingDuel()&&(f>0.33||rec.lesson===day)&&Math.hypot(lx,lz)<34&&speaking<=0&&!waits.length)begin();
-      if(D)duel(dt);people(dt);if(L)teach(dt);if(bout)sparring(dt);meal();feast();aftermath();evening();acts(dt);if(!scene)yard?.plate(null);offers();
+      if(D)duel(dt);people(dt);if(L)teach(dt);if(bout)sparring(dt);meal();feast();aftermath();evening();sponsored();acts(dt);if(!scene)yard?.plate(null);offers();
       if(sick&&!rec.cell&&!watching&&Math.hypot(lx-(HALL.x+1.4),lz-(HALL.z0+(HALL.z1-HALL.z0)/7*4.5))<3.2){rec.cell=true;rec.sat=day;keep();play(WOKE,0.2,{ezonai:bedOf()})}
       // a word about the yard to whoever comes in for the first time
       if(!signed()&&!rec.met0&&Math.hypot(lx,lz+13)<4&&folk.get('fayodan')?.on&&!D&&!w&&partOf(f)==='train'){rec.met0=1;talk('fayodan',LINES.offer[0])}

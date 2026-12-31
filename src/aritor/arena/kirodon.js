@@ -29,8 +29,9 @@ export const NAMED={ezonai:{arm:'sword',parry:0.80,str:1.0,hp:1.25,shy:true,hold
 const HILL={no:0.5,swing:1.1,snap:1.62,throw:3.2,stuck:3.65,draw:4.5,barna:5.3,lock:5.82,lift:6.6,grab:7.0,twist:8.1,end:10.2},AFTER={rip:1.5,go:2.6,shove:3.1,defies:4.3,watch:7.0};
 
 // cast: the book's own people are in it, but not its tale. left: how many it stops at; floor(x,z): the ground, where something is built on it;
-// spare(): nobody else is to go down just now; think(f,dt): somebody else's idea of what one of them does now (true: that is all he does); mark: whether the tower names cowards (eclipse.js)
-export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=floorAt,think=null,spare=null,mark=true,crawlers=[]}={}){
+// spare(): nobody else is to go down just now; think(f,dt): somebody else's idea of what one of them does now (true: that is all he does); mark: whether the tower names cowards (eclipse.js);
+// ways: another five schools ({arms,way}, league.js); fair(f,g): whether the one may go for the other; extra(g,f): how many times over it counts that g is down (league-game.js); hard: how hard they strike each other
+export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=floorAt,think=null,spare=null,mark=true,ways=null,fair=null,extra=null,hard=1,crawlers=[]}={}){
   const R=mulberry32(seed*2654435+17),ra=(a,b)=>a+(b-a)*R(),F=[],K={F,seed,story,t:-(FILE_IN+CEREMONY),standing:TOTAL,mark:-1,over:null,ev:[],points:{},horns:0,cries:0,tale:0,taleAt:0};
   /* ---------- who stands where ---------- */
   const tega=CIRCLES.filter(c=>c.school===TEGA).map(c=>c.i),named=new Map(),taken=new Set();
@@ -46,7 +47,7 @@ export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=flo
   crawlers.slice(0,8).forEach((id,n)=>{taken.add(free[n*2]);named.set(free[n*2],{hero:id})});
   const order=[0,0,0,0,0];
   for(const c of CIRCLES){
-    const who=named.get(c.i),N=typeof who==='string'?NAMED[who]:null,W=WAY[c.school],arm=N?.arm||ARMS[c.school][Math.floor(R()*4)],skill=ra(0.75,1.2),m=MOUTHS[c.school*2],x=Math.cos(c.a)*c.r,z=Math.sin(c.a)*c.r;
+    const who=named.get(c.i),N=typeof who==='string'?NAMED[who]:null,W=ways?.[c.school]?.way||WAY[c.school],arm=N?.arm||(ways?.[c.school]?.arms||ARMS[c.school])[Math.floor(R()*4)],skill=ra(0.75,1.2),m=MOUTHS[c.school*2],x=Math.cos(c.a)*c.r,z=Math.sin(c.a)*c.r;
     const hp=HP*(N?.hp??W.hp)*(0.34+0.72*R()**0.8)*(N?1.35:1);
     F.push({i:c.i,circle:c,school:c.school,name:typeof who==='string'?who:null,hero:who?.hero??null,arm,style:styleOf(arm),brute:N?!!N.brute:R()<0.34,hold:!!N?.hold,
       hp,max:hp,str:2.8*(N?.str??W.str)*(0.7+0.3*skill),quick:W.quick*skill,parry:clamp((N?.parry??W.parry)*(0.8+0.2*skill),0.2,0.92),bold:N?.shy?0:ra(0.15,1),rush:N?0:ra(12,31),shy:!!N?.shy,
@@ -67,7 +68,7 @@ export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=flo
   function choose(f){
     f.look=ra(0.7,1.5);if(f.want!==undefined&&up(F[f.want])){f.foe=f.want;return}
     let best=1e9,pick=-1;
-    for(const g of F){if(g===f||!up(g)||!enemies(f,g)||K.t<8&&f.shy||onHill(g))continue;let s=dist(f,g)+busyWith(g.i)*(g.foe===f.i?0.6:3.2)-(g.foe===f.i?2.5:0)-(g.i===f.foe?1.2:0);
+    for(const g of F){if(g===f||!up(g)||!enemies(f,g)||fair&&!fair(f,g)||K.t<8&&f.shy||onHill(g))continue;let s=dist(f,g)+busyWith(g.i)*(g.foe===f.i?0.6:3.2)-(g.foe===f.i?2.5:0)-(g.i===f.foe?1.2:0);
       if(!sameLevel(f,g))s+=7;if(g.i===K.mark)s-=f.bold>0.55?13:0;if(g.hero!==null)s-=2;if(g.hold&&g.i!==K.mark&&!f.name)s+=2;
       const crowd=busyWith(g.i);if(crowd>=(g.i===K.mark?3:2)&&g.foe!==f.i&&g.i!==f.foe)s+=12;
       if(s<best){best=s;pick=g.i}}
@@ -81,7 +82,7 @@ export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=flo
       if(g.guard&&Math.cos(near(toward(g,f),g.a))>-0.1){K.ev.push(['blocked',g.i,f.i]);hurt(g,f,f.str*0.2);return}
       K.ev.push(['hit',g.i,f.i]);hurt(g,f,f.str*9*ra(0.75,1.2)*(g.soak??1));return}
     if(g.parried===f.i){g.parried=-1;K.ev.push(['clang',g.i,f.i]);return}
-    K.ev.push(['hit',g.i,f.i]);if(g.mv===null||g.mv.startsWith('parry')||g.mv==='guard')start(g,'retreat',0.05);hurt(g,f,f.str*ra(0.75,1.3)*(R()<0.13?4.5:1));
+    K.ev.push(['hit',g.i,f.i]);if(g.mv===null||g.mv.startsWith('parry')||g.mv==='guard')start(g,'retreat',0.05);hurt(g,f,f.str*ra(0.75,1.3)*(R()<0.13?4.5:1)*hard);
   }
   function hurt(g,f,n){
     f.hits++;f.idle=0;if(g.hero===null)g.idle=0;g.by=f.i;let hp=g.hp-n;
@@ -90,7 +91,7 @@ export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=flo
   }
   function down(g,f){
     g.hp=0;g.state='down';g.mv=null;g.mt=0;g.v=0;g.front=R()<0.4;g.dn=K.t;K.standing--;
-    const pts=g.i===K.mark?(f&&f.school===g.school?POINTS.own:POINTS.marked):POINTS.down;if(f){f.got+=pts;if(f.hero!==null)K.points[f.hero]=f.got}
+    const pts=(g.i===K.mark?(f&&f.school===g.school?POINTS.own:POINTS.marked):POINTS.down)*(extra?.(g,f)??1);if(f){f.got+=pts;if(f.hero!==null)K.points[f.hero]=f.got}
     K.ev.push(['down',g.i,f?f.i:-1,pts]);if(g.i===K.mark){K.mark=-1}if(g.name==='bookkeeper'&&K.tale<3&&up(who('ezonai')))say(who('ezonai'),'keeper')
   }
   function fight(f,dt){
@@ -134,7 +135,7 @@ export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=flo
   function tower(dt){
     if(!mark)return;
     if(K.mark>=0){const f=F[K.mark];K.since+=dt;if(!up(f))K.mark=-1;else if(!(story&&f.name==='ezonai')&&(f.hits-K.markHits>=3||K.since>45)){K.ev.push(['clear',f.i]);K.mark=-1;for(const i of K.after||[])if(F[i].want===f.i)F[i].want=undefined;f.idle=0}return}
-    if(K.t<18||K.standing<LEFT+6||(K.next??0)>K.t)return;
+    if(K.t<18||K.standing<left+6||(K.next??0)>K.t)return;
     let best=story&&K.tale<2?26:21,who=null;for(const f of F)if(up(f)&&f.idle>best&&!f.hold){best=f.idle;who=f}
     if(who){name(who)}
   }
@@ -223,7 +224,7 @@ export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=flo
         else if(f.state==='stand')turn(f,f.ha,dt,4)}
       const n=since>FILE_IN-34&&K.horns<1?1:since>FILE_IN+1&&K.horns<2?2:0;if(n){K.horns=n;K.ev.push(['horn',n])}
       return}
-    if(K.horns<3){K.horns=3;K.ev.push(['horn',3]);for(const f of F)if(f.state!=='down'){f.state='move';f.look=0;f.cool=ra(0,1.2)}}
+    if(K.horns<3){K.horns=3;K.ev.push(['horn',3]);for(const f of F)if(up(f)){f.state='move';f.look=0;f.cool=ra(0,1.2)}}
     if(K.over!==null){for(const f of F)if(up(f)&&f.hero===null){f.v=0;if(f.mv){f.mt+=dt;if(f.mt>=STYLES[f.style].moves[f.mv].dur)f.mv=null}else f.state='salute'}if(story&&K.hill!==undefined&&K.tale===6)leaveHill(dt);return}
     for(const f of F){if(!up(f))continue;if(f.hero!==null){f.idle+=dt;if(f.mv&&(f.mt+=dt)>STYLES[f.style].moves[f.mv].dur*0.8)f.mv=null;continue}fight(f,dt)}
     apart();tower(dt);tale(dt);
@@ -241,7 +242,7 @@ export function createKirodon({seed=1,story=false,cast=story,left=LEFT,floor=flo
   K.sheet=(id,{hp=HP,arm='sword',look}={})=>{const f=K.hero(id);if(!f)return;f.max=f.hp=hp;f.arm=arm;f.style=styleOf(arm)};
   K.strike=(id,{reach=2.4,dmg=24,wide=1}={})=>{
     const f=K.hero(id);if(!f||!up(f)||K.t<=0||K.over!==null)return '';let out='';
-    const L=F.filter(g=>g!==f&&up(g)&&g.hero===null&&(g.school!==f.school||g.i===K.mark)&&dist(f,g)<reach+0.25&&Math.cos(near(toward(f,g),f.a))>0.45&&sameLevel(f,g)).sort((a,b)=>dist(f,a)-dist(f,b)).slice(0,wide);
+    const L=F.filter(g=>g!==f&&up(g)&&g.hero===null&&(g.school!==f.school||g.i===K.mark)&&(!fair||fair(f,g))&&dist(f,g)<reach+0.25&&Math.cos(near(toward(f,g),f.a))>0.45&&sameLevel(f,g)).sort((a,b)=>dist(f,a)-dist(f,b)).slice(0,wide);
     for(const g of L){
       const open=g.mv&&STYLES[g.style].moves[g.mv].hit&&!g.mv.startsWith('parry'),faces=Math.cos(near(toward(g,f),g.a))>0.1;
       if(!open&&faces&&R()<g.parry*0.85){g.a=toward(g,f);start(g,PAIRS[g.style][Math.floor(R()*3)].to,0.36);g.hitting=-1;K.ev.push(['clang',g.i,f.i]);f.idle=0;g.foe=f.i;g.look=1.4;out||='parry';continue}

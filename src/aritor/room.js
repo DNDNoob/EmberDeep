@@ -29,6 +29,8 @@ import {createGado} from './arena/gado.js';   // the mirrors in the lounge
 import {createGames} from './arena/games.js';   // the Kirodon in the Barbitseum
 import {createThings} from './arena/things.js';
 import {createValleyThings} from './arena/valley-things.js';
+import {createLeagueThings} from './arena/league-things.js';   // the league between the book's games
+import {createBoards} from './arena/league-boards.js';
 import {createStageThings} from './arena/stage-things.js';   // the barricades and the timber tower
 import {createSeated} from './arena/crowd.js';
 import {strengthOf,GORE_KEY} from './arena/script.js';
@@ -179,7 +181,9 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     // the Kirodon (arena/): its fighters, its crowd and all that is drawn round them
     if(P.arena){arenaThings=createThings({arena:P.arena,materials:C.materials,light:W.light,scene:W.scene,quality,self:()=>S.self,compile:W.compile});
       const seated=createSeated({arena:P.arena,light:W.light,quality});W.scene.add(seated.group);
-      games=createGames({P,life:C.life,things:arenaThings,glass:mirrors=createGado({P,W,materials:C.materials,quality}),valleyThings:createValleyThings({arena:P.arena,solid:C.materials.solid,group:arenaThings.group}),stage:createStageThings({arena:P.arena,solid:C.materials.solid,group:arenaThings.group}),letter:()=>(school?.record||o.load?.('ariTega',null))?.letter,seated,say:(t,s)=>o.say?.(t,s),voice:o.voice&&((t,q)=>o.voice(t,q)),snd,send:m=>o.roomEvent?.('games',m),watching:!!A.watching,
+      games=createGames({P,life:C.life,things:arenaThings,glass:mirrors=createGado({P,W,materials:C.materials,quality}),valleyThings:createValleyThings({arena:P.arena,solid:C.materials.solid,group:arenaThings.group}),leagueThings:createLeagueThings({arena:P.arena,light:W.light,solid:C.materials.solid,group:arenaThings.group}),boards:createBoards({arena:P.arena,light:W.light,solid:C.materials.solid,group:W.scene}),gift:()=>(school?.record||o.load?.('ariTega',null))?.gift,
+        law:()=>society?.deed({kind:'lie',to:'captain',text:'{name} laid a private wager in the nobles\' lounge',witnesses:['captain']}),
+        stage:createStageThings({arena:P.arena,light:W.light,solid:C.materials.solid,group:arenaThings.group}),letter:()=>(school?.record||o.load?.('ariTega',null))?.letter,seated,say:(t,s)=>o.say?.(t,s),voice:o.voice&&((t,q)=>o.voice(t,q)),snd,send:m=>o.roomEvent?.('games',m),watching:!!A.watching,
         load:k=>o.load?.(k,null),save:(k,v)=>{if(!A.watching)o.save?.(k,v)},purse:()=>trade,achieve:id=>o.achieve?.(id),news:id=>{const [x,z]=P.arena.world(118,-Math.PI/2);society?.news(id,x,z)},gore:()=>!!o.load?.(GORE_KEY,false),
         id:()=>o.roomMe?.()??'me',lead:()=>!o.party?.()||!!o.party().isLead,strength:()=>{const q=strengthOf(bag?.crawler||o.load?.(CRAWLER_KEY,null));q.dmg+=(school?.skill||0)*1.2;return q},terms:()=>school?.terms||{cut:0.4,healer:0},
         put:(x,z,yaw,y)=>{put(x,z,yaw,0);if(y!==undefined)walker.b.y=y},hurt:()=>o.hurtFx?.(),rumble:(...a)=>o.rumble?.(...a),
@@ -394,10 +398,11 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const atDoor=()=>{const d=C.P.place('door');return !aloft()&&!byMount()&&near(d,1.9)&&facing(d)},atDial=()=>{const d=C.P.place('dial');return !aloft()&&!byMount()&&near(d,2.2)&&facing(d)};
   let curious=false;
   // the reply list beside somebody (people/replies.js): arrows and d-pad pick a row, number keys and T act, Q shuts it, a tap chooses
-  // (a bout in the Tega School's ring has the same list, arena/bout.js)
-  Object.defineProperty(S,'listOpen',{get:()=>!!(school?.bout||society?.list.id)});
-  S.listKey=e=>!!(school?.bout||society?.list)?.key(e);
-  S.everyonePlays=true;S.choose=i=>!!(school?.bout||society?.list)?.choose(i);
+  // (a bout in the Tega School's ring has the same list, arena/bout.js; and so has a window or a table in the Barbitseum, arena/menu.js)
+  const lists=()=>school?.bout||(games?.menu?.on?games.menu:null);
+  Object.defineProperty(S,'listOpen',{get:()=>!!(lists()||society?.list.id)});
+  S.listKey=e=>!!(lists()||society?.list)?.key(e);
+  S.everyonePlays=true;S.choose=i=>!!(lists()||society?.list)?.choose(i);
   const nav={up:false,down:false};
   // a ferry's plank within reach, from either end
   const plank=()=>aloft()||leaving?null:ferry?.reach(Math.sin(S.yaw),-Math.cos(S.yaw));
@@ -415,7 +420,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const street=(dt,input,press,hold)=>{
     const b=walker.b,taken=!!fitting?.aimed||!!seats?.seat/* sitting */||atDoor()||atDial()||ride.riding||mounts.riding||mounts.used||mounting()||!hold&&!!carriageAt(),me={x:b.x,y:b.y,z:b.z,yaw:S.yaw,pitch:S.pitch,fx:Math.sin(S.yaw),fz:-Math.cos(S.yaw),press:press&&!taken&&!A.watching&&!leaving};
     const gaming=!!games?.fighting;games?.update(dt,{...me,eye:main.position,press:me.press&&!hold,guard:!!input.alternate},sky,{watching:A.watching,aloft:aloft()||!!leaving});if(games?.used||gaming)me.press=false;
-    const bout=school?.bout,lone=bout?!!input.navUp!==nav.up||!!input.navDown!==nav.down:false;
+    const bout=lists(),lone=bout?!!input.navUp!==nav.up||!!input.navDown!==nav.down:false;
     if(bout){if(me.press&&!hold){bout.pick();me.press=false}else if(lone)bout.move(input.navUp&&!nav.up?-1:input.navDown&&!nav.down?1:0)}
     school?.update(dt,{...me,eye:main.position,press:me.press&&!hold,guard:!!input.alternate,crouch:(b.crouchBlend||0)>0.5},sky,{watching:A.watching,aloft:aloft()||!!leaving});if(school?.used||school?.busy)me.press=false;
     const seen=curios.update(dt,me,!!input.press&&!A.watching&&!taken&&!hold&&!gaming);curious=seen.aimed;if(seen.used)me.press=false;
@@ -517,7 +522,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       if(!A.watching&&!leaving){const e=(sight3||main).matrixWorld.elements;nature?.check(0.25,e[12],e[13],e[14],-e[8],-e[9],-e[10]);sight();if(!ring.done&&!below()&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
     voices(dt);folk(dt);
     if((sellIn-=dt)<=0){sellIn=0.4;const k=S.bag&&!ride.riding&&!mounts.riding&&bag.keeper();const out=!!k&&bag.wares().length>0,buys=!!k&&bag.buys(k);sells=out&&buys?'Buy and sell: ':out?'Look over the wares: ':buys?'Sell in bulk: ':''}
-    const spar=!A.watching&&school?.bout,under=words(!A.watching&&!!(spar||society?.list.id));
+    const spar=!A.watching&&lists(),under=words(!A.watching&&!!(spar||society?.list.id));
     if(A.watching||!(spar?spar.draw(o,under):society?.list.draw(o,under)))o.hud(under);
   };
   // on the screen: what a press would do just now, and which keys open the journal and its map. Doors keep their secrets, but nobody should have

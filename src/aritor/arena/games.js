@@ -6,13 +6,19 @@
 //   me: {x,y,z,yaw,fx,fz,press,guard,fly}. Everybody runs it from the same news (kind 'games'); the leader's fight is the one that counts, and the
 //   others tell it of their blows (door-rooms/aritor.js passes on what each may say)
 import {createKirodon,FILE_IN,CEREMONY,SALUTE,LEFT,TOTAL} from './kirodon.js';
-import {SAVE_KEY,CUT,WHEN,isGameDay,nextGame,ARMS,RACK,PEOPLE,LINES,MORNING,NOBLE_SEATS,PROUD,HEALING,settle} from './script.js';
-import {MOUTHS,HILLS,SAND,TEGA,GATES,floorAt,standAt} from './shape.js';
+import {SAVE_KEY,CUT,WHEN,FIRST_DAY,isGameDay,nextGame,ARMS,RACK,PEOPLE,LINES,MORNING,NOBLE_SEATS,PROUD,GIFTED,HEALING,settle} from './script.js';
+import {MOUTHS,HILLS,SAND,TEGA,GATES,WINDOW,windowSide,floorAt,standAt} from './shape.js';
 import {createValley,createVreh,SCHOOL_NAMES,CLOTHS,INKS,SAYS} from './valley.js';
 import {LINES as VLINES} from './valley-lines.js';
 import {createLater,createSuffer,createEclipse,SCHOOL_NAMES as S_NAMES,CLOTHS as S_CLOTHS,INKS as S_INKS,FEWEST} from './later.js';
 import {SUFFER,ECLIPSE} from './later-lines.js';
 import {openStage} from './stage.js';
+import {createRound,FILE_IN as L_IN,CEREMONY as L_CEREMONY,PAIRS_LEFT} from './league-game.js';   // the league, between the book's games
+import {createLeagueShow} from './league-show.js';
+import {createDesk,freshBook} from './league-desk.js';
+import {createMenu} from './menu.js';
+import {SCHOOLS,FORMS,TEGA as TEGA_SCHOOL,ROUNDS,PATRON_GIFT,TITLE_PRIZE,roundOn,dayOf,roundsDone,fixture,roster,rateOn,patronOf,season as seasonAt,seasonOf,legOf,placeOf} from './league.js';
+import {wordsOf,HERALD,BONUS,YOURS,RESTS,CLERK,LORD,RISEN,TITLE,VEIL,BOX,nth} from './league-lines.js';
 import {eclipseOn,eclipseDay} from '../hours.js';
 import {CELL} from '../civic/arenacells.js';
 import {coinWords} from '../trade/coins.js';
@@ -31,19 +37,22 @@ const GAMES={
   suffer:{make:createSuffer,names:S_NAMES,cloth:S_CLOTHS,inks:S_INKS,each:110,of:[20,10,20,110],start:null,salute:null,total:160,left:K=>K.standing-K.togo(),tega:0,title:SUFFER.title,arm:'bow',stage:'valley',foot:K=>K.over!==null?'It is over':K.t<0?'Until one side is gone':SUFFER.name},
   eclipse:{make:createEclipse,names:NAMES,cloth:CLOTH,each:20,start:null,salute:null,total:100,left:()=>FEWEST,tega:TEGA,title:ECLIPSE.title,stage:'tower',foot:K=>K.over!==null?'Tega School':K.t<0?'The Fourth Battle':'Who holds the tower at first light?'},
 };
+// a round of the league is a game of its own each time: five of the eight schools by the five gates, and one of four ways to hold it
+const leagueGame=F=>({make:createRound,names:F.five.map(i=>SCHOOLS[i].name),cloth:F.five.map(i=>SCHOOLS[i].cloth),inks:F.five.map(i=>SCHOOLS[i].ink),each:FORMS[F.form].fighters,start:-(L_IN+L_CEREMONY),salute:SALUTE,total:FORMS[F.form].fighters*5,F,
+  left:()=>F.form==='half'?LEFT:F.form==='pairs'?PAIRS_LEFT:0,tega:F.five[TEGA]===TEGA_SCHOOL?TEGA:-1,title:'a round of the league',foot:K=>K.over!==null?SCHOOLS[K.result().first].name:K.t<0?FORMS[F.form].name:F.form==='half'?K.standing+' stand, '+Math.max(0,K.standing-LEFT)+' to go':F.form==='pairs'?K.standing+' stand':F.form==='hills'?Math.max(0,Math.ceil(K.end-K.t))+' seconds':K.B.filter(b=>b.k==='skotter'&&b.st!=='down').length+' skotters left'});
 // the words of each: what the trainer offers and says, the roll, the cells, the end
 const WORDS={kirodon:LINES,vreh:VLINES,suffer:SUFFER,eclipse:ECLIPSE};
 const TELL=0.25,STEP=1/20,NEARBY=170,REACH=2.1,BEARERS=5;
 const END=n=>PERSON_ACTS[n].span*(PERSON_ACTS[n].n-1)/PERSON_ACTS[n].n;
 
 export function createGames({P,life,things=null,seated=null,say=()=>{},voice=null,snd=()=>{},send=()=>{},load=()=>null,save=()=>{},purse=()=>null,achieve=()=>{},news=()=>{},
-  peers=()=>[],id:mine=()=>'me',lead=()=>true,strength=()=>({hp:110,dmg:26,soak:0.85,arm:null}),put=()=>{},jump=()=>{},hurt=()=>{},gore=()=>false,terms=()=>({cut:CUT,healer:0}),letter=()=>undefined,valleyThings=null,stage=null,glass=null,rumble=()=>{},watching:spectator=false,rng=Math.random}){
+  peers=()=>[],id:mine=()=>'me',lead=()=>true,strength=()=>({hp:110,dmg:26,soak:0.85,arm:null}),put=()=>{},jump=()=>{},hurt=()=>{},gore=()=>false,terms=()=>({cut:CUT,healer:0}),letter=()=>undefined,valleyThings=null,leagueThings=null,boards=null,gift=()=>undefined,law=()=>{},stage=null,glass=null,rumble=()=>{},watching:spectator=false,rng=Math.random}){
   const A=P.arena,H=P.civic?.find(b=>b.id==='arenacells'),kept=load(SAVE_KEY),rec=kept&&typeof kept==='object'&&kept.v===1?{...kept}:{v:1,fights:0,stood:0,best:0,debt:0};
   const keep=()=>{if(!spectator)save(SAVE_KEY,rec)};
   let run=null,done=-1,gone=false,me={x:0,y:0,z:0,fx:0,fz:-1},sky=null,day=0,f=0,label='',aimed=false,used=false,clock=0,watching=false,fade=0,early=null,signed=-1,arm=null,cheer=0,roll=false,said=0,speaking=0,said_='',clash=0,answer=null,quiet=0,again=3,greeted=-1;
   const sheets=new Map(),guards=new Map(),folk=new Map(),line=new Map();   // sheets: who has put their name down, {n,hp,dmg,soak,arm}
   const valley=createValley({arena:A||{},life,things:valleyThings,heard:(...q)=>heard(...q)});
-  const later_=createLater({arena:A||{},life,stage,things:valleyThings,heard:(...q)=>heard(...q)}),SHOW={vreh:valley,suffer:later_,eclipse:later_};if(A)openStage(A);
+  const later_=createLater({arena:A||{},life,stage,things:valleyThings,heard:(...q)=>heard(...q)}),league_=createLeagueShow({arena:A||{},life,things:valleyThings,league:leagueThings,heard:(...q)=>heard(...q)}),SHOW={vreh:valley,suffer:later_,eclipse:later_,league:league_};if(A)openStage(A);
   let lounge=null,scoped=false,visit=null,bench=null;   // the company in the nobles' lounge, and its mirrors
   const me_={sw:-1,struck:false,block:0,wait:0,out:null,shown:0,walk:0,lx:0,lz:0},bearers=[];
   const off=(x,z)=>Math.hypot(x-A.x,z-A.z);
@@ -51,28 +60,61 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   const talk=(who,text,o={})=>{const s=Math.min(o.hold||9,readTime(text)/1000+0.5);speaking=Math.max(speaking,s);say(who+': "'+text+'"',s);if(o.voice!==false)Promise.resolve(voice?.(text,{speaker:'aritor:m:'+who.toLowerCase().replace(/[^a-z]+/g,'-'),pos:o.at||null})).catch(()=>{})};
   const next=(k,L)=>{const i=(line.get(k)??-1)+1;line.set(k,i);return L[i%L.length]};
 
+  /* ---------- the league ---------- */
+  // the crawler's own book of it: rounds they saw, their points, slips, the man they keep. held: today's round is over already
+  const book=rec.league=freshBook(rec.league),held=()=>done===day&&!run,over_=()=>roundsDone(day,run?0:f,held()),open_=n=>dayOf(n)>day||dayOf(n)===day&&!run&&!held()&&f<WHEN.at;
+  const menu=createMenu(),desk=createDesk({book,keep:()=>keep(),purse,menu,say:(...q)=>say(...q),snd:(...q)=>snd(...q),rng,law:()=>law(),now:()=>{const n=over_();return {n,open:open_(n),signed:signed===day&&dayOf(n)===day}}});
+  const roundWords=new Map(),roundFor=d=>fixture(roundOn(d)??over_()),words=(k,d=day)=>{if(k!=='league')return WORDS[k];const F=roundFor(d),key=F.r+(gifted()?'g':'');if(!roundWords.has(key)){roundWords.clear();roundWords.set(key,wordsOf(F,{gift:gifted()}))}return roundWords.get(key)},gameOf=(k,d=day)=>k==='league'?leagueGame(roundFor(d)):GAMES[k];
+  const gifted=()=>gift()!==undefined,plays=d=>roundFor(d).five.includes(TEGA_SCHOOL);   // (gifted: Ezonai has what the Veiled Mistress sent him)
+  const titleOf=(k,d)=>k==='league'?'a round of the league, '+FORMS[roundFor(d).form].name.toLowerCase():GAMES[k].title;
+  let stands=null,standsAt=-1;const stand_=()=>{const n=over_();if(n!==standsAt||!stands){standsAt=n;stands=desk.look(n)}return stands},patron=()=>{const n=over_();return stand_().ten.some(m=>m.id==='me')?patronOf('me',seasonOf(Math.max(0,n-1))):null};
+  // a round is over: slips are paid, the man one keeps has earned, the season may be out; and what hangs on the walls is painted again
+  let settledAt=-1;
+  function ledger(){
+    const n=over_();if(n!==settledAt){const first=settledAt<0;settledAt=n;standsAt=-1;const was=book.upto;if(!spectator){const t=desk.settle(n);if(t)later(null,first?6:9,()=>say(t,7))}
+      const S=stand_(),me_in=S.ten.some(m=>m.id==='me');if(me_in&&!book.rank&&!first){book.rank=1;book.risen=1;keep();achieve('aritorRanked')}else if(!me_in&&book.rank){book.rank=0;book.fell=1;keep()}
+      for(let q=Math.floor(was/ROUNDS);q<Math.floor(n/ROUNDS);q++){const T=seasonAt((q+1)*ROUNDS,{results:book.res,mine:book.mine,steel:desk.steel()});if(!(T.me>0&&T.me>=(T.men[0]?.points||0))||book.titles.includes(q))continue;book.titles.push(q);book.crown=1;keep();achieve('aritorSeason');later(null,16,()=>talk('Herald',TITLE.herald('A fighter of Tega'),{hold:6}))}
+      paint_()}
+  }
+  function paint_(){if(!boards)return;const n=over_(),S=stand_(),F=fixture(n),T=S.T,in_=dayOf(n)-day;boards.ten(S.ten.map(m=>{const p=patronOf(m.id,T.season);return {id:m.id,name:m.id==='me'?'The crawler':m.name,school:m.school,mark:p[1],color:p[2]}}));
+    boards.table({head:T.over?'The season':'Round '+T.rounds+' of '+ROUNDS,rows:T.table.map(q=>({school:q.s,points:q.points})),ten:S.ten.map(m=>({name:m.id==='me'?'The crawler':m.name,school:m.school,points:m.points}))});
+    boards.slate({title:FORMS[F.form].name,rows:F.five.map(s=>({school:s,rate:rateOn(n,s)})),foot:in_<=0?'at midday':in_===1?'tomorrow at midday':'in '+in_+' days, at midday'})}
+  let paintedDay=-1;
+  // the lord who takes wagers in the lounge, and the clerks at the gates
+  const LORD_AT=[-1.05,10.05,Math.PI/2+0.25];
+  function moneyMen(near){
+    for(const [i,a] of GATES.entries()){const c=Math.cos(a),s=Math.sin(a),w=windowSide(i),u=(WINDOW.u+0.62)*w,k='clerk'+i,q=A.at(c*WINDOW.v-s*u,s*WINDOW.v+c*u);if(!PEOPLE[k])PEOPLE[k]={name:CLERK.name,seed:360+i*11,body:'merchant',look:{}};
+      const g=cast(k,near&&f>0.24&&f<0.86&&Math.hypot(q[0]-me.x,q[1]-me.z)<60&&{x:q[0],y:A.y,z:q[1],yaw:A.face(a-w*Math.PI/2)});if(g?.on){const x=c*WINDOW.v-s*(WINDOW.u-0.55)*w,z=s*WINDOW.v+c*(WINDOW.u-0.55)*w,p=A.at(x,z);talkers.push({k,g,at:{x:p[0],z:p[1]},over:0.8})}}
+    if(!PEOPLE.lord)PEOPLE.lord={name:LORD.name,seed:447,body:'robe',role:'noble',people:'koshan',look:{beard:true,wear:['Jewels','Cloak'],smile:0.4}};
+    const L=P.civic?.find(b=>b.id==='arenalounge');if(L){const [x,z]=L.world(LORD_AT[0],LORD_AT[1]),g=cast('lord',near&&f>0.3&&f<0.9&&Math.hypot(x-me.x,z-me.z)<40&&{x,y:L.F,z,yaw:L.yaw+LORD_AT[2]});if(g?.on){face(g,3);talkers.push({k:'lord',g})}}
+  }
+  // what the Veiled Mistress asks: Vania on the bench again, two mornings after she was overheard; the purse; and an answer to bring back (league-lines.js VEIL)
+  let veil=null;const veilStep=()=>rec.bench&&book.veil===undefined?'ask':book.veil==='sent'&&gifted()?'back':null;
+
   /* ---------- the people round it ---------- */
   const looks=new Map();
-  function personLook(k){let L=looks.get(k);if(L)return L;const q=PEOPLE[k];L=aritorLook(q.seed,{people:q.people,body:q.body,role:q.role||(q.body==='fighter'||q.body==='brute'?'fighter':'town')});Object.assign(L,q.look);if(q.body==='brute')L.cloth=L.skin;L.face={...L.face,...q.face};looks.set(k,L);return L}
+  function personLook(k){let L=looks.get(k);if(L)return L;const q=PEOPLE[k];L=aritorLook(q.seed,{people:q.people,body:q.body,role:q.role||(q.body==='fighter'||q.body==='brute'?'fighter':'town')});Object.assign(L,q.look);if(q.body==='brute')L.cloth=L.skin;L.face={...L.face,...q.face};if(k==='ezonai'&&gifted())Object.assign(L,GIFTED);looks.set(k,L);return L}
+  let geared=false;
   const guest=o=>{const g={on:false,x:0,y:0,z:0,yaw:0,look:null,walk:0,talk:0,act:null,at:undefined,near:1,arm:null,carry:null,...o};life?.guests?.add(g);return g};
   function cast(k,at){let g=folk.get(k);if(!at){if(g)g.on=false;return g}if(!g){g=guest({look:personLook(k),arm:PEOPLE[k].arm||null});folk.set(k,g)}Object.assign(g,{on:true,walk:0,act:null,at:undefined},at);return g}
   const inHall=(x,z,yaw,up=0)=>{const [wx,wz]=H.world(x,z);return {x:wx,y:H.F+up,z:wz,yaw:H.yaw+yaw}};
   const cellOf=k=>{const [s,i]=CELL[k];return H?.cells[(s>0?7:0)+i]};
   const shutCells=on=>{for(const k of ['ezonai','barna','teg','vandian']){const c=cellOf(k);if(!c)continue;if(on&&Math.hypot(me.x-c.x,me.z-c.z)>2.6)c.shut();else if(!on)c.open()}};
   const story=()=>rec.seen===undefined;
-  // what is held on a day: the Kirodon until it has been seen, then, once the game masters have written to Tega, Vreh's Valley, and after that by turns
+  // what is held on a day: the Kirodon until it has been seen, then, once the game masters have written to Tega, Vreh's Valley, and after that
+  // the week goes round: a Kirodon, the league, the Valley again, the league (league.js roundOn)
   // The nameless game is held the once, on the next game day after that; and on the day of an eclipse there is the Fourth Battle
   const dark=d=>rec.suffer!==undefined&&!!eclipseOn(d),gameOn=d=>isGameDay(d,rec.seen!==undefined)||dark(d)&&d>rec.suffer;
   const nextOn=t=>{const a=nextGame(t,rec.seen!==undefined);if(rec.suffer===undefined)return a;let e=eclipseDay(t);if(e+WHEN.at-0.02<t)e=eclipseDay(e+1);return e+0.40<a&&e>rec.suffer?e+0.40:a};
-  const kindOn=d=>rec.seen===undefined?'kirodon':dark(d)&&d>rec.suffer?'eclipse':rec.vreh!==undefined&&rec.suffer===undefined&&d>rec.vreh+1?'suffer':rec.vreh===undefined?letter()!==undefined&&d>letter()||letter()===undefined&&d>rec.seen+3?'vreh':'kirodon':(Math.floor((d-rec.vreh)/2)&1)===0?'vreh':'kirodon';
+  const kindOn=d=>rec.seen===undefined?'kirodon':dark(d)&&d>rec.suffer?'eclipse':rec.vreh!==undefined&&rec.suffer===undefined&&d>rec.vreh+1?'suffer':rec.vreh===undefined&&(letter()!==undefined&&d>letter()||letter()===undefined&&d>rec.seen+3)?'vreh':roundOn(d)!==null?'league':rec.vreh!==undefined&&((d-FIRST_DAY)/2)%4===2?'vreh':'kirodon';
   // whether its people of the book are about: for the Kirodon the once, for Vreh's Valley each time
-  const told=k=>k!=='kirodon'||story();
+  const told=(k,d=day)=>k==='league'?plays(d):k!=='kirodon'||story();
   const talkers=[];   // who can be spoken to just now: {k,name,x,z,lines}
   function people(game){
-    talkers.length=0;const near=off(me.x,me.z)<130&&!!H,day_=f>0.24&&f<0.86,before=game&&f>=WHEN.morning&&!run&&done!==day;
+    talkers.length=0;if(gifted()&&!geared){geared=true;looks.delete('ezonai');const g=folk.get('ezonai');if(g){g.look=personLook('ezonai');g.arm='patronsword'}}const near=off(me.x,me.z)<130&&!!H,day_=f>0.24&&f<0.86,before=game&&f>=WHEN.morning&&!run&&done!==day;
     const F=cast('fayodan',near&&day_&&inHall(PEOPLE.fayodan.spot.x,PEOPLE.fayodan.spot.z,PEOPLE.fayodan.spot.yaw));
     if(F?.on){face(F,3.2);talkers.push({k:'fayodan',g:F});
-      if(before&&f<WHEN.at&&signed!==day&&greeted!==day&&!watching&&Math.hypot(F.x-me.x,F.z-me.z)<4&&Math.abs(F.y-me.y)<2){greeted=day;talk('Fayodan',next('offer',kindOn(day)!=='kirodon'?WORDS[kindOn(day)].offer:story()?LINES.offer:LINES.plain),{at:{x:F.x,z:F.z}})}}
+      if(before&&f<WHEN.at&&signed!==day&&greeted!==day&&!watching&&Math.hypot(F.x-me.x,F.z-me.z)<4&&Math.abs(F.y-me.y)<2){greeted=day;talk('Fayodan',next('offer'+kindOn(day),kindOn(day)==='league'?plays(day)?words('league').offer:RESTS.fayodan:kindOn(day)!=='kirodon'?WORDS[kindOn(day)].offer:story()?LINES.offer:LINES.plain),{at:{x:F.x,z:F.z}})}}
     const S=cast('sercie',near&&inHall(PEOPLE.sercie.spot.x,PEOPLE.sercie.spot.z,PEOPLE.sercie.spot.yaw));if(S?.on){face(S,2.6);talkers.push({k:'sercie',g:S})}
     // the morning of the first: a man dying in the last cell, and another at his bars who cannot fight
     const R=cast('rallien',near&&story()&&(before||run)&&inHall(...SICK,Math.PI/2,0.02));if(R?.on){R.act='lie';if(rec.morning!==undefined&&(!dawn_||dawn_.clad))R.look=bare(R.look)}
@@ -86,14 +128,14 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     // one at each gate who knows when the next one is
     for(const [i,a] of GATES.entries()){const [x,z]=A.world(82,a),[ox,oz]=[Math.cos(a+Math.PI/2),Math.sin(a+Math.PI/2)],[lx,lz]=A.local(x,z),side=i===TEGA?-1:1,q=A.at(lx+ox*3.3*side,lz+oz*3.3*side),k='keeper'+i;
       if(!PEOPLE[k])PEOPLE[k]={name:'Gatekeeper',seed:300+i*7,body:'merchant',look:{}};
-      const g=cast(k,Math.hypot(q[0]-me.x,q[1]-me.z)<70&&{x:q[0],y:A.y,z:q[1],yaw:A.face(a+Math.PI/2)+(side>0?0:Math.PI)});if(g?.on){face(g,4);talkers.push({k,g})}}
+      const g=cast(k,Math.hypot(q[0]-me.x,q[1]-me.z)<70&&{x:q[0],y:A.y,z:q[1],yaw:A.face(a+Math.PI/2)+(side>0?Math.PI:0)});if(g?.on){face(g,4);talkers.push({k,g})}}
     // the box over the sand
-    const kind=run?.kind||kindOn(day),box=game&&(kind==='kirodon'||kind==='eclipse')&&f>WHEN.crowd&&(f<WHEN.at||run||done===day&&f<WHEN.at+0.13)&&off(me.x,me.z)<200;
-    for(const [k,a] of kind==='eclipse'?[...NOBLE_SEATS,PROUD]:NOBLE_SEATS){const r=57.7,[x,z]=A.world(r,a);cast(k,box&&{x,y:A.y+standAt(r),z,yaw:A.face(Math.PI+a)+(run?.K?gazeTo(x,z,A.face(Math.PI+a)):0),act:run?.K&&run.K.t>0?(cheer>0.75&&k!=='aritea'&&k!=='kalri'?'clap':'watch'):null,talk:said_===k&&speaking>0?1:0})}
+    const kind=run?.kind||kindOn(day),box=game&&(kind==='kirodon'||kind==='eclipse'||kind==='league')&&f>WHEN.crowd&&(f<WHEN.at||run||done===day&&f<WHEN.at+0.13)&&off(me.x,me.z)<200;
+    for(const [k,a] of kind==='eclipse'||kind==='league'?[...NOBLE_SEATS,PROUD]:NOBLE_SEATS){const r=57.7,[x,z]=A.world(r,a);cast(k,box&&{x,y:A.y+standAt(r),z,yaw:A.face(Math.PI+a)+(run?.K?gazeTo(x,z,A.face(Math.PI+a)):0),act:run?.K&&run.K.t>0?(cheer>0.75&&k!=='aritea'&&k!=='kalri'?'clap':'watch'):null,talk:said_===k&&speaking>0?1:0})}
     // the company in the lounge below it
     const by=off(me.x,me.z)<110,held=kind==='vreh'||kind==='suffer';
     if(!box)lounge.update(dt_,{me,near:by,tale:kind,bout:run&&held?run:null,early:before&&held&&f>0.385&&!visit,late:game&&!run&&done===day&&(rec.vreh===day||rec.vrehAt===day||rec.suffer===day)&&f<WHEN.at+0.15,speaking});else glass?.star(null);for(const q of lounge.talkers)talkers.push(q);
-    visits(before&&kind==='suffer'&&near);morning(before&&story()&&near);benches();   // (after the lounge, which sends Kalri off when nobody is in it)
+    moneyMen(off(me.x,me.z)<140);visits(before&&kind==='suffer'&&near);morning(before&&story()&&near);benches();veiled();   // (after the lounge, which sends Kalri off when nobody is in it)
   }
   // the first morning, once: how Ezonai comes to be in that cell (script.js MORNING). It begins when the crawler walks in among the cells, and goes on
   // without them; whoever comes late finds him locked in. SICK: where Rallien lies
@@ -174,6 +216,17 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     if(near&&speaking<=0&&!rec.bench){B.i++;if(B.i<SUFFER.bench.length){const [k,t]=SUFFER.bench[B.i];B.who=k;talk(PEOPLE[k].name,t,{at:{x:B.x,z:B.z}})}else{rec.bench=true;B.who='';keep();achieve('aritorOverheard')}}if(speaking<=0&&B.who)B.who='';
     const yaw=Math.atan2(-(ax-B.x),-(az-B.z));cast('vania',{x:B.x,y,z:B.z,yaw,talk:B.who==='vania'?1:0});cast('aritea',{x:ax,y,z:az,yaw:yaw+Math.PI,talk:B.who==='aritea'?1:0});
   }
+  // lines of several people, one after another, for as long as somebody is there to hear them
+  function chain(L,at,then=()=>{}){let t=0;const [x,z]=[me.x,me.z];for(const [k,text] of L){later(null,t,()=>{if(Math.hypot(me.x-x,me.z-z)<9){const g=folk.get(k);said_=k;talk(PEOPLE[k].name,text,{at:g?{x:g.x,z:g.z}:null})}});t+=Math.min(9,readTime(text)/1000+0.5)+0.35}later(null,t,then);return t}
+  // Vania, on the bench by the gate where she was overheard: two days after, and again when there is an answer to bring her
+  function veiled(){
+    const step=veilStep(),r=off(me.x,me.z),on=step&&(step==='back'||day>=(rec.suffer??0)+2)&&f>0.29&&f<0.72&&!watching&&!run&&!bench&&r>90&&r<150;
+    if(!on){if(veil&&(!step&&!veil.busy||r>=165||r<=86||f<=0.29||f>=0.74)){veil=null;cast('vania',null)}if(!veil)return}
+    if(!veil){const [lx,lz]=A.local(me.x,me.z),a=Math.atan2(lz,lx),g=GATES.map(q=>[Math.abs(Math.atan2(Math.sin(q-a),Math.cos(q-a))),q]).sort((p,q)=>p[0]-q[0])[0][1],b=g+0.10,[x,z]=A.world(94.5,b);if(P.civicAt?.(x,z))return;veil={a:b,x,z,busy:false}}
+    const y=P.heightAt?Math.max(A.y,P.heightAt(veil.x,veil.z)):A.y,g=cast('vania',{x:veil.x,y,z:veil.z,yaw:A.face(veil.a),talk:said_==='vania'&&speaking>0?1:0});if(!g)return;face(g,7);if(veil.busy||!step)return;
+    talkers.push({k:'vania',g,veil:()=>{veil.busy=true;const T=chain(step==='ask'?VEIL.ask:VEIL.back,'vania',()=>{if(!veil)return;veil.busy=false;
+        if(step==='back'){book.veil='done';keep();purse()?.earn(64);snd('aritorCoin');achieve('aritorVeil');return}
+        if(Math.hypot(me.x-veil.x,me.z-veil.z)>9)return;menu.open({id:'veil',name:'Vania',at:{x:veil.x,z:veil.z}});menu.show([{label:'I will carry it',go:()=>{book.veil='carried';keep();menu.close();talk('Vania',VEIL.yes,{at:{x:veil.x,z:veil.z}});say('You carry a sealed purse for Master Fayodan.',5)}},{label:'Not I',go:()=>{menu.close();talk('Vania',VEIL.no,{at:{x:veil.x,z:veil.z}})}}],'She holds out a small purse with a seal on it.')});void T}})}
   function gazeTo(x,z,base){const e=run.K.who?.('ezonai');if(!e||!run.K.up(e))return 0;const [wx,wz]=A.at(e.x,e.z),y=Math.atan2(x-wx,z-wz);return clamp(Math.atan2(Math.sin(y-base),Math.cos(y-base)),-0.6,0.6)}
   const face=(g,r)=>{const dx=me.x-g.x,dz=me.z-g.z;if(Math.hypot(dx,dz)<r&&Math.abs(me.y-g.y)<2){const y=Math.atan2(-dx,-dz);g.yaw=y}};
   let dt_=0;const K_=()=>run?.K;lounge=createLounge({P,cast,talk,glass});
@@ -181,9 +234,13 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   /* ---------- the fight ---------- */
   const fighterLooks=[];
   function lookOf(q){
-    if(q.name&&PEOPLE[q.name])return personLook(q.name);if(run.kind==='vreh')return dressed(q);if(run.kind==='suffer')return uniform(q);const c=CLOTH[q.school],s=1000+q.i*13+q.school,L=aritorLook(s,{role:'fighter',body:q.brute?'brute':'fighter'}),v=0.8+((q.i*7)%10)*0.04;
+    if(q.name&&PEOPLE[q.name])return personLook(q.name);if(run.kind==='vreh')return dressed(q);if(run.kind==='suffer')return uniform(q);if(run.kind==='league')return schooled(q);const c=CLOTH[q.school],s=1000+q.i*13+q.school,L=aritorLook(s,{role:'fighter',body:q.brute?'brute':'fighter'}),v=0.8+((q.i*7)%10)*0.04;
     if(!q.brute)L.cloth=c.map(x=>x*v);L.second=c.map(x=>x*(v+0.1));return L;
   }
+  // each school of the league in its own color, and in what it fights in; a man the city knows wears more of it
+  const KIT=[['Vest'],['Vest','Guard'],['Vest','Helm2','Guard'],[],['Vest'],['Guard'],['Vest'],['Guard']];
+  function schooled(q){const s=run.K.five[q.school],S=SCHOOLS[s],seed=q.star!==undefined?40000+q.star*31:12000+s*400+q.i*13,brute=q.star!==undefined?q.star%3===0:q.brute&&s!==2,L=aritorLook(seed,{role:'fighter',body:brute?'brute':'fighter'}),v=0.8+((q.i*7)%10)*0.04;
+    if(!brute||q.star!==undefined)L.cloth=S.cloth.map(x=>x*v);L.second=S.cloth.map(x=>x*(brute?1:0.45));if(!brute)L.wear=q.star!==undefined?[...new Set([...KIT[s],'Vest','Guard'])]:KIT[s].filter((_,i)=>(q.i*0.618+i*0.37)%1<0.75);if(q.star!==undefined)L.scale=(L.scale||1)*1.04;return L}
   // got up as those who fought there: the militia in helmets and red, the bandits in the colors of the woods, the rebels in black
   function dressed(q){const c=CLOTHS[q.school],L=aritorLook(5000+q.i*17,{role:'fighter',body:'fighter'}),v=0.75+((q.i*7)%10)*0.055,r=(q.i*0.618)%1;L.cloth=c.map(x=>x*v);L.second=q.school===1?[0.115,0.070,0.032].map(x=>x*v):q.school===0?[0.20,0.12,0.05]:[0.065,0.05,0.042];
     L.wear=q.school===0?['Vest','Helm2','Guard']:q.school===1?(r<0.7?['Vest']:[]).concat(q.name==='feather'?['Helm2']:[]):['Vest',...(r<0.35?['Helm2']:[]),'Guard'];return L}
@@ -191,10 +248,10 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   function uniform(q){
     if(q.maja){const L=aritorLook(8000+q.i*29,{role:q.child?'urchin':'slave',people:'majan',body:q.child?q.woman?'girl':'boy':q.woman?'weaver':'carter',dull:0.72});if(q.child)L.smile=0;if(q.name==='man')Object.assign(L,{iris:'#8fb07a',scale:1.0});return L}
     const c=S_CLOTHS[q.school],L=aritorLook(5000+q.i*17,{role:'fighter',body:'fighter'}),v=0.8+((q.i*7)%10)*0.045;L.cloth=c.map(x=>x*v);L.second=[0.16,0.11,0.05].map(x=>x*v);L.wear=['Vest','Helm2','Guard'];return L}
-  function begin(n,{story:tale,kind,who=[]},t){
-    lower();kind=GAMES[kind]?kind:'kirodon';const G=GAMES[kind],E=kind==='eclipse'&&eclipseOn(n),h0=E&&day+f+47/1800,K=G.make({seed:n,story:!!tale,crawlers:who.map(w=>w.id),...(E&&{dark:{from:clamp((E.from-h0)*1800,14,60),to:clamp((E.to-h0)*1800,150,240)}})});for(const w of who)K.sheet(w.id,{hp:w.hp,arm:w.arm});
-    run={n,K,G,kind,show:SHOW[kind]||null,at0:K.start??G.start,rest:K.salute??G.salute,story:!!tale,who,tell:0,acc:0,evs:[],draw:[],walk:{},fresh:true,downs:[],near:0};if(t!==undefined)K.t=t;done=n;
-    run.draw=K.F.map(q=>q.hero!==null?null:guest({look:fighterLooks[q.i+q.school*200+(tale?1000:0)+({vreh:3000,suffer:6000,eclipse:9000}[kind]||0)]??=lookOf(q),arm:q.arm,x:0,z:0}));
+  function begin(n,{story:tale,kind,who=[],o:own={}},t){
+    lower();kind=GAMES[kind]||kind==='league'?kind:'kirodon';const G=gameOf(kind,n),F_=G.F,E=kind==='eclipse'&&eclipseOn(n),h0=E&&day+f+47/1800,K=G.make({seed:n,story:!!tale,crawlers:who.map(w=>w.id),...(F_&&{form:F_.form,twist:F_.twist,five:F_.five,men:roster(seasonOf(F_.r)),steel:Array.isArray(own?.steel)?own.steel:[],gift:!!own?.gift}),...(E&&{dark:{from:clamp((E.from-h0)*1800,14,60),to:clamp((E.to-h0)*1800,150,240)}})});for(const w of who)K.sheet(w.id,{hp:w.hp,arm:w.arm});
+    run={n,K,G,kind,show:SHOW[kind]||null,at0:K.start??G.start,rest:K.salute??G.salute,story:!!tale,own,who,tell:0,acc:0,evs:[],draw:[],walk:{},fresh:true,downs:[],near:0};if(t!==undefined)K.t=t;done=n;
+    run.draw=K.F.map(q=>q.hero!==null?null:guest({look:fighterLooks[q.i+q.school*200+(tale?1000:0)+({vreh:3000,suffer:6000,eclipse:9000}[kind]||0)+(F_?20000+F_.five[q.school]*1000+(q.star??0)*8000:0)]??=lookOf(q),arm:q.arm,x:0,z:0}));
     run.show?.begin(K);things?.clear();things?.bars(1);shutCells(false);me_.out=null;me_.sw=-1;answer=null;
     if(H&&inside())snd('aritorPulleys',{});
   }
@@ -208,7 +265,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     for(const e of list){
       const [k,i,by,pts]=e,calm=run.kind==='suffer';if(k==='still'){(run.still??=new Set()).add(i);run.downs.push({i,t:K.t,taken:false})}if(run.show?.event(e)){if(k==='part')box(i);continue}const q=K.F[i],w=q?A.at(q.x,q.z):run.show&&K.F[by]?A.at(K.F[by].x,K.F[by].z):[A.x,A.z];
       if(k==='hit'||k==='clang'||k==='blocked'){
-        const own=!!my&&(q===my||K.F[by]===my);if(q===my&&k==='hit'){hurt();rumble(0.5,160);me_.shown=1}
+        const own=!!my&&(q===my||K.F[by]===my);if(q===my&&k==='hit'&&(by>=0||clock>(me_.ouch||0))){me_.ouch=clock+0.6;hurt();rumble(0.5,160);me_.shown=1}
         if(clock>clash||own){clash=clock+0.075;const staff=q?.style==='staff';if(k==='hit')heard('aritorStrike',...w,own?200:46,{hard:own});else heard(staff?'aritorStaves':'aritorBlades',...w,own?200:60,{hard:k==='blocked',vol:own?1:0.8})}
         if(k==='hit'&&Math.hypot(w[0]-me.x,w[1]-me.z)<70&&!(q&&q===my))things?.hit(w[0],A.y+(q?A.floor(q.x,q.z)+1.1:1.0),w[1],gore(),gore()?6:3);
       }else if(k==='down'){
@@ -216,13 +273,14 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
         things?.hit(w[0],A.y+A.floor(q.x,q.z)+0.4,w[1],false,calm?2:6);if(gore()&&A.floor(q.x,q.z)<0.5)things?.stain(w[0],w[1],1.2);if(calm){if(q===my)fell();continue}
         if(K.F[by]===my&&my)say(pts>1?'The one in the red light. '+pts+' points!':'One down. '+(K.points[id]||0)+(K.points[id]===1?' point':' points')+'.',2.2);
         else if(q===my)fell();
-      }else if(k==='bonus'){if(q===my)say(WORDS[run.kind].bonus?.[pts]?.replace('#',by)||'',2.6);
-      }else if(k==='mark'){heard('aritorCoward',A.x,A.z,400);cheer=1;if(q===my)say(WORDS[run.kind].mark||'The horn of the coward. The red light is on you: they are all coming, so stand and fight!',5);if(q.name==='ezonai'||run.kind==='eclipse')box('mark')}
+      }else if(k==='bonus'){if(q===my)say(((run.kind==='league'?BONUS:WORDS[run.kind].bonus)?.[pts])?.replace('#',by)||'',2.6);
+      }else if(k==='pair'){if(q===my&&run.K.F[by])say(YOURS(run.G.names[run.K.F[by].school]),3)
+      }else if(k==='mark'){heard('aritorCoward',A.x,A.z,400);cheer=1;if(q===my)say(words(run.kind,run.n).mark||'The horn of the coward. The red light is on you: they are all coming, so stand and fight!',5);if(q.name==='ezonai'||run.kind==='eclipse')box('mark')}
       else if(k==='clear'){if(q===my)say('The red light swings away.',2.5)}
-      else if(k==='horn'){if(i<=2||i===4)heard('aritorArenaHorn',A.x,A.z,500,{n:i});else{heard('aritorArenaHorn',A.x,A.z,500,{n:3});cheer=1;roll=true;if(run.story&&run.kind==='kirodon')later('horn3',9)}
-        if(i===1){box('horn1');heard('aritorBellows',A.x,A.z,300)}if(i===2)heard('aritorAnthem',A.x,A.z,400);if(i===4)over()}
+      else if(k==='horn'){if(i<=2||i===4)heard('aritorArenaHorn',A.x,A.z,500,{n:i});else{heard('aritorArenaHorn',A.x,A.z,500,{n:3});cheer=1;roll=true;if(run.story&&run.kind==='kirodon')later('horn3',9);if(run.kind==='league'&&within()){const F=run.G.F;if(F.twist)later(null,3,()=>talk('Herald',HERALD.twist(F.twist),{hold:4}));boxQ.length=0;boxQ.push(...(gifted()&&!book.sneer?(book.sneer=1,keep(),VEIL.box):BOX.start(F)))}}
+        if(i===1){box('horn1');heard('aritorBellows',A.x,A.z,300)}if(i===2){heard('aritorAnthem',A.x,A.z,400);if(run.kind==='league'&&within())later(null,3,()=>talk('Herald',HERALD.start(run?.G.F||roundFor(day)),{hold:7}))}if(i===4)over()}
       else if(k==='flood'){if(within()){flood=1;snd('aritorFlood',{});if(calm)rumble(0.6,900)}}
-      else if(k==='cry'){if(within()&&i)talk('Herald',LINES.count(i),{hold:3});heard('aritorRoar',A.x,A.z,260);cheer=0.9;if(i>20)box('cry')}
+      else if(k==='cry'){if(within()&&i)talk('Herald',LINES.count(i),{hold:3});heard('aritorRoar',A.x,A.z,260);cheer=0.9;if(i>20&&run.kind!=='league')box('cry')}
       else if(k==='box')box(i);
       // on the hill: the sword that breaks, the spear in his shoulder, and what comes of it
       else if(k==='crush'||k==='stuck'||k==='twist'||k==='rip'){heard('aritorStrike',...w,90,{hard:true});if(k==='crush')heard('aritorThud',...w,90);if(Math.hypot(w[0]-me.x,w[1]-me.z)<80)for(let j=0;j<(k==='crush'?3:2);j++)things?.hit(w[0],A.y+A.floor(q.x,q.z)+(k==='crush'?1.65:1.45),w[1],gore(),gore()?6:2)}
@@ -234,9 +292,9 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   }
   // the four in the box, to whoever is near enough to hear them
   const boxQ=[];
-  function box(on){if(!run?.story&&run?.kind!=='eclipse'||run.show&&run.kind!=='eclipse')return;if(run.kind!=='eclipse'){const b=LINES.box.find(q=>q.on===on);if(b){boxQ.length=0;boxQ.push(...b.say)}return}const b=(run.kind==='eclipse'?ECLIPSE:LINES).box.find(q=>q.on===on);if(!b)return;const g=folk.get(b.who);if(!g?.on||Math.hypot(g.x-me.x,g.z-me.z)>30||Math.abs(g.y-me.y)>5)return;later(null,0,()=>{said_=b.who;talk(PEOPLE[b.who].name,b.line,{at:{x:g.x,z:g.z}})})}
+  function box(on){if(run?.kind==='league'||!run?.story&&run?.kind!=='eclipse'||run.show&&run.kind!=='eclipse')return;if(run.kind!=='eclipse'){const b=LINES.box.find(q=>q.on===on);if(b){boxQ.length=0;boxQ.push(...b.say)}return}const b=(run.kind==='eclipse'?ECLIPSE:LINES).box.find(q=>q.on===on);if(!b)return;const g=folk.get(b.who);if(!g?.on||Math.hypot(g.x-me.x,g.z-me.z)>30||Math.abs(g.y-me.y)>5)return;later(null,0,()=>{said_=b.who;talk(PEOPLE[b.who].name,b.line,{at:{x:g.x,z:g.z}})})}
   // one says a line, and the next answers it
-  function boxed(){if(!boxQ.length||speaking>0)return;if(!run?.story){boxQ.length=0;return}const [k,t]=boxQ.shift(),g=folk.get(k);if(!g?.on||Math.hypot(g.x-me.x,g.z-me.z)>30||Math.abs(g.y-me.y)>5){boxQ.length=0;return}said_=k;talk(PEOPLE[k].name,t,{at:{x:g.x,z:g.z}})}
+  function boxed(){if(!boxQ.length||speaking>0)return;if(!run?.story&&run?.kind!=='league'){boxQ.length=0;return}const [k,t]=boxQ.shift(),g=folk.get(k);if(!g?.on||Math.hypot(g.x-me.x,g.z-me.z)>30||Math.abs(g.y-me.y)>5){boxQ.length=0;return}said_=k;talk(PEOPLE[k].name,t,{at:{x:g.x,z:g.z}})}
   let flood=0,gloom=0;const waits=[];function later(on,s,fn){waits.push({t:s,fn:fn||(()=>box(on))})}
   function fell(){if(me_.out)return;me_.out={k:'fell',t:0};me_.sw=-1;rumble(1,400);rec.fights++;rec.best=Math.max(rec.best,run.K.points[mine()]||0);keep()}
   function over(){
@@ -245,9 +303,10 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     if(valley_){if(within()&&!watching){const first=rec.vreh===undefined;if(first)rec.vreh=run.n;rec.vrehAt=run.n;if(my?.state==='ride')rec.rode=run.n;keep();if(first)news('vreh')}}   // (vrehAt, rode: that evening's feast at the school)
     else if(kind==='suffer'){if(first_){if(rec.suffer===undefined){rec.suffer=run.n;news('suffer')}rec.spared=run.K.spared;keep();if(my&&run.K.spared)achieve('aritorStill')}}
     else if(kind==='eclipse'){if(first_){rec.eclipse=run.n;keep();news('eclipse');later(null,2.5,()=>{heard('aritorRoar',A.x,A.z,300);talk('The seats',ECLIPSE.chant,{hold:3,voice:false})});later(null,7,()=>box('point'))}if(my)achieve('aritorEclipse')}
+    else if(kind==='league'){const R_=run.K.result(),n=run.G.F.r;if(first_){book.res[n]=R_;const mine_=run.K.points[mine()];if(my)book.mine[n]=mine_||0;book.seen=(book.seen||0)+1;keep();const T=seasonAt(n+1,{results:book.res,mine:book.mine,steel:desk.steel()});later(null,4,()=>{heard('aritorRoar',A.x,A.z,300);talk('Herald',HERALD.result(R_.first,run?.K.five.includes(TEGA_SCHOOL)?TEGA_SCHOOL:null,nth(placeOf(T,TEGA_SCHOOL))),{hold:6})})}if(my)achieve('aritorLeague')}
     else if(run.story&&within()&&!watching){rec.seen=run.n;rec.date=sky.title||'';keep();news('kirodon')}
-    if(my&&run.K.up(my)&&!me_.out){me_.out={k:'stood',t:-run.rest};rec.fights++;rec.stood++;rec.best=Math.max(rec.best,run.K.points[mine()]||0);keep();if(kind!=='suffer')achieve('aritorStanding')}
-    else if(within())say(WORDS[kind].over&&kind!=='kirodon'?WORDS[kind].over:'Forty-eight still stand. The horn, and it is over.',4);
+    if(my&&run.K.up(my)&&!me_.out){me_.out={k:'stood',t:-run.rest};rec.fights++;rec.stood++;rec.best=Math.max(rec.best,run.K.points[mine()]||0);keep();if(kind!=='suffer'&&kind!=='league')achieve('aritorStanding')}
+    else if(within())say(kind==='league'?words('league',run.n).over:WORDS[kind].over&&kind!=='kirodon'?WORDS[kind].over:'Forty-eight still stand. The horn, and it is over.',4);
     if(my&&valley_)achieve('aritorVreh');else if(my&&kind==='kirodon')achieve('aritorKirodon');if(my?.state==='ride')achieve('aritorStampede');
   }
   // carried out, or walked: the dark, then a bed and a bill, or the trainer and a share
@@ -255,16 +314,19 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     const o=me_.out;if(!o)return;o.t+=dt;
     if(o.t<0)return;fade=o.moved?Math.max(0,1-(o.t-1.7)/1.4):clamp(o.t/1.2,0,1);
     if(o.t>=1.5&&!o.moved){o.moved=true;if(!H){me_.out=null;return}
-      const pts=o.points=run?.K.points[mine()]||0,stood=o.k==='stood',T=terms(),still=run?.kind==='suffer'||o.suffer,s=still?{all:0,keeps:0,yours:0}:settle(pts,stood,T.cut),bill=Math.round(HEALING*(1-T.healer)),m=purse();
+      const pts=o.points=run?.K.points[mine()]||0,stood=o.k==='stood',T=patron()?{...terms(),healer:1,by:patron()}:terms(),still=run?.kind==='suffer'||o.suffer,s=still?{all:0,keeps:0,yours:0}:settle(pts,stood,T.cut),bill=Math.round(HEALING*(1-T.healer)),m=purse();
       const at=stood?inHall(1.0,18.2,-2.0):inHall(-11.7,15.1,0.4);put(at.x,at.z,-at.yaw,at.y);
-      const say_=[];if(s.yours){m?.earn(s.yours)}
-      if(!stood){if(!bill)say_.push('Fayodan has paid the sercie, and says so.');else if(m?.pay(bill))say_.push('Fayodan has paid the sercie '+coinWords(bill)+' out of your purse.');else{rec.debt=(rec.debt||0)+bill;say_.push('The sercie asks '+coinWords(bill)+'. Fayodan has written it down against you.')}}
+      const say_=[];if(s.yours){m?.earn(s.yours)}if(T.by&&stood&&!still){m?.earn(PATRON_GIFT);say_.push(RISEN.gift(T.by[0],coinWords(PATRON_GIFT)).trim())}
+      if(!stood){if(!bill)say_.push(T.by?T.by[0][0].toUpperCase()+T.by[0].slice(1)+' has paid the sercie.':'Fayodan has paid the sercie, and says so.');else if(m?.pay(bill))say_.push('Fayodan has paid the sercie '+coinWords(bill)+' out of your purse.');else{rec.debt=(rec.debt||0)+bill;say_.push('The sercie asks '+coinWords(bill)+'. Fayodan has written it down against you.')}}
       else if(rec.debt){if(m?.pay(rec.debt)){say_.push('He keeps '+coinWords(rec.debt)+' for the healer from last time.');rec.debt=0}}
       keep();o.bill=still&&stood?SUFFER.after(rec.spared||0):(stood?'':'You wake in the sick bay under the seats. ')+(pts?pts+(pts===1?' point: ':' points: ')+coinWords(s.all)+', and Tega keeps '+coinWords(s.keeps)+'. ':stood?'No points, but you stood: '+coinWords(s.yours)+'. ':'')+say_.join(' ')}
-    if(o.moved&&!o.told&&o.t>2.4){o.told=true;say(o.bill.trim(),7);const g=folk.get(o.k==='stood'?'fayodan':'sercie');later(null,7.5,()=>{const k=o.k==='stood'?'fayodan':'sercie';if(g?.on&&Math.hypot(g.x-me.x,g.z-me.z)<8)if(!(o.k==='stood'&&rec.suffer===day))talk(PEOPLE[k].name,k==='fayodan'?LINES.won[0]:LINES.cells.sercie[0])})}
+    if(o.moved&&!o.told&&o.t>2.4){o.told=true;say(o.bill.trim(),7);const g=folk.get(o.k==='stood'?'fayodan':'sercie');later(null,7.5,()=>{const k=o.k==='stood'?'fayodan':'sercie';if(g?.on&&Math.hypot(g.x-me.x,g.z-me.z)<8)if(!(o.k==='stood'&&rec.suffer===day))talk(PEOPLE[k].name,k==='fayodan'?LINES.won[0]:LINES.cells.sercie[0])});rise_()}
     if(o.moved&&o.t>3.3){me_.out=null;fade=0}
   }
 
+  // up among the ten, down again, and first of the season: Fayodan has a word about each
+  function rise_(){const g=folk.get('fayodan');if(!g?.on||Math.hypot(g.x-me.x,g.z-me.z)>7||speaking>0)return false;const k=book.crown?'crown':book.risen?'risen':book.fell?'fell':'';if(!k)return false;delete book[k];keep();const at={x:g.x,z:g.z};
+    if(k==='crown'){purse()?.earn(TITLE_PRIZE);snd('aritorCoin');talk('Fayodan',TITLE.fayodan[0],{at});later(null,9.4,()=>talk('Fayodan',TITLE.fayodan[1],{at}))}else talk('Fayodan',k==='risen'?RISEN.fayodan((patron()||patronOf('me',0))[0]):RISEN.fallen,{at});return true}
   function fight(dt){
     const K=run.K,boss=lead(),my=mySelf();run.near=within()?run.near+dt:0;
     if(boss){
@@ -275,7 +337,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
         if(sand)K.place(w.id,{x:lx,z:lz,a:A.yaw+p.yaw-Math.PI/2,guard:own?me_.block>0.5:!!guards.get(String(w.id)),soak:w.soak})}
       run.acc=Math.min(0.4,run.acc+dt);while(run.acc>=STEP){run.acc-=STEP;K.step(STEP)}
       if(K.ev.length){const L=K.ev.splice(0);run.evs.push(...L.filter(e=>e[0]!=='swing'));events(L)}
-      if(!watching&&(run.tell-=dt)<=0){run.tell=TELL;send({op:'state',n:run.n,kind:run.kind,story:run.story?1:0,who:run.who,ev:run.evs.splice(0).slice(-40),...K.pack()})}
+      if(!watching&&(run.tell-=dt)<=0){run.tell=TELL;send({op:'state',n:run.n,kind:run.kind,story:run.story?1:0,who:run.who,...(run.kind==='league'&&{o:run.own}),ev:run.evs.splice(0).slice(-40),...K.pack()})}
     }else{K.t+=dt;for(const q of K.F)if(q.mv){q.mt+=dt;if(q.mt>(K.pose?K.durOf(q.mv):STYLES[q.style].moves[q.mv].dur))q.mv=null}}
     draw(dt);
     // his own weapon
@@ -289,8 +351,8 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     }
     // the tower, the flags and the rolls
     const M=K.mark>=0?K.F[K.mark]:null;if(M){const [x,z]=A.at(M.x,M.z);things?.beam({x,z,y:A.y+A.floor(M.x,M.z)},dt)}else things?.beam(null,dt);
-    things?.flags(run.G.total-K.standing);
-    if((run.roll=(run.roll||0)-dt)<0){run.roll=0.5;const up=[0,0,0,0,0],pt=[0,0,0,0,0];for(const q of K.F){if(K.up(q))up[q.school]++;pt[q.school]+=q.got}things?.roll(K.t>-CEREMONY-4?run.G.names.map((name,i)=>({name:name.replace(' School',''),up:up[i],points:pt[i],of:run.G.each,ink:run.G.inks?.[i],...(run.G.of&&{of:run.G.of[i]})})):null,run.G.foot(K))}
+    things?.flags(run.G.total-K.standing);if(run.kind==='league'&&boards)boards.update?.(me.eye||me);
+    if((run.roll=(run.roll||0)-dt)<0){run.roll=0.5;const up=[0,0,0,0,0],pt=[0,0,0,0,0];for(const q of K.F){if(K.up(q))up[q.school]++;pt[q.school]+=q.got}if(K.sum)K.sum().forEach((n,i)=>{pt[i]=n});things?.roll(K.t>-CEREMONY-4&&!(K.over!==null&&run.kind==='league'&&K.t<K.over+0.6)?run.G.names.map((name,i)=>({name:name.replace(' School',''),up:up[i],points:pt[i],of:run.G.each,ink:run.G.inks?.[i],...(run.G.of&&{of:run.G.of[i]})})):null,run.G.foot(K))}
     if(K.t>=0&&!run.shut){run.shut=true;things?.bars(0)}
     cheer=Math.max(run.kind==='suffer'?0.08:K.over!==null&&K.t<K.over+run.rest?1:K.t>0?0.16:0.05,cheer-dt*0.35);
     if(K.t>0&&K.over===null&&(run.wave=(run.wave??25)-dt)<0){run.wave=38+rng()*30;roll=true}
@@ -304,10 +366,10 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     for(const q of K.F){const g=run.draw[q.i];if(!g)continue;
       if(far||q.state==='safe'||q.gone||q.state==='file'&&Math.hypot(q.x,q.z)>SAND+2.6){g.on=false;g.set=false;continue}
       if(!g.set){g.lx=q.x;g.lz=q.z;g.set=true}g.lx+=(q.x-g.lx)*k;g.lz+=(q.z-g.lz)*k;if(Math.hypot(q.x-g.lx,q.z-g.lz)>3){g.lx=q.x;g.lz=q.z}
-      const [x,z]=A.at(g.lx,g.lz);const at0=run.show&&(q.state==='ride'||run.kind==='eclipse')?run.show.seat(q,K):null;Object.assign(g,at0?{on:true,...at0,walk:0,act:'saddle',at:undefined,arm:q.arm}:{on:true,x,y:A.y+(q.state==='file'&&Math.hypot(g.lx,g.lz)>SAND?0.09:(run.kind==='eclipse'?K.floor(g.lx,g.lz):A.floor(g.lx,g.lz)??0.08)+(q.lift||0)),z,yaw:A.face(q.a),walk:0,act:null,at:undefined,arm:q.arm});
+      const [x,z]=A.at(g.lx,g.lz);const at0=run.show&&(q.state==='ride'||run.kind==='eclipse'||run.kind==='league'&&K.up(q))?run.show.seat(q,K):null;Object.assign(g,at0?{on:true,...at0,walk:0,act:'saddle',at:undefined,arm:q.arm}:{on:true,x,y:A.y+(q.state==='file'&&Math.hypot(g.lx,g.lz)>SAND?0.09:(run.kind==='eclipse'?K.floor(g.lx,g.lz):A.floor(g.lx,g.lz)??0.08)+(q.lift||0)),z,yaw:A.face(q.a),walk:0,act:null,at:undefined,arm:q.arm});
       // (whoever goes over the edge of a hill comes down through the air)
-      if(run.kind==='kirodon'){if(g.up_!==undefined&&g.y<g.up_-0.3)g.y=Math.max(g.y,g.up_-dt*7);g.up_=g.y}
-      if(at0){if(run.kind==='eclipse')g.arm=null;continue}if(K.acts?.[q.i]&&K.up(q)&&!(q.v>0.25)){g.act=K.acts[q.i];g.arm=K.t>K.partAt&&['victor','point'].includes(g.act)?'sword':null;g.at=undefined;continue}const style=q.style==='staff'?'quarterstaff':'sword';
+      if(run.kind==='kirodon'||run.kind==='league'){if(g.up_!==undefined&&g.y<g.up_-0.3)g.y=Math.max(g.y,g.up_-dt*7);g.up_=g.y}
+      if(at0){if(run.kind==='eclipse')g.arm=null;continue}if(q.net>K.t&&K.up(q)){g.act='crouch';g.arm=null;continue}if(q.archer&&K.up(q)&&!q.mv&&q.arm==='bow'){if(q.v>0.25){g.walk=q.v;continue}const u=K.t-(q.loose??-9);g.act='archer';g.at=u<0.65?3.65+u:u<1.5?0.2:(K.t+q.i*0.37)%2.4;continue}if(K.acts?.[q.i]&&K.up(q)&&!(q.v>0.25)){g.act=K.acts[q.i];g.arm=K.t>K.partAt&&['victor','point'].includes(g.act)?'sword':null;g.at=undefined;continue}const style=q.style==='staff'?'quarterstaff':'sword';
       {const w=K.scene?.(q);if(w){g.arm=w.arm||null;if(q.v>0.25){g.walk=q.v;continue}if(w.sword){g.act='sword';g.at=momentOf('sword',w.sword,w.t)}else{g.act=w.act||null;g.at=w.at}continue}}
       if(K.pose&&q.state!=='down'){const w=K.pose(q);g.carry=w.carry||null;if(w.arm!==undefined)g.arm=w.arm==='none'?null:w.arm;if(w.walk){g.walk=w.walk;continue}if(w.sword){g.arm='sword';g.act='sword';g.at=momentOf('sword',w.sword,w.t);continue}g.act=w.act||null;g.at=w.at;continue}
       if(q.state==='down'){const n=q.front?'drop':'fall';g.act=n;g.at=Math.min(END(n),K.t-q.dn);continue}
@@ -339,22 +401,27 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   function offers(game){
     if(watching||me_.out||fade>0)return;const q=mySelf();
     if(q&&run&&run.K.up(q)&&run.K.t>run.at0&&A.onSand(me.x,me.z,me.y))return;
-    let best=null,bd=REACH;for(const t of talkers){const dx=t.g.x-me.x,dz=t.g.z-me.z,d=Math.hypot(dx,dz);if(d<bd&&Math.abs(t.g.y-me.y)<1.6&&(dx*me.fx+dz*me.fz)/(d||1)>0.62){bd=d;best=t}}
-    const before=game&&f>=WHEN.morning&&f<WHEN.at&&!run&&done<day,offer=(t,fn)=>{aimed=true;label=t;if(me.press){used=true;fn()}};
+    let best=null,bd=REACH;for(const t of talkers){const p=t.at||t.g,dx=(t.at?t.g.x:p.x)-me.x,dz=(t.at?t.g.z:p.z)-me.z,d=Math.max(0.1,Math.hypot(dx,dz)-(t.over||0));if(d<bd&&Math.abs(t.g.y-me.y)<1.6&&(dx*me.fx+dz*me.fz)/(Math.hypot(dx,dz)||1)>0.62){bd=d;best=t}}
+    if(menu.on)return;const before=game&&f>=WHEN.morning&&f<WHEN.at&&!run&&done<day,offer=(t,fn)=>{aimed=true;label=t;if(me.press){used=true;fn()}};
     if(best){const k=best.k,n=PEOPLE[k].name;
+      if(k.startsWith('clerk'))return offer('go to the betting window',()=>desk.window({x:best.g.x,z:best.g.z}));
+      if(k==='lord')return offer('talk with '+LORD.name,()=>desk.lord({x:best.g.x,z:best.g.z}));
+      if(k==='vania'&&best.veil)return offer('talk with Vania',best.veil);
+      if(k==='fayodan'&&book.veil==='carried')return offer('give Fayodan the sealed purse',()=>{book.veil='sent';keep();chain(VEIL.give,'fayodan')});
       if(k==='fayodan'){
-        if(before&&signed!==day)return offer('put your name down for '+GAMES[kindOn(day)].title,()=>{sign();talk(n,WORDS[kindOn(day)].signed[0])});
+        if((book.crown||book.risen||book.fell)&&!before&&speaking<=0)return offer('talk with Fayodan',()=>rise_());
+        if(before&&signed!==day&&!(kindOn(day)==='league'&&!plays(day)))return offer('put your name down for '+titleOf(kindOn(day),day),()=>{sign();talk(n,words(kindOn(day)).signed[0])});
         // the day of the eclipse is a long way off: he tells of it, and one can let the days go by until then
         const e=!before&&!run&&rec.suffer!==undefined&&rec.eclipse===undefined?eclipseDay(sky.t+0.5):0;
         if(e&&answer===k)return offer('let the days go by, until the morning of the eclipse',()=>{answer=null;leap(e+0.40)});
-        return offer('talk with Fayodan',()=>{if(e){answer=k;talk(n,ECLIPSE.when(e-day));return}talk(n,before?next(k,[...WORDS[kindOn(day)].signed].reverse()):run?LINES.late[0]:next(k,LINES.noGame))})}
+        return offer('talk with Fayodan',()=>{if(e){answer=k;talk(n,ECLIPSE.when(e-day));return}talk(n,before&&kindOn(day)==='league'&&!plays(day)?next(k,RESTS.fayodan):before?next(k,[...words(kindOn(day)).signed].reverse()):run?LINES.late[0]:next(k,LINES.noGame))})}
       if(k.startsWith('keeper')){
         if(run)return offer('ask who is winning',()=>{const up=[0,0,0,0,0];for(const u of run.K.F)if(run.K.up(u))up[u.school]++;const i=up.indexOf(Math.max(...up));talk(n,run.G.names[i]+' has the most on their feet. Up the stairs, there are seats.')});
         if(before)return offer('wait for the midday horn',()=>{talk(n,'Go up and find a seat, then. I hear them in the cells already.');leap(day+WHEN.at-0.0012)});
         const t=nextOn(sky.t),d=Math.floor(t)-day;
-        if(answer!==k)return offer('ask when the next game is',()=>{answer=k;const what=GAMES[kindOn(Math.floor(t))].title;talk(n,'The next game is '+what+', '+(d<1?'today':d===1?'tomorrow':'in '+d+' days')+' at midday. Fighters go in by the Tega gate, with the black cloth.')});
+        if(answer!==k)return offer('ask when the next game is',()=>{answer=k;const what=titleOf(kindOn(Math.floor(t)),Math.floor(t));talk(n,'The next game is '+what+', '+(d<1?'today':d===1?'tomorrow':'in '+d+' days')+' at midday. Fighters go in by the Tega gate, with the black cloth.')});
         return offer('wait until that morning',()=>{answer=null;leap(t)})}
-      return offer('talk with '+(k==='sercie'?'the healer':n.replace(/^(A|Another) /,q=>q.toLowerCase())),()=>{const L=best.lines||(before&&WORDS[kindOn(day)].cells[k])||(k==='sercie'&&rec.suffer===day&&rec.spared&&SUFFER.sercie)||LINES.cells[k];talk(n,next(k,L),{at:{x:best.g.x,z:best.g.z}});if(!best.lines)best.g.act=null})}
+      return offer('talk with '+(k==='sercie'?'the healer':n.replace(/^(A|Another) /,q=>q.toLowerCase())),()=>{const L=best.lines||(before&&words(kindOn(day)).cells[k])||(k==='sercie'&&rec.suffer===day&&rec.spared&&SUFFER.sercie)||LINES.cells[k];talk(n,next(k,L),{at:{x:best.g.x,z:best.g.z}});if(!best.lines)best.g.act=null})}
     if(!H||!inside())return;const [lx,lz]=H.local(me.x,me.z);
     // the rack of arms, and one's own cell
     if(signed===day&&before&&!armOn(day)){
@@ -368,7 +435,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
   let worn=null,racked=false;
   const armOn=d=>({vreh:'longspear',suffer:'bow'})[kindOn(d)]||null;
   function fit(){const s=strength();if(s.arm!==worn){worn=s.arm;racked=false}const to=armOn(signed)||(racked&&arm!=='bow'&&arm!=='longspear'?arm:s.arm||'sword');if(to!==arm){arm=to;things?.arm(arm)}sheets.set(String(mine()),{n:signed,hp:s.hp,dmg:s.dmg,soak:s.soak,arm});tellSheet()}
-  function sign(){signed=day;fit();things?.arm(arm);if(WORDS[kindOn(day)].roll){say(WORDS[kindOn(day)].roll,8);return}say('You are on the roll of the Tega School. '+ARMS[arm].label[0].toUpperCase()+ARMS[arm].label.slice(1)+' is yours; there are others on the wall. Your cell is on the left as you go out, the third from the light.',7)}
+  function sign(){signed=day;fit();things?.arm(arm);if(WORDS[kindOn(day)]?.roll){say(WORDS[kindOn(day)].roll,8);return}say('You are on the roll of the Tega School. '+ARMS[arm].label[0].toUpperCase()+ARMS[arm].label.slice(1)+' is yours; there are others on the wall. Your cell is on the left as you go out, the third from the light.',7)}
   const tellSheet=()=>{const s=sheets.get(String(mine()));if(s)send({op:'sign',...s})};
 
   /* ---------- every frame ---------- */
@@ -381,7 +448,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       const game=gameOn(day),near=off(me.x,me.z);
       if(!run&&!w&&lead()&&due()){
         const who=[...sheets].filter(([,s])=>s.n===day).map(([id,s])=>({id:id===String(mine())?mine():id,hp:s.hp,soak:s.soak,arm:s.arm})).slice(0,8);
-        if(who.length||near<NEARBY||peers().some(p=>off(p.x,p.z)<NEARBY)){const kind=kindOn(day),m={kind,story:told(kind)?1:0,who};begin(day,m);send({op:'start',n:day,...m})}}
+        if(who.length||near<NEARBY||peers().some(p=>off(p.x,p.z)<NEARBY)){const kind=kindOn(day),m={kind,story:told(kind)&&kind!=='league'?1:0,who,...(kind==='league'&&{o:{steel:desk.steel().filter(s=>s.from<=roundOn(day)).map(s=>s.id),gift:gifted()?1:0}})};begin(day,m);send({op:'start',n:day,...m})}}
       // (someone who said they would fight, and is nowhere near when the horn sounds)
       const my=mySelf();if(run?.fresh&&my){run.fresh=false;const s=sheets.get(String(mine()));my.dmg_=s?.dmg||26;things?.arm(my.arm);if(!inside()&&!A.onSand(me.x,me.z,me.y))say('The horn! They are waiting for you in the cells of the Tega School.',5);else say('The horn. The pulleys turn, and every lock in the hall drops open. Walk out to the light.',5)}
       if(run)fight(dt);away(dt);
@@ -391,7 +458,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
           L.sort((a,b)=>a[0]-b[0]);for(const [d,g] of L.slice(0,12))g.near=Math.min(1,(d+3)/Math.max(1,Math.hypot(g.x-me.x,g.z-me.z)))}}
       // the ways onto the sand: Tega's is open for its own while they file in, and for anybody shut in with nothing to fight
       // what is built on the sand for the day's game, and what is left of it until everybody has gone
-      {const up=run?GAMES[run.kind].stage:game&&f>0.24&&f<0.86?(done<day||rec[kindOn(day)]===day)&&GAMES[kindOn(day)].stage||null:null,flat=up==='tower'&&(run?run.K.fallAt!==null&&run.K.t>run.K.fallAt+0.7:done===day);
+      {const up=run?GAMES[run.kind]?.stage:game&&f>0.24&&f<0.86?(done<day||rec[kindOn(day)]===day)&&GAMES[kindOn(day)]?.stage||null:null,flat=up==='tower'&&(run?run.K.fallAt!==null&&run.K.t>run.K.fallAt+0.7:done===day);
         A.setStage(flat?null:up||null);if(stage&&near<700){stage.show(up||null);if(flat&&!run)stage.lean(1,run?.K.side||1);stage.update(dt)}else stage?.show(null)}
       flood=Math.max(0,flood-dt/5);
       // the light goes, and one's eyes need a while to find what Kalon leaves of it
@@ -399,7 +466,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       const T=A.bars[TEGA*2],stuck=!run&&!me_.out&&A.onSand(me.x,me.z,me.y)&&!aloft,[mx,mz]=A.world(SAND,T.a),in_=!!my&&!!run&&run.K.t<0;T.shut(!(in_||stuck));if(!run)things?.bars(stuck&&Math.hypot(me.x-mx,me.z-mz)<16?1:0,TEGA*2);
       things?.plug(!(H&&Math.hypot(me.x-H.x,me.z-H.z)<52&&(A.onSand(me.x,me.z,me.y)||inside())));
       if(near<460||run)people(game);else for(const g of folk.values())g.on=false;
-      const occupied=game&&told(kindOn(day))&&f>=WHEN.morning&&f<WHEN.at&&!run&&done<day;if(occupied!==!!api.locked&&near<130){api.locked=occupied;shutCells(occupied)}
+      ledger();if(day!==paintedDay&&near<400){paintedDay=day;paint_()}menu.update(me);boards?.update(me.eye||me);const occupied=game&&told(kindOn(day))&&f>=WHEN.morning&&f<WHEN.at&&!run&&done<day;if(occupied!==!!api.locked&&near<130){api.locked=occupied;shutCells(occupied)}
       offers(game);
       // (said again now and then, for whoever leads by then)
       if(signed===day&&!run&&(again-=dt)<0){again=3;fit()}
@@ -414,7 +481,7 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
       if(m.op==='start'){if(!run&&m.n>done)begin(m.n,m);return}
       if(m.op==='state'){
         if(!run){if(m.n<done||m.n===done&&!(m.h?.[3]<0)||Math.abs(m.n-day)>1)return;begin(m.n,m);if(!run.K.unpack(m))return}
-        if(run.n!==m.n||lead())return;if(run.K.unpack(m)){const L=Array.isArray(m.ev)?m.ev.slice(0,40).filter(Array.isArray):[];events(L.filter(e=>['horn','cry','box','arrow','trap','tale'].includes(e[0])||(e[0]==='beast'?run.K.B?.[e[1]]:run.K.F[e[1]])||e[0]==='hit'&&run.K.F[e[2]]||['part','flood','fall','holds','quiet'].includes(e[0])))}return}
+        if(run.n!==m.n||lead())return;if(run.K.unpack(m)){const L=Array.isArray(m.ev)?m.ev.slice(0,40).filter(Array.isArray):[];events(L.filter(e=>['horn','cry','box','arrow','trap','tale'].includes(e[0])||(e[0]==='beast'?run.K.B?.[e[1]]:run.K.F[e[1]])||e[0]==='hit'&&run.K.F[e[2]]||['part','flood','fall','holds','quiet','fire','hill'].includes(e[0])||e[0]==='hit'&&e[1]===-1))}return}
       if(!run||run.n!==m.n||from===undefined)return;const K=run.K,ID=K.hero(from)?from:String(from);
       if(['warn','mount','steer','still','push','steady'].includes(m.op)){if(lead()&&K[m.op]){K[m.op](ID,+m.k||0);const L=K.ev.splice(0);run.evs.push(...L.filter(e=>e[0]!=='swing'));events(L)}}
       else if(m.op==='guard')guards.set(String(from),!!m.g);
@@ -435,9 +502,9 @@ export function createGames({P,life,things=null,seated=null,say=()=>{},voice=nul
     get hud(){const q=mySelf();if(!run||watching&&!q)return within()&&run?{standing:run.K.standing,left:run.G.left(run.K),head:run.show?.head?.(run.K)||''}:null;if(!within())return null;const own=q&&!me_.out?.moved&&(run.K.up(q)||me_.out);return {standing:run.K.standing,left:run.G.left(run.K),head:run.show?.head?.(run.K)||'',verbs:q?.arm==='bow'?['shoot','cover']:null,goal:own&&run.show?run.show.goal(q,run.K):'',t:run.K.t,over:run.K.over!==null,...(own&&{hp:clamp(q.hp/q.max,0,1),points:run.K.points[mine()]||0,marked:run.K.mark===q.i,hurt:me_.shown})}},
     get fighting(){const q=mySelf();return !!q&&!!run&&run.K.t>run.at0&&run.K.up(q)&&!me_.out&&(!!riding_||A.onSand(me.x,me.z,me.y))},
     get aimed(){return aimed},get used(){return used},get label(){return label},get fade(){return fade},get flood(){return flood},get gloom(){return gloom},get speaking(){return speaking>0||visit?.s==='talk'},
-    get state(){return run?{n:run.n,t:run.K.t,standing:run.K.standing,over:run.K.over,story:run.story}:null},get record(){return rec},get signed(){return signed===day&&signed>=0},
-    test:{get morning(){return dawn_},get run(){return run},get flood(){return flood},later:later_,sign,begin:(q={})=>begin(day,q),valley,folk,talkers,me_,get K(){return run?.K},finish},
-    dispose(){if(gone)return;lower();gone=true;A?.setStage?.(null);stage?.dispose();for(const g of folk.values())life?.guests?.delete(g);folk.clear();for(const s of sitters)life?.guests?.delete(s.g);sitters.length=0;valleyThings?.dispose();things?.dispose();seated?.dispose()},
+    get state(){return run?{n:run.n,t:run.K.t,standing:run.K.standing,over:run.K.over,story:run.story}:null},get record(){return rec},get signed(){return signed===day&&signed>=0},menu,get league(){return book},stands:stand_,
+    test:{desk,league:league_,ledger,paint:paint_,over:over_,get veil(){return veil},get morning(){return dawn_},get run(){return run},get flood(){return flood},later:later_,sign,begin:(q={})=>begin(day,q),valley,folk,talkers,me_,get K(){return run?.K},finish},
+    dispose(){if(gone)return;lower();gone=true;A?.setStage?.(null);stage?.dispose();for(const g of folk.values())life?.guests?.delete(g);folk.clear();for(const s of sitters)life?.guests?.delete(s.g);sitters.length=0;menu.close();boards?.dispose();leagueThings?.dispose();valleyThings?.dispose();things?.dispose();seated?.dispose()},
   };
   // the seats nearest the eye have real people in them
   const sitters=[];

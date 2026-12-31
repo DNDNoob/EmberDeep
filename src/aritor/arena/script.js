@@ -91,6 +91,8 @@ export const PEOPLE={
   lordB:{name:'Another lord',seed:142,body:'robe',role:'noble',people:'koshan',look:{beard:false,wear:['Cloak'],smile:0.15}},
   yetan:{name:'Yetan',seed:37,body:'robe',role:'noble',look:{beard:false,wear:['Jewels'],smile:0.3}},
 };
+// Ezonai in what the Veiled Mistress sent him: a mail coat over red, and a sword with gadinium at the grip (league-lines.js VEIL)
+export const GIFTED={cloth:lin(0x6e1a22),second:lin(0x8a9098),wear:['Vest','Guard']};
 export const NOBLE_SEATS=[['aritea',0.475],['vania',0.488],['dantin',0.501],['yetan',0.462]],PROUD=['kalri',0.449];
 
 /* ---------- lines ---------- */

@@ -4,11 +4,14 @@ import {doorDesign} from './ornament.js';
 
 export default {
   id:'discoveries',name:'Discoveries',order:50,
-  visible:({scope,discoveries:d})=>scope.maze||!!d.tide||!!d.bard||!!d.kirodon||d.doors.length+d.achievements.length+d.trophies.length+d.floors.length+d.seen.length>0,
+  visible:({scope,discoveries:d})=>scope.maze||!!d.tide||!!d.bard||!!d.kirodon||!!d.league||d.doors.length+d.achievements.length+d.trophies.length+d.floors.length+d.seen.length>0,
   blocks({discoveries:d}){
     const out=[];
     if(d.kirodon)out.push(head('The Kirodon'),
       '<p class="j-entry">'+(d.kirodon.date?'On the '+esc(d.kirodon.date)+' a':'A')+' hundred fighters of five schools stood on the sand of the Barbitseum, and it went on until half of them were down.'+(d.kirodon.fights?' You have fought '+(d.kirodon.fights===1?'once':d.kirodon.fights+' times')+' under the black ring of Tega, stood to the last horn '+(d.kirodon.stood===1?'once':d.kirodon.stood?d.kirodon.stood+' times':'not yet')+', and made '+d.kirodon.best+(d.kirodon.best===1?' point':' points')+' on your best day.':' You watched from the seats.')+'</p>');
+    if(d.league){const l=d.league,nth=['','first','second','third','fourth','fifth','sixth','seventh','last'];out.push(head('The league'),
+      '<p class="j-entry">Eight schools, twice in a week of eight days, eight rounds to a season. '+(l.over?'The season is out, and Tega was '+nth[l.place]+'.':l.rounds?'After '+l.rounds+(l.rounds===1?' round':' rounds')+' Tega is '+nth[l.place]+'.':'The season has not begun yet. At the last count Tega was '+nth[l.place]+'.')+(l.points?' You have made '+l.points+(l.points===1?' point':' points')+' in it for the black cloth.':'')+(l.ranked?' You are one of the ten, and somebody rich has hung your cloth on the wall.':'')+(l.titles?' You have been first of all the fighters in '+(l.titles===1?'one season':l.titles+' seasons')+'.':'')+'</p>',
+      ...(l.man||l.slips||l.owed?['<p class="j-entry">'+[l.man?'You pay for '+esc(l.man)+' till the season ends.':'',l.slips?(l.slips===1?'One slip of yours is':l.slips+' slips of yours are')+' waiting on the next round.':'',l.owed?'There is money for you at the betting window.':''].filter(Boolean).join(' ')+'</p>']:[]))}
     if(d.bard)out.push(head('The Bard in the square'),
       '<p class="j-entry">At dusk'+(d.bard.date?', the '+esc(d.bard.date)+',':'')+' a white-bearded man told in smoke and fire how Agravosk was made, up to the Tryst. When he was done there were only leaves, yellow and red.</p>');
     if(d.tide)out.push(head('The tide that shouldn\'t grow'),

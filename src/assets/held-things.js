@@ -170,6 +170,8 @@ function bullspear(){const L=[[levelspear(1.05,0.80),null]],SL=0x2c3a48,RD=0x7a2
   const nk=rod(0.10,0.082,0.16,10);nk.rotateX(Math.PI/2);H(nk,0x4a1410,0,-0.02,-0.06);return built(L);
 }
 // two swords in their sheaths across the arms, tied round; two staves upright in one hand
+// what the Veiled Mistress sent: a longer guard and a ring for a pommel, both of gadinium, and a red cord round the grip
+function patronsword(){const g=blade();return built([[g,null],[box(0.026,0.23,0.020),0xb88a2c,0,0,0.047],[ball(0.018),0xb88a2c,0,0.118,0.047],[ball(0.018),0xb88a2c,0,-0.118,0.047],[ball(0.026),0xb88a2c,0,0,-0.087],[ball(0.012),0x7a1420,0.017,0,0.050],[ball(0.012),0x7a1420,-0.017,0,0.050],...[0,1,2,3].map(i=>[along(rod(0.0165,0.0165,0.012,8)),0x7a1420,0,0,-0.058+i*0.025])])}
 function blades(){const a=blade(true),b=blade(true);a.rotateX(0).rotateZ(Math.PI/2).rotateY(Math.PI/2).translate(-0.36,0.02,0.03);b.rotateZ(Math.PI/2).rotateY(-Math.PI/2).translate(0.36,0.045,0.10);
   return built([...[a,b].map(g=>[g,null]),[box(0.03,0.08,0.13),0x8c806c,-0.13,0.03,0.065],[box(0.03,0.08,0.13),0x8c806c,0.13,0.03,0.065]])}
 const staves=()=>built([0,1].map(i=>{const g=shaft();g.rotateX(-Math.PI/2);g.computeBoundingBox();return [g,null,i?0.022:-0.018,-(g.boundingBox.min.y+1.02),i?0.02:-0.01]}));
@@ -217,6 +219,7 @@ export const HELD={
   quarterstaff:{make:()=>toFist(shaft(),'staff'),bone:'hand_r',act:'quarterstaff'},
   scimitar:{make:()=>toFist(curved(),'sword'),bone:'hand_r',act:'sword'},
   // (broken off a hand's breadth above the guard; and the Tega hammer in the fist of one with a spear in the back of his shoulder)
+  patronsword:{make:()=>toFist(patronsword(),'sword'),bone:'hand_r',act:'sword'},
   brokensword:{make:()=>toFist(snapped(),'sword'),bone:'hand_r',act:'sword'},
   spearedhammer:{make:()=>toFist(warhammer(),'sword'),bone:'hand_r',act:'sword',with:'stuckspear'},
   stuckspear:{make:()=>levelspear(1.35,0.15).translate(0,0,-1.22).rotateX(-0.28),bone:'spine_03',at:['upperarm_r'],lift:0,act:'stand'},
@@ -242,7 +245,7 @@ export const HELD={
 };
 export const HELD_NAMES=Object.keys(HELD);
 // a weapon as it is modeled, before a hand has turned it: the grip at the origin, z ahead, y up (a view of one's own, aritor/arena/things.js)
-export const armModel=name=>({sword:blade,scimitar:curved,axe,warhammer,battlespear,quarterstaff:shaft,rystaff,woodsword,platter,longspear:()=>levelspear(1.75,0.75),roundshield,bow}[name]||blade)();
+export const armModel=name=>({sword:blade,patronsword,scimitar:curved,axe,warhammer,battlespear,quarterstaff:shaft,rystaff,woodsword,platter,longspear:()=>levelspear(1.75,0.75),roundshield,bow}[name]||blade)();
 
 export function heldThing(name){
   const H=HELD[name];if(H?.make)return {at:y=>H.make(y),bone:H.bone,holds:H.at||[H.bone],lift:H.lift||0,act:H.act,t:H.t||0,with:H.with,along:H.along,worn:false,dispose(){}};
