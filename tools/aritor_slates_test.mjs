@@ -323,10 +323,22 @@ console.log('  lasting market ok');
 }
 console.log('  city day ok');
 
+const drawnWords=()=>{const words=[];return {words,g:new Proxy({measureText:t=>({width:t.length*13})},{get:(o,k)=>k in o?o[k]:k==='fillText'?t=>words.push(t):()=>{},set:()=>true})}};
+/* ---- "Sells best" in the real city, and the price board's headings ---- */
+{
+  const {bestSale,sellersOf}=await import('../src/aritor/trade/views.js'),{drawBoard}=await import('../src/aritor/trade/slates.js'),{whereWords}=await import('../src/aritor/trade/titles.js'),{createMarket}=await import('../src/aritor/trade/market.js');
+  const {wornAs}=await import('../src/aritor/bag/wares.js'),market=createMarket({salt:2}),sellers=sellersOf(spots);
+  for(const id in GOODS)for(const day of [D0,D0+90,D0+200]){
+    const where=bestSale(market,day,id,sellers);
+    assert.ok(!where||spots.some(s=>whereWords(s.district)===where&&(goodsFor(s.trade).includes(id)||s.trade==='secondhand'&&wornAs(id))),id+' '+where);
+  }
+  const {words,g}=drawnWords();drawBoard(g,{date:'Market day 1',up:[{name:'Wheat',pct:19}],down:[{name:'Bread',pct:12}]});
+  assert.ok(words.includes('Dear')&&words.includes('Cheap')&&!words.some(w=>/Rising|Falling/.test(w))&&words.includes('+19%')&&words.includes('-12%'),words.join(' '));
+}
+
 /* ---- reading the news board ---- */
 const boardAt=b=>(d,turn=0,side=0)=>{const [x,z]=toWorld(b,side,-d);const yaw=Math.atan2(b.x-x,-(b.z-z))+turn;return {x,y:ground(x,z),z,yaw,pitch:0,press:false,crouch:false}};
 const at=boardAt(P.shipBoards[0]);
-const drawnWords=()=>{const words=[];return {words,g:new Proxy({measureText:t=>({width:t.length*13})},{get:(o,k)=>k in o?o[k]:k==='fillText'?t=>words.push(t):()=>{},set:()=>true})}};
 {
   const V=visit(),xp=()=>V.T.skills.xp('merchant'),read=()=>V.book().stories.length>0;
   V.settle(at(8));assert.ok(!read(),'too far');V.settle(at(3,Math.PI));assert.ok(!read(),'looking away');V.settle(at(-2));assert.ok(!read(),'from behind');

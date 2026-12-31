@@ -44,7 +44,7 @@ journal's tabs (`src/journal/news.js`; `trade.js`, `city-trade.js`).
   first on the same day.
 - `price = base * district * stock^-elastic`, times the reputation tier's factor for the player's own prices, clamped to 0.4 to 4 times base,
   whole setil, at least 1.
-- `sellPrice` is what a keeper pays: 70% of the price before the reputation factor (never above 80% of what the same keeper asks this player), rounded
+- `sellPrice` is what a keeper pays: 85% of the price before the reputation factor (never above 92% of what the same keeper asks this player), rounded
   down. A sale is priced at the stock as it will stand once the keeper has the item. The same place never pays what it asks, so buying and selling
   on the spot always loses.
 - A district makes a thing cheaper where it lands or is made (fish at the harbor) and dearer far from it (`DISTRICT` in `goods.js`), so carrying goods
@@ -159,24 +159,24 @@ identity when the market opens, and the journal reads the same rule.
 
 | Teaches (`XP` in `account.js`) | XP |
 | --- | --- |
-| Selling for more than was paid | 2 a setil of profit, at most 25 a sale |
+| Selling for more than was paid | 1 a setil of profit, at most 12 a sale |
 | A good bought for the first time ever | 4 |
 | Each story first heard, from anybody or the board (a city bit: 1). At most 10 a market day, and only on a day no earlier than the last that taught (a party can turn the day back; the journal still notes what was heard) | 2 |
 
 Each lot keeps what was paid (`[id,n,age,paid]`; older lots earn nothing). Profit is measured against the dearest of that good still carried,
 so buying a run and selling it back teaches nothing: the pack gives up the oldest (cheapest) first. A rise is told once. A sensible trader in
-the test who also hears all a day can teach reaches rank 1 after 2 good sales, 2 after about 9, 3 after about 30, 4 after about 60 and 5 after about 92.
+the test who also hears all a day can teach reaches rank 1 after 3 good sales, 2 after about 11, 3 after about 23, 4 after about 50 and 5 after about 90.
 
 ### What each rank shows
 
 | Rank | Slates | News (board and journal) | Price board |
 | --- | --- | --- | --- |
 | 0 Newcomer | name, buy, sell, have | the stories | 8 plain prices |
-| 1 Peddler | arrows | | up to 7 rising and 7 falling |
+| 1 Peddler | arrows | | up to 7 dear and 7 cheap, against the usual price |
 | 2 Trader | dear, cheap or usual | "Wheat will go up" | |
 | 3 Merchant | for the good looked at: "70% chance: up in 3 to 6 days." | "Wheat up in 3 to 6 days (70%)" | |
 | 4 Master merchant | "75% chance: up 40% in about 5 days." | "Wheat +40% in 5 days (75%)" | |
-| 5 Guild master | where that good sells best today | how far to trust each source | |
+| 5 Guild master | where that good sells best today, among the districts with a keeper who takes it (nothing if none does) | how far to trust each source | |
 
 A forecast on a slate is made only from the stories of the day the player has heard; with none that bears on the good it says "You have
 heard nothing that would move it." From rank 3 the news board adds "In brackets: how likely it is.", and the journal says it once over

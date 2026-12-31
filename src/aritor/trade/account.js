@@ -8,7 +8,7 @@ import {clamp} from '../../lib/math.js';
 export const CAPACITY=24,FADE_DAYS=6;
 // what teaches a merchant (docs/aritor-trade.md "Merchant skill"): profit above all, at so much a setil and no more than so much a sale;
 // a good bought for the first time ever; and each story of the news first heard (../news-book.js; a city bit teaches 1, and a day only so much)
-export const XP={setil:2,sale:25,firstBuy:4,story:2};
+export const XP={setil:1,sale:12,firstBuy:4,story:2};
 const MOST_SETIL=1e7,MOST_VISITS=1e9,MOST_DAY=1e7,TITLE_MAX=60,MARK_MAX=1.2;
 const own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
 const obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);

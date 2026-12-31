@@ -10,6 +10,7 @@
 //   A thing kept (keep) is never among what "sell all" takes.
 import {GOODS,goodsFor} from '../trade/goods.js';
 import {CAPACITY} from '../trade/account.js';
+import {KEEPER} from '../trade/market.js';
 import {itemLines,slotName} from '../../market-library.js';
 export {itemLines as gearLines};   // the bag's own words for a thing, for the workbench too
 import {wareOf,wornAs} from './wares.js';
@@ -41,7 +42,7 @@ export function createBag({gear,account,load=()=>null,save=()=>{},changed=()=>{}
   function goodRow(id,n,left){
     const g=GOODS[id],w=wornAs(id),it=w&&gear.item(w.id);
     return {...base(goodKey(id),it?.name||g.name,goodTags(id),n),id,good:id,rarity:it&&it.rarity!=='Common'?it.rarity:'',wear:w?.equipSlot||null,left,lines:it?itemLines(it):[],
-      about:it?it.description:'',worth:g.base*0.7};
+      about:it?it.description:'',worth:g.base*KEEPER};
   }
   function gearRow(id,n){
     // a thing no library knows just now is kept, and shown for what little is known of it
@@ -49,7 +50,7 @@ export function createBag({gear,account,load=()=>null,save=()=>{},changed=()=>{}
     if(!it)return {...base(gearKey(id),'Something put away',[],n),id,good:null,rarity:'',wear:null,left:null,lines:[],about:'You cannot make out what this is just now. It is safe where it is.',worth:0,unknown:true};
     const ware=wareOf(id);
     return {...base(gearKey(id),it.name,gearTags(it),n),id,good:ware?.good||null,rarity:it.rarity==='Common'?'':it.rarity,wear:it.equipSlot||null,left:null,lines:itemLines(it),about:it.description,
-      worth:ware?GOODS[ware.good].base*0.7:gearPrice(it),made:!!it.made&&!!it.value};
+      worth:ware?GOODS[ware.good].base*KEEPER:gearPrice(it),made:!!it.made&&!!it.value};
   }
   function all(){
     const out=[],left=new Map();

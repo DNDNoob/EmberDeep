@@ -5,6 +5,7 @@ import {SOURCES} from './stories.js';
 import {effects,forecastGood} from './forecast.js';
 import {coinShort} from './coins.js';
 import {whereWords} from './titles.js';
+import {wornAs} from '../bag/wares.js';
 
 // the foot of the news board: it carries only a little of the day's talk. CHANCE_NOTE goes before it when a story shown gives a chance
 export const ASK_NOTE='Ask around for the rest.',CHANCE_NOTE='In brackets: how likely it is.';
@@ -31,10 +32,18 @@ export function storyLines(list,rank,eases=()=>false){
   if(rank===3)return list.map(e=>short(e.good)+' '+(eases(e)?'easing':way(e))+' in '+e.days[0]+' to '+e.days[1]+' days ('+odds(e.chance,3)+'%)');
   return list.map(e=>short(e.good)+' '+percent(e)+' '+inDays(e.mid)+' ('+odds(e.chance,4)+'%)');
 }
-// where a thing sells for the most today
-export function bestSale(market,day,id){
+// does a keeper of this trade take the good (second-hand stalls also take what can be worn: ../bag/bag.js)
+const takes=(trade,id)=>goodsFor(trade).includes(id)||trade==='secondhand'&&!!wornAs(id);
+// {district:[trades]} out of the slate spots: who is there to sell to
+export function sellersOf(spots){
+  const out={};
+  for(const {district,trade} of spots){const l=out[district]||(out[district]=[]);if(!l.includes(trade))l.push(trade)}
+  return out;
+}
+// where a thing sells for the most today, among the districts where some keeper takes it (sellers: sellersOf); '' when nobody does
+export function bestSale(market,day,id,sellers={}){
   let best='',most=-1;
-  for(const d in DISTRICT){const where=whereWords(d);if(!where)continue;const p=market.sellPrice(id,day,{district:d});if(p>most){most=p;best=where}}
+  for(const d in DISTRICT){const where=whereWords(d);if(!where||!sellers[d]?.some(t=>takes(t,id)))continue;const p=market.sellPrice(id,day,{district:d});if(p>most){most=p;best=where}}
   return best;
 }
 
@@ -49,7 +58,7 @@ export function newsView({market,paper,day,rank,title,ready=true}){
   const hint=(stories.some(s=>s.lines.some(l=>/\(\d+%\)$/.test(l)))?CHANCE_NOTE+' ':'')+ASK_NOTE;
   return {date:title,hint,stories};
 }
-// the price board. A newcomer: the day's eight most talked-about prices, plainly. From rank 1, what has risen and fallen
+// the price board. A newcomer: the day's eight most talked-about prices, plainly. From rank 1, what is dear and what is cheap against the usual price
 export function priceView({market,day,rank,title}){
   if(rank<1){
     const all=market.movers(day,99);
@@ -63,7 +72,7 @@ export function priceView({market,day,rank,title}){
 export const MOVERS=7;
 // the lines at the foot of a slate, three at most. good: the one being looked at, or null. heard: today's stories the reader has heard, the only
 // ones a forecast is made from
-export function slateNote({market,day,rank,number,good=null,district,ready=true,heard=[]}){
+export function slateNote({market,day,rank,number,good=null,district,ready=true,heard=[],sellers}){
   if(rank<1)return ['Fresh chalk for market day '+number+'.'];
   if(!good)return [rank<2?'An arrow shows which way a price has gone.':'Look at a price to weigh it up.'];
   const name=cap(short(good));
@@ -77,7 +86,8 @@ export function slateNote({market,day,rank,number,good=null,district,ready=true,
   const second=!ready&&heard.length?'Still weighing the talk...':!e?NOTHING_HEARD:
     rank===3?odds(e.chance,3)+'% chance: '+(from&&easing(market,day,from,e)?'easing':way(e))+' in '+e.days[0]+' to '+e.days[1]+' days.':
     odds(e.chance,4)+'% chance: '+way(e)+' '+Math.abs(e.size)+'% in about '+(e.mid===1?'1 day.':e.mid+' days.');
-  return rank>=5?[first,'Sells best '+bestSale(market,day,good)+'.',second]:[first,second];
+  const where=rank>=5?bestSale(market,day,good,sellers):'';
+  return where?[first,'Sells best '+where+'.',second]:[first,second];
 }
 export function slateRows({market,account,day,rank,trade,district}){
   return goodsFor(trade).map(id=>{
