@@ -134,9 +134,14 @@ export function eclipseDay(t){const k=Math.floor(t);let q=nexts.get(k);if(q===un
 const anchor=(hour,day)=>hour===HOUR.dusk?duskTime(day):day+FRAC[hour];
 // where the dial takes the clock from a moment: on to the next named hour, the dark hour being the next winter month's eclipse, and the noon
 // after it that of the next summer month. Always later.
-export function nextHour(t){
+// wanted: a quarter (0-3) somebody is waiting for (jobs/): the step to the dark hour goes to midday on that quarter's first day instead
+export function nextHour(t,wanted){
   const h=skyAtTime(t).hour,n=h===HOUR.morning?HOUR.midday:(h+1)%6;
-  if(n===HOUR.eclipse)return nextEclipse(t).t-BEFORE_DEEPEST;
+  if(n===HOUR.eclipse){
+    const d=dateOf(t);
+    if(wanted!==undefined&&d.quarter!==wanted)for(let year=d.year;;year++){const at=dayNumber({year,month:2*wanted,day:1})+FRAC[HOUR.midday];if(at>t)return at}
+    return nextEclipse(t).t-BEFORE_DEEPEST;
+  }
   if(h===HOUR.eclipse){const d=dateOf(t);if(d.month!==undefined){const at=dayNumber({...nextMonth(d),day:16})+FRAC[n];if(at>t)return at}}
   let day=Math.floor(t),at=anchor(n,day);while(at<=t+0.002)at=anchor(n,++day);
   return at;

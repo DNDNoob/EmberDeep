@@ -7,7 +7,7 @@ export default {id:'sparks',title:'Sparks before the dark',tier:'Silver',giver:'
   steps:[
     {kind:'talk',who:'f:gardener',text:'Find Lissan at the palace gardens before the eclipse',say:'First the children, or they will pick my beds bare looking for stalks. Then the covers. The gaton flowers will light you if it gets dim.'},
     {kind:'find',tag:'gather',text:'Gather faddras stalks before the dark',hours:LIGHT,wait:DARK,
-      each:[stalk(0,'A stalk, warm in your hand.'),stalk(1,'Another stalk.'),stalk(2,'The third. It is already glowing a little.')]},
+      each:[stalk(0,'A stalk, warm in your hand.'),stalk(1,'Another stalk.'),{...stalk(2,'The third. It is already glowing a little.'),kind:'check',skill:'survival',dc:9,fail:'The stalk splits and sheds its spark. Cut lower, next time, and keep it dry.'}]},
     {kind:'give',who:'f:kid',text:'Take the stalks to the children in the square',say:'Sparks! We will save them for the darkest part.'},
     {kind:'find',tag:'cover',text:'Cover the six horror blossom beds before the dark',hours:LIGHT,wait:DARK,
       until:{hour:3,back:1,say:'Gado is covered. The open blossoms\' pollen has turned to frolt ash. Lissan says come back before the next one.'},

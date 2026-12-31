@@ -11,7 +11,11 @@ import {cityBook} from '../src/aritor/people/book.js';
 import {createSociety} from '../src/aritor/people/society.js';
 import {createJobs} from '../src/aritor/jobs/engine.js';
 import {JOBS,READY,QUESTS} from '../src/aritor/jobs/index.js';
-import {TIERS,PAY,KINDS,SAVE_KEY,cleanState,parts} from '../src/aritor/jobs/rules.js';
+import {TIERS,PAY,KINDS,SAVE_KEY,MOST_EXTRA,cleanState,parts,tryKey,waiting} from '../src/aritor/jobs/rules.js';
+import {travelMinutes,payFor,PER_MINUTE,WALK,DETOUR,FERRY_SECONDS} from '../src/aritor/jobs/pay.js';
+import {nextHour,skyAtTime,HOUR} from '../src/aritor/hours.js';
+import {dateOf,dayNumber} from '../src/aritor/agravosk-system.js';
+import spill from '../src/aritor/events/spill.js';
 import {jobDef} from '../src/aritor/jobs/index.js';
 import {cleanJob,makeTrouble,TROUBLES,newDay,ripen,jobFrom,fair} from '../src/aritor/jobs/made.js';
 import {makeTale,IDEAS,THEMES} from '../src/aritor/jobs/story.js';
@@ -36,10 +40,10 @@ const START={hour:6,day:17,quarter:0,year:3853};
 function world({saved=null,clock={...START},seed=1}={}){
   // (a clock of its own for every one)
   clock={...clock};
-  const w={clock,lines:[],paid:0,goods:[],awards:[],saves:[],xp:{},deeds:[]};
+  const w={clock,now:1e6,lines:[],paid:0,goods:[],awards:[],saves:[],xp:{},deeds:[]};
   const skills=createSkills();
   w.skills=skills;
-  w.jobs=createJobs({P,life,book,saved,save:v=>w.saves.push(v),say:t=>w.lines.push(t),clock:()=>w.clock,rng:mulberry32(seed),
+  w.jobs=createJobs({P,life,book,saved,save:v=>w.saves.push(v),say:t=>w.lines.push(t),clock:()=>w.clock,rng:mulberry32(seed),now:()=>w.now,start:jobBoard(P),
     trade:()=>({earn:n=>{w.paid+=n},gift:id=>{w.goods.push(id);return true}}),skills:()=>skills,deed:d=>w.deeds.push(d),
     tongues:createTongues({}),award:j=>{w.awards.push(j.id);return 'an old brass cup'}});
   return w;
@@ -57,6 +61,12 @@ function standBy(w,at,reach){
 }
 const frame=(w,me,press=false)=>w.jobs.update(0.25,{...me,press});
 const FAR={x:9000,z:9000,y:0,fx:0,fz:1};
+// let a failed check's wait go by: a minute for a lift, else another city day
+function rest(w,id){
+  const j=w.jobs.job(id),[part]=j&&w.jobs.active(id)?w.jobs.targets().filter(t=>t.job.id===id).map(t=>t.part):[];if(!part)return;
+  const left=waiting(w.jobs.state,tryKey(w.jobs.state,j,part),w.clock,w.now);
+  if(left){if(part.from)w.now+=left*1000;else w.clock.day++}
+}
 // do the parts of a taken job until it is done
 function play(w,id){
   const j=w.jobs.job(id);
@@ -69,6 +79,7 @@ function play(w,id){
     if(part.kind==='hear'){w.jobs.hear(part.what);continue}
     const t=w.jobs.targets().find(t=>t.job.id===id&&t.part.key===part.key);
     if(!t){assert.ok(part.kind==='hour'&&!part.at,id+': a '+part.kind+' step with nowhere to do it');frame(w,FAR);continue}
+    rest(w,id);
     const at=t.at;
     assert.ok(Number.isFinite(at.x+at.y+at.z),id+' '+part.text+': nowhere');
     if(part.kind==='reach'||part.kind==='hour'){frame(w,{x:at.x,z:at.z,y:at.y,fx:0,fz:1});continue}
@@ -102,11 +113,15 @@ function play(w,id){
 /* ---- every job, start to end ---- */
 for(const j of JOBS){
   const w=world({seed:j.id.length});
+  const shown=w.jobs.payOf(j);
   assert.ok(w.jobs.take(j.id),j.id);assert.ok(!w.jobs.take(j.id),'not twice');
+  assert.equal(w.jobs.state.active[j.id].pay,shown,'fixed when taken');
+  assert.ok(shown>=PAY[j.tier].setil&&shown<=PAY[j.tier].setil+MOST_EXTRA,j.id+' '+shown);
+  assert.ok(jobEntries(w.saves.at(-1)).open[0].description.endsWith('Pays '+shown+' setil.'),'the journal says the same');
   play(w,j.id);
-  assert.ok(w.jobs.state.done[j.id],j.id+' done');assert.equal(w.paid,PAY[j.tier].setil,j.id+' pay');
+  assert.ok(w.jobs.state.done[j.id],j.id+' done');assert.equal(w.paid,shown,j.id+' pay');
   assert.ok(!w.jobs.offers().some(q=>q.id===j.id),'off the board');
-  if(j.rewards.good)assert.ok(w.goods.includes(j.rewards.good)||j.steps.some(s=>s.year!==undefined));
+  if(j.rewards.good)assert.ok(w.goods.includes(j.rewards.good));
   // a made thing goes with the pay, once and by name, unless the pay is goods already
   if(j.rewards.good)assert.ok(w.awards.length<=1);else{assert.deepEqual(w.awards,[j.id]);assert.ok(w.lines.some(t=>t.includes('And this, for your trouble: an old brass cup.')),j.id)}
 }
@@ -119,7 +134,7 @@ for(const j of JOBS){
   // the windows: clear to a reader of Koshid who has the job
   {const w=world();w.jobs.take('windows');see(w,false);assert.ok(plain());see(w,true);assert.ok(Q.windows.every(q=>q.text===q.line));w.jobs.giveUp('windows');see(w,true);assert.ok(plain())}
   // press the next part of a job, wherever it is
-  const next=(w,id)=>{const t=w.jobs.targets().find(t=>t.job.id===id);const me=t.part.kind==='reach'?{x:t.at.x,z:t.at.z,y:t.at.y,fx:0,fz:1}:standBy(w,t.at,t.part.who?2.4:(t.at.r||2.3)-0.1);frame(w,me);frame(w,me,t.part.kind!=='reach');return t};
+  const next=(w,id)=>{rest(w,id);const t=w.jobs.targets().find(t=>t.job.id===id);const me=t.part.kind==='reach'?{x:t.at.x,z:t.at.z,y:t.at.y,fx:0,fz:1}:standBy(w,t.at,t.part.who?2.4:(t.at.r||2.3)-0.1);frame(w,me);frame(w,me,t.part.kind!=='reach');return t};
   const until=(w,id,tag)=>{const at=jobDef(id).steps.findIndex(s=>s.tag===tag);while(w.jobs.state.active[id].i<at)next(w,id)};
   {const w=world();w.jobs.take('roots');until(w,'roots','load');see(w);assert.ok(plain(),'still heaped');
     const loads=[];for(let n=0;n<6;n++){for(let k=0;!w.jobs.carrying&&k<9;k++)next(w,'roots');assert.ok(w.jobs.carrying,'a load in the arms');const again=world({saved:w.saves.at(-1)});assert.ok(again.jobs.carrying,'and still there after a load');next(w,'roots');assert.ok(!w.jobs.carrying);see(w);loads.push(I.baskets.filter(b=>b.moved).length)}
@@ -196,8 +211,126 @@ for(const j of JOBS){
   // the storyteller: every ready-made tale is a job that plays
   for(const [i,idea] of IDEAS.entries()){
     const t=await makeTale(idea);assert.equal(t.job.title,THEMES[i].title);
-    const w=world();assert.ok(w.jobs.addMade(t.job));play(w,t.job.id);assert.equal(w.paid,PAY.Silver.setil);
+    const w=world();assert.ok(w.jobs.addMade(t.job));const owed=w.jobs.state.active[t.job.id].pay;assert.ok(owed>PAY.Silver.setil);play(w,t.job.id);assert.equal(w.paid,owed);
+    // told again, it is a new job
+    let said='';assert.ok(w.jobs.addMade(t.job,j=>{said=j.id}),'told again');assert.equal(said,t.job.id+'-2');assert.ok(w.jobs.active(said)&&cleanJob(w.jobs.job(said)));
+    assert.ok(!w.jobs.addMade(t.job,()=>assert.fail('not while it is under way')));play(w,said);assert.ok(w.jobs.addMade(t.job));assert.ok(w.jobs.active(t.job.id+'-3'));
   }
+}
+
+/* ---- the day nobody signs: the dial goes to the quarter it waits for, and says so ---- */
+{
+  const w=world(),say=()=>w.lines.join(' ');
+  assert.equal(w.jobs.waitsFor(1),undefined);
+  w.jobs.take('nobody');assert.equal(w.jobs.waitsFor(1),undefined,'the first step waits for nothing');
+  const t=w.jobs.targets()[0];frame(w,standBy(w,t.at,2.4));frame(w,standBy(w,t.at,2.4),true);
+  assert.equal(w.jobs.waitsFor(1),3);assert.equal(w.jobs.waitsFor(3),undefined);
+  assert.match(w.jobs.job('nobody').steps[1].text,/Tryst dial/);
+  const at=w.jobs.targets()[0].at,me={x:at.x,z:at.z,y:at.y,fx:0,fz:1};
+  w.lines.length=0;frame(w,me);frame(w,me);frame(w,me);assert.equal(w.lines.length,1,'told once');assert.match(say(),/Wedan.*Tryst dial/);
+  frame(w,FAR);frame(w,me);assert.equal(w.lines.length,2,'and again on coming back');
+  // the long leap goes to Wedan's first midday; nothing else changes, and never backward
+  const from=116.745;let x=from;
+  for(let i=0;i<14;i++){
+    const h=skyAtTime(x).hour,plain=nextHour(x),to=nextHour(x,3);assert.ok(to>x,'forward');
+    if(h===HOUR.night&&dateOf(x).quarter!==3){const s=skyAtTime(to);assert.equal(s.hour,HOUR.midday);assert.equal(dateOf(to).quarter,3);assert.equal(dateOf(to).day,1);w.clock.quarter=3}
+    else assert.equal(to,plain);
+    x=to;
+  }
+  assert.equal(w.clock.quarter,3,'got there');
+  // past this year's Wedan it is next year's
+  const late=dayNumber({year:3853,month:7,day:20})+0.92;assert.equal(dateOf(nextHour(late,0)).quarter,0);assert.ok(nextHour(late,0)>late);
+  frame(w,me);assert.equal(w.jobs.state.active.nobody.i,2);
+}
+
+/* ---- the island: every planting step is played, whatever the year ---- */
+{
+  assert.ok(JOBS.every(j=>j.steps.every(s=>s.year===undefined)));
+  const w=world({clock:{...START,year:3854}});w.jobs.take('roots');const seen=new Set();
+  const say=w.jobs.job('roots').steps.findIndex(s=>s.tag==='pods');
+  while(w.jobs.state.active.roots.i<say){rest(w,'roots');const t=w.jobs.targets()[0],me=standBy(w,t.at,t.part.who?2.4:(t.at.r||2.3)-0.1);frame(w,me);frame(w,me,true)}
+  assert.equal(placeState(w.jobs.state,{day:w.clock.day}).p,0,'the seeds are not in yet');assert.equal(jobEntries(w.saves.at(-1)).open[0].steps.at(-1).text,jobDef('roots').steps[say].text);
+}
+
+/* ---- a check: once a city day; a lift: once a minute ---- */
+{
+  const never=()=>0;   // every roll a one
+  const w=world({seed:1});
+  const make=saved=>{const v=world({saved});v.jobs=createJobs({P,life,book,saved,save:s=>v.saves.push(s),say:t=>v.lines.push(t),clock:()=>v.clock,rng:never,now:()=>v.now,skills:()=>v.skills});return v};
+  const a=make(null);a.jobs.take('ledgers');
+  const go=(v,id)=>{const t=v.jobs.targets().find(t=>t.job.id===id),me=standBy(v,t.at,t.part.who?2.4:(t.at.r||2.3)-0.1);frame(v,me);frame(v,me,true);return t};
+  go(a,'ledgers');go(a,'ledgers');assert.equal(a.jobs.state.active.ledgers.i,2);
+  const tries=()=>a.jobs.state.active.ledgers.tries['0']|0;
+  go(a,'ledgers');assert.equal(tries(),1);assert.match(a.lines.at(-1),/Try again tomorrow/);
+  go(a,'ledgers');assert.equal(tries(),1,'no roll');assert.match(a.lines.at(-1),/Come back tomorrow/);
+  // kept across leaving, and across giving up and taking it again
+  const b=make(a.saves.at(-1));go(b,'ledgers');assert.match(b.lines.at(-1),/Come back tomorrow/);
+  b.jobs.giveUp('ledgers');b.jobs.take('ledgers');go(b,'ledgers');go(b,'ledgers');go(b,'ledgers');assert.match(b.lines.at(-1),/Come back tomorrow/);assert.equal(b.jobs.state.active.ledgers.tries['0'],undefined);
+  b.clock.day++;go(b,'ledgers');assert.equal(b.jobs.state.active.ledgers.tries['0'],1,'another day');
+  b.clock.turns=1;go(b,'ledgers');assert.equal(b.jobs.state.active.ledgers.tries['0'],2,'a turn of the dial');
+  // a lift
+  const c=make(null);c.jobs.take('roots');go(c,'roots');go(c,'roots');assert.match(c.lines.at(-1),/Try again in a minute/);
+  c.now+=20000;go(c,'roots');assert.match(c.lines.at(-1),/40 more seconds/);assert.equal(c.jobs.state.active.roots.tries['0'],1);
+  c.now+=41000;go(c,'roots');assert.equal(c.jobs.state.active.roots.tries['0'],2);
+  // a save's tries are cleaned
+  const s=cleanState({v:1,tried:{'ledgers:2:0':{day:'x'},'__proto__':{day:1},'bad key':{day:1},'a:1:0':7}},jobDef,cleanJob);assert.deepEqual(Object.keys(s.tried),['ledgers:2:0']);
+}
+
+/* ---- check XP is banked and paid with the job ---- */
+{
+  const w=world({seed:4});const xp=()=>JSON.stringify(w.skills.state?.xp??w.skills.xp),earned=[];
+  const earn=w.skills.earn;w.skills.earn=(k,n)=>{earned.push([k,n]);return earn(k,n)};
+  w.jobs.take('salve');
+  for(let i=0;i<2;i++){const t=w.jobs.targets()[0],me=standBy(w,t.at,2.4);frame(w,me);frame(w,me,true)}
+  w.jobs.take('roots');while(w.jobs.state.active.roots.i<2){rest(w,'roots');const t=w.jobs.targets().find(t=>t.job.id==='roots'),me=standBy(w,t.at,t.part.who?2.4:(t.at.r||2.3)-0.1);frame(w,me);frame(w,me,true)}
+  assert.equal(earned.length,0,'nothing paid at the check');assert.equal(w.jobs.state.active.roots.bank.athletics,24);
+  w.lines.length=0;play(w,'roots');
+  assert.deepEqual(earned.filter(([k])=>k==='athletics'),[['athletics',24]]);assert.ok(w.lines.some(t=>/Job done: .*54 nature experience, 24 athletics experience/.test(t)));
+  // giving it up loses it, and a save cannot bank more than the checks give
+  const s=cleanState({v:1,active:{roots:{i:2,bank:{athletics:999,nature:999,persuasion:9},pay:99999}}},jobDef,cleanJob);
+  assert.deepEqual(s.active.roots.bank,{athletics:24,nature:4});assert.equal(s.active.roots.pay,PAY.Gold.setil+MOST_EXTRA);
+  assert.equal(cleanState({v:1,active:{roots:{i:2,pay:1}}},jobDef,cleanJob).active.roots.pay,PAY.Gold.setil);
+  // and the city takes back what it would not have promised
+  const high=world({saved:{v:1,active:{parcel:{i:0,pay:96}}}}),low=world({saved:{v:1,active:{parcel:{i:0,pay:17}}}});
+  assert.equal(high.jobs.payOf(jobDef('parcel')),world().jobs.payOf(jobDef('parcel')));assert.equal(low.jobs.payOf(jobDef('parcel')),17,'what was promised stands');
+}
+
+/* ---- the reckoning ---- */
+{
+  const at=(x,z)=>({x,z}),start=at(0,0),stop=p=>p.x>5000?1:p.x<-5000?2:0;
+  assert.ok(Math.abs(travelMinutes([at(420,0),at(0,0)],{start})-2*420*DETOUR/WALK/60)<1e-9);
+  assert.ok(Math.abs(travelMinutes([at(6000,0)],{start,stop,stage:at(70,0)})-(FERRY_SECONDS+70*DETOUR/WALK)/60)<1e-9);
+  assert.equal(travelMinutes([at(6000,0),at(-6000,0)],{start:at(6000,0),stop,stage:start}),FERRY_SECONDS/60);
+  const j={tier:'Dirt'};assert.equal(payFor(j,0),PAY.Dirt.setil);assert.equal(payFor(j,5),PAY.Dirt.setil+5*PER_MINUTE);assert.equal(payFor(j,1e9),PAY.Dirt.setil+MOST_EXTRA);assert.equal(payFor(j,NaN),PAY.Dirt.setil);
+}
+
+/* ---- the AI's shapes are put right ---- */
+{
+  const step=(who,kind='talk')=>({kind,who,text:'Go',line:'So.'}),ans=(steps)=>({title:'A thing',hook:'Something to do.',steps}),as=(a,tier)=>jobFrom(a,{id:'day-1-0-parcel',tier,skill:'perception'});
+  const r=as(ans([step('dorit'),step('maren','reach'),step('dorit')]),'Silver');assert.equal(r.steps[1].kind,'talk');
+  assert.equal(as(ans([step('dorit'),step('dorit')]),'Silver'),null,'two presses are no Silver job');assert.ok(as(ans([step('dorit'),step('dorit')]),'Copper'));
+  assert.equal(as(ans([step('dorit'),step('maren'),step('anso'),step('linny'),step('dorit')]),'Silver'),null,'cut before the hand-back');
+  assert.ok(as(ans([step('dorit'),step('maren'),step('anso'),step('dorit'),step('dorit')]),'Silver'));
+  // one already under way, and shorter, stays
+  const old={id:'day-1-0-quarrel',title:'Old',paper:'Old one.',giver:'dorit',tier:'Silver',steps:[{kind:'talk',who:'dorit',text:'a',say:'b'},{kind:'give',who:'dorit',text:'c',say:'d'}]};
+  assert.equal(cleanJob(old),null);
+  const saved={v:1,active:{[old.id]:{i:1}},ai:[{job:old,day:1,posted:2}]};
+  assert.equal(cleanState(saved,jobDef,cleanJob).active[old.id].i,1);assert.equal(jobEntries(saved).open.length,1);
+  assert.equal(cleanState({...saved,active:{}},jobDef,cleanJob).ai.length,0);
+}
+
+/* ---- the spilled cart: put back is put back, and one good deed a cart ---- */
+{
+  const deeds=[],used={v:false},me={x:0,y:0,z:0,yaw:0};
+  const E={fruit:[0,1,2].map(i=>({x:i,y:0,z:0,visible:true})),cart:{x:0,y:0,z:3,roll:0,yaw:0},c:{x:0,z:0},t:0,carter:{id:'c',x:1,z:1},helper:{x:0,z:0},kids:[],look:[],hand:null};
+  const ctx={E,me,target:()=>true,use:()=>used.v,sfx(){},act(){},free:()=>true,deed:d=>deeds.push(d)};
+  const press=()=>{used.v=true;spill.tick(ctx,0.1);used.v=false};
+  press();assert.equal(E.hand,E.fruit[0]);press();assert.ok(!E.hand&&E.fruit[0].put);
+  press();assert.equal(E.hand,E.fruit[1],'not the one on the cart');press();press();press();
+  assert.equal(deeds.filter(d=>d.kind==='help').length,1);press();assert.equal(E.hand,null,'none left to take');
+  assert.deepEqual(spill.snap(ctx).g,[2,2,2]);
+  const F={fruit:[0,1,2].map(()=>({visible:true})),cart:E.cart,hand:null};spill.apply({E:F},{g:[2,0,1],h:-1});
+  assert.ok(F.fruit[0].put&&!F.fruit[1].visible&&!F.fruit[2].put&&F.fruit[2].visible);
 }
 
 /* ---- languages ---- */
@@ -284,6 +417,11 @@ for(const j of JOBS){
   other.recv({ai:[{job:{id:'day-1-0-x',title:'Ezonai',steps:[]}},null]});assert.equal(other.engine.state.ai.length,0);
   other.recv(null);other.recv({ai:'x'});
   v.dispose();other.dispose();society.dispose();
+  // without the AI the storyteller does not offer the tale they told last
+  for(const [told,offers] of [[THEMES[3].title,IDEAS[0]],[THEMES[0].title,IDEAS[3]]]){
+    store[SAVE_KEY]={v:1,active:{},done:{'tale-x':{day:1,title:told}},ai:[],day:17};
+    const again=make(cityBook(P));again.update(DT,tp);again.update(DT,{...tp,press:true});assert.ok(lines.at(-1).includes('a tale of '+offers+'.'),lines.at(-1));again.dispose();
+  }
 }
 
 /* ---- the room passes the party's list on: the leader's only ---- */

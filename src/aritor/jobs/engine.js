@@ -1,21 +1,23 @@
 // The jobs at work in a visit: the people and things a taken job needs, the press that talks to them or picks them up, the steps that happen by
 // walking there, the hour or a piece of gossip, and the pay. The rules are rules.js. No THREE and no page: node plays every job headless.
-//   createJobs({P,life,book,stage,saved,save,say,snd,trade,skills,clock,tongues,deed,rng}) ->
-//     {update(dt,me,ctx),hear(key),lead(name),take(id),giveUp(id),offers(),job(id),targets(),addMade(job),state,aimed,used,carrying}
-//   clock() -> {hour,day,quarter,year}    trade() and skills() -> the market's (they may not be there yet)    stage: events/stage.js, or null
+//   createJobs({P,life,book,stage,saved,save,say,snd,trade,skills,clock,tongues,deed,rng,now,start}) ->
+//     {update(dt,me,ctx),hear(key),lead(name),take(id),giveUp(id),offers(),job(id),targets(),addMade(job,intro),payOf(job),waitsFor(quarter),
+//      state,aimed,used,carrying}
+//   clock() -> {hour,day,quarter,turns (the dial's count)}    now() -> ms, for a lift's minute    start: the job board, where pay is reckoned from    trade() and skills() -> the market's (they may not be there yet)    stage: events/stage.js, or null
 //   award(job) -> the name of a made thing given with its pay (../items/), or ''
 //   me: {x,y,z,fx,fz,press}   ctx: {busy (the press is wanted by something else),aloft}
-import {cleanState,open,stepOf,barred,check,complete,expire,take,giveUp,rewardOf,parts,PRESSED,TIERS} from './rules.js';
+import {cleanState,open,stepOf,barred,check,complete,expire,take,giveUp,rewardOf,parts,tryKey,waiting,failed,PRESSED,TIERS,CHECK_XP} from './rules.js';
+import {travelMinutes,payFor} from './pay.js';
 import {jobDef,JOBS} from './index.js';
 import {cleanJob} from './made.js';
 import {createPlaces} from './places.js';
 import {hashStr} from '../../lib/rng.js';
 
 const SEE=70,REACH=2.7,STALL=3.4,THING=2.3;
-const WHY={hour:'This is not the hour for it.',quarter:'Not yet. This waits for Wedan, the fourth quarter.',day:'You have done that for today. Come back another day.'};
+const WHY={hour:'This is not the hour for it.',quarter:'Not yet. This waits for Wedan, the fourth quarter. Turn the Tryst dial on the beach on past night to get there.',day:'You have done that for today. Come back another day.'};
 const secs=t=>Math.max(3.5,Math.min(11,2.4+t.length*0.06));
 
-export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()=>{},snd=()=>{},trade=()=>null,skills=()=>null,clock,tongues=null,deed=()=>{},award=()=>'',rng=Math.random}){
+export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()=>{},snd=()=>{},trade=()=>null,skills=()=>null,clock,tongues=null,deed=()=>{},award=()=>'',rng=Math.random,now=()=>Date.now(),start=null}){
   
   const places=createPlaces(P,book),S=cleanState(saved,jobDef,cleanJob);
   const job=id=>jobDef(id)||S.ai.find(a=>a.job.id===id)?.job||null;
@@ -42,6 +44,23 @@ export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()
     for(const id in S.active){const j=job(id);if(j)for(const part of open(S,j))if(part.who||part.at)out.push({job:j,part,at:where(j,part)})}
     return out;
   }
+
+  /* ---------- the pay ---------- */
+  // where a job's steps take one, in the order written
+  const route=j=>j.steps.flatMap(parts).flatMap(part=>{
+    if(part.who)return [where(j,part)];
+    return [part.from,part.at].filter(Boolean).map(name=>places.at(name,part.off));
+  });
+  const estimates=new WeakMap();
+  function estimate(j){
+    let n=estimates.get(j);
+    if(n===undefined)estimates.set(j,n=payFor(j,travelMinutes(route(j),{start:start||P.place('square'),stop:places.stopOf,stage:places.stage})));
+    return n;
+  }
+  // what is promised: fixed when the job was taken
+  const payOf=j=>S.active[j.id]?.pay||estimate(j);
+  // (a save cannot promise more than the city would)
+  for(const id in S.active){const j=job(id);if(j)S.active[id].pay=Math.min(S.active[id].pay||Infinity,estimate(j))}
 
   /* ---------- bodies and things ---------- */
   const bodyId=(j,who)=>who.startsWith('f:')?'job:'+j.id+':'+who.slice(2):'job:'+who;
@@ -75,24 +94,28 @@ export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()
   }
 
   /* ---------- doing a part ---------- */
-  function speak(j,part,line){
+  function speak(j,part,line,after=''){
     if(!line)return;
     const name=part.who?nameOf(j,part.who):'';
     let text=line,note='';
     if(part.lang&&tongues){const r=tongues.read(line,part.lang);text=r.line;note=r.note?' ('+r.note+')':''}
-    tell(name?name+': "'+text.replace(/"/g,'\'')+'"'+note:text+note);
+    text=(name?name+': "'+text.replace(/"/g,'\'')+'"'+note:text+note)+after;
+    tell(text);
   }
-  function pay(j){
-    const r=rewardOf(j),T=trade(),K=skills();
-    T?.earn(r.setil);K?.earn(r.skill,r.xp);
+  // p: the job's state as it was: the setil promised and the XP its checks banked
+  function pay(j,p){
+    const r=rewardOf(j),T=trade(),K=skills(),setil=p?.pay||estimate(j),xp={...p?.bank};
+    xp[r.skill]=(xp[r.skill]||0)+r.xp;
+    T?.earn(setil);for(const [skill,n] of Object.entries(xp))K?.earn(skill,n);
+    const also=Object.entries(xp).filter(([s])=>s!==r.skill).map(([s,n])=>', '+n+' '+s+' experience').join('');
     const got=r.good&&T?.gift(r.good),thing=r.good?'':award(j);
-    tell('Job done: '+j.title+'. '+r.setil+' setil, '+r.xp+' '+r.skill+' experience'+(got?', and a measure of '+r.good:'')+'.'+(thing?' And this, for your trouble: '+thing+'.':''),thing?9:7);snd('levelUp');
+    tell('Job done: '+j.title+'. '+setil+' setil, '+xp[r.skill]+' '+r.skill+' experience'+also+(got?', and a measure of '+r.good:'')+'.'+(thing?' And this, for your trouble: '+thing+'.':''),thing?9:7);snd('levelUp');
     const who=j.giver.startsWith('f:')?'':j.giver;
     deed({kind:'help',to:who,text:'{name} saw a job through: '+j.title,witnesses:who?[who]:[]});
   }
   function finish(j,part){
-    const c=clock(),r=complete(S,j,part,c);
-    if(r.job)pay(j);else if(r.step)snd('voxelLeaf');else snd('key');
+    const c=clock(),p=S.active[j.id],r=complete(S,j,part,c);
+    if(r.job)pay(j,p);else if(r.step)snd('voxelLeaf');else snd('key');
     persist();look=0;return r;
   }
   function attempt(t){
@@ -100,9 +123,11 @@ export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()
     if(part.who){const f=bodies.get(bodyId(j,part.who));if(f){f.yaw=Math.atan2(f.x-lastMe.x,f.z-lastMe.z);f.clip='talk'}}
     if(why){tell((why==='day'?'':part.wait)||WHY[why]);return}
     if(part.kind==='check'&&(!part.from||lift)){
-      const p=S.active[j.id],K=skills(),res=check(rng,part,K?.rank(part.skill)||0,p.tries[part.key]|0);
-      if(!res.ok){p.tries[part.key]=(p.tries[part.key]|0)+1;snd('seal');speak(j,part,(part.fail||'Not this time.'));persist();return}
-      K?.earn(part.skill,4);
+      const p=S.active[j.id],key=tryKey(S,j,part),left=waiting(S,key,c,now());
+      if(left){tell(lift?'Get your breath back first: '+left+' more second'+(left>1?'s.':'.'):'You have had your try at this today. Come back tomorrow.');return}
+      const res=check(rng,part,skills()?.rank(part.skill)||0,p.tries[part.key]|0);
+      if(!res.ok){p.tries[part.key]=(p.tries[part.key]|0)+1;failed(S,key,lift,c,now());snd('seal');speak(j,part,(part.fail||'Not this time.'),lift?' (Try again in a minute.)':' (Try again tomorrow.)');persist();return}
+      (p.bank||={})[part.skill]=(p.bank[part.skill]||0)+CHECK_XP;
     }
     if(lift){S.active[j.id].held=part.key;tell(part.lift||'You take it up.');snd('voxelLeaf');persist();look=0;return}
     speak(j,part,part.say);finish(j,part);
@@ -133,7 +158,7 @@ export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()
     }
     return best;
   }
-  const lastMe={x:0,z:0};
+  const lastMe={x:0,z:0},stood=new Set();
   function update(dt,me,{busy=false,aloft=false}={}){
     used=false;time+=dt;lastMe.x=me.x;lastMe.z=me.z;
     const c=clock();
@@ -145,8 +170,11 @@ export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()
       for(const t of list){
         const {job:j,part,at}=t;
         if(part.kind!=='reach'&&part.kind!=='hour'||!open(S,j).some(q=>q.key===part.key&&q.kind===part.kind&&q.at===part.at))continue;
-        if(part.at&&(Math.hypot(at.x-me.x,at.z-me.z)>(part.r||at.r||5)||Math.abs((me.y??at.y)-at.y)>4))continue;
-        if(barred(S,j,part,c))continue;
+        const key=tryKey(S,j,part),r=part.r||at.r||5,d=Math.hypot(at.x-me.x,at.z-me.z);
+        if(part.at&&(d>r||Math.abs((me.y??at.y)-at.y)>4)){if(d>r+3)stood.delete(key);continue}
+        // why nothing happens is said once, on getting there
+        const why=barred(S,j,part,c);
+        if(why){if(part.at&&!stood.has(key)){stood.add(key);tell((why==='day'?'':part.wait)||WHY[why])}continue}
         speak(j,part,part.say);finish(j,part);
       }
       list=targets();
@@ -174,6 +202,7 @@ export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()
   }
   function accept(id){
     const j=job(id);if(!take(S,j))return false;
+    S.active[id].pay=estimate(j);
     tell('Taken: '+j.title+'. '+j.steps[0].text+'.',6);snd('key');persist();look=0;return true;
   }
   function drop(id){
@@ -181,8 +210,12 @@ export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()
     tell('You give up on: '+(j?.title||id)+'.');persist();look=0;return true;
   }
   // the storyteller's: it takes the last tale's place, unless that one is still under way, and is taken at once
-  function addMade(j){
+  // a tale told again is a new job, under an id of its own. intro() is said just before it is taken
+  function addMade(j,intro){
     if(!j)return false;
+    for(let n=2,id=j.id;S.done[j.id];n++)j={...j,id:id+'-'+n};
+    if(S.active[j.id])return false;
+    intro?.(j);
     S.ai=S.ai.filter(a=>!a.job.id.startsWith('tale-')||S.active[a.job.id]);
     if(!S.ai.some(a=>a.job.id===j.id))S.ai.push({job:j,day:clock().day,posted:clock().day});
     return accept(j.id);
@@ -194,8 +227,12 @@ export function createJobs({P,life,book,stage=null,saved=null,save=()=>{},say=()
     const all=[...made,...[...JOBS].sort((a,b)=>TIERS.indexOf(a.tier)-TIERS.indexOf(b.tier))].filter(j=>!S.done[j.id]);
     return [...all.filter(j=>S.active[j.id]),...all.filter(j=>!S.active[j.id])];
   }
+  // the quarter a taken job's open step waits for, when it is not this one (the dial goes there)
+  function waitsFor(quarter){
+    for(const id in S.active){const j=job(id);if(j)for(const part of open(S,j))if(part.quarter!==undefined&&part.quarter!==quarter)return part.quarter}
+  }
   return {
-    update,hear,lead,take:accept,giveUp:drop,addMade,offers,job,targets,state:S,persist,places,
+    update,hear,lead,take:accept,giveUp:drop,addMade,offers,job,targets,payOf,waitsFor,state:S,persist,places,
     active:id=>!!S.active[id],
     get carrying(){for(const id in S.active){const j=job(id);if(j&&S.active[id].held!==undefined)return true}return false},
     get aimed(){return !!aimed},get used(){return used},

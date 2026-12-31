@@ -10,7 +10,7 @@ import {placeState,changed,cleanPlaces,merge,showPlaces,blank} from './places-st
 import {createTongues,TONGUES_KEY} from './tongues.js';
 import {SAVE_KEY,rewardOf} from './rules.js';
 import {newDay,ripen,cleanJob,fair} from './made.js';
-import {makeTale,IDEAS} from './story.js';
+import {makeTale,IDEAS,THEMES} from './story.js';
 import {MADE_KEY,MADE_MAX,canStop,writePerson,retell,join,cleanMade} from '../people/made.js';
 import {createPanel,hitPanel,paperAt,drawBoard,drawSheet,SHEET,SHEET_PX,BOARD_PX,SLOTS,LEAVE} from './board.js';
 import {storePlan,storeToWorld} from '../stores.js';
@@ -46,7 +46,7 @@ export function createVisit({P,C,o,A,self=null,book,society=()=>null,trade=()=>n
   const life=C.life,load=(k,d=null)=>o.load?.(k,d),save=(k,v)=>{if(!A.watching)o.save?.(k,v)};
   const say=(t,s)=>o.say?.(t,s??secs(t)),snd=(n,q)=>o.snd?.(n,q);
   const tongues=createTongues({saved:load(TONGUES_KEY),save:v=>save(TONGUES_KEY,v),self});
-  const jobs=createJobs({P,life,book,stage,saved:load(SAVE_KEY),save:v=>save(SAVE_KEY,v),say,snd,trade,skills,clock,tongues,deed:d=>society()?.deed(d),award:j=>{const id=made()?.prize(j);return id&&made().award(id)||''}});
+  const jobs=createJobs({P,life,book,stage,start:jobBoard(P),saved:load(SAVE_KEY),save:v=>save(SAVE_KEY,v),say,snd,trade,skills,clock,tongues,deed:d=>society()?.deed(d),award:j=>{const id=made()?.prize(j);return id&&made().award(id)||''}});
   const places=jobs.places;
   let t=0,used=false,aimed='',gone=false;
 
@@ -79,7 +79,7 @@ export function createVisit({P,C,o,A,self=null,book,society=()=>null,trade=()=>n
     const id=r.good?null:made()?.prize(j),thing=id?made().name(id):'';if(id)made().seen([id]);
     const read=j.lang?tongues.read(j.paper,j.lang):null,step=taken?j.steps[jobs.state.active[j.id].i]:null;
     return {title:j.title,tier:j.tier,body:read?read.line:j.paper,note:read&&!read.understood?(j.note||'In a tongue you do not follow.'):step?'Now: '+step.text+'.':'',
-      foot:['Ask for '+giver,'Pays '+r.setil+' setil'+(thing?', and this:':'')],prize:thing,action:taken?(armed===j.id?'Use again to give it up':'Taken. Use to give it up'):'Use to take it'};
+      foot:['Ask for '+giver,'Pays '+jobs.payOf(j)+' setil'+(thing?', and this:':'')],prize:thing,action:taken?(armed===j.id?'Use again to give it up':'Taken. Use to give it up'):'Use to take it'};
   };
   function drawRows(){
     rows=jobs.offers().slice(0,SLOTS);
@@ -175,7 +175,8 @@ export function createVisit({P,C,o,A,self=null,book,society=()=>null,trade=()=>n
     tellerSay('Give me a moment. I can see it coming.');noteTurn(memory,'crawler',words,Date.now());
     telling=makeTale(words,{ask,self}).then(r=>{
       telling=null;if(gone||!r?.job)return false;
-      tellerSay(r.job.paper);jobs.addMade(r.job);drawn='';return true;
+      if(!jobs.addMade(r.job,()=>tellerSay(r.job.paper))){tellerSay('No, I have told you that one. Give me another.');return false}
+      drawn='';return true;
     }).catch(e=>{telling=null;console.warn('The tale could not be made:',e?.message||e);return false});
     return telling;
   }
@@ -183,6 +184,9 @@ export function createVisit({P,C,o,A,self=null,book,society=()=>null,trade=()=>n
     life.attend?.('job:teller',here.x,here.z,6);
     if(telling)return;
     if(offered&&t-offered.t<AGAIN*2){const words=offered.idea;offered=null;say('You: "Tell me about '+words+'."');tale(words);return}
+    // not the tale told last, over again
+    const told=jobs.state.ai.find(a=>a.job.id.startsWith('tale-'))?.job.title||Object.entries(jobs.state.done).filter(([id])=>id.startsWith('tale-')).at(-1)?.[1].title;
+    if(THEMES[idea%IDEAS.length].title===told)idea++;
     offered={idea:IDEAS[idea++%IDEAS.length],t};
     tellerSay(greeting(PERSONA,memory,{now:Date.now(),player:{name:self?.name||''}})+' I could make you a tale of '+offered.idea+'. Ask again if you want it, or say your own.');
     memory.met=(memory.met|0)+1;save(TELLER_KEY,memory);
