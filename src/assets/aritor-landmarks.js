@@ -11,6 +11,7 @@ import {COL,marble,stone,gold,glass,paint,dark,drain,shell,deck,rectPath,circleP
 import {leaves,blades,GREENS} from './aritor-wayside.js';
 import {terrace} from './aritor-college.js';
 import {ROOF} from '../aritor/college-roof.js';
+import {quadTrees} from '../aritor/quad-trees.js';
 import {gateWay,mouthWay} from './aritor-arena.js';
 import {FLIGHT,MOUTHS,ROW,TEGA} from '../aritor/arena/shape.js';
 export {palace};
@@ -268,9 +269,9 @@ function* quadSteps(o={}){
   marble(k);k.lathe([[1,0.2],[0.55,0.9],[0.45,1.8],[1.9,2.3],[2,2.5],[1.5,2.45]],L?8:20);k.mat(9,{color:[0.02,0.12,0.14]});k.disc(0,2.42,0,1.55,L?8:20);
   statue(k,0,2.3,0,0,0.8,L,{plinth:0.4,gilt:true});
   yield;
+  // (the city plants real trees at these spots and asks for none here)
+  if(o.trees!==false)for(const t of quadTrees(o))tree(k,t.x,0,t.z,t.r,L,t.kind==='olive'?[0.08,0.12,0.025]:undefined);
   for(const sx of [-1,1])for(const sz of [-1,1]){
-    for(let i=0;i<3;i++)tree(k,sx*(14+i*13+rnd()*3),0,sz*(d-12-rnd()*4),2.2+rnd(),L);
-    tree(k,sx*(w-13),0,sz*(12+rnd()*5),3.2,L,[0.08,0.12,0.025]);
     for(const [x,z] of [[sx*13,sz*13],[sx*22,sz*20]]){k.mat(10,{color:COL.leaf,y:0.03});k.sphere(x,0.3,z,1.4,0.8,1.4,{seg:8,rings:5,noise:(a,b,c)=>1+0.2*Math.sin(a*9)*Math.sin(c*7)});if(!L){k.mat(10,{color:COL.flower,y:0.03});for(let i=0;i<7;i++)k.sphere(x+rnd()*2-1,0.8+rnd()*0.25,z+rnd()*2-1,0.16,0.16,0.16,{seg:5,rings:3})}}
     // benches along the walks
     for(const [x,z,yaw] of [[sx*4,sz*22,sx*Math.PI/2],[sx*24,sz*4,sz>0?0:Math.PI]]){k.push({x,z,yaw});marble(k);k.box(-1.3,0.34,-0.3,1.3,0.48,0.3);k.box(-1.1,0,-0.25,-0.8,0.34,0.25);k.box(0.8,0,-0.25,1.1,0.34,0.25);if(!L)k.box(-1.3,0.48,0.2,1.3,0.95,0.32);k.pop()}

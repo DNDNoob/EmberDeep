@@ -158,7 +158,7 @@ function* emitLot(k,P,i,detail,store,home){
     if(b)yield;
     const s0=b*bw,sp=t==='door'?span:1,s1=s0+bw*sp,sc=(s0+s1)/2,g=Math.max(gAt[b],gAt[b+sp-1]);
     // below the sill: a footing of stone wherever the hill drops away
-    trim(0.62);fb(s0,Math.min(-0.8,g-0.6,under-0.35),-0.05,s1,g+(t==='door'?0:0.34),0.09,t==='door'?'wen':'went');
+    trim(0.62);fb(s0,Math.min(-0.8,g-0.6,under-0.35),-0.05,s1,g+(t==='door'?-0.01:0.34),0.09,'went');
     if(t==='window'||t==='blank'){
       wallMat();
       // uv starts a floor up: the material then cuts a window here and no door

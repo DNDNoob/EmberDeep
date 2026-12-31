@@ -23,6 +23,7 @@ import {roofWorks,ROOF} from './college-roof.js';
 import {HERBS,farmIsle} from './quest-ground.js';
 import {CIVIC} from './civic-sites.js';
 import {infillSites} from './infill.js';
+import {quadTrees} from './quad-trees.js';
 import {addCountry,countryQueries} from './country/plan.js';
 import {countryGrowth} from './country/growth.js';
 import {reserveCourts,courtLots,courtGarden} from './courts.js';
@@ -1322,9 +1323,10 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
 }
 
 /* ---------- the questions asked of a finished plan ---------- */
+export const heightOf=P=>(x,z)=>bilinear1(P.height,x,z);
 export function planQueries(P){
   const {height,shore,cover}=P;
-  P.heightAt=(x,z)=>bilinear1(height,x,z);
+  P.heightAt=heightOf(P);
   P.shoreAt=(x,z)=>bilinear1(shore,x,z);
   P.coverAt=(x,z,out=[0,0,0,0])=>{for(let k=0;k<4;k++)out[k]=bilinear(cover,x,z,4,k)/255;return out};
   countryQueries(P);if(P.country)P.growth=countryGrowth(P);   // (every tree, vine and hedge out there: country/growth.js)
@@ -1344,6 +1346,7 @@ export function planQueries(P){
   for(const s of P.solids)file(byChunk,s,s.r??Math.hypot(s.w,s.d)/2);
   const T=P.trees;
   for(let i=0;i<T.length;i+=TREE)if(T[i+4]!==4)file(byChunk,{x:T[i],z:T[i+2],r:.35*T[i+3],top:T[i+1]+5*T[i+3]},1);
+  for(const p of P.places)if(p.id==='quad')for(const t of quadTrees(p)){const [x,z]=toWorld(p,t.x,t.z);file(byChunk,{x,z,r:.35*t.scale,top:p.y+5*t.scale},1)}   // (planted by trees.js)
   for(const p of P.places){
     const y=p.y;
     if(p.id==='palace'){const [x,z]=toWorld(p,0,20);box(x,z,p.yaw,p.w,p.d-40,y+45)}

@@ -10,7 +10,7 @@ export const createLight=(size)=>{
   const cams=CASCADES.map(()=>new THREE.OrthographicCamera(-1,1,1,-1,0.1,900));
   const U={uSunDir:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Vector3()},uSH:{value:Array.from({length:9},()=>new THREE.Vector3())},uShadow:{value:depth},uShM:{value:CASCADES.map(()=>new THREE.Matrix4())},
     uShK:{value:new THREE.Vector4()},uEnv:{value:null},uCamPos:{value:new THREE.Vector3()},uTime:{value:0},uFrame:{value:0},uShade:{value:1},uHazeCol:{value:new THREE.Vector3()},uHazeK:{value:1},uWindV:{value:new THREE.Vector3(1,0,0.35)},uLamp:{value:Array.from({length:LAMPS},()=>new THREE.Vector4(0,-99,0,0))},uLampK:{value:0},uNight:{value:0},
-    uLampCol:{value:new THREE.Vector3(1.0,0.50,0.17)},uFogK:{value:new THREE.Vector4()},uFogCol:{value:new THREE.Vector3()}};   // fog: density, height, noise size, most it hides
+    uNoisePic:{value:noisePic()},uLampCol:{value:new THREE.Vector3(1.0,0.50,0.17)},uFogK:{value:new THREE.Vector4()},uFogCol:{value:new THREE.Vector3()}};   // fog: density, height, noise size, most it hides
   const bias=new THREE.Matrix4().set(0.5,0,0,0.5,0,0.5,0,0.5,0,0,0.5,0.5,0,0,0,1),v=new THREE.Vector3(),right=new THREE.Vector3(),up=new THREE.Vector3(),fw=new THREE.Vector3();
   const L={U,target,cams,size};
   // fit cascade i in front of the camera, snapped to whole texels so edges do not crawl
@@ -23,13 +23,29 @@ export const createLight=(size)=>{
     c.position.copy(v);c.up.set(0,1,0);c.lookAt(v.x+fw.x,v.y+fw.y,v.z+fw.z);c.updateMatrixWorld();c.updateProjectionMatrix();
     U.uShM.value[i].multiplyMatrices(bias,c.projectionMatrix).multiply(c.matrixWorldInverse);
   };
-  L.dispose=()=>{target.dispose();depth.dispose()};
+  L.dispose=()=>{target.dispose();depth.dispose();U.uNoisePic.value.dispose()};
   return L;
 };
-export const NOISE=`
-float ih(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-float in2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(ih(i),ih(i+vec2(1,0)),f.x),mix(ih(i+vec2(0,1)),ih(i+vec2(1,1)),f.x),f.y);}
+const IH=`
+float ih(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}`,IFB=`
 float ifb(vec2 p){return in2(p)*0.5+in2(p*2.03+7.1)*0.27+in2(p*4.1+3.3)*0.15+in2(p*8.3+1.7)*0.08;}`;
+export const NOISE=`${IH}
+float in2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(ih(i),ih(i+vec2(1,0)),f.x),mix(ih(i+vec2(0,1)),ih(i+vec2(1,1)),f.x),f.y);}${IFB}`;
+// The same noise read from a picture of its hashes (createLight's uNoisePic), one fetch for four: inlined by the hundred, the hashes kept Direct3D's
+// compiler busy for minutes. It goes after NOISE, LIGHT and the shore and takes over in2 and ifb from there on: their weather and waves must stay
+// hashed, to match everything else they fall on. (The picture repeats every 256 cells, and the card blends its texels in 256ths.)
+export const NOISE_PIC=`
+uniform highp sampler2D uNoisePic;
+float in2p(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.0-2.0*f);return textureLod(uNoisePic,(i+f+0.5)/256.0,0.0).r;}
+#define in2 in2p
+#define ifb ifbp${IFB}
+`;
+// ih() above, at every whole point of the picture
+const noisePic=()=>{
+  const N=256,d=new Uint16Array(N*N),fract=v=>v-Math.floor(v),half=THREE.DataUtils.toHalfFloat;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){let a=fract(x*0.1031),b=fract(y*0.1031);const k=a*(b+33.33)+b*(a+33.33)+a*(a+33.33);a+=k;b+=k;d[y*N+x]=half(fract((a+b)*a))}
+  const t=new THREE.DataTexture(d,N,N,THREE.RedFormat,THREE.HalfFloatType);t.magFilter=t.minFilter=THREE.LinearFilter;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.needsUpdate=true;return t;
+};
 export const LIGHT=`
 uniform vec3 uSunDir,uSunCol,uCamPos,uHazeCol,uWindV;uniform sampler2DShadow uShadow;uniform mat4 uShM[4];uniform sampler2D uEnv;uniform float uTime,uFrame,uShade,uHazeK,uLampK;uniform vec3 uLampCol,uFogCol;uniform vec4 uFogK;uniform vec4 uLamp[${LAMPS}];vec3 gP=vec3(0.0,1e4,0.0);
 ${SH_GLSL}

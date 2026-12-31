@@ -2,6 +2,7 @@
 // so a second visit has it at once.
 import {buildPlan,planQueries} from './plan.js';
 import {SEED} from './config.js';
+import {clearDoorTrees} from './door-trees.js';
 
 const SOURCE=typeof __ARITOR_WORKER__==='string'?__ARITOR_WORKER__:'';
 let held=null,done=0,stop=null;
@@ -14,10 +15,10 @@ const away=()=>new Promise((res,rej)=>{
   w.onerror=e=>end(rej,new Error(e.message||'worker'));w.postMessage({seed:SEED});
 });
 async function make(){
-  if(SOURCE&&typeof Worker==='function')try{return planQueries(await away())}catch(e){if(e.dropped)throw e;console.warn('aritor: planning on the page instead',e.message)}
+  if(SOURCE&&typeof Worker==='function')try{return planQueries(clearDoorTrees(await away()))}catch(e){if(e.dropped)throw e;console.warn('aritor: planning on the page instead',e.message)}
   // a few milliseconds at a time, so the page keeps drawing
   let last=performance.now();
-  return planQueries(await buildPlan(SEED,{tick:async p=>{tell(p);if(performance.now()-last>8){await new Promise(r=>setTimeout(r));last=performance.now()}}}));
+  return planQueries(clearDoorTrees(await buildPlan(SEED,{tick:async p=>{tell(p);if(performance.now()-last>8){await new Promise(r=>setTimeout(r));last=performance.now()}}})));
 }
 
 export function loadPlan({onProgress}={}){

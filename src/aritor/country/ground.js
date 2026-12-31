@@ -4,7 +4,7 @@
 // createCountryGround({P,light,textures,levels,half,water,near}) -> {mesh,U,at,maps,over,dispose}
 import * as THREE from 'three';
 import {HEAD,clipGrid,CLIP} from '../../island/gpu.js';
-import {LIGHT,NOISE,BODY_DEFS} from '../../island/light.js';
+import {LIGHT,NOISE,NOISE_PIC,BODY_DEFS} from '../../island/light.js';
 import {SHORE} from '../../island/shorewaves.js';
 import {LAYER} from '../../island/textures.js';
 import {MATS_GLSL} from '../../island/terrain.js';
@@ -24,7 +24,7 @@ void main(){float c;vec2 p=clipXZ(position,uGridAt,c);float h=groundH(p),d=dista
   vW=0.0;if(d>uCanopy.x&&h>1.0){vW=smoothstep(0.35,0.8,textureLod(uCoverC,boxUV(p),0.0).b)*smoothstep(uCanopy.x,uCanopy.y,d);h+=vW*(7.0+3.5*(in2(p*0.031)-0.5));}
   // (a finger under the city's own ground where the two overlap)
   vP=vec3(p.x,inCity(p)?h-0.12-d*0.0006:h,p.y);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.0);}`;
-const FS=`${NOISE}${LIGHT}${SHORE}${BOXUV}
+const FS=`${NOISE}${LIGHT}${SHORE}${NOISE_PIC}${BOXUV}
 uniform sampler2D uGradC,uCoverC,uLine,uParcel;uniform sampler2DArray tCol,tNor;uniform vec2 uCanopy;in vec3 vP;in float vG,vW;
 ${MATS_GLSL}
 vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}

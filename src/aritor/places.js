@@ -31,6 +31,7 @@ import {isleFar} from './isle-view.js';
 import {ARITEA_COURT,COURT_BEDS,COURT_LAMPS,SANCTUARY} from '../assets/aritor-palace.js';
 import {Kit,MAT} from '../assets/aritor-kit.js';
 import {quayWall} from './stonework.js';
+import {seeded} from './quad-trees.js';
 import {lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
 import {mulberry32,hash2} from '../lib/rng.js';
 import {clamp,lerp,smoothstep,TAU} from '../lib/math.js';
@@ -126,12 +127,11 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
       if(opt.anchor&&lod===1){const s=stand(g);s.main.layers.enable(2);objs.push(s)}
       if(opt.early&&lod===0){for(const o of objs)o.shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.wide&&lod===0){for(const o of objs)o.shadow?.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.cast&&lod===0){const low=yield*this.geo(1);if(low){const c=caster(own(low));c.main.layers.set(3);objs.push(c)}}if(opt.low&&lod===0)objs[0].shadow?.layers.set(3);if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
   // ---- landmarks ----
-  const seeded=(p,i)=>({...p,seed:p.seed??(Math.abs(Math.round(p.x*7+p.z*13))%997)+1});
   const stepsDeck=P.decks.find(d=>d.kind==='palacesteps');
   function*landmark(p,lod){
     const L=landmarks[p.id];if(!L||lod>1&&p.section&&p.section!=='main')return null;
     // (the skyline has the palace whole)
-    const o={...seeded(p),lod,drop:stepsDeck?stepsDeck.y1-stepsDeck.y0:undefined};
+    const o={...seeded(p),lod,trees:false,drop:stepsDeck?stepsDeck.y1-stepsDeck.y0:undefined};
     const g=L.steps?yield*L.steps(o):L.build(o);return g?yield*place(g,p):null;
   }
   // low-end machines take the fine model of a great building only close to
@@ -176,7 +176,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     const seed=Math.abs(Math.round(p.x*3+p.z))&2047,g=p.pier?A.pier({seed,lod,w:p.w,d:p.d,y:p.y+0.03}):A.quay({seed,lod,w:p.w,d:p.d,y:p.y-(seed%5)*0.006});
     return world(g,p,0)},{d0:200,d1:1100});
   // ---- the walls that hold the town over the quays (stonework.js) ----
-  family((P.quayWalls||[]).map(q=>({...q,r:q.w/2+4})),1,function*(q,lod){const k=new Kit();quayWall(k,q,Math.min(lod,1));return yield*k.buildSteps()},{d0:130,d1:900});
+  family((P.quayWalls||[]).map(q=>({...q,r:q.w/2+8})),1,function*(q,lod){const k=new Kit();quayWall(k,q,Math.min(lod,1));return yield*k.buildSteps()},{d0:130,d1:900});
   // ---- the older road's ruins, the woods path's flags, the edges of the stream (wayside.js) ----
   {const far=new Set(['column','lintel','head','hand','wreck','pier']);
     family((P.wayside||[]).filter(c=>c.parts.some(p=>far.has(p.kind))),46,(c,lod)=>waysideSteps(c.parts,Math.min(lod,1)),{d0:70,d1:420,far:false});

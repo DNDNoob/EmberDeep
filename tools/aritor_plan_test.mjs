@@ -11,10 +11,15 @@ import {TALL} from '../src/aritor/adorn.js';
 import * as M from '../src/aritor/map.js';
 import {clamp} from '../src/lib/math.js';
 import {isleEdge,isleSeed} from '../src/aritor/isles.js';
+import {createWalk,STEP} from '../src/aritor/walk.js';
+import {BACK} from '../src/aritor/quaywall.js';
+import {clearDoorTrees,DOOR_CLEAR} from '../src/aritor/door-trees.js';
+import {lotAt,lotToWorld,frontOf,doorstep} from '../src/aritor/homes.js';
+import {FLAG} from '../src/aritor/plan.js';
 
 const arg=name=>{const i=process.argv.indexOf(name);return i<0?null:process.argv[i+1]};
 let t=performance.now();
-const P=planQueries(await buildPlan(SEED));
+const built=await buildPlan(SEED),planted=built.trees.length/TREE,P=planQueries(clearDoorTrees(built));
 const took=performance.now()-t,L=P.lots,count=L.length/LOT;
 console.log(`plan in ${(took/1000).toFixed(2)} s: ${count} lots, ${P.trees.length/TREE} trees, ${P.lanterns.length/4} lanterns, ${P.places.length} places, ${P.decks.length} decks, ${P.props.reduce((n,p)=>n+p.length,0)} props, ${P.isles.length} isles, ring ${(P.ring.length/1000).toFixed(2)} km`);
 
@@ -23,7 +28,7 @@ if(process.argv.includes('--no-test'))process.exit(0);
 
 /* the same city every time */
 {
-  const Q=planQueries(await buildPlan(SEED));
+  const Q=planQueries(clearDoorTrees(await buildPlan(SEED)));
   for(const k of ['height','shore','cover','road','glow','lots','lanterns','trees','stream'])assert.ok(Buffer.from(P[k].buffer).equals(Buffer.from(Q[k].buffer)),k+' differs between two builds');
   assert.equal(JSON.stringify([P.places,P.decks,P.props,P.isles,P.solids]),JSON.stringify([Q.places,Q.decks,Q.props,Q.isles,Q.solids]));
   console.log('ok  deterministic');
@@ -104,6 +109,33 @@ for(const d of P.decks){
   if(d.kind==='quay')assert.equal(d.y0,1.9);
 }
 console.log('ok  decks');
+
+/* no trunk before a front door (door-trees.js, as plan-load.js has it) */
+{
+  const T=P.trees,grid=new Map();for(let i=0;i<T.length;i+=TREE)if(T[i+4]!==4){const k=Math.floor(T[i]/8)+','+Math.floor(T[i+2]/8);(grid.get(k)||grid.set(k,[]).get(k)).push(i)}
+  for(let i=0;i<count;i++){const l=lotAt(P,i),f=frontOf(l);if(l.flags&FLAG.store||f.door<0)continue;const s=doorstep(P,i,f),line=[lotToWorld(l,s.x,-l.d/2),lotToWorld(l,s.x,-l.d/2-s.landing-s.n*s.tread)],u=Math.floor(line[0][0]/8),v=Math.floor(line[0][1]/8);
+    for(let a=u-1;a<=u+1;a++)for(let b=v-1;b<=v+1;b++)for(const t of grid.get(a+','+b)||[])assert.ok(lineDist(T[t],T[t+2],line)[0]>=DOOR_CLEAR,`a trunk before the door of lot ${i} at ${T[t]|0},${T[t+2]|0}`)}
+  console.log(`ok  no trunk within ${DOOR_CLEAR} m of a front door: ${planted-T.length/TREE} trees taken out`);
+}
+
+/* the walls over the quays: from the street behind onto the walk, and along it from end to end, round the corner from one into the next */
+{
+  const W=createWalk(P),walls=P.quayWalls,at=(q,x,z)=>{const c=Math.cos(q.yaw),s=Math.sin(q.yaw);return [q.x+x*c+z*s,q.z-x*s+z*c]};
+  const go=(pts,why)=>{const from={x:pts[0][0],z:pts[0][1]},b={...from,y:W.ground(...pts[0])};
+    for(const [x,z] of pts.slice(1)){const ax=from.x,az=from.z,n=Math.ceil(Math.hypot(x-ax,z-az)/.1);
+      for(let i=1;i<=n;i++){b.x=ax+(x-ax)*i/n;b.z=az+(z-az)*i/n;const tx=b.x,tz=b.z,was=b.y;W.collide(b,from);b.y=W.ground(b.x,b.z,was);
+        const here=`${why} at ${tx.toFixed(1)},${tz.toFixed(1)} (${was.toFixed(2)} to ${b.y.toFixed(2)})`;
+        assert.ok(Math.hypot(b.x-tx,b.z-tz)<.02,'stopped: '+here);assert.ok(Math.abs(b.y-was)<=STEP,'step: '+here);assert.ok(b.y>=P.heightAt(b.x,b.z)-.01,'sunk: '+here)}}};
+  const runs=walls.map(q=>[...q.bays,...q.ends].sort((a,b)=>a.x0-b.x0));
+  for(const [n,q] of walls.entries()){const run=runs[n];
+    for(const B of run)for(const t of [.2,.5,.8]){const x=B.x0+(B.x1-B.x0)*t,p=[at(q,x,BACK+3),at(q,x,3)];go(p,'onto wall '+n);go(p.reverse(),'off wall '+n);
+      assert.ok(Math.abs(W.ground(...at(q,x,3))-B.top)<.01,`the walk is not what one stands on: wall ${n} at ${x.toFixed(1)}: ${W.ground(...at(q,x,3))} on ${B.top}`)}
+    for(const z of [2,4,BACK-.4]){const p=[at(q,run[0].x0+.4,z),at(q,run.at(-1).x1-.4,z)];go(p,'along wall '+n);go(p.reverse(),'back along wall '+n)}}
+  const turned=walls.map((q,n)=>{if(!q.corner)return 0;const m=walls.findIndex((o,i)=>i!==n&&o.shut?.includes(-1));
+    for(const z of [1.5,3,5]){const p=[at(q,q.bays.at(-1).x1-2,z),at(walls[m],walls[m].bays[0].x0+2,z)];go(p,'round the corner');go(p.reverse(),'back round the corner')}return 1}).reduce((a,b)=>a+b,0);
+  assert.ok(walls.length>=2&&turned>=1,'the two harbor walls and their corner');
+  console.log(`ok  ${walls.length} walls over the quays: onto the walk, along it and round ${turned} corner with no step over ${STEP} m`);
+}
 
 /* the climb to the palace, and its gardens */
 {

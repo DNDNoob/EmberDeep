@@ -1,7 +1,7 @@
 // The one material every building, landmark and prop of Aritor is drawn with (the mesh format of docs/aritor.md), lit by the island's
 // light (src/island/light.js). No textures: every material id is a procedural response, detail fading out by pixel footprint.
 //
-// createMaterials({light,glow,height,levels,quality}) -> {solid,houses,shadow,houseShadow,U,instanced,housesAt,dispose}
+// createMaterials({light,glow,height,levels,quality}) -> {solid,houses,shadow,houseShadow,U,instanced,housesAt,rigged,ahead,dispose}
 //   light    createLight() of the island        glow    the plan's faddras light over WORLD (red channel 0..1)
 //   height   the plan's height map over WORLD (red = meters)      levels   60x60 R8, the level each chunk is drawn at
 //   U        set U.uShutter 0..1 to pull the lantern shades down (painted vertices with mt.y<0 drop by -mt.y)
@@ -23,7 +23,7 @@
 import {GROUND_GLSL,GLOW_OF} from './country/glsl.js';
 import * as THREE from 'three';
 import {HEAD} from '../island/gpu.js';
-import {LIGHT,NOISE,BODY_DEFS} from '../island/light.js';
+import {LIGHT,NOISE,NOISE_PIC,BODY_DEFS} from '../island/light.js';
 import {WORLD,PALETTE} from './config.js';
 import {signCanvas} from './signs.js';
 import {FUR_GLSL} from '../lib/glsl.js';
@@ -269,7 +269,15 @@ vec3 roomLight(Cell C,vec3 p,vec3 n,vec3 gn,vec3 v,vec3 al,float ro,vec3 spec,fl
   light+=lit*(0.30+0.70*open)*(still==0.0?0.9:mix(0.55,1.05,uLit))+(moss?vec3(0.12,0.60,0.44):hue<0.5?vec3(1.0,0.60,0.34):oil)*bounce*0.075*open*open;
   return al*light*(1.0-0.55*soot)+gloss*spec*(0.5+0.5*ao)+shaft*day;
 }`;
-const FS=`layout(location=0) out vec4 o;${NOISE}${LIGHT}
+const FS=`layout(location=0) out vec4 o;${NOISE}${LIGHT}${NOISE_PIC}
+// what a program can never draw is left out of it, so the compiler has less to chew: people and beasts (INST 3) carry no street windows (fc is
+// zero) and are never a shop's own surface (mt.w under 1.5, though the rooms still light them), and the far houses' templates are all street
+#if INST!=3
+#define WINDOWS
+#ifndef HOUSES
+#define INDOORS
+#endif
+#endif
 uniform sampler2D uGlow,uHeight,uSign,uMural;${GROUND_GLSL}${GLOW_OF}
 uniform float uGlowK,uLit;in vec3 vP,vN,vC;in vec2 vUv;flat in vec4 vM,vF;
 #ifdef HAIR
@@ -426,6 +434,7 @@ void rock(inout Surf S,float seed,float par){   // par 1: the stone brings its o
 ${DGL('dPaint','paint',2)}
 vec3 paintOf(float t){return t<0.24?vec3(0.055,0.135,0.115):t<0.44?vec3(0.05,0.11,0.21):t<0.62?vec3(0.20,0.055,0.035):t<0.80?vec3(0.33,0.21,0.075):t<0.90?vec3(0.11,0.16,0.07):vec3(0.14,0.075,0.04);}
 
+#ifdef WINDOWS
 // the opening of one window: half width, sill and head, rise of the arched head (0 = flat)
 float open_(vec2 p,vec4 o){float sp=o.z-o.w;if(o.w>0.0&&p.y>sp){vec2 e=vec2(p.x,(p.y-sp)*o.x/o.w);return min((1.0-length(e)/o.x)*min(o.x,o.w),p.y-o.y);}return min(o.x-abs(p.x),min(p.y-o.y,o.z-p.y));}
 void windows(inout Surf S,vec2 uv,float seed,vec3 Lt,vec3 Vt){
@@ -568,6 +577,7 @@ void windows(inout Surf S,vec2 uv,float seed,vec3 Lt,vec3 Vt){
   W.al=mix(W.al,farAl,far);W.em=mix(W.em,farEm,far);W.n=normalize(mix(W.n,N,far));W.sun=mix(W.sun,S.sun,far);W.ao=mix(W.ao,S.ao,far);W.ro=mix(W.ro,S.ro,far);W.f0=mix(W.f0,S.f0,far);
   S=W;
 }
+#endif
 
 // ---- inside the shops, taverns and houses (mt.w = 2*room + shade). No street light, no haze, only that room\'s lamps, so nothing
 // shows through a wall. uRoomBox/uRoomAt: the one building whose living things (no mt.w of their own) are indoors.
@@ -579,6 +589,7 @@ vec3 indoor(Surf S,Cell C,float room){
   vec3 c=roomLight(C,vP,S.n,N,V,S.al,S.ro,spec,S.ao,room,vM.w<1.5);
   return c+S.em+(S.mode==2?S.al*(0.06+0.08*(1.0-uLit)):vec3(0.0));
 }
+#ifdef INDOORS
 // ---- indoor surfaces: fewer noise calls than the weathered ones outside, detail fading by footprint so nothing crawls ----
 // floors: q in the room\'s frame (x across, y in from the front), wear 0..1 where feet go
 void planks(inout Surf S,vec2 q,float seed,float wear){
@@ -676,10 +687,13 @@ bool indoorSurface(inout Surf S,vec2 uv,float seed,int id,float par,Cell C){
   if(id==15){float a=in2(uv*9.0+vP.y*4.0+seed*9.0);S.al*=0.84+0.32*a;S.al*=1.0+(in2(uv*47.0)-0.5)*0.16*det(0.03);S.ro=0.24+0.2*a;S.f0=0.055;return true;}   // glaze and paint
   return false;
 }
+#endif
 Surf surface(vec3 Vt,vec3 Lt,bool inside,Cell C){
   int id=int(vM.x+0.5);float par=vM.y,seed=vM.z;vec2 uv=vUv;bool upright=abs(N.y)<0.5;
   Surf S=Surf(vC,N,vec3(0.0),0.7,0.035,vM.w>1.5?mod(vM.w,2.0):vM.w,1.0,0);
+#ifdef INDOORS
   if(inside&&indoorSurface(S,uv,seed,id,par,C))return S;
+#endif
   if(par<0.0&&(id==1||id==2||id==5||id==13))carved(S,seed,id==13,id==5);
   else if(id==0)plaster(S,uv,seed,upright);
   else if(id==1)ashlar(S,uv,seed);
@@ -781,7 +795,9 @@ Surf surface(vec3 Vt,vec3 Lt,bool inside,Cell C){
         vec3 pc=t<0.25?vec3(0.10,0.16,0.17):t<0.45?vec3(0.20,0.10,0.07):t<0.62?vec3(0.15,0.17,0.10):t<0.8?vec3(0.27,0.21,0.11):vec3(0.22,0.20,0.16);
         float grain=clamp(dot(S.al,vec3(0.33))/max(dot(vC,vec3(0.33)),0.01),0.4,1.6);S.al=mix(S.al,pc*grain,m*(0.55+0.2*j));}}
   }
+#ifdef WINDOWS
   if(upright&&vF.x>0.0)windows(S,uv,seed,Lt,Vt);
+#endif
   return S;
 }
 void main(){
@@ -853,10 +869,16 @@ export function createMaterials({light,glow,height,levels,quality='high'}){
   const make=(vs,defines,shadow=false)=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+vs,fragmentShader:HEAD+(shadow?SHADOW_FS:FS),uniforms:U,defines:{SHTAPS:taps,INST:0,...fine,...defines},side:shadow?THREE.DoubleSide:THREE.FrontSide});own.push(m);return m};
   const cache=new Map(),pair=(key,vs,defines)=>{let p=cache.get(key);if(!p)cache.set(key,p={mat:make(vs,defines),shadow:make(vs,defines,true)});return p};
   const solid=pair('solid',VS,{}),housesAt=level=>pair('houses'+level,HOUSE_VS,{LEVEL:level,HOUSES:1}),h=housesAt(2);
-  return {solid:solid.mat,shadow:solid.shadow,houses:h.mat,houseShadow:h.shadow,U,housesAt,instanced:kind=>pair('inst'+kind,VS,{INST:kind}),
-    // a batch of the living: its own animation texture, everything else shared
-    // (hair: it wears fur, material 19)
-    rigged(anim,clips,hair=false){const uniforms={...U,uAnim:{value:anim},uClips:{value:clips}},mk=shadow=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+VS,fragmentShader:HEAD+(shadow?SHADOW_FS:FS),uniforms,defines:{SHTAPS:taps,INST:3,...fine,...(hair&&!shadow&&{HAIR:1})},side:shadow?THREE.DoubleSide:THREE.FrontSide});own.push(m);return m};return {mat:mk(false),shadow:mk(true)}},
+  const instanced=kind=>pair('inst'+kind,VS,{INST:kind});
+  // a batch of the living: its own animation texture, everything else shared
+  // (hair: it wears fur, material 19)
+  function rigged(anim,clips,hair=false){const uniforms={...U,uAnim:{value:anim},uClips:{value:clips}},mk=shadow=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+VS,fragmentShader:HEAD+(shadow?SHADOW_FS:FS),uniforms,defines:{SHTAPS:taps,INST:3,...fine,...(hair&&!shadow&&{HAIR:1})},side:shadow?THREE.DoubleSide:THREE.FrontSide});own.push(m);return m};return {mat:mk(false),shadow:mk(true)}}
+  return {solid:solid.mat,shadow:solid.shadow,houses:h.mat,houseShadow:h.shadow,U,housesAt,instanced,rigged,
+    // the city's programs, each on a mesh that wears it as the city's own will, to be compiled ahead (city.js): the plain and the instanced
+    // mesh format, the far houses, the lots' instances and the living, haired and not
+    ahead(){const g=new THREE.BufferGeometry(),G=new THREE.Group();
+      for(const p of [solid,h,instanced(2),rigged(null,1),rigged(null,1,true)])for(const m of [p.mat,p.shadow])G.add(new THREE.Mesh(g,m));
+      for(const m of [solid.mat,solid.shadow])G.add(new THREE.InstancedMesh(g,m,1));return G},
     // the temples' glass and murals, painted and sent to the card a piece at a time while the city is prepared (city.js)
     *paintSacred(renderer){if(typeof document==='undefined')return;const size=quality==='low'?1024:2048;
       for(const [u,paint] of [['uGlass',paintGlass],['uMural',paintMurals]]){const c=document.createElement('canvas');yield*paint(c,size);
