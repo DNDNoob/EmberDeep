@@ -7,7 +7,7 @@
 // New reusable models go in creatures.js / props.js / characters.js in this folder and get a row here. tools/asset_gallery.mjs draws the table;
 // tools/dup_check.mjs fails when a file outside src/assets/ imports one of these builders from anywhere else.
 import * as THREE from 'three';
-import {civicFurnitureModel,latrineFurnitureModel,nimrootModel} from './aritor-civic.js';
+import {civicFurnitureModel,latrineFurnitureModel,postFurnitureModel,nimrootModel} from './aritor-civic.js';
 import * as C from './creatures.js';
 import * as P from './props.js';
 import * as H from './characters.js';
@@ -328,6 +328,7 @@ export const ASSETS = {
   'aritor-arena-floor': {group:'prop',build:()=>arenaHillModel(),note:'the sand of the Barbitseum in Aritor from above, small: four hills with one ramp each, a hundred school stones, the banners round the wall (aritor-arena.js, numbers in src/aritor/arena/shape.js); static, pose does nothing'},
   'aritor-arena-seat': {group:'character',build:({lod=0}={})=>{const g=spectator(lod),q=new THREE.BufferGeometry();for(const k of ['position','normal','color'])q.setAttribute(k,g.attributes[k]);q.setIndex(g.index);const m=new THREE.Mesh(q,new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.9})),r=new THREE.Group();r.add(m);return adaptPose(r,()=>{})},note:'one of the thousands in the seats of the Barbitseum (lod 0 or 1); src/aritor/arena/crowd.js draws them all in two calls, dyes them and lets them cheer; static here'},
   'aritor-restroom-furniture': {group: 'prop', build: () => adaptPose(latrineFurnitureModel(), () => {}), note: 'the public restrooms in rows: marble keyhole bench, water channel, painted wall, basins, sponges, tip bowl, mop, herbs, lamp, niche, grate (aritor-latrine-kit.js)'},
+  'aritor-post-furniture': {group: 'prop', build: () => adaptPose(postFurnitureModel(), () => {}), note: 'the Dragon Post in rows: pigeonholes, counter with scales and wax, sorting table, letter tubes on pegs, harness, board of who is out, scribe\'s desk, parcels, perch, nest, trough, basket on a rope, landing, handrail (aritor-post-kit.js)'},
   'aritor-nimroot': {group: 'prop', build: () => adaptPose(nimrootModel(), () => {}), note: 'nimroot, the living pipes of Aritor: the seed in its cupboard with spike and wiver stone, a trained run with bronze rings and brackets, a graft, spouts, a street tap over a basin (aritor-nimroot.js)'},
   'aritor-civic-furniture': {group: 'prop', build: () => adaptPose(civicFurnitureModel(), () => {}), note: 'every piece of the civic buildings furniture in rows (aritor-civic.js, aritor-civic-kit.js)'},
   'aritor-sign': {group: 'prop', build: ({key='square', form='stele'} = {}) => adaptPose(aritorMesh(AR.citySign({key, form})), () => {}), note: 'a written sign: form stele (carved marble), post (painted board on two posts) or plate (street plate); key from PLACE_SIGNS'},

@@ -8,6 +8,9 @@ import {openArena} from '../arena/shape.js';
 import {toWorld} from '../plan.js';
 import {chunkAt} from '../config.js';
 
+// a room marked `air` is an open deck over the rooms (the aeries of civic/posts.js): walked on and walled like any upstairs, but drawn by the outside and lit by
+// the sky. inAir(def,o): whether an item, spot or lamp of that level stands on it
+export const inAir=(def,o)=>o.lv!==undefined&&def.rooms.some(r=>r.air&&r.y===o.lv);
 export const RISE=0.15;   // the floor over the site's level
 export const UPPER=2.5;   // a room whose floor is this high or more is an upstairs, one may walk under it
 // footprint [w, d, height; 0 = walked over or on a wall]

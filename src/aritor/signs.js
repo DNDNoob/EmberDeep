@@ -62,7 +62,7 @@ export const HOUSE_SIGNS={barracks:['Barracks','barracks'],dungeon:['Dungeon','d
   smithsguild:['Smithing Guild','smithsguild'],granary:['Grain Stores','granary'],embassy:['Embassy','embassy'],bathhouse:['Bathhouse','bathhouse'],healer:['Healer','healer'],customs:['Customs House','customs'],mint:['Mint','mint'],
   cemetery:['Cemetery','cemetery'],playhouse:['Playhouse','playhouse'],inn:['Inn','inn'],carriage:['Carriages','carriage'],
   'temple.gado':['Temple of Gado','gado'],'temple.tega':['Temple of Tega','tega_'],'temple.kalon':['Temple of Kalon','kalon'],'temple.ari':['Temple of Ari','ari'],'temple.vando':['Temple of Vando','vando'],'temple.tomah':['Temple of Tomah','tomah'],'temple.fraya':['Temple of Fraya','fraya'],
-  stables:['Stables','stables']};   // (where mounts are sold: mounts/yards.js)
+  stables:['Stables','stables'],post:['Dragon Post','post']};   // (where mounts are sold: mounts/yards.js)
 
 // ---- where each lies: the lettering of places at the left, the hanging boards at the right ----
 const RECT=new Map(),cell=(key,i,cols,x0,y0,w,h,o)=>RECT.set(key,{x:x0+(i%cols)*w,y:y0+(i/cols|0)*h,w,h,...o});
@@ -84,12 +84,12 @@ const HUNG=new Map();   // key -> {text,pic,shape,kind}
   HUNG.set('h.leather',{text:'Leather',pic:'boot',shape:KINDS[1],kind:'trade'});   // (no such store: for the open shop fronts of ordinary houses)
   TAVERNS.forEach(([name,pic],i)=>HUNG.set('h.t'+i,{text:name,pic,shape:KINDS[(i*2+1)%5],kind:'tavern'}));
   for(const k of ['library','barbitseum','tega','k.kalon','k.tomah','k.fraya','guard','harbor','restroom','y.harbor','square','westgate',...Object.keys(PLACE_SIGNS).filter(k=>/^m\.|^fishmarket/.test(k))])HUNG.set('h.'+k,{text:PLACE_SIGNS[k][0],pic:PLACE_SIGNS[k][2],shape:/^m\.|^fishmarket/.test(k)?'notch':'arch',kind:/^m\.|^fishmarket/.test(k)?'market':'house'});
-  for(const [k,[text,pic]] of Object.entries(HOUSE_SIGNS))HUNG.set('h.'+k,{text,pic,shape:k.startsWith('temple')?'gable':'arch',kind:k.startsWith('temple')?'temple':'house'});
+  for(const [k,[text,pic]] of Object.entries(HOUSE_SIGNS))if(k!=='post')HUNG.set('h.'+k,{text,pic,shape:k.startsWith('temple')?'gable':'arch',kind:k.startsWith('temple')?'temple':'house'});
   // the streets' and the quarters' own, all of one make, so that nobody takes them for a shop's
   for(const k of Object.keys(PLACE_SIGNS).filter(k=>/^road\.|^ring$|^d\./.test(k)))HUNG.set('h.'+k,{text:PLACE_SIGNS[k][0],pic:PLACE_SIGNS[k][2],shape:'notch',kind:k.startsWith('d.')?'quarter':'street'});
   let i=0;for(const [k,o] of HUNG)cell(k,i++,11,LEFT,0,BW,BH,{...o,hung:true});
   // (the right half is full: these lie along the foot of the left one)
-  i=0;for(const k of ['y.cove','y.city','v.city','v.green']){const o={text:PLACE_SIGNS[k][0],pic:PLACE_SIGNS[k][2],shape:'ogee',kind:'house'};HUNG.set('h.'+k,o);cell('h.'+k,i++,11,0,TALL-BH,BW,BH,{...o,hung:true})}}
+  i=0;for(const k of ['y.cove','y.city','v.city','v.green','post']){const [text,,pic]=PLACE_SIGNS[k]||[HOUSE_SIGNS[k][0],,HOUSE_SIGNS[k][1]],o={text,pic,shape:'ogee',kind:'house'};HUNG.set('h.'+k,o);cell('h.'+k,i++,11,0,TALL-BH,BW,BH,{...o,hung:true})}}
 export const atlasFits=()=>[...RECT.values()].every(r=>r.x+r.w<=(r.hung?SIZE:LEFT)&&r.y+r.h<=(r.hung?TALL:TALL-BH));
 export const signKeys=()=>[...RECT.keys()];
 
@@ -138,7 +138,7 @@ export function spareTavern(stores,quarter){
 const TOLD={baker:'a pretzel',butcher:'a ham',fish:'a blue fish',cloth:'a blue shirt',potter:'a jug',books:'a red book',smith:'an anvil',lanterns:'a lantern',apothecary:'a mortar and pestle',wine:'grapes',jewels:'a ring',armor:'a breastplate',
   rope:'a coil of rope',boot:'a boot',barber:'a comb and shears',secondhand:'an old chair',flowers:'a pink flower',general:'a sack and a lantern',guard:'a red shield and two spears',barracks:'a helmet',dungeon:'a barred door',slavemarket:'shackles and coins',
   slavequarters:'a shackle under a roof',scholarsguild:'a scroll',smithsguild:'a hammer and tongs',granary:'a sheaf of grain',embassy:'three linked rings',bathhouse:'a steaming tub',healer:'a leaf in a hand',customs:'a key',mint:'a stack of coins',
-  cemetery:'a gravestone',playhouse:'two masks',inn:'a bed',carriage:'a carriage',stables:'a horse in a horseshoe',restroom:'three waves and a sponge on a stick',library:'an open book',barbitseum:'two swords over an arch',tega:'a white fist on black',kalonschool:'a flame on red',
+  cemetery:'a gravestone',playhouse:'two masks',inn:'a bed',carriage:'a carriage',stables:'a horse in a horseshoe',post:'a small dragon carrying a letter',restroom:'three waves and a sponge on a stick',library:'an open book',barbitseum:'two swords over an arch',tega:'a white fist on black',kalonschool:'a flame on red',
   tomahschool:'a moon on purple',frayaschool:'a white bird on green',harbor:'an anchor',ferry:'a boat',westgate:'a gate',square:'a fountain',palace:'a crown',sercie:'a tower with a shining stone',
   gado:'the sun',tega_:'two hands holding up a rock',kalon:'a flame and a sword',ari:'a green bowl of water',vando:'an eye in a crystal ball',tomah:'a moon on a purple shield',fraya:'a white bird',
   horn:'a horn with five marks',spear:'a skotter and a spear',shield:'a dented shield',oar:'an oar',wave:'waves',net:'a net',anchor:'an anchor lying down',pearl:'a pearl',book:'an open book',quill:'a quill',anvil:'an anvil',hammer:'a hammer and a loaf',

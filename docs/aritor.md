@@ -51,6 +51,7 @@ Round and beyond the square lies the rest of Setil Island (see "The country"): `
 | `village-cart.js`, `village-ferry.js`, `village-ride.js`, `wayline.js`, `carriage-looks.js` | The cart and the ferry to the village: their ways and timetables, the doze and the words on the screen (see "The way to the village") |
 | `carriages.js`, `carriage-ride.js`, `carriage-view.js`, `timetable.js`, `fare.js`, `aboard.js` | The carriage service on the ring (see "The carriages"); the last three are shared with the ferries |
 | `mounts/kinds.js`, `mounts/yards.js`, `mounts/move.js`, `mounts/mounts.js` | Animals to buy, ride and whistle for (see "Mounts"); the first three pure |
+| `post/routes.js`, `post/post.js` | The Dragon Post's offices and flights by the city's clock (pure), and the dragons drawn (see "Dragon Post") |
 | `merge.js` | Many small meshes into one, in slices |
 | `walk.js` | Where one may walk (`createWalk(P)`) and the ring-road tally (`createRing(P)`). Pure |
 | `events/` | Street events and curiosities (see "Street events") |
@@ -359,6 +360,31 @@ halls: market, bathhouse, college) and `small` (two halves under one lean roof: 
   water), `basins` (`P.basins`: washing hands, `wash.js`), `perches` (every keyhole is a seat, `sit.js`), `words` (what is said there: `placeTalk` in
   `people/passers.js`; `say:'wait'` for those waiting). A spot's `as.body` keeps each hall to its own.
 - By night only the attendant is there. The map names them like any civic building; the sign is `PLACE_SIGNS.restroom`.
+
+### Dragon Post (`civic/posts.js`, `post/`)
+
+Seven offices where dragons carry letters: the Dragon Post by the Public Square, and the Harbor, West Gate, College, Noble, Southside and Arena Dragon
+Posts. **Ours:** the whole service (the offices, the aeries, the scribes, the dragons' names, the prices, how the dragons work) is ours; the books say nothing of a
+dragon post. **From the books:** dragons are small, eagle or hawk size and too small to ride, of every color, the cleverest of animals, trained, long-lived
+and very rare; they spit a liquid that burns, and only very old ones flame. Setil's own dragon died out long ago, so these come from elsewhere. So an
+office has only a few (four at the main one, two at each other), never a flock, and there are no birds. Most townspeople cannot read, so the sign is a
+picture and a scribe reads and writes for them.
+
+- **Buildings**: `infill` rows after the restrooms in `civic-sites.js`. A descriptor whose `id` starts `post-` has `aerie:{perches,ledges,dragons}` in the
+  site's own frame: perches are where a dragon sits (y under its feet, facing -z at yaw 0), ledges where one lands and takes off, facing clear air.
+- **Flights** (`post/routes.js`, pure): where each dragon is, is a function of the city's clock alone (as the ferries are), so a party sees the same
+  dragon in the same place with no messages. A day's flights come from that day's number. A dragon hops from its perch round to the ledge nearest it,
+  flies over the roofs to another office, hops to a spare perch, rests, and comes back. One to a perch and to a ledge. None before morning, after nightfall or in the dark
+  hour of an eclipse. Heights to fly over are a coarse grid from the lots, trees, solids, civic buildings and a table of the great buildings (`TALL`);
+  the test flies every route over `air.js`'s true heights, so a new tall building needs a row there.
+- **Drawing** (`post/post.js`): those within sight are `guests` of the animals (`fauna/index.js`), in their `dragon` batch: no model, material or draw
+  of their own, so **they carry no letter tube or satchel**, which would be one more draw. The batch's shader has no roll, so the bank in `mailAt` is
+  not drawn. Heard with `aritorDragon` and `aritorDragonWing`. They count for the Mob Archive and journal like any dragon.
+- **Finding one**: ask anybody for the post office, the post, mail, letters, the dragon post, an aerie or a scribe. The journal's map names all seven
+  (the one exception to its hiding of anything that says "dragon"; the metal dragon stays hidden).
+
+`node tools/aritor_post_test.mjs`: the offices and aeries; the same place at the same time; no jumps, no roofs, one to a perch, rest by night and in
+the dark hour; the way there and the map.
 
 ### Nimroot, the living pipes (`nimroot.js`, `nimroot-houses.js`, `nimroot-rooms.js`)
 

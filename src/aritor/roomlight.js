@@ -24,7 +24,7 @@ export function createRoomLight({P,materials,life,homes}){
   };
   // a civic building (civic/layout.js), one entry a floor level
   const civic=([b,y])=>{
-    const def=b.def,rooms=def.rooms.map((r,i)=>({...r,k:i+1})).filter(r=>(r.y||0)===y),front=Math.min(...rooms.map(r=>r.z0))-0.6,open=[];
+    const def=b.def,rooms=def.rooms.map((r,i)=>({...r,k:i+1})).filter(r=>(r.y||0)===y&&!r.air),front=Math.min(...rooms.map(r=>r.z0))-0.6,open=[];
     for(const [list,door] of [[def.doors,true],[def.windows,false]])for(const d of list)if(d.out&&(d.y||0)===y){const [nx,nz]=d.out,t=d.pane?0.28-(d.t??0.6)/2:(d.t??0.6)/2;open.push([d.x+nx*t,d.z+nz*t,d.w/2,door?0:d.sill,door?d.h:d.head,-nx,-nz,PANES[d.pane]])}
     for(const r of rooms)for(const q of r.open||[])open.push([(q.x0+q.x1)/2,(q.z0+q.z1)/2,(q.x1-q.x0)/2,r.h-(q.z1-q.z0)/2,r.h+(q.z1-q.z0)/2,0,0]);   // open to the sky
     if(!y)for(const s of def.skylights||[])open.push([s.x,s.z,s.r,s.y-s.r,s.y+s.r,0,0,PANES[s.pane]]);   // glass overhead
@@ -37,7 +37,7 @@ export function createRoomLight({P,materials,life,homes}){
     for(const e of homes?.made.values()||[])if(e.mesh.visible)L.push([Math.hypot(e.h.x-eye.x,e.h.z-eye.z)-(P.homeIn===e.h?100:0),e.h,home]);
     for(const s of P.stores||[]){if(Math.abs(s.x-eye.x)>40||Math.abs(s.z-eye.z)>40)continue;const d=Math.hypot(s.x-eye.x,s.z-eye.z)-Math.max(s.w,s.d)/2;if(d<24)L.push([d-(P.storeAt?.(eye.x,eye.z)===s?100:0),s,store])}
     for(const b of P.civic||[]){const d=Math.hypot(b.x-eye.x,b.z-eye.z)-Math.max(b.w,b.d)/2;if(d>15)continue;
-      for(const y of new Set(b.def.rooms.map(r=>r.y||0)))L.push([d-(P.civicAt(eye.x,eye.z,eye.y)===b?100-Math.abs(eye.y-b.F-1.6-y):0),[b,y],civic])}
+      for(const y of new Set(b.def.rooms.filter(r=>!r.air).map(r=>r.y||0)))L.push([d-(P.civicAt(eye.x,eye.z,eye.y)===b?100-Math.abs(eye.y-b.F-1.6-y):0),[b,y],civic])}
     L.sort((a,b)=>a[0]-b[0]);
     let nc=0,no=0,nf=0;seen=L.slice(0,3).map(([,o,as])=>as(o));floors.length=0;
     for(let i=seen.length;i<3;i++)set('uBld',i,0,0,0,0);

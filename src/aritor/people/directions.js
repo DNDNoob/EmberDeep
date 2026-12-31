@@ -52,7 +52,7 @@ export function createDirections(P,{places,ways,village=null}){
     const the=(key,r,big)=>{const w=places.want(key);if(w)for(const s of w.sites)add(s.at?.x??s.x,s.at?.z??s.z,s.name&&!w.one?s.name:w.the,r??s.r+6,big,s)};
     for(const m of P.markets||[])add(m.x,m.z,'the '+signName(m.trade==='fish'?'fishmarket':'m.'+m.trade),Math.max(m.w,m.d)/2+8,4);
     the('square',55,5);the('palace',90,5);the('library',50,5);the('barbitseum',110,5);the('tega',30,4);the('playhouse',28,4);the('healer',20,3);the('inn',20,3);the('bathhouse',22,3);the('gate',30,4);the('guard',16,3);
-    the('temple',22,4);the('restroom',14,3);the('tavern',14,3.5);
+    the('temple',22,4);the('restroom',14,3);the('post',16,3.5);the('tavern',14,3.5);
     for(const p of buildings(P)){if(p.id==='belltower')add(p.x,p.z,'the bell tower',16,3.6);else if(p.id==='well'||p.id==='fountain')add(p.x,p.z,'the '+p.id,14,3.2)}
     for(const list of P.props||[])for(const p of list||[])if(p.kind==='well'||p.kind==='fountain')add(p.x,p.z,'the '+p.kind,9,3);
     for(const s of P.stores||[])if(s.kind!=='tavern'){const w=places.want('shop:'+s.trade);add(s.x,s.z,signName(s.sign).includes(',')?signName(s.sign).split(',')[0]:w?.the,14,2.4,{store:s})}
@@ -137,7 +137,7 @@ export function createDirections(P,{places,ways,village=null}){
   const named=found=>{const {want:w,site:s}=found,own=s.name&&(s.store?.kind==='tavern'||/,/.test(s.name)||/^the Temple/.test(s.name)||/Market$/.test(s.name))?s.name.split(',')[0]:'';return own&&!w.one?own.replace(/^The /,'the '):''};
 
   // the picture that hangs over its door, for whoever cannot read the name (signs.js); where the board is not to be seen from, nothing
-  const HUNG=/^(?:restroom|bathhouse|healer|inn|guard|barracks|dungeon|mint|customs|embassy|granary|cemetery|playhouse|slavemarket|slavequarters|stables)$/,signed=found=>{const {want:w,site:s}=found,god=/^the Temple of (\w+)/.exec(s.name||'')?.[1]?.toLowerCase();
+  const HUNG=/^(?:post|restroom|bathhouse|healer|inn|guard|barracks|dungeon|mint|customs|embassy|granary|cemetery|playhouse|slavemarket|slavequarters|stables)$/,signed=found=>{const {want:w,site:s}=found,god=/^the Temple of (\w+)/.exec(s.name||'')?.[1]?.toLowerCase();
     return tellSign(w.key==='villagecart'?(inVillage(s)?'v.green':'v.city'):w.key==='villageferry'?(inVillage(s)?'y.city':'y.cove'):s.store?s.store.sign:god?'temple.'+god:HUNG.test(w.key)?w.key:w.key==='scholars'?'scholarsguild':w.key==='smiths'?'smithsguild':w.key.startsWith('market:')?(w.key==='market:fish'?'fishmarket':w.key.replace('market:','m.')):'')};
   // what goes to the village and back, and when the next one does, as people say it: by the city's clock at this moment (carriages.js keeps it)
   const SOON=w=>w<1?'There is one there now.':w<45?'The next is nearly here.':w<140?'The next will be along before long.':'You have a while before the next.';
