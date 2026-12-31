@@ -40,7 +40,8 @@ const LOG_MAX=12,ABOUT_MAX=8,LINE_MAX=300,VISIT_GAP=10*60*1000,DAY=24*60*60*1000
 
 /* ---------- everyday talk ---------- */
 // re: what the player says; ask: what they could say; more: a follow-up once a character has answered; answers: for people with none of their own
-const cat=(re,ask,answers,more=[])=>({re,ask,answers,more});
+// plain: the follow-ups those ready lines really answer, and so the only ones offered with no AI
+const cat=(re,ask,answers,more=[],plain=[])=>({re,ask,answers,more,plain});
 // in the order they are matched: the narrower ones first
 export const EVERYDAY={
   sorry:cat(/\b(sorry|apologi[sz]e|my bad|my fault|forgive me)\b/i,
@@ -144,7 +145,7 @@ export const EVERYDAY={
     ['What do you like best around here?','What makes you happy?'],
     ['The first few minutes of the morning, before anybody needs anything.','When something I fixed stays fixed.','A good chair, a warm cup and nobody in a hurry.',
       'Hearing somebody laugh in the next room.','Finding a coin in an old pocket. It\'s my own coin and I\'m still thrilled.','When people stop to chat. This is nice, for example.'],
-    ['Why that one?','What else do you like?']),
+    ['Why that one?','What else do you like?'],['What else do you like?']),
   name:cat(/\b(your name|who are you|what are you called|introduce yourself|about yourself)\b/i,
     ['What is your name?','Tell me about yourself.'],
     ['I\'m {short}. There\'s not a lot of mystery to me, sorry.','{short}, that\'s me. I\'m around most days.','They call me {short}. I answer to it, usually on the second try.',
@@ -456,8 +457,9 @@ const ANSWERS={
 // the question their last line ends in, or ''
 const questionIn=line=>{const q=sentences(line).at(-1)||'';return /\?["”')\s]*$/.test(q)?q.replace(/^["“\s]+/,'').replace(/['’]/g,''):''};
 const SUGGEST=['food','fear','home','family','work','rest','joke','weather','dreams','dislikes','friends','past','howareyou','bored','likes'];
-// three things to say next: [{label (the whole sentence), cat}]
-export function suggest(persona,memory,rng=Math.random){
+// three things to say next: [{label (the whole sentence), cat}]. offline: no AI is answering (the exchange marks memory.ai with who
+// wrote its last line), so only what the ready lines can answer is offered
+export function suggest(persona,memory,rng=Math.random,{offline=memory?.ai===false}={}){
   const pick=a=>a[Math.min(a.length-1,Math.floor(rng()*a.length))];
   const out=[],used=new Set(),add=(label,c)=>{if(label&&!used.has(c)&&!out.some(o=>o.label===label)){used.add(c);out.push({label,cat:c})}};
   const last=npcLines(memory,1)[0],asked=arr(memory?.log).filter(h=>h?.who==='crawler').map(h=>h.text);
@@ -466,14 +468,14 @@ export function suggest(persona,memory,rng=Math.random){
   const question=last?questionIn(last):'';
   if(question){
     // answers first, then one thing more to talk about
-    if(YESNO.test(question)){answer('yes');answer(rng()<0.6?'no':'back')}else{answer('open');answer('back')}
+    if(YESNO.test(question)){answer('yes');answer(offline||rng()<0.6?'no':'back')}else{answer('open');if(!offline)answer('back')}
   }
   if(last){
     const about=arr(memory?.log).filter(h=>h?.who==='crawler').at(-1)?.text,c=categoryOf(about);
-    const more=(EVERYDAY[c]?.more||[]).filter(m=>!asked.some(a=>same(a,m)));
-    const follow=more.length?pick(more):fresh(['Tell me more about that.'])[0];
+    const more=((offline?EVERYDAY[c]?.plain:EVERYDAY[c]?.more)||[]).filter(m=>!asked.some(a=>same(a,m)));
+    const follow=more.length?pick(more):offline?'':fresh(['Tell me more about that.'])[0];
     if(follow)add(follow,c||'more');
-  }else if(arr(memory?.about).length)add('Do you remember what I told you?','memory');
+  }else if(!offline&&arr(memory?.about).length)add('Do you remember what I told you?','memory');
   // the least asked first, in a random order among equals
   const order=SUGGEST.filter(c=>!used.has(c)).map(c=>[int(memory?.asked?.[c],0,999),rng(),c]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
   for(const [,,c] of order){if(out.length>=3)break;const pool=fresh(EVERYDAY[c].ask);if(pool.length)add(pick(pool),c)}
@@ -703,7 +705,7 @@ export function createExchange({ask,notes,speak,hush,memory,player,scene,extra,n
       ahead=null;
       if(!mine())return;
       if(s.ac.signal.aborted||!got?.line)continue;
-      s.spoke=true;turns.set(s.id,turnsOf(s.id,s.before)+1);noteTurn(memoryOf(s.id),'npc',got.line,now());lastWith={id:s.id,at:now()};
+      s.spoke=true;turns.set(s.id,turnsOf(s.id,s.before)+1);noteTurn(memoryOf(s.id),'npc',got.line,now());memoryOf(s.id).ai=!!got.ai;lastWith={id:s.id,at:now()};
       tell(onState,'speaking',s.id);
       tell(onLine,{id:s.id,line:got.line,words:t.words,ai:got.ai,why:s.why,person:s.person});
       if(!mine())return;

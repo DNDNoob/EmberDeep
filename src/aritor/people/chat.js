@@ -33,7 +33,7 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
   const memories=()=>Object.fromEntries([...mem].filter(([,m])=>m.met>0).sort((a,b)=>b[1].last-a[1].last).slice(0,REMEMBERED));
 
   // asked: words the reply list is already showing above the answer
-  let ex=null,off=null,gone=false,here=null,away=true,line='',words='',shown=true,face=0,asked='';const yet=new Set();
+  let ex=null,aiUp=false,off=null,gone=false,here=null,away=true,line='',words='',shown=true,face=0,asked='';const yet=new Set();
   const engaged=new Map(),warmed=new Set(),before=new Map();   // person -> where they are; who has been warmed this visit; feeling before /notes
   // each person's voice, settled the first time they are spoken with, so that stopping it always names the same one
   const voiced=new Map();
@@ -55,8 +55,9 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
         const id=q.id,mine=knownOf(id).slice(-2),rest=web.heardLines(id,3).filter(h=>!mine.some(t=>h.endsWith(t)));
         return {mood:MOOD[band(id)],heard:[...mine,...rest].slice(0,3),nature:web.natureLine(id)};
       },
-      onLine:({id,line:said})=>{
+      onLine:({id,line:said,ai})=>{
         if(!has(people,id))return;
+        aiUp=!!ai;
         line=said;meet(id);before.set(id,memory(id).feel);
         const h=heard(id,said),mine=!shown&&words?words:'',you=mine?'You: "'+mine+'" ':'',quoted='"'+h.line.replace(/^"|"$/g,'')+'"'+(h.note?' ('+h.note+')':'');shown=true;if(yet.delete(id))wrote(id,'me',words);wrote(id,'them',h.line+(h.note?' ('+h.note+')':''));
         // the reply list open on them shows it; anybody else's line is a caption
@@ -186,6 +187,8 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
     // somebody else's visit is being watched: the microphone's words reach nobody
     deafen(){away=true;this.cancel()},
     get busy(){return !!ex?.busy},
+    // whether the AI wrote the last line of open talk this visit (before any: not known to be there)
+    get ai(){return aiUp},
     dispose(){if(gone)return;gone=true;try{off?.()}catch(e){console.warn(e)}off=null;ex?.cancel();engaged.clear()},
   };
 }

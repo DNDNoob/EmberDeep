@@ -202,6 +202,21 @@ for(let s=1;s<60;s++){
   assert(!list.slice(1).some(x=>x.cat==='food'));
 }
 
+{ // with no AI only what the ready lines answer is offered, and nothing offered is waved away
+  const unsure=/what made you ask|hadn't thought|couldn't tell you|an hour after|not the one to ask|nobody has asked|chew on that|get this right/i;
+  const offered=new Set();
+  for(const c of CATEGORIES)for(const q of [...EVERYDAY[c].ask,null])for(const line of ['Soup.','Do you like bread?','What brings you here?'])for(let s=1;s<12;s++){
+    const mm=newMemory();if(q)noteTurn(mm,'crawler',q,1);noteTurn(mm,'npc',line,2);mm.ai=false;mm.about=['Andy said: my sister bakes'];
+    for(const x of suggest(gorrum,mm,seeded(s)))offered.add(x.label+'|'+x.cat);
+  }
+  for(const o of offered){const [label,c]=o.split('|'),a=fallbackLine(gorrum,newMemory(),label,{});
+    assert(!unsure.test(a),label+' -> '+a);
+    if(c!=='answer')assert.equal(categoryOf(label),c,label+' is answered as what it asks')}
+  assert(![...offered].some(o=>/Tell me more|Do you remember|^Why do you ask|closest to|when that happens/.test(o)));
+  const mm=newMemory();noteTurn(mm,'crawler','What do you like best around here?',1);noteTurn(mm,'npc','A good chair.',2);
+  assert.equal(suggest(gorrum,mm,seeded(1),{offline:true})[0].label,'What else do you like?');
+}
+
 { // a question gets answers first: always three, different, and nothing said lately
   const after=(line,said=[])=>{for(let s=1;s<60;s++){
     const mm=newMemory();for(const w of said)noteTurn(mm,'crawler',w,1);noteTurn(mm,'npc',line,2);
