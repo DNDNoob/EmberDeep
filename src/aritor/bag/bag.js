@@ -11,6 +11,7 @@
 import {GOODS,goodsFor} from '../trade/goods.js';
 import {CAPACITY} from '../trade/account.js';
 import {KEEPER} from '../trade/market.js';
+import {ownWork} from '../craft/resale.js';
 import {itemLines,slotName} from '../../market-library.js';
 export {itemLines as gearLines};   // the bag's own words for a thing, for the workbench too
 import {wareOf,wornAs} from './wares.js';
@@ -60,7 +61,8 @@ export function createBag({gear,account,load=()=>null,save=()=>{},changed=()=>{}
     return out;
   }
   const takes=(row,keeper)=>!row.unknown&&(row.good?goodsFor(keeper.trade).includes(row.good)||keeper.trade==='secondhand'&&!!wornAs(row.good):gearTrades(gear.item(row.id)).includes(keeper.trade));
-  const priceOf=(row,n,keeper)=>row.good?account.saleOf(row.good,n,keeper.district):gearPrice(gear.item(row.id))*n;
+  // n of one thing. The crawler's own work goes for less the more of it has been sold (../craft/resale.js)
+  const priceOf=(row,n,keeper)=>row.good?account.saleOf(row.good,n,keeper.district):ownWork(gear.item(row.id))?account.ownSale(Array(n).fill(gear.item(row.id))).reduce((s,p)=>s+p,0):gearPrice(gear.item(row.id))*n;
 
   const byName=(a,b)=>a.name.localeCompare(b.name),rarity=r=>Math.max(0,RARITIES.indexOf(r.rarity));
   const ORDER={kind:(a,b)=>kindOrder(a.kind)-kindOrder(b.kind)||a.kind.localeCompare(b.kind)||rarity(b)-rarity(a)||byName(a,b),name:byName,
@@ -114,8 +116,14 @@ export function createBag({gear,account,load=()=>null,save=()=>{},changed=()=>{}
   const settled=(keeper,picks)=>picks.map(p=>{const r=find(p.key),n=Math.min(r?.n||0,Math.max(0,Math.floor(p.n)));return r&&n&&takes(r,keeper)?{r,n}:null}).filter(Boolean);
   // what these would bring, to the setil: goods of one kind sold from the pack and from the gear lower one price
   function sale(keeper,picks){
-    const goods=new Map();let n=0,setil=0;
-    for(const q of settled(keeper,picks)){n+=q.n;if(q.r.good)goods.set(q.r.good,(goods.get(q.r.good)||0)+q.n);else setil+=priceOf(q.r,q.n,keeper)}
+    const goods=new Map(),work=[];let n=0,setil=0;
+    for(const q of settled(keeper,picks)){
+      n+=q.n;
+      if(q.r.good)goods.set(q.r.good,(goods.get(q.r.good)||0)+q.n);
+      else if(ownWork(gear.item(q.r.id)))work.push(...Array(q.n).fill(gear.item(q.r.id)));
+      else setil+=priceOf(q.r,q.n,keeper);
+    }
+    for(const p of account.ownSale(work))setil+=p;   // (in the order they will be sold in)
     for(const [id,k] of goods)setil+=account.saleOf(id,k,keeper.district);
     return {n,setil};
   }
@@ -130,7 +138,8 @@ export function createBag({gear,account,load=()=>null,save=()=>{},changed=()=>{}
       }else{
         if(!account.deals(keeper.district)){why='noTrade';break}
         if(!gear.drop(r.id))break;
-        const p=priceOf(r,1,keeper);account.earn(p);setil+=p;
+        const it=gear.item(r.id);
+        if(ownWork(it))setil+=account.sellOwn(it);else{const p=priceOf(r,1,keeper);account.earn(p);setil+=p}
       }
       n++;
     }

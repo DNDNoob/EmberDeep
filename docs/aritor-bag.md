@@ -31,7 +31,7 @@ A tag is a plain lowercase word. A good's come from `goods.js` (without the plac
 
 ## Selling in bulk
 
-`keeper()` is the keeper whose slate is looked at, else the nearest within 2.8 m in the same room. They buy the goods of their trade and the gear of it (`gearTrades`); second-hand stalls buy any gear. Made things of Ari's (`docs/aritor-items.md`) go by a price of their own (`gearPrice`). Goods go one after another at the falling price the slate would give, and `sale()` tells the exact sum beforehand. Gear from the desert has a fixed price by rarity (`GEAR_PRICE`), low enough that a loot box never pays for itself. "Sell all" takes what the chosen tag shows, never what is worn or kept, and asks for a second press; so does any gear, which cannot be bought back. Kept things (save `ariBag`, `{v:1,sort,keep}`) are not sold until they are let go.
+`keeper()` is the keeper whose slate is looked at, else the nearest within 2.8 m in the same room. They buy the goods of their trade and the gear of it (`gearTrades`); second-hand stalls buy any gear. Made things of Ari's (`docs/aritor-items.md`) go by a price of their own (`gearPrice`); the crawler's own work goes for less the more of it has been sold lately (`docs/aritor-craft.md` "Money"), and `sale()` counts that in. Goods go one after another at the falling price the slate would give, and `sale()` tells the exact sum beforehand. Gear from the desert has a fixed price by rarity (`GEAR_PRICE`), low enough that a loot box never pays for itself. "Sell all" takes what the chosen tag shows, never what is worn or kept, and asks for a second press; so does any gear, which cannot be bought back. Kept things (save `ariBag`, `{v:1,sort,keep}`) are not sold until they are let go.
 
 ## The screen
 

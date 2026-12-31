@@ -3,13 +3,15 @@
 import {GOODS,isGood,goodsFor,DISTRICT} from './goods.js';
 import {REGIONS,STATES,isRegion} from './regions.js';
 import {GEM_SETIL,GEM_BACK,GEMS_A_VISIT} from '../config.js';
+import {FORMS} from '../items/parts.js';
+import {ownPrice,ownSold} from '../craft/resale.js';
 import {clamp} from '../../lib/math.js';
 
 export const CAPACITY=24,FADE_DAYS=6;
 // what teaches a merchant (docs/aritor-trade.md "Merchant skill"): profit above all, at so much a setil and no more than so much a sale;
 // a good bought for the first time ever; and each story of the news first heard (../news-book.js; a city bit teaches 1, and a day only so much)
 export const XP={setil:1,sale:12,firstBuy:4,story:2};
-const MOST_SETIL=1e7,MOST_VISITS=1e9,MOST_DAY=1e7,TITLE_MAX=60,MARK_MAX=1.2;
+const MOST_SETIL=1e7,MOST_VISITS=1e9,MOST_DAY=1e7,TITLE_MAX=60,MARK_MAX=1.2,MOST_WORK=1000;
 const own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
 const obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const num=(v,d=0)=>typeof v==='number'&&Number.isFinite(v)?v:d;
@@ -19,9 +21,9 @@ const place=d=>own(DISTRICT,d)?d:'other';
 export const unitShare=id=>clamp(0.028+GOODS[id].days*0.0011,0.03,0.06);
 
 // lots: [id, how many, days in the pack, what was paid for each]; tried: goods ever bought; world: the player's own market, its salt, the last market day seen and the first one;
-// mark: district -> {good: stock taken out (+) or put in (-)}; seen: good -> the price last looked at;
+// mark: district -> {good: stock taken out (+) or put in (-)}; work: how much of the crawler's own work has been sold lately (../craft/resale.js); seen: good -> the price last looked at;
 // regions: place -> {state,title}, how much was coming from it when news last named it, and when
-export const newAccount=()=>({v:1,setil:0,visits:0,lots:[],mark:{},seen:{},regions:{},tried:{},world:null});
+export const newAccount=()=>({v:1,setil:0,visits:0,lots:[],mark:{},work:{all:0,shape:{}},seen:{},regions:{},tried:{},world:null});
 const titled=t=>typeof t==='string'?t.replace(/[\u0000-\u001f<>]/g,' ').slice(0,TITLE_MAX):'';
 // a saved account is untrusted: whatever does not make sense is dropped
 export function cleanAccount(saved){
@@ -43,6 +45,10 @@ export function cleanAccount(saved){
       const x=clamp(num(saved.mark[d][id]),-MARK_MAX,MARK_MAX);
       if(isGood(id)&&x)(a.mark[d]||(a.mark[d]={}))[id]=x;
     }
+  }
+  if(obj(saved.work)){
+    a.work.all=clamp(num(saved.work.all),0,MOST_WORK);
+    if(obj(saved.work.shape))for(const k of Object.keys(saved.work.shape)){const n=clamp(num(saved.work.shape[k]),0,MOST_WORK);if(own(FORMS,k)&&n)a.work.shape[k]=n}
   }
   if(obj(saved.seen))for(const id of Object.keys(saved.seen)){
     const s=saved.seen[id];
@@ -73,6 +79,8 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
       for(const id in a.mark[d]){a.mark[d][id]*=fade;if(Math.abs(a.mark[d][id])<0.004)delete a.mark[d][id]}
       if(!Object.keys(a.mark[d]).length)delete a.mark[d];
     }
+    a.work.all*=fade;if(a.work.all<0.004)a.work.all=0;
+    for(const k in a.work.shape){a.work.shape[k]*=fade;if(a.work.shape[k]<0.004)delete a.work.shape[k]}
     return spoiled;
   }
   // a new visit is a later day. A save that knows its day counts from there at the first setDay; an older one counts one day now.
@@ -157,6 +165,12 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
     for(let i=0;i<n;i++){sum+=M.price(id,today,{...t,pressure:p});p=clamp(p+unit,-MARK_MAX,MARK_MAX)}
     return sum;
   }
+  // the crawler's own work, lying with their gear (like a loose sale): what a keeper would give for each of these, one after another, and selling one
+  function ownSale(items){
+    const counts={all:a.work.all,shape:{...a.work.shape}};
+    return items.map(it=>{const p=ownPrice(it,counts);ownSold(it,counts);return p});
+  }
+  function sellOwn(it){const p=ownPrice(it,a.work);ownSold(it,a.work);a.setil=Math.min(MOST_SETIL,a.setil+p);return p}
   // one taken out of the pack to be worn: the freshest-bought, so that what is left to sell is the oldest
   const take=id=>{const held=a.lots.filter(l=>l[0]===id);if(!held.length)return false;out(held[held.length-1]);return true};
   // so many setil for something that is not goods (a ferry's fare)
@@ -201,6 +215,6 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
   return {
     setWorld,get world(){return a.world&&{...a.world}},
     get setil(){return a.setil},get visits(){return a.visits},get day(){return today},get gemsLeft(){return GEMS_A_VISIT-gemsOut},spoiledOnEntry,
-    goods,count,room,quote,buy,sell,saleOf,costOf,take,deals:district=>!!M&&willTrade(district),gift,pay,earn,change,setDay,see,seeRegions,setMarket:m=>{M=m},data:()=>JSON.parse(JSON.stringify(a))
+    goods,count,room,quote,buy,sell,saleOf,costOf,ownSale,sellOwn,take,deals:district=>!!M&&willTrade(district),gift,pay,earn,change,setDay,see,seeRegions,setMarket:m=>{M=m},data:()=>JSON.parse(JSON.stringify(a))
   };
 }

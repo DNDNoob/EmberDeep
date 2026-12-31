@@ -5,6 +5,7 @@ The crawler makes their own weapons, armor, clothes and jewelry at the workbench
 | File | What it does |
 | --- | --- |
 | `recipes.js` | The five crafts, their benches and materials, what a piece takes and costs, the odds, what it teaches, the melt. Pure |
+| `resale.js` | What a keeper gives for own work: the counts, the drops and the floor. Pure |
 | `craft.js` | A visit's part: which bench is in reach, an order's bill, paying, how it came out, learning. No page |
 | `screen.js` | The screen at the bench, with the three strokes. It wears the bag's sheet (`sheet()` in `../bag/screen.js`) |
 
@@ -24,7 +25,7 @@ A shape belongs to a craft by its kind and by the group of its stuff (`shapes`, 
 
 ## A piece is a made thing
 
-What comes off the bench is an id like every other made thing (`docs/aritor-items.md`), from `craftOne` in `../items/make.js`: state `h`, origin `me`, tag `own work`. Its shapes, powers and caps are the made things' own, so nothing stronger can be made than can be found. It is told of in its own words (`OWN` in `parts.js`), it carries no priest's blessing, and a keeper pays a fifth less for it. `roll` never makes one, and an id cannot claim it.
+What comes off the bench is an id like every other made thing (`docs/aritor-items.md`), from `craftOne` in `../items/make.js`: state `h`, origin `me`, tag `own work`. Its shapes, powers and caps are the made things' own, so nothing stronger can be made than can be found. It is told of in its own words (`OWN` in `parts.js`), it carries no priest's blessing, and a keeper pays a fifth less for it, and less again the more of it they have had lately ("Money" below). `roll` never makes one, and an id cannot claim it.
 
 Ari's metals do at the bench what they do on a keeper's counter (`docs/aritor-items.md`). Festra and gadinium-sighted bows have no raw material for sale yet, so they cannot be made. Ten other stuffs do a small thing of their own from Uncommon on (`docs/aritor-items.md` "What the other stuffs do"); a piece of one is not offered the same kind of thing again under "Good for".
 
@@ -38,7 +39,9 @@ Shape, stuff, how fine (Common to Legendary) and what it should be good for (`wa
 - **Learning:** 8, 16, 28, 42 or 60 skill XP, half for a plainer thing, 3 for a spoiled one, and less for work below one's rank. About 45 pieces make a master.
 - **Melting:** at rank 3 a smith makes firesteel: faddras, tonac and iron give 3 bars (`MELTS`). A melt is refused, and nothing paid, unless all 3 will fit once the carried ingredients are used.
 
-**Money:** below rank 4 the best order loses a little when it is sold, so learning costs coin and what one makes is worth wearing. A master earns up to about a sixth on Epic work before the price of iron climbs. `tools/aritor_craft_test.mjs --tables` prints it; keep it under 1.35.
+**Money** (`resale.js`): a keeper gives 40% of what a piece of own work is worth (`sellPrice`), and less the more of it has been sold. Every piece sold adds to a count for its shape and to one count for all own work, by rarity: 0.25, 0.5, 1, 1, 1 to the shape's and 0.1, 0.25, 0.75, 1.5, 2 to the common one (Common to Legendary). Past the first 4 of either, each further point of the shape's count takes 15% off that shape, and each of the common one 5% off everything the crawler makes (so a further Legendary takes about 10%, a Rare about 4%; changing shapes or crafts does not dodge it). The price never goes under 0.4 of what the materials and bench come to at usual prices, which no order costs less than. Both counts are saved in the trade account (`work`) and fade by city day like the market's marks (to 37% in 6 days). The bag quotes a pile exactly as it pays it. Found and bought things are not counted and sell as before.
+
+Measured (rank 5, all three strokes good, cheapest materials, any shape of any craft, the best of several ways of holding back): beloved with the best stat, the first day of fresh counts brings about 2,200 setil from a dozen pieces and after that about 200 to 240 a city day; standing 1 with +3, about 450 and then 45. Five pieces of one shape up to Rare sell as they did before the counts. Buying faddras, tonac and iron, melting and selling the bars the same day averages about 40 to 60 setil a day at standing 1 (the fee is 30). `tools/aritor_craft_test.mjs` holds these (`--tables` prints them).
 
 ## Raw materials
 

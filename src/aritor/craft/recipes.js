@@ -96,7 +96,7 @@ export const bandFor=(rank,rarity)=>Math.max(0.12,0.2+rank*0.022-rarity*0.02),SW
 
 /* ---------- melting ---------- */
 // firesteel, the Smithing Guild's own discovery: faddras, tonac and iron. It is not a thing but a good, so it goes in with the goods
-export const MELTS={firesteel:{craft:'smithing',good:'firesteel',gives:3,rank:3,dc:14,fee:10,xp:18,needs:[{good:'faddras',n:1},{good:'tonac',n:1},{good:'iron',n:1}]}};
+export const MELTS={firesteel:{craft:'smithing',good:'firesteel',gives:3,rank:3,dc:14,fee:30,xp:18,needs:[{good:'faddras',n:1},{good:'tonac',n:1},{good:'iron',n:1}]}};
 // every raw material of a craft, for the bench's own shelf
 export const suppliesOf=craft=>[...new Set([...Object.keys(STUFF).filter(k=>own(SOURCE,k)&&CRAFTS[craft].groups.includes(STUFF[k].g)&&shapes(craft).some(f=>stuffsFor(craft,f).includes(k))).map(k=>SOURCE[k].good),
   ...Object.values(MELTS).filter(m=>m.craft===craft).flatMap(m=>m.needs.map(n=>n.good))])];

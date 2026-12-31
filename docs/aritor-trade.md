@@ -13,7 +13,7 @@ Nothing raises a price directly.
 | `world-events.js` | Wars, harvests, closed roads, feasts: what happens in the world, as data, and the calendar that picks them. Pure |
 | `market.js` | `createMarket({salt})`: stock and price of every good on any day. Pure |
 | `coins.js` | Setil, duoa, gado: words for a sum. Pure |
-| `account.js` | One player's purse, goods, market and mark on it; buying, selling, changing gems; the XP each teaches; the save. Pure |
+| `account.js` | One player's purse, goods, market and mark on it, and how much of their own work they have sold lately; buying, selling, changing gems; the XP each teaches; the save. Pure |
 | `stories.js` | The day's stories: news, rumors true and false, small city stories, each with its thread. Pure |
 | `word.js` | Who can tell which story, how they say it, and which few the board carries. Pure |
 | `forecast.js` | What a story will do to prices: a chance, a range of days and a size. Pure |
