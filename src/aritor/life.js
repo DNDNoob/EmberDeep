@@ -25,7 +25,7 @@ import {LOT,toWorld} from './plan.js';
 import {CART_ROADS} from './village-cart.js';
 import {storePlan,storeToWorld} from './stores.js';
 import {TAU,clamp,lerp,smoothstep} from '../lib/math.js';
-import {mulberry32} from '../lib/rng.js';
+import {mulberry32,hashStr} from '../lib/rng.js';
 
 /* ---------- the clips each kind is baked into: [name, frames, time of frame k, speed, state] ---------- */
 const stride=info=>6.6*info.pace;
@@ -42,7 +42,7 @@ const CITIZEN=[walkClip('walk',20,'walk'),walkClip('lookL',16,'lookL'),walkClip(
   ...ACTS.map(([name,n,T,v,state])=>[name,n,name==='turn'?k=>(k/(n-1)-0.5)*2.4:name==='run'?(k,i)=>(k/n*TAU-i.phase+TAU*4)/stride(i):k=>k/n*T,v,state])];
 const BEAST={
   padayipm:PADY_CLIPS,
-  tidewalker:[['walk',16,k=>k/16*TAU/11,1,'walk'],['stand',32,k=>k*0.28,0,'idle']],
+  tidewalker:[['walk',16,k=>k/16*TAU/11,1,'walk'],['stand',32,k=>k*0.28,0,'idle'],['dead',2,()=>0,0,'dead']],
 };
 const layout=clips=>{const L={rows:0};for(const [name,n] of clips){L[name]=[L.rows,n];L.rows+=n}return L};
 // every kind of person; who is met where is chosen by district and hour
@@ -362,6 +362,8 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   let lookX=0,lookZ=0,eyeX=0,eyeZ=0,jumps=0;
   const inView=(x,z)=>{const dx=x-eyeX,dz=z-eyeZ,d=Math.hypot(dx,dz);return d<70&&(d<4||(dx*lookX+dz*lookZ)/d>0.3)};
   // soft: the hour has moved on, so those in view stay until looked away from, and newcomers wait to be unseen
+  // the look of whoever has taken a place over
+  const heirSeed=(u,id,n)=>n?(u+hashStr(id+':'+n)/4294967296)%1:u;
   function gather(eye,soft=false){
     const kept=new Map(),was=soft?fixed.filter(o=>!o.waiting):[];for(const o of fixed)kept.set(o.key,o);
     fixed.length=0;goals.length=0;players.length=0;fixedAt=[eye.x,eye.z];gathered=hour;
@@ -459,11 +461,12 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
         const ex=eye.x-at[0],ez=eye.z-at[1],ahead_=-ex*Math.sin(q.yaw)-ez*Math.cos(q.yaw),lat=ex*rx+ez*rz,dodge=ahead_>-1&&ahead_<3&&Math.abs(lat)<1.3?(lat>0?-1:1)*(1.3-Math.abs(lat)):0;
         q.dodge=lerp(q.dodge||0,dodge,Math.min(1,dt*4));
         for(let j=0;j<men;j++){const side=j&1?1:-1,g=squadMen[n++];let off=(j===2&&men===3?0:side*0.55)+q.dodge;if(j===2)onBeat(b,q.d-1.5,at);let x=at[0]+rx*off,z=at[1]+rz*off;if(!free(x,z,0.22)){x=at[0]+rx*side*0.2;z=at[1]+rz*side*0.2}
-          g.id=`beat${b.n}.${i}.${j}`;g.on=!borrowed.has(g.id);g.x=x;g.z=z;g.y=ground(x,z);
+          g.id=`beat${b.n}.${i}.${j}`;g.on=!borrowed.has(g.id)&&!api.absent?.(g.id);g.x=x;g.z=z;g.y=ground(x,z);
             // a lantern is fetched, and put away, out of sight
             if(j===1&&(q.lamp===undefined||leapt||!inView(x,z)))q.lamp=night()||hour===1;
             g.who=b.kind==='royal'?KIND.royal:j===1&&q.lamp?KIND.lampguard:KIND.guard;
-          if(g.kind!==g.who||g.of!==g.id){g.kind=g.who;g.of=g.id;g.folk=folkOf(g.who,((b.n*7+i*2+(j&1)+(j>>1)*3.3)*0.137)%1)}g.moving=q.stop<=0;g.march=q.d;g.scale=b.kind==='royal'?1.06:1.02;g.tint=0.5;g.yaw=q.yaw;
+          const line=api.lineage?.(g.id)||0;
+          if(g.kind!==g.who||g.of!==g.id||g.line!==line){g.kind=g.who;g.of=g.id;g.line=line;g.folk=folkOf(g.who,heirSeed(((b.n*7+i*2+(j&1)+(j>>1)*3.3)*0.137)%1,g.id,line))}g.moving=q.stop<=0;g.march=q.d;g.scale=b.kind==='royal'?1.06:1.02;g.tint=0.5;g.yaw=q.yaw;
           const px=eye.x-x,pz=eye.z-z,d=Math.hypot(px,pz),to=Math.atan2(-px,-pz),rel=Math.atan2(Math.sin(to-q.yaw),Math.cos(to-q.yaw)),watch=d<6&&Math.abs(rel)<2.1;
           if(g.moving){g.clip=watch&&Math.abs(rel)>0.35?(rel>0?'lookL':'lookR'):'walk';g.f=q.d*20/1.35}
           else{g.turn=lerp(g.turn,watch?clamp(rel,-1.2,1.2):0,Math.min(1,dt*4));g.clip=Math.abs(g.turn)>0.08?'turn':'guard'}}
@@ -497,7 +500,8 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     actors.add(a);return a;
   }
   // whose own an id is just now: the street's (what borrow can take), never an actor's or a guest's
-  const own_=id=>walkers.some(w=>w.on&&w.id===id)?'walk':squadMen.some(g=>g.on&&g.id===id)?'guard':fixed.some(s=>s.shown&&s.id===id)?'fixed':null;
+  const own_=id=>walkers.some(w=>w.on&&w.id===id)?'walk':squadMen.some(g=>g.on&&g.id===id)?'guard':fixed.some(s=>s.shown&&s.id===id)?'fixed':urchins.list.some(k=>k.id===id)?'child':null;
+  // api.absent(id): whoever had this place is dead, and nobody stands there yet. api.lineage(id): how many have taken it over (street/crime.js)
   // take a posted or marching guard (or anyone who stands somewhere, or a passer-by) out of the drawing, and give back an actor in the same place
   // with the same look and id, to be moved about. giveBack() or remove() puts the original back; a passer-by walks on from where they are
   // until out of view, or is gone at once if already out of it. It outlasts a new gathering and a change of hour.
@@ -506,13 +510,23 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     const o=squadMen.find(g=>g.on&&g.id===id)||fixed.find(s=>s.shown&&s.id===id);if(!o)return borrowWalker(id);
     const a=actor({id,kind:CITIZEN_ROLES[o.who],seed:o.seed??0.5,x:o.x,z:o.z,yaw:o.yaw,person:api.personOf?.(id)});
     if(o.folk){a.folk={...o.folk};a.arms=o.folk.carry}a.scale=o.scale;a.tint=o.tint;
-    borrowed.add(id);o.on=o.shown=false;a.remove=a.giveBack=()=>{actors.delete(a);borrowed.delete(id)};return a;
+    borrowed.add(id);o.on=o.shown=false;
+    a.drop=()=>{actors.delete(a);borrowed.delete(id)};
+    // (shy: one who has run off is not put back at their place while the player is looking at it)
+    a.remove=a.giveBack=()=>{if(!actors.delete(a))return;borrowed.delete(id);if(a.shy&&o.key&&Math.hypot(a.x-o.x,a.z-o.z)>2&&inView(o.x,o.z))o.waiting=true};return a;
+  }
+  // a street child leaves its pack (urchins.js hire): given back, it is gone, and the pack goes on without it
+  function borrowChild(id){
+    if(!urchins.list.some(k=>k.id===id))return null;
+    const a=urchins.hire(id),rm=a.remove;a.urchin=true;a.person=api.personOf?.(id);
+    a.drop=a.remove=a.giveBack=()=>{rm();urchins.release(id)};return a;
   }
   function borrowWalker(id){
-    const w=walkers.find(q=>q.on&&q.id===id);if(!w)return null;
+    const w=walkers.find(q=>q.on&&q.id===id);if(!w)return borrowChild(id);
     const a=actor({id,kind:CITIZEN_ROLES[w.who],seed:w.tint,x:w.x+w.ox,z:w.z+w.oz,yaw:w.yaw,person:api.personOf?.(id)});
     if(w.folk){a.folk={...w.folk};a.arms=w.folk.carry}a.scale=w.scale;a.tint=w.tint;a.walker=true;
     borrowed.add(id);w.on=false;
+    a.drop=()=>{actors.delete(a);borrowed.delete(id)};
     a.remove=a.giveBack=()=>{if(!actors.delete(a))return;borrowed.delete(id);
       if(inView(a.x,a.z))Object.assign(w,{on:true,passing:true,x:a.x,y:a.y,z:a.z,yaw:a.yaw,ox:0,oz:0,road:-1,lead:null,act:null,doing:0,wait:0,face:null,to:null,go:0,stuck:0,path:[]})};
     return a;
@@ -578,13 +592,13 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   function spawnTide(c,eye,level,first){
     c.x=eye.x+ra(-32,32);c.z=eye.z+ra(-32,32);if(c.z>door.z+90||Math.abs(P.shoreAt(c.x,c.z))>22)return;
     toTide(c,level,14);if(Math.abs(P.heightAt(c.x,c.z)-level-0.11)>0.25||(!first&&Math.hypot(c.x-eye.x,c.z-eye.z)<9))return;
-    c.on=true;c.yaw=rand()*TAU;c.f=rand()*32;c.wait=ra(0,6);c.dir=rand()<0.5?1:-1;c.scale=ra(0.7,1.15);
+    c.on=true;c.dead=c.taken=c.puppet=false;c.hp=c.haul=c.hid=undefined;c.flee=0;c.yaw=rand()*TAU;c.f=rand()*32;c.wait=ra(0,6);c.dir=rand()<0.5?1:-1;c.scale=ra(0.7,1.15);
   }
   function scuttle(c,dt,level,eye){
-    c.wait-=dt;const dx=c.x-eye.x,dz=c.z-eye.z,shy=dx*dx+dz*dz<2.2,moving=shy||c.wait<0;
+    c.wait-=dt;if(c.flee>0){c.flee-=dt;eye=c.from}const dx=c.x-eye.x,dz=c.z-eye.z,shy=c.flee>0||dx*dx+dz*dz<2.2,moving=shy||c.wait<0;
     if(c.wait<-ra(1,4)){c.wait=ra(2,9);c.dir=rand()<0.5?1:-1}
     if(moving){const g=downhill(c.x,c.z);let ax=-g[1]*c.dir,az=g[0]*c.dir;if(shy&&ax*dx+az*dz<0){c.dir*=-1;ax=-ax;az=-az}
-      const v=shy?0.45:0.16;c.x+=ax*v*dt;c.z+=az*v*dt;
+      const v=c.flee>0?1.1:shy?0.45:0.16;c.x+=ax*v*dt;c.z+=az*v*dt;
       // a crab goes sideways: its x axis lies along its way
       c.yaw=Math.atan2(-az*c.dir,ax*c.dir);c.f+=dt*16*11/TAU*(shy?1.4:0.8)}else c.f+=dt*3.5;
     toTide(c,level,1);c.y=P.heightAt(c.x,c.z)-0.005;c.moving=moving;
@@ -637,7 +651,8 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
     const az=(W?.state?.sun?.az??0)*Math.PI/180,sunYaw=Math.atan2(-Math.sin(az),Math.cos(az)),up=o=>(o.seed??o.tint??0)%1<0.35?'point':'stand';
     march(halt?0:dt,eye,leapt||first);for(const g of squadMen)if(g.on)person(g,g.x,g.y,g.z,halt?sunYaw:g.yaw,halt?'stand':g.clip,g.clip==='turn'?(g.turn/2.4+0.5)*12:g.clip==='guard'?workFrame('guard',0.1,t):g.f);
     for(let i=fixed.length-1;i>=0;i--){const s=fixed[i];if((s.waiting||s.leaving)&&!inView(s.x,s.z)){if(s.leaving)fixed.splice(i,1);else s.waiting=false}}
-    for(const s of fixed){s.shown=!s.waiting&&!borrowed.has(s.id)&&!(s.within&&(s.x-eye.x)**2+(s.z-eye.z)**2>s.within**2)&&!(api.seatTaken&&api.seatTaken(s.x,s.z))&&people<MAXP-Math.round(CROWD*share*0.6);if(!s.shown)continue;
+    for(const s of fixed){const line=api.lineage?.(s.id)||0;if(line!==(s.line||0)){s.line=line;s.first??=s.folk;if(s.first&&!s.first.as){s.folk=line?folkOf(s.who,heirSeed(s.seed,s.id,line)):s.first}}
+      s.shown=!s.waiting&&!borrowed.has(s.id)&&!api.absent?.(s.id)&&!(s.within&&(s.x-eye.x)**2+(s.z-eye.z)**2>s.within**2)&&!(api.seatTaken&&api.seatTaken(s.x,s.z))&&people<MAXP-Math.round(CROWD*share*0.6);if(!s.shown)continue;
       let clip=s.clip,f,yaw=s.yaw;
       const to=attended.size?attended.get(s.id):undefined;
       if(to){to.left-=dt;const want=to.left>0?Math.atan2(s.x-to.x,s.z-to.z):s.yaw,off=Math.atan2(Math.sin(want-to.yaw),Math.cos(want-to.yaw));
@@ -673,10 +688,11 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
       put(batches[lod],p.x,p.y,p.z,p.yaw,p.clip,p.f,1,Math.round(p.rise*512),0,p.k<1&&p.was?p:null);if(p.food&&d<40)put(batches.loot,p.fx,p.fy,p.fz,p.yaw,null,0,0.55,0)}
     let tideTries=first?600:4;
     for(const c of tides){
-      if(c.on&&(Math.hypot(c.x-eye.x,c.z-eye.z)>40||Math.abs(c.y-level-0.1)>0.5))c.on=false;
+      if(c.on&&(Math.hypot(c.x-eye.x,c.z-eye.z)>40||Math.abs(c.y-level-0.1)>0.5&&!c.dead&&!c.puppet))c.on=false;
       if(!c.on){while(tideTries>0&&!c.on){tideTries--;spawnTide(c,eye,level,first)}if(!c.on)continue}
-      scuttle(c,dt,level,eye);if(gate&&!gate.person(c.x,c.y,c.z))continue;const d=Math.hypot(c.x-eye.x,c.z-eye.z),lod=d<7&&batches.tide0.n<batches.tide0.cap?'tide0':'tide1';
-      put(batches[lod],c.x,c.y,c.z,c.yaw,c.moving?'walk':'stand',c.f,c.scale,0)}
+      if(c.on&&c.dead&&Math.hypot(c.x-eye.x,c.z-eye.z)>30&&!inView(c.x,c.z)){c.on=false;continue}
+      if(!c.dead&&!c.puppet)scuttle(c,dt,level,eye);if(gate&&!gate.person(c.x,c.y,c.z))continue;const d=Math.hypot(c.x-eye.x,c.z-eye.z),lod=d<7&&batches.tide0.n<batches.tide0.cap?'tide0':'tide1';
+      put(batches[lod],c.x,c.y,c.z,c.yaw,c.dead?'dead':c.moving?'walk':'stand',c.dead?0:c.f,c.scale,0)}
     // only the filled part of each buffer goes to the card
     let draws=lifelike?crowd.stats.draws:0;
     for(const k in batches){const B=batches[k];B.G.instanceCount=B.n;if(B.S)B.S.instanceCount=B.n;for(const m of B.meshes)m.visible=B.n>0;if(!B.n)continue;draws+=B.meshes.length;
@@ -703,6 +719,10 @@ export function createLife({P,materials,light,quality='high',full,compile=null})
   }
   const addTo=(scene,shadowScene)=>{scene.add(group);shadowScene?.add(shadowGroup)};
   function dispose(){group.traverse(o=>{if(o.isInstancedMesh)o.dispose()});herd.dispose();urchins.dispose();P.herd=P.fauna=null;actors.clear();borrowed.clear();attended.clear();crowd.dispose();group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
-  const api={own:own_,standing,group,shadowGroup,casters:crowd.casters,addTo,warm,update,seen,roofed,actor,near:nearby,lookOf,seedOf,retire,borrow,attend,show,glad,personOf:null,dispose,stats,crowd,guests,lists:{walkers,fixed,beasts:herd.beasts,padys,tides,guards:squadMen,hits},streets,herd,urchins,pady,fauna,onTheft:null,zone:null};   // zone: {x,z,r} kept clear (events)
+  // claim(id): somebody else stands in for them (street/party.js), so they are not drawn at their place; unclaim(id): they are ours again
+  const claim=id=>!borrowed.has(id)&&!!borrowed.add(id),unclaim=id=>borrowed.delete(id);
+  const api={claim,unclaim,own:own_,standing,group,shadowGroup,casters:crowd.casters,addTo,warm,update,seen,roofed,actor,near:nearby,lookOf,seedOf,retire,borrow,attend,show,glad,personOf:null,absent:null,lineage:null,dispose,stats,crowd,guests,lists:{walkers,fixed,beasts:herd.beasts,padys,tides,guards:squadMen,hits},streets,herd,urchins,pady,fauna,onTheft:null,zone:null};   // zone: {x,z,r} kept clear (events)
+  // (the hunt reaches every animal through fauna: street/hunt.js)
+  fauna.wild={herd,pady,tides,coaches:P.coaches,ground,free,inView};
   return api;
 }

@@ -153,6 +153,26 @@ from members of the visit, world data only from its leader. An older client drop
 Names only, never material ids: they differ between machines. The `rv` snapshot of a visit to a shared world adds `vl`, the leader's id, so a watcher
 knows whom to ask.
 
+## Aritor's street and hunt (`street`)
+
+Not an `m.k` kind: a room event (`o.roomEvent('street',q)` out, `S.partyInput('street',q,id)` in), which `src/door-rooms/aritor.js` passes to the
+others and does not keep (an older host drops it, an older client ignores it). Sent only when somebody else is there; a watcher sends none.
+`src/aritor/street/party.js` checks every field.
+
+| `op` | fields |
+| --- | --- |
+| `act` | `act` (`punch`, `sword`, `quarterstaff`, `shoot`, `pocket`, `crouch`, `struck`, `fall`), `arm` |
+| `creep` | nothing (told every 1.1 s while bent low), or `on:false` |
+| `arrow`, `puff` | `from`, `to` (points), `stays`; `x,y,z,red` |
+| `cry` | `text`, `x,z` |
+| `folk` | `list` (12 at most, 6 a second; senseless or dead every 2 s) `{id,c,x,z,yaw,clip,state,at?,speed?,up?}` and now and then `k,f,scale,arms`; `c`: since when the sender has them |
+| `hit`, `hitdone` | `id,dmg,arm,behind,to`; `id,down,dead,first,to` |
+| `picked`, `taken` | `key` |
+| `dead` | `list` of `[place,day,count]` (on a death, to a newcomer and every 20 s) |
+| `herd` | `h` (haunt), `list` of `[i,x,z,yaw,clip,v,hp?,dead?]`, 4 a second from the smaller id |
+| `was` | `key`, `s:{x,y,z,yaw,hp,dead,kind}`: a beast no herd tells of |
+| `beast`, `beasthit` | `key,dmg,from,rank,to`; `key,killed,wild,kind,xp,to` |
+
 ## Testing with two pages
 
 `?net=local` swaps Trystero for a `BroadcastChannel` (`src/net.js`), so two pages of one

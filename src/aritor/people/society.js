@@ -10,7 +10,7 @@
 //     {update(dt,me,ctx),deed(d),news(eventId,x,z),aimed,offer,fade,talkable(me),rep,web,watch,dispose}
 //     offer: what a press would do just now, in a few words for the screen ('talk to Maren'), or ''
 //     street: the player's hand among them (../street/crime.js), set by whoever makes it: pockets and the senseless take the press through here;
-//     record(deed) and cry(o,kind,else) are what it needs of this
+//     record(deed), cry(o,kind,else) and forget(id), when somebody else has a place in the book, are what it needs of this
 //   talks, saveTalks: what was said, for the journal (talk-book.js); date() -> the day in words
 //   pay(n) -> true: setil out of the player's purse, for a street child who leads the way (guide.js)
 //   onHeard(key): a piece of gossip has just been told to the player. speech(personId,line) -> {line,note} how a line in another tongue sounds
@@ -170,6 +170,8 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     }
     // passers-by are nobody in particular: what they saw is street talk that reaches the nearest shopkeeper
     if(passers){const k=nearestKeeper(at);if(k)seen.add(k)}
+    // the dead saw nothing, and nobody is a witness to their own death
+    for(const p of seen)if(street?.dead?.(p)||kind==='kill'&&p===target)seen.delete(p);
     const words=String(text).replace(/^\{name\}/,Name()).replace(/\{name\}/g,crawler());
     const r=rep.deed({kind,by:'crawler',to:target,text:words||undefined,mine,witnesses:[...seen],key});
     lawNews();persist();
@@ -185,7 +187,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   // said: {text,tone} in place of the usual words (how it came out), with @ for where
   function news(eventId,x,z,said=null){
     if(watching||gone)return;
-    const close=Object.entries(people).map(([id,p])=>[id,Math.hypot(p.x-x,p.z-z)]).filter(q=>q[1]<=70).sort((a,b)=>a[1]-b[1]).slice(0,rng()<0.5?2:3);
+    const close=Object.entries(people).map(([id,p])=>[id,Math.hypot(p.x-x,p.z-z)]).filter(q=>q[1]<=70&&!street?.dead?.(q[0])).sort((a,b)=>a[1]-b[1]).slice(0,rng()<0.5?2:3);
     if(!close.length)return;
     const n=said?.text?{text:said.text.replace('@',placeName(x,z)),tone:said.tone||0}:lines.eventNews(eventId,placeName(x,z));if(!n?.text)return;
     const key='ev-'+eventId+(said?'-end':'')+'-'+Math.round(x)+'-'+Math.round(z)+'-'+G.round;
@@ -409,11 +411,12 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     const seen=rng()<1-unseen,thing=GOODS[st.p.trade]||'something small';
     // coin for it, into the city purse (nothing while there is no purse to take it)
     const got=earn(STALL_PAY)?' (+'+coinWords(STALL_PAY)+')':'';
-    deed({kind:'steal',to:st.keeper,text:'{name} took '+thing+' from '+web.shortOf(st.keeper)+'\'s stall',mine:'You took '+thing+' from my stall. I have not forgotten.',witnesses:seen?eyes.map(o=>o.id):[]},me);
+    const none=street?.dead?.(st.keeper);
+    deed({kind:'steal',to:none?'':st.keeper,text:'{name} took '+thing+' from '+web.shortOf(st.keeper)+'\'s stall',mine:'You took '+thing+' from my stall. I have not forgotten.',witnesses:seen?eyes.map(o=>o.id):[]},me);
     if(seen){
-      snd('aritorShout');life.attend?.(st.spot,me.x,me.z,6);
-      const line=lines.reaction(person(st.keeper),'steal',context(st.keeper))||'Thief! I saw that!';
-      tell(web.shortOf(st.keeper)+': "'+line+'" You pocket '+thing+'.'+got);
+      snd('aritorShout');if(!none)life.attend?.(st.spot,me.x,me.z,6);
+      const line=!none&&lines.reaction(person(st.keeper),'steal',context(st.keeper))||'Thief! I saw that!';
+      tell((none?'Somebody':web.shortOf(st.keeper))+': "'+line+'" You pocket '+thing+'.'+got);
     }else tell('You slip '+thing+' into your pocket. Nobody calls out.'+got);
   }
 
@@ -450,7 +453,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     const who=has(people,id)?people[id].name:'The sergeant';
     tell(who+': '+CAUGHT[Math.floor(rng()*CAUGHT.length)]+' '+(!left?'They take '+took+' for your fine.':(took?'They take all you have, '+took+'.':'Your purses are empty.')+' The rest, '+gems(rep.bounty('crawler'))+', stays on the books.'),6);
   }
-  const watch=createWatch({P,life,rng,say:tell,shout:()=>snd('aritorShout'),nameOf:id=>people[id]?.name,caught});
+  const watch=createWatch({P,life,rng,say:tell,shout:()=>snd('aritorShout'),nameOf:id=>people[id]?.name,caught,lost:()=>street?.escaped?.(),stealth:()=>street?.stealth|0});
 
   /* ---------- open talk: out loud, and the small talk after the button's steps ---------- */
   const chat=createChat({book,P,life,near:around,who:o=>o.person||passers.id(o),together,web,exchange,onVoice,saved:saved?.talk,rng,now,say:tell,quote,name:()=>self?.name||name(),what:()=>selfWhat(self),shut:id=>shunned(id),seconds,knownOf,meet,persist,
@@ -585,8 +588,15 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   }
 
   const list_=()=>list.id?list.id:'';
+  // somebody else has this one's place (../street/crime.js): they know nothing of the player, and nothing is held against them
+  function forget(id){
+    delete G.knows[id];delete G.met[id];delete G.notes[id];for(const n of Object.values(G.news))if(n.mine)delete n.mine[id];
+    delete R.score[id];delete R.fac[id];delete R.bounty[id];
+    visit.met.delete(id);visit.told.delete(id);recognized.delete(id);seenAs.delete(id);chat.forget(id);persist();
+  }
+
   return {
-    update,news,talkable,holds,rep,web,watch,chat,list,
+    update,news,talkable,holds,rep,web,watch,chat,list,forget,
     set street(v){street=v},
     record:d=>deed(d),
     // what somebody says of a blow or a hand in their pocket

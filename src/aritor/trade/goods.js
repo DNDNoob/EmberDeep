@@ -107,6 +107,12 @@ export const GOODS={
   goatmeat:G('Goat, joint',9,'wine','food fresh',3,0.5,{spoil:4,season:{winter:{supply:0.8},summer:{supply:1.15}},say:'goat'}),
   pork:G('Pork, joint',10,'wine','food fresh',3,0.5,{spoil:4,season:{winter:{supply:0.8},summer:{supply:1.15}}}),
   bow:G('Hunting bow',56,'arms','arms timber',25,0.55,{say:'hunting bows'}),
+  roughhide:G('Rough hide',18,'rope','leather',15,0.6,{say:'rough hides',season:{winter:{demand:1.2},summer:{demand:0.86}}}),
+  pelt:G('Small pelt',9,'cloth','woods leather',15,0.6,{say:'small pelts',season:{winter:{demand:1.25},summer:{demand:0.82}}}),
+  tidewalkers:G('Tidewalkers, string',6,'fish','lake food fresh',2,0.6,{spoil:2,season:{summer:{supply:1.25},winter:{supply:0.72}}}),
+  antlers:G('Antlers, pair',42,'tools','woods tool',30,0.6,{say:'antlers',season:{summer:{supply:1.3},winter:{supply:0.72}}}),
+  dragonscale:G('Dragon scales, bundle',96,'arms','leather luxury',25,0.65,{say:'dragon scales',season:{summer:{supply:1.3},winter:{supply:0.72}}}),
+  dragonhorn:G('Dragon horn',180,'apothecary','medicine luxury',30,0.6,{say:'dragon horns',season:{winter:{demand:1.25},summer:{demand:0.82}}}),
 };
 
 const own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);

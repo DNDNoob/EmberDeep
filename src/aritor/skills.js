@@ -21,6 +21,23 @@ export const SKILLS={
     ['medicine','Medicine','seeing to hurts'],['nature','Nature','what grows and swims'],['history','History','old accounts'],['survival','Survival','making do outdoors'],
     ['science','Science','the sky and its workings'],['religion','Religion','the temples and their hymns'],['sleight','Sleight of hand','light fingers']].map(([id,name,what])=>[id,{name,plain:true,
     ranks:['Untried','Learner','Able','Practiced','Expert','Master'],shows:[0,1,2,3,4,5].map(r=>'that you add '+r+' to checks of '+what)}])),
+  // learned in the street and the field (street/): the numbers behind each line are STEALTH and HUNTING in street/perks.js. shows[n]: what rank n teaches
+  stealth:{name:'Stealth',plain:true,street:true,ranks:['Heavy-footed','Light-footed','Quiet','Shadow','Ghost','Unseen'],shows:[
+    'nothing yet: creep past people and pick pockets to learn',
+    'to feel when somebody can see you creeping',
+    'to judge a pocket before you reach for it',
+    'a quicker hand in a pocket',
+    'to strike twice as hard from behind',
+    'to pass off the first slip of the day as an accident',
+  ]},
+  hunting:{name:'Hunting',plain:true,street:true,ranks:['Untried','Trapper','Tracker','Hunter','Stalker','Master of the hunt'],shows:[
+    'nothing yet: hunt wild game to learn',
+    'to follow the trail of a wounded animal',
+    'to skin cleanly, for a second hide now and then',
+    'to hit twice as hard when the animal has not noticed you',
+    'to draw a bow faster',
+    'to know a trophy when you see one',
+  ]},
   // making things at a bench (craft/): the rank is added to the d20, and finer things and harder materials wait for it (craft/recipes.js)
   ...Object.fromEntries([['smithing','Smithing',['Never held a hammer','Striker','Journeyman smith','Smith','Fine smith','Master Smith'],'trostium','tomatite','firesteel'],
     ['leatherwork','Leatherwork',['Never held an awl','Cutter','Stitcher','Leatherworker','Fine leatherworker','Master leatherworker'],'codov scales'],

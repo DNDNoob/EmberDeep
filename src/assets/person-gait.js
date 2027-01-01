@@ -1,7 +1,7 @@
 // How a person on the shared skeleton (shared-person.js) walks and runs: the feet are put on the ground and stay there while it passes under
 // them, and the legs, hips, back and arms follow from that. Pure posing; no loading, no scene.
 //
-//   GAITS[style]                      walk, stroll, brisk, old, load, run, skip, and place (stepping on the spot, to turn)
+//   GAITS[style]                      walk, stroll, brisk, old, load, run, skip, creep (bent low), and place (stepping on the spot, to turn)
 //   strideOf(L,style)                 meters of ground one pair of steps covers, for legs L long: whoever moves the person runs its clock by it
 //   createGait(rig,hips,{skirt,sole}) -> G
 //     G.pose(cycle,weight,style,slope)  cycle: pairs of steps since the start (a left heel comes down at each whole number); weight 0 stands,
@@ -23,6 +23,7 @@ export const GAITS={
   load:{stride:1.14,duty:0.66,heel:0.18,toe:0.50,lift:0.024,bob:0.012,list:0.040,twist:0.05,shift:0.034,arm:0.18,elbow:0.3,wide:0.80,sag:0.018,lean:0.05},
   run:{stride:2.05,duty:0.32,heel:0.06,toe:0.95,lift:0.16,bob:-0.034,list:0.040,twist:0.16,shift:0.010,arm:0.80,elbow:1.45,wide:0.45,sag:0.008,lean:0.17,ahead:-0.10},
   skip:{stride:1.70,duty:0.36,heel:0,toe:0.90,lift:0.15,bob:-0.065,list:0.035,twist:0.14,shift:0.012,arm:0.62,elbow:0.6,wide:0.5,sag:0.02,lean:0.06},
+  creep:{stride:0.86,duty:0.66,heel:0.05,toe:0.42,lift:0.035,bob:0.006,list:0.040,twist:0.06,shift:0.030,arm:0.12,elbow:1.05,wide:0.86,sag:0.15,lean:0.44},
   place:{stride:0,duty:0.62,heel:0,toe:0.24,lift:0.035,bob:0.006,list:0.040,twist:0,shift:0.026,arm:0.05,elbow:0.2,wide:0.85,sag:0.008,lean:0.02},
 };
 // (a long skirt lets the legs reach less far)

@@ -160,6 +160,8 @@ export function createChat({book,P,life,near:about=(x,z,r)=>life.near(x,z,r),who
     personaOf,memory,memories,
     // someone spoken with on an earlier visit
     metBefore:id=>(mem.get(id)?.met|0)>0,
+    // somebody else has their place: nothing is remembered of what was said
+    forget(id){mem.delete(id);voiced.delete(id);warmed.delete(id);personaOf.reset?.()},
     // a line said by the talk button's own steps is part of what they remember
     noted(id,text){noteTurn(memory(id),'npc',text,now())},
     hello:id=>greeting(personaOf(id),memory(id),{now:now(),player:player(),rng}),

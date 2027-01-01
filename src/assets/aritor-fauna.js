@@ -4,9 +4,9 @@
 // The rest of them (pig, rabbit, deer, donkey, the wild dragons) are in aritor-fauna-wild.js, made with what this exports.
 //   goat, dog, cat (p,r,lod,{coat})   coat null leaves the color to each instance (PELTS, aritor-beasts.js)
 //   FAUNA_POSE[kind](P,t,speed,state)
-//     goat, dog, cat, skotter   'walk' | 'trot' | 'canter' (t: the share of a stride) | 'idle' | 'graze' (a dog sniffs) | 'sit' (dog, cat) | 'lie' | 'dead' (goat)
-//     flomgogem, treeosk   'cling' (belly to a trunk at z=0, head up) | 'sleep' | 'call' | 'climb' (t: a round of all fours)
-//     vinebug   'fly' (t: a beat) | 'rest' (wings shut: a leaf) | 'bask'
+//     goat, dog, cat, skotter   'walk' | 'trot' | 'canter' (t: the share of a stride) | 'idle' | 'graze' (a dog sniffs) | 'sit' (dog, cat) | 'lie' | 'dead'
+//     flomgogem, treeosk   'cling' (belly to a trunk at z=0, head up) | 'sleep' | 'call' | 'climb' (t: a round of all fours) | 'dead' (on the ground)
+//     vinebug   'fly' (t: a beat) | 'rest' (wings shut: a leaf) | 'bask' | 'dead'
 //   vineHive({seed,lod})   what the bugs build: plaited strands and leaf cells down a trunk whose face is at z=0, 1.5 m from top (y 0) to tip
 // Where they live and what they do: src/aritor/fauna/.
 import {TAU,clamp,lerp,smoothstep as ss} from '../lib/math.js';
@@ -14,7 +14,7 @@ import {sway,blink} from '../lib/anim.js';
 import {smin,smax,noise} from '../sculpt.js';
 import {mulberry32} from '../lib/rng.js';
 import {Geo,loft,ball,sheet,hit,mix,tone,rgb,add,unit,dif} from './aritor-life.js';
-import {FRAMES,GAITS,LEGS,PELTLOCKS,PELTHIDE,boneOf,hoofAt,peltColor,skeleton,bind,skinner,skin,hair,eyeball,lid,El,Co,stand,trunkAt} from './aritor-beasts.js';
+import {FRAMES,GAITS,LEGS,PELTLOCKS,PELTHIDE,boneOf,hoofAt,peltColor,skeleton,bind,skinner,skin,hair,eyeball,lid,El,Co,stand,trunkAt,poseDead} from './aritor-beasts.js';
 
 const GLASS=7,LEAVES=10,SKIN=14,PAINT=15,FUR=19,HIDE=-0.5,LOCKS=1;
 export {limb,furred,bodyAt};
@@ -239,17 +239,6 @@ export function vineHive({seed=1,lod=0}={}){
 export const BENDS={pig:{neck:-0.62,head:0.10,dip:-0.05,trot:0,run:-0.05,down:0.265},rabbit:{neck:-0.62,head:0.30,dip:-0.10,trot:0,run:-0.10,down:0.050},deer:{neck:-1.95,head:0.62,dip:-0.10,trot:0.05,run:-0.12,down:0.545},donkey:{neck:-1.62,head:0.85,dip:-0.08,trot:0,run:-0.12,down:0.50},goat:{neck:-1.86,head:0.42,dip:-0.10,trot:0.02,run:-0.10,down:0.405},dog:{neck:-1.35,head:0.45,dip:-0.10,trot:-0.10,run:-0.30,down:0.300},cat:{neck:-1.15,head:0.50,dip:-0.08,trot:-0.25,run:-0.45,down:0.140},skotter:{neck:-0.52,head:-0.02,dip:-0.03,trot:0,run:0,down:0.50}};
 // sitting: how far it leans back, how far aft and how far down
 const SIT={cat:[0.80,0.018,0.062],dog:[0.66,0.030,0.128],rabbit:[0.34,0.004,-0.014]};
-// fallen on its left side: half its thickness, how far the neck and head hang to the ground, how far the legs are drawn up
-const DEAD={goat:[0.150,0.16,0.20,1],pig:[0.180,0.08,0.10,0.8],deer:[0.150,0.15,0.16,1],rabbit:[0.050,0.20,0.22,1.4]},OVER=1.52;
-function poseDead(kind,P){
-  const F=FRAMES[kind],[half,neck,head,bent]=DEAD[kind],c=Math.cos(OVER),s=Math.sin(OVER),down=half-F.body[1];P.body={p:[0,down,0],r:[0,0,OVER]};
-  for(const [side,end] of LEGS){
-    // each leg hangs from the world, not from the trunk: it is carried round with it. The upper ones sag toward the ground
-    const J=F[end][0],x=(side==='L'?-1:1)*J[0],y=J[1]-F.body[1],up=side==='R',k=end==='fore'?1:-1;P[boneOf(side,end,0)]={p:[x*c-y*s-x,half+x*s+y*c-J[1],0],r:[k*(up?-0.10:-0.34),0,OVER-(up?0.20:0.02)]};
-    for(let i=1;i<4;i++)P[boneOf(side,end,i)]={r:[[0,0.30,-0.42,0.34][i]*k*bent*(up?1.25:0.7),0,0]};
-  }
-  P.neck={r:[kind==='deer'||kind==='goat'?-0.32:-0.06,neck,0]};P.head={r:[0.12,head,0]};P.jaw={r:[-0.10,0,0]};P.tail1={r:[-0.1,0.25,0]};P.tail2={r:[0,0.2,0]};P.earL={r:[0,0.1,0.1]};P.earR={r:[0,-0.1,0.25]};P.wool={};P.lidL={r:[0,0,0.85]};P.lidR={r:[0,0,-0.85]};
-}
 const _h=[0,0,0],_b={y:0,z:0,a:0};
 export function poseWalker(kind,P,t,state){
   const F=FRAMES[kind],q=GAITS[kind][state],G=BENDS[kind],B=_b,small=kind==='cat'||kind==='dog'||kind==='rabbit',heavy=kind==='skotter';
@@ -281,6 +270,10 @@ export function poseWalker(kind,P,t,state){
   const drowsy=state==='lie'?ss(-0.3,0.3,Math.sin(t*0.17)):0,shut=Math.max(drowsy,blink(t,q?1:0.27,0.31,q?0.06:0.045,0)?0:1);P.lidL={r:[0,0,shut]};P.lidR={r:[0,0,-shut]};
 }
 function poseClimber(P,t,speed,state,kind){
+  // fallen out of its tree: on its side, limbs loose (the trunk's plane turned to stand on its edge)
+  if(state==='dead'){const k=kind==='treeosk'?1:0;P.root={r:[-Math.PI/2,1.38,0],p:[-0.17,k?0.118:0.128,0.30]};P.body={r:[0.10,0,0]};P.head={r:[0.30,0.10,-0.16],p:[0,-0.01,0]};P.jaw={r:[0.16,0,0]};
+    for(const [n,s] of [['L',-1],['R',1]]){P['arm'+n]={r:[0.35+0.25*s,0,-s*0.25]};P['hand'+n]={r:[0.35,0,-s*0.2]};P['leg'+n]={r:[-0.25-0.2*s,0,s*0.20]};P['foot'+n]={r:[-0.25,0,0]};P['ear'+n]={r:[0,0,-s*0.25*k]}}
+    P.lidL={r:[0,0,0]};P.lidR={r:[0,0,0]};return}
   const br=Math.sin(t*1.7),call=state==='call'?ss(0,0.12,(t*0.22)%1)*ss(0.72,0.55,(t*0.22)%1):0,sleep=state==='sleep'?1:0,a=t*TAU;P.body={s:[1+0.010*br+0.05*call,1+0.006*br,1+0.016*br+0.07*call],p:[0,0,0]};
   P.head=sleep?{r:[-0.34+0.012*br,0.25,0.32],p:[0,-0.012,-0.006]}:{r:[0.05+0.95*call+0.05*sway(t,1,0.5),(sway(t,1.05,0.23)+sway(t,0.2,0.9))*(1-call),0.12*sway(t,1,0.31)]};
   P.jaw={r:[call*(0.55+0.05*Math.sin(t*31)),0,0]};const twitch=blink(t,0.23,0.1,0.06,0)?0:Math.sin(t*26)*0.18;P.earL={r:[0,0.1*call,twitch+0.10*sleep]};P.earR={r:[0,-0.1*call,-twitch*0.5-0.10*sleep]};
@@ -289,6 +282,7 @@ function poseClimber(P,t,speed,state,kind){
   else if(kind==='treeosk'&&!sleep){const w=ss(0.6,0.9,Math.sin(t*0.37));P.armR={r:[0.25*w*Math.sin(t*7),0,0.5*w]}}   // a short arm reached out, and drawn back
 }
 function poseBug(P,t,speed,state){
+  if(state==='dead'){P.root={r:[0,0.3,Math.PI-0.12],p:[0,0.030,0]};P.body={};P.wingL={r:[0,0,-0.10]};P.wingR={r:[0,0,0.42]};return}   // on its back, one leaf up
   if(state==='fly'){const a=t*TAU,f=Math.sin(a);P.body={p:[0,-0.012*f,0],r:[0.25,0,0]};P.wingL={r:[0,0,-(0.35+0.95*f)]};P.wingR={r:[0,0,0.35+0.95*f]};return}
   const open=state==='bask'?0.5+0.5*Math.sin(t*0.9):0,w=lerp(1.46,0.12,open);P.body={};P.wingL={r:[0,0,-w]};P.wingR={r:[0,0,w]};
 }

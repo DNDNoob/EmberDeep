@@ -59,7 +59,7 @@ for(const [name,A] of Object.entries(PERSON_ACTS).sort((a,b)=>(a[1].only?9-a[1].
   else{CLIPS.push([name,A.n,A.span,0,0,name]);STILL[name]=name}
 }
 // (the arena's fighters do little else, so little else is baked for them)
-const FEW=new Set(['sit','lie','lean','watch','floor','clap','cheer','drink','run','throw','crouch','draw','sulk','point','spear','sword','quarterstaff','armband','fall','fists','punch','struck','drop','borne','bear','shielded','victor','spearwall','wallwalk','archer','saddle','callout','sick','clutch','bars']),LIMITED={fighter:FEW,brute:FEW};
+const FEW=new Set(['sit','lie','lean','watch','floor','clap','cheer','drink','run','throw','crouch','draw','sulk','point','spear','sword','quarterstaff','armband','fall','fists','punch','struck','pocket','shoot','cut','swing','drop','borne','bear','shielded','victor','spearwall','wallwalk','archer','saddle','callout','sick','clutch','bars']),LIMITED={fighter:FEW,brute:FEW};
 const doneBy=(body,act)=>(!PERSON_ACTS[act]?.only||PERSON_ACTS[act].only.includes(body))&&(!act||!LIMITED[body]||LIMITED[body].has(act));
 const rowsOf=body=>{let n=0,all=0;for(const c of CLIPS){all+=c[1];if(doneBy(body,c[5]))n=all}return n};
 function bakeMotion(scene,body){
@@ -378,7 +378,7 @@ export function createCrowd({island=null,compile=null,max=128,front=1,fineShadow
     // the way the ground lies under them, in their own frame (gx,gz: how it rises along x and z)
     const stands=p.act&&!run?0:1,f=((p.gx||0)*sin+(p.gz||0)*cos)*stands,s=((p.gx||0)*cos-(p.gz||0)*sin)*stands,k=Math.min(1,dt*9);S.slope.f+=(Math.max(-0.4,Math.min(0.4,f))-S.slope.f)*k;S.slope.s+=(Math.max(-0.3,Math.min(0.3,s))-S.slope.s)*k;
   }
-  const seen=new Set(),GAITS_FIXED=new Set(['old','load','run','skip','place']);
+  const seen=new Set(),GAITS_FIXED=new Set(['old','load','run','skip','creep','place']);
   // edge: the cosine of the angle from the heading to the picture's corner, when the scene knows it: whoever is wholly outside is not drawn
   function update(dt,people,eye,heading,edge=0){
     if(gone||!kinds.size)return stats;let fresh=false;;

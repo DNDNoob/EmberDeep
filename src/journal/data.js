@@ -228,9 +228,9 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
   // what the city's own saves say of the player (the You page)
   you.city=safe(()=>({standing:reputation.find(p=>p.id==='aritor')?.view.standing||null,purse:trade?.purse||'',met:city?.people.length||0,
     sketched:nature.length,visits:cleanAccount(read('aritorTrade')).visits,
-    // the crafts they have tried their hand at (aritor/craft/)
-    crafts:(k=>Object.keys(ARI_SKILLS).filter(id=>ARI_SKILLS[id].craft&&k.xp(id)>0).map(id=>{const s=ARI_SKILLS[id],r=k.rank(id);
-      return {name:s.name,rank:r,title:s.ranks[r],xp:k.xp(id),next:r<ARI_MAX?{at:xpAt(r+1),shows:s.shows[r+1]}:null}}))(createSkills({saved:read('ariSkills')}))}),null);
+    // the crafts they have tried their hand at (aritor/craft/), and what the street and the field have taught them (aritor/street/)
+    ...(k=>{const tried=flag=>Object.keys(ARI_SKILLS).filter(id=>ARI_SKILLS[id][flag]&&k.xp(id)>0).map(id=>{const s=ARI_SKILLS[id],r=k.rank(id);
+      return {name:s.name,rank:r,title:s.ranks[r],xp:k.xp(id),next:r<ARI_MAX?{at:xpAt(r+1),shows:s.shows[r+1]}:null}});return {crafts:tried('craft'),street:tried('street')}})(createSkills({saved:read('ariSkills')}))}),null);
 
   // who knows whom, with whole names where two would be drawn under the same first one
   const nodes=[...(known?.web.nodes||[]),...(city?.web.nodes||[])],shared=new Set(nodes.map(n=>n.name).filter((n,i,all)=>all.indexOf(n)!==i));

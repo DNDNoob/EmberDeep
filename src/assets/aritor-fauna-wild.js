@@ -2,7 +2,7 @@
 // the bones of aritor-beasts.js, and the small wild dragon, no bigger than an eagle, on bones of its own. Kinds of aritor-life.js:
 // lifeParts(kind,{seed,lod,coat}); coat null leaves the color to each instance (PELTS, aritor-beasts.js).
 //   deer   {antlers}   a stag
-//   poses: pig, deer, donkey 'walk' | 'trot' | 'canter' | 'idle' | 'graze' | 'lie'; rabbit 'walk' (it hops) | 'canter' | 'idle' | 'graze' | 'sit' | 'lie'; pig, deer, rabbit 'dead'
+//   poses: pig, deer, donkey 'walk' | 'trot' | 'canter' | 'idle' | 'graze' | 'lie'; rabbit 'walk' (it hops) | 'canter' | 'idle' | 'graze' | 'sit' | 'lie'; every one 'dead'
 //          dragon 'fly' (t: a beat) | 'glide' | 'perch' | 'preen' | 'call' | 'sleep'
 import {TAU,clamp,lerp,smoothstep as ss} from '../lib/math.js';
 import {sway,blink} from '../lib/anim.js';
@@ -184,6 +184,11 @@ export function* dragon(p,r,lod,{coat=null}={}){
 
 /* ---------- motion ---------- */
 function poseDragon(P,t,state){
+  // brought down: on its side, neck along the ground, the wing it fell on folded under and the other spread over the grass
+  if(state==='dead'){P.root={r:[0,0,0],p:[0,0,0]};P.body={p:[0,-0.115,0],r:[0.03,0,-0.42]};P.neck1={r:[-0.95,0.28,0.10]};P.neck2={r:[-0.20,0.34,0]};P.head={r:[0.92,0.20,0.55]};P.jaw={r:[-0.28,0,0]};P.tail1={r:[0.05,-0.30,0]};P.tail2={r:[-0.02,-0.42,0]};P.tail3={r:[-0.04,-0.50,0]};
+    P.wingL={r:[0.10,1.12,-0.34]};P.armL={r:[0,-2.25,-0.06]};for(let i=0;i<3;i++)P['f'+i+'L']={r:[0,2.42-0.42*i,0]};
+    P.wingR={r:[0.05,-0.10,0.20]};P.armR={r:[0,0.30,0.16]};for(let i=0;i<3;i++)P['f'+i+'R']={r:[0,-0.20-0.10*i,0.05]};
+    for(const [n,s] of [['L',-1],['R',1]]){P['thigh'+n]={r:[0.80,0,s*0.25]};P['shin'+n]={r:[-1.10,0,0]};P['foot'+n]={r:[0.35,0,0]};P['fore'+n]={r:[0.95,0,s*0.2]};P['hand'+n]={r:[-0.25,0,0]};P['lid'+n]={r:[0,0,-s*1.2]}}return}
   const up=state==='fly'||state==='glide',sides=[['L',-1],['R',1]];
   if(up){const beat=state==='fly',a=t*TAU,f=beat?Math.sin(a):0.10+0.05*Math.sin(t*1.1),lag=beat?Math.sin(a-0.8):0.05,late=beat?Math.sin(a-1.5):0;P.body={p:[0,-0.050*(beat?f:0),0],r:[beat?0.10+0.06*Math.cos(a):-0.02,0,0]};
     P.neck1={r:[-0.42-0.05*(beat?Math.cos(a):0),0,0]};P.neck2={r:[-0.34,sway(t,0.25,0.5)*(beat?0:1),0]};P.head={r:[0.62,sway(t,0.35,0.6)*(beat?0:1),0]};P.jaw={r:[-0.03,0,0]};P.tail1={r:[0.02+0.10*(beat?Math.cos(a-0.6):0),0.10*Math.sin(t*0.9)*(beat?0:1),0]};P.tail2={r:[-0.06+0.12*(beat?Math.cos(a-1.3):0),0.14*Math.sin(t*0.9-0.7)*(beat?0:1),0]};P.tail3={r:[-0.10+0.14*(beat?Math.cos(a-2):0),0.18*Math.sin(t*0.9-1.4)*(beat?0:1),0]};

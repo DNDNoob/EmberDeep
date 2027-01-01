@@ -66,6 +66,7 @@ Round and beyond the square lies the rest of Setil Island (see "The country"): `
 | `people/passers.js` | A name, a trade and a nature for whoever has no entry in the book, so anybody can be talked to. Pure |
 | `people/watch.js`, `people/posters.js` | The guards' minds (recognize, chase, catch) and the WANTED posters on the notice boards |
 | `street/rules.js`, `street/crime.js`, `street/hunt.js` | Pockets, blows, those struck, the player's health and the hunt ("Crime and hunting"). No THREE |
+| `street/party.js` | What friends see of it all, and the animals shared ("In a party"). No THREE |
 | `street/view.js` | The arrow in flight (it stays a while in a wall or the ground) and the puff where a blow lands |
 | `bits.js` | Dust and blood, for the street and the arena's sand |
 | `room.js` | The visit: walking, door, dial, date, sounds, Mob Archive |
@@ -563,7 +564,7 @@ then takes them out.) Setil's own small dragon died out long ago, so the wild on
 - **Regions**: when the lands around Koran Lake are built, each gets **subspecies of its own**, at the author's wish: variants of these animals that fit
   the region. Give one its rows in `PELTS`, an option to the maker for a different shape (as `antlers` makes a stag), a row in `KINDS` and `DRAW`, and
   its haunts. The kinds here are Setil's.
-- A new kind also needs: `ASSETS`, a Mob Archive case (`src/room-mob-exhibits.js`), `SIGHT` in life.js, `SEEN` in room.js, a row in
+- A new kind also needs: a row in `street/quarry.js` (what the hunt gets of it) and a `dead` clip and pose, `ASSETS`, a Mob Archive case (`src/room-mob-exhibits.js`), `SIGHT` in life.js, `SEEN` in room.js, a row in
   `src/journal/nature-species.js` with its `REACH` and `WILD` in nature.js, and its call in `VOICES` and `src/sfx/rooms.js`.
 
 `node tools/aritor_fauna_test.mjs` checks who there is, that they keep to open ground and out of the lake, who runs from whom, the dragons' flights and
@@ -571,29 +572,64 @@ what a frame costs.
 
 ## Crime and hunting (`src/aritor/street/`)
 
-`rules.js` holds the numbers, `crime.js` pockets, blows and those struck, `hunt.js` the animals; `room.js` builds them for whoever is not watching.
-In a party, what a player does here is seen only by themselves, like the chase. `node tools/aritor_crime_test.mjs` plays it through.
+`rules.js` holds the numbers, `crime.js` pockets, blows, those struck and the dead, `purses.js` what pockets hold, `perks.js` what the stealth and
+hunting ranks do, `hunt.js` the animals; `room.js` builds them for whoever is not watching.
+`node tools/aritor_crime_test.mjs` plays it through.
 
-- **Who is never touched:** children, anybody staged or moved by an event, a job, the arena or the school, a street child guide, other players and
-  guests. Only the street's own walkers, people at their places and guards can be (`life.own`).
-- **Pockets:** crouch beside a grown person (1.6 m) and Use. It takes 1.2 s, staying crouched and within 1.9 m. The chance of being felt
-  (`noticeOdds`) goes by the side you are on, the dark, a crowd, their rank, whether they sleep, the `sleight` skill, DEX and how many you have tried
-  today. Takings are setil into the city purse by who they are, 24 a city day at most, each person once a day. Felt: they shout, and it is a `steal`.
-  Unfelt: whoever is turned your way may still see; a theft nobody sees is an open crime. A stall's goods keep the press first.
-- **Blows:** `strike` (G, RT, HIT) with the worn weapon (the arena's `ARMS`, a bow, or fists), on foot anywhere in the city. Townspeople are knocked
-  out, never killed: they lie 40 s, can be searched (`rob`, same takings and cap), and get up. The first blow is a `hurt` deed; a blow from behind
-  that fells at once has no witness in its victim. Those struck run or fight back (the tough trades, and one in four of others); walkers who see it
-  run; a borrowed walker goes on their way afterwards (`life.borrow`). `o.busy` in `life.near` keeps talk and jobs off them meanwhile.
-- **How it looks:** `fists`, `punch`, `struck` and `fall` in `src/assets/person-acts.js` (every grown body), `dead` in `poseWalker` (deer, rabbit, goat,
+- **Who is never touched:** anybody staged or moved by an event, a job, the arena or the school, a street child guiding, other players and
+  guests. Only the street's own walkers, people at their places, street children and guards can be (`life.own`, `life.borrow`).
+- **Children** (`isChild`) can be picked, struck (25 hit points, they never fight) and searched, and die as anybody does, at the same odds, though
+  no blood is ever shown of one. Up to two of the tough trades within 8 m who see a child struck turn on whoever did it. A street child struck leaves
+  its pack (`urchins.hire`) and is gone once out of the player's sight.
+- **Pockets:** crouch beside a person (1.6 m) and Use. It takes 1.2 s, staying crouched and within 1.9 m. The chance of being felt (`noticeOdds`):
+  0.42 from behind, 0.68 the side, 0.95 the front, times the dark, a crowd (0.75), a guard (1.4), asleep (0.45); +0.08 for merchants and nobles,
+  minus stealth, `sleight` and DEX, +0.2 for three minutes within 60 m of where somebody has shouted thief; 0.06 to 0.97. There is no cap: each
+  person once a day, and what they hold varies widely (`loot`: about one in five empty, mostly a few setil, now and then much more, or a small good
+  of the market into the pack). Felt: they shout, and it is a `steal`. Unfelt: whoever is turned your way may still see; a theft nobody sees is an
+  open crime. A stall's goods keep the press first.
+- **Blows:** `strike` (G, RT, HIT) with the worn weapon (the arena's `ARMS`, a bow, or fists), on foot anywhere in the city. A felled one lies 40 s,
+  can be searched (`rob`) and gets up. The first blow is a `hurt` deed; a blow from behind that fells at once has no witness in its victim. Those
+  struck run or fight back (the tough trades, and one in four of others); walkers who see it run; a borrowed walker goes on their way afterwards.
+  `o.busy` in `life.near` keeps talk and jobs off them meanwhile.
+- **Death** (`deathOdds`): whenever a blow fells somebody they may die of it: fists 0.05, blunt (warhammer, staffs, clubs) 0.25, bow 0.5, anything
+  edged 0.6. A blow aimed at somebody already lying rolls again, 0.25 likelier. It is a `kill` deed (witnesses as for the blow, never the victim).
+  The dead do not rise; the body can be searched, and is cleared once out of sight (45 m, or unseen 60 s) or the city's day ends. Whoever first
+  sees it within 8 m cries out. A passer-by is just gone; the place of one of the book's people, or anybody at a plan spot or a beat, stands empty
+  (`life.absent`) that day and the next. Then somebody else has it: another look (`life.lineage`), and for the book's people a new name under the
+  same id, trade and home (`heir` in `people/book.js`), who knows nothing of the player (`society.forget`). A dead keeper's slate still trades.
+- **How it looks:** `fists`, `punch`, `struck`, `fall`, `pocket`, `shoot`, `cut` and `swing` (and the gait `creep`) in `src/assets/person-acts.js` (every grown body), `dead` in `poseWalker` (deer, rabbit, goat,
   pig). One's own fists are `arenaThings.arm('fists')`, closed by `gripOf(...,{fist:true})` in `src/assets/own-arms.js`.
 - **Guards:** one struck, or one who sees a blow or a theft that was noticed, gives chase whatever the wanted level (`watch.provoke`); a blow
   staggers a chaser, and a felled one is out of it. Caught with nothing owed, one is let off with a warning.
 - **Health** is the player's `strengthOf` hit points, back at 12 a second after 6 s of peace. At none they wake before the healer's door, up to
   6 setil poorer.
-- **The hunt:** deer and rabbits are game; goats and pigs are somebody's, and killing one is a `steal`. Nothing else is hurt, though shy beasts near
-  a blow or an arrow bolt. One hit but not felled runs slower; a felled one lies until it is taken (Use) into the pack or its haunt sleeps. Crouching
-  lets a player come more than twice as close (`fauna.hush`). What is killed or taken stays gone until the next city day.
-- **Save** `ariStreet`: `{v:1,day,took,picked:[...],gone:[...]}`, emptied on a new city day, never written while watching.
+- **Stealth** (`STEALTH`, `SKILLS.stealth`): learned by lifting, being felt, creeping past somebody who does not see (once a person a day), felling
+  from behind unseen and shaking off a chase. Every rank: pockets 0.06 safer, onlookers and guards 10% and beasts 7% less likely to notice. Rank 1
+  shows `hidden` or `watched` while crouching, 2 how a pocket looks, 3 a quicker hand, 4 twice the harm from behind, 5 the day's first felt hand
+  passed off. The skills with `street:true` have their own heading on the journal's You page.
+- **The hunt** (`street/hunt.js`, the list in `street/quarry.js`): every animal can be hurt and killed: those of the haunts (in the trees, on the hills,
+  in the stalls), padayipms, tidewalkers, the bruskavs of carts, carriages and the village's carts, riders' horses and those tied at rails. Not the ferries'
+  basodors and the fish, the post's and the metal dragon, the arena's beasts, or what a player or a friend rides. Deer, rabbits, dragons, flomgogems, tree
+  osks, vine bugs, tidewalkers and padayipms are game; a back-street cat is nobody's; killing any other is a `steal`. One hit but not felled gets away (a
+  beast in harness pulls on faster, a tied horse tosses its head). A felled one falls to the ground under it and lies until it is taken (Use) or left
+  behind: a dead cart beast's driver gets down, a rider stands by their horse, a carriage stands where it is (others go round, whoever was aboard is put
+  down) and is off the road until the next city day once nobody is near. Dogs, cats and vine bugs have nothing to take. What is killed or taken stays gone
+  until the next city day (those of the padayipms, tidewalkers and carts are any one of many, so just gone). Crouching lets a player come more than twice
+  as close (`fauna.hush`: true, or how much of the distance is left). The `hunting` skill (`street/perks.js`, `skills.js`): harder hits, the trail of a
+  wounded one, a second hide, double harm to one that has not noticed, a quicker bow (`drawWait`), a trophy. `keyOf`, `find` and `apply` of
+  `createHunt` name an animal and set it as told, for sharing it later. `node tools/aritor_hunt_test.mjs` hunts every kind.
+- **In a party** (`street/party.js`, the room event `street`, docs/multiplayer.md) everybody sees what everybody else does: friends' blows, shots,
+  pockets and searching as acts of their bodies (`actOf`, for `self/bodies.js`) with the sounds; arrows; puffs (red only with your own gore on);
+  a shouted thief or cry of pain within 25 m. Those one player has hold of, and the guards after them, stand in the others' streets as the same
+  somebody (their own of that id borrowed, or a body made from the same drawing seed), never two: the one who took hold first keeps them. A friend's
+  blow on such a one is applied by the owner, who rolls the death, and the deed is the striker's. Picked pockets, taken animals and the places
+  standing empty are shared (a friend's dead are not written into your save; their successor stays in the book until the city is left). Animals
+  haunting within 150 m of two players are moved by the one with the smaller id, and a blow at one goes to them; a beast elsewhere shows as it is
+  while hurt or down. Purse, skills, reputation, being wanted and the chase stay each player's own. A visitor who only watches is shown it all
+  and tells nothing. `node tools/aritor_street_party_test.mjs` joins two worlds by a wire.
+- **Save** `ariStreet`: `{v:2,day,picked,gone,crept,slip,dead:{place:{d,n,c}}}`: the day's parts are emptied on a new city day, the dead (200 at
+  most) are kept; `d` the day of the death, `n` how many have died there, `c` how many successors have been settled. A v1 save still reads. Never
+  written while watching.
 
 ## Greenery (trees.js, greenery.js)
 
@@ -966,8 +1002,8 @@ Person ids are spot ids and stay; a save made earlier keeps its old names in its
 - **Posters** (`posters.js`): one merged mesh over `P.boards`, drawn with the sign material and the poster's own texture (same program, so
   nothing compiles during play). Use reads one; use again soon after tears it down for the visit.
 
-**Parties:** each player has their own reputation, saved on their own machine, and only the player being chased sees the chase; to the
-others the guard stays where they stood. Spectators have none.
+**Parties:** each player has their own reputation, saved on their own machine; the guards chasing one are seen by the others ("In a party" above).
+Spectators have none.
 
 ### Asking the way (`where.js`, `directions.js`, `asking.js`, `guide.js`, `ways.js`)
 

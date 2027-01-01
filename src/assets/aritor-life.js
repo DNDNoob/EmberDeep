@@ -549,7 +549,9 @@ export const citizenParts=(o={})=>{const it=citizenPartsJob(o);for(;;){const r=i
 
 const POSE={
   // state: 'walk' (sideways, when speed>0) or idle
-  tidewalker(P,t,speed){
+  tidewalker(P,t,speed,state){
+    // on its back, legs drawn in over the shell
+    if(state==='dead'){P.root={r:[0.10,0,Math.PI],p:[0,0.140,0]};for(const [n,s] of [['L',-1],['R',1]]){for(let i=0;i<3;i++)P['leg'+n+i]={r:[0,(i-1)*0.25,-s*(0.75+0.12*i)]};P['eye'+n]={r:[0.4,0,s*0.5]};P['claw'+n]={r:[-0.25,-s*0.5,0]}}return}
     for(const [n,s] of [['L',-1],['R',1]]){
       for(let i=0;i<3;i++){const f=t*11+i*Math.PI+(s>0?Math.PI:0),lift=Math.max(0,Math.sin(f))*speed;P['leg'+n+i]={r:[0,Math.sin(t*0.7+i)*0.03*(1-speed),s*(lift*0.38-Math.cos(f)*0.14*speed)],p:[0,0,0]}}
       P['eye'+n]={r:[sway(t,0.08,1.3,s),0,s*sway(t,0.14,0.8,s*2)]};
@@ -560,6 +562,8 @@ const POSE={
   // state: 'walk' | 'run' (t: 0..1 of a bound) | 'sit' | 'groom' | 'eat' | 'hang' (by its feet, from what is at y=0) | 'squab' | 'snatch' and 'leap' (t: 0..1)
   // | 'climb' (belly to a wall that stands at z=0, head up) | 'down' (the same, head first) | 'glide'
   padayipm(P,t,speed,state){
+    // on its side, limbs and tail loose
+    if(state==='dead'){P.root={r:[0,0,1.45],p:[0.06,0.045,0]};P.body={r:[-0.08,0,0]};P.head={r:[-0.30,0.15,0.10]};for(const [n,s] of [['L',-1],['R',1]]){P['mem'+n]={s:[0.25,1,0.95],p:[0,-0.03,0]};P['arm'+n]={r:[0.55+s*0.15,0,s*0.10]};P['fore'+n]={r:[0.30,0,0]};P['leg'+n]={r:[-0.50-s*0.15,0,s*0.10]};P['shin'+n]={r:[-0.25,0,0]}}P.tail1={r:[-0.25,-0.16,0]};P.tail2={r:[-0.30,0.02,0]};P.tail3={r:[-0.30,0.02,0]};return}
     const flick=blink(t,0.23,0.1,0.06,0)?0:Math.sin(t*25)*0.2;
     P.head={r:[sway(t,0.04,1.3),sway(t,0.45,0.55)*(speed?0.3:1),flick*0.2]};
     for(const s of ['L','R'])P['mem'+s]={s:[0.14,1,0.9],p:[0,-0.035,0]};

@@ -105,7 +105,7 @@ export function createPersonas(book){
   let read=0;
   function readTies(){
     for(const t of (book.ties||[]).slice(read))for(const [a,b,label] of [[t.a,t.b,t.label],[t.b,t.a,t.back||t.label]])
-      (ties.get(a)||ties.set(a,[]).get(a)).push({to:b,label,strength:t.strength,note:t.note,hand:TIE_LINES[t.a+'|'+t.b]?.[a===t.a?0:1]});
+      (ties.get(a)||ties.set(a,[]).get(a)).push({to:b,label,strength:t.strength,note:t.note,hand:t.plain?undefined:TIE_LINES[t.a+'|'+t.b]?.[a===t.a?0:1]});
     read=(book.ties||[]).length;
   }
 
@@ -149,9 +149,12 @@ export function createPersonas(book){
       talk:traits.talk||3,aliases:aliasesOf(p),everyday,about,
     };
   }
-  return id=>{
+  const of=id=>{
     if(!Object.prototype.hasOwnProperty.call(book.people,id))return null;
     let out=made.get(id);if(!out)made.set(id,out=build(id));
     return out;
   };
+  // (somebody else has a place in the book now: everybody is made again)
+  of.reset=()=>{made.clear();ties.clear();read=0};
+  return of;
 }

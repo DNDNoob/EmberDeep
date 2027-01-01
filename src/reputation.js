@@ -179,7 +179,7 @@ export function reputation(book,R,{rng=Math.random,web=null,name,caps}={}){
       reach:0,booked:false,open:!!K.crime&&!seen.length,...(str(mine,TEXT_MAX)?{my:str(mine,TEXT_MAX)}:{})};
     R.deeds.push(d);trim();
     for(const w of seen)web?.learn(w,itemOf(d));
-    if(d.open&&own(P,target))web?.learn(target,{key:'someone-'+id+'-'+target,text:'Someone '+DID[kind]+' '+whom,about:'',tone:0});
+    if(d.open&&own(P,target)&&kind!=='kill')web?.learn(target,{key:'someone-'+id+'-'+target,text:'Someone '+DID[kind]+' '+whom,about:'',tone:0});
     const {delta}=apply(d,seen);
     return {...d,delta};
   }

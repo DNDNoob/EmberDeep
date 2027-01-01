@@ -418,7 +418,21 @@ export function saddleAt(gait,t,out=[0,0,0]){if(!GAITS.horse[gait]){out[0]=out[1
 const NONE={s:[0,0,0]};
 // the workshop, for the other beasts that go on these bones (aritor-fauna.js)
 export {skeleton,bind,skinner,mirror,skin,hair,eyeball,lid,El,Co,stand,trunkAt,NONE};
+// fallen on its left side: half its thickness, how far the neck and head hang to the ground, how far the legs are drawn up
+const DEAD={horse:[0.285,0.10,0.12,1],bruskav:[0.43,0.10,0.10,0.8],skotter:[0.42,0.06,0.08,0.8],donkey:[0.215,0.13,0.14,1],dog:[0.115,0.14,0.18,1.1],cat:[0.055,0.16,0.20,1.2],
+  goat:[0.150,0.16,0.20,1],pig:[0.180,0.08,0.10,0.8],deer:[0.150,0.15,0.16,1],rabbit:[0.050,0.20,0.22,1.4]},OVER=1.52;
+export function poseDead(kind,P){
+  const F=FRAMES[kind],[half,neck,head,bent]=DEAD[kind],c=Math.cos(OVER),s=Math.sin(OVER),down=half-F.body[1];P.body={p:[0,down,0],r:[0,0,OVER]};
+  for(const [side,end] of LEGS){
+    // each leg hangs from the world, not from the trunk: it is carried round with it. The upper ones sag toward the ground
+    const J=F[end][0],x=(side==='L'?-1:1)*J[0],y=J[1]-F.body[1],up=side==='R',k=end==='fore'?1:-1;P[boneOf(side,end,0)]={p:[x*c-y*s-x,half+x*s+y*c-J[1],0],r:[k*(up?-0.10:-0.34),0,OVER-(up?0.20:0.02)]};
+    for(let i=1;i<4;i++)P[boneOf(side,end,i)]={r:[[0,0.30,-0.42,0.34][i]*k*bent*(up?1.25:0.7),0,0]};
+  }
+  P.neck={r:[kind==='deer'||kind==='goat'||kind==='donkey'?-0.32:kind==='horse'?-0.22:-0.06,neck,0]};P.head={r:[0.12,head,0]};P.jaw={r:[-0.10,0,0]};P.tail1={r:[-0.1,kind==='dog'||kind==='cat'?-0.20:0.25,0]};P.tail2={r:[0,kind==='dog'||kind==='cat'?-0.02:0.2,0]};P.earL={r:[0,0.1,0.1]};P.earR={r:[0,-0.1,0.25]};P.wool={};P.lidL={r:[0,0,0.85]};P.lidR={r:[0,0,-0.85]};
+  P.rein=P.tie=NONE;
+}
 function poseBeast(kind,P,t,state){
+  if(state==='dead')return poseDead(kind,P);
   const led=state==='led';if(led)state='walk';   // (walking behind a drover, no reins)
   const F=FRAMES[kind],hoofed=GAITS[kind][state],horse_=kind==='horse',B=_b;
   if(hoofed){

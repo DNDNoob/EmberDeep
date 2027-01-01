@@ -18,8 +18,8 @@ export function createBodies({life,self,send=()=>{},doing=()=>null}){
   const ready=()=>!!life.crowd?.ready;
   life.guests.add(me.g);
   // stand, walk, crouch or sit; speed in m/s
-  const hold=(g,{speed=0,sit=null,crouch=false,t=0})=>{g.walk=sit?0:speed>MOVING?speed:0;g.act=sit||(crouch&&!g.walk?'crouch':null);g.at=t;g.arm=null};
-  const arms=(g,id)=>{const q=doing(id);if(!q)return;g.arm=q.arm;if(q.act&&!g.walk){g.act=q.act;g.at=q.at}};
+  const hold=(g,{speed=0,sit=null,crouch=false,t=0})=>{g.walk=sit?0:speed>MOVING?speed:0;g.act=sit||(crouch&&!g.walk?'crouch':null);g.at=t;g.arm=null;g.gait=crouch?'creep':null};
+  const arms=(g,id)=>{const q=doing(id);if(!q)return;g.arm=q.arm||null;if(q.creep)g.gait='creep';if(q.act&&!g.walk){g.act=q.act;g.at=q.at}};
   return {
     // the party is told once who you are; whoever comes later hears it from the host
     tell(){const s=self();if(s)send({people:s.people,look:s.look})},

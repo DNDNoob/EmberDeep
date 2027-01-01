@@ -73,10 +73,12 @@ export function createFauna({P,quality='high',batch,batches,put,still,free,groun
       if(H.hive&&batches['wild-hive']&&d<DRAW.flomgogem.reach&&hives<HIVES){hives++;const [x,y,z]=H.tree.at(H.tree.h);if(!gate||gate.person(x,y,z))put(batches['wild-hive'],x,y,z,H.tree.yaw,null,0,1,0)}
       for(const a of L.beasts)draw(a,eye,look,lx,lz,ll,gate);
     }
+    api.tick?.(dt,eye);
   }
-  // hush: somebody is creeping. gone(haunt,beast): not to be seen again today (../street/hunt.js sets both)
+  // hush: somebody is creeping. gone(haunt,beast): not to be seen again today. wild: the animals life.js keeps elsewhere {herd,pady,tides,coaches,
+  // ground,free,inView}. tick(dt): after every frame. (../street/hunt.js reads wild and sets the rest)
   const api={
-    hush:false,gone:null,minds,update,calls,stats,live,places,get busy(){return queue.length},
+    hush:false,gone:null,wild:null,tick:null,minds,update,calls,stats,live,places,get busy(){return queue.length},
     // everybody of a kind that is about, for the Mob Archive and the journal
     of:kind=>guests.size?[...(by[kind]||[]),...[...guests].filter(a=>a.kind===kind)]:by[kind]||[],guests,ask,
     // the solid ones within a pace of (x,z), for the walker (walk.js): what stands in the way and will not run off at a touch
