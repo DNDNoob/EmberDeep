@@ -29,15 +29,18 @@ export function createCarriageView({P,materials}){
   const ashore=k=>{const q=crews.get(k);if(q){for(const a of q.list)a.remove();crews.delete(k)}};
   // the driver, and whoever else is going the same way: the same for everybody, by the carriage and the stop last passed
   const crew=(c,life,night)=>{
-    const leg=c.next,dark=night>0.6,look=lookOf(c);let q=crews.get(c.k);
-    if(q&&(q.leg!==leg||q.dark!==dark)&&!c.rider){ashore(c.k);q=null}
+    const leg=c.next,dark=night>0.6,look=lookOf(c),down=c.beast.dead;let q=crews.get(c.k);
+    if(q&&(q.leg!==leg||q.dark!==dark)&&!c.rider&&!down){ashore(c.k);q=null}
     if(!q){q={leg,dark,list:[]};crews.set(c.k,q);
       const d=life.actor({id:'coachman'+c.k,kind:'carter',seed:(0.21+c.k*0.137)%1});Object.assign(d,{coach:true,arms:null,clip:'drive',at_:look.box,face:0,h:look.up-0.47});q.list.push(d);
       // (one companion at most in a carriage, two on a cart: full people are many draws each)
       for(const i of c.cart?[4,3,5]:[2,3,1]){const u=hash2(c.k*31+leg,i*7+1,53);if(u>(dark?0.1:c.cart?0.5:0.34)||q.list.length>look.most)continue;
         const a=life.actor({id:`coachfare${c.k}.${leg}.${i}`,kind:c.cart?(u<0.2?'farmhand':u<0.33?'townswoman':'porter'):u<0.06?'noble':u<0.2?'townswoman':'townsman',seed:(u*29.3+i*0.19)%1});const [x,z,f]=look.seats[i];Object.assign(a,{coach:true,arms:null,clip:'sit',at_:[x,z],face:f,h:look.floor+(c.cart?look.sit-0.47:0),seat:i});q.list.push(a)}}
     // the coachman shows their back, and from inside the cabin everybody is the light copy (a rider's view has the whole city in it too)
-    for(const [i,a] of q.list.entries()){if(a.folk)a.folk.lite=!i||c.rider;[a.x,a.z]=local(c,a.at_[0],a.at_[1]);a.yaw=c.yaw+a.face;a.lift=c.y+c.bob+a.h-ground(a.x,a.z);a.on=!(a.seat!==undefined&&life.seatTaken?.(a.x,a.z))}
+    for(const [i,a] of q.list.entries()){if(a.folk)a.folk.lite=!i||c.rider;
+      // the beast is dead: they get down and stand by
+      if(down){[a.x,a.z]=local(c,2,1.2-i*0.9);Object.assign(a,{coach:false,clip:'stand',arms:null,lift:0,yaw:c.yaw+(i?0.4:-0.4),on:true});continue}
+[a.x,a.z]=local(c,a.at_[0],a.at_[1]);a.yaw=c.yaw+a.face;a.lift=c.y+c.bob+a.h-ground(a.x,a.z);a.on=!(a.seat!==undefined&&life.seatTaken?.(a.x,a.z))}
   };
   const api={
     group,shadowGroup,lamps,stats,

@@ -5,6 +5,7 @@ import {recognizeChance} from '../../reputation.js';
 import {MOVE,scaleFor} from '../../movement.js';
 import {freeAt,go,face,dist,HOURS} from '../events/kit.js';
 import {chunkAt} from '../config.js';
+import {STEALTH} from '../street/perks.js';
 
 // faster than a walk, slower than a sprint (as the market's watch)
 export const PACE=MOVE.walk*scaleFor(1.6)*1.18;
@@ -27,8 +28,9 @@ export function clearLine(P,ax,az,bx,bz){
   return true;
 }
 
-// say(line); shout(x,z); nameOf(person) a display name; caught() when a guard has held on long enough
-export function createWatch({P,life,rng=Math.random,say=()=>{},shout=()=>{},nameOf=()=>'',caught=()=>{}}){
+// say(line); shout(x,z); nameOf(person) a display name; caught() when a guard has held on long enough; lost() when a chase is shaken off;
+// stealth() -> the player's rank of it
+export function createWatch({P,life,rng=Math.random,say=()=>{},shout=()=>{},nameOf=()=>'',caught=()=>{},lost=()=>{},stealth=()=>0}){
   const ctx={free:(x,z,r)=>freeAt(P,x,z,r)};
   const W={chase:false,provoked:false,unseen:0,held:0,calm:0,eye:-1e9,next:0,chasers:[],back:[],crumbs:[]};
   const title=o=>(o.person&&nameOf(o.person))||(o.faction==='royal'?'King\'s Guard':'Guard');
@@ -95,7 +97,7 @@ export function createWatch({P,life,rng=Math.random,say=()=>{},shout=()=>{},name
       for(const o of life.near(me.x,me.z,range)){
         if(!o.faction||o.busy||o.id.startsWith('ev'))continue;const d=dist(o,me);
         if(!clearLine(P,o.x,o.z,me.x,me.z))continue;
-        if(rng()>=recognizeChance(level,{dist:d,range,cover})*WATCH.check)continue;
+        if(rng()>=recognizeChance(level,{dist:d,range,cover})*(1-STEALTH.seen*stealth())*WATCH.check)continue;
         if(level>=2&&!(o.faction==='royal'&&level<3)&&start(o,level,me))return;
         if(t-W.eye>30){W.eye=t;say(title(o)+': "'+(level===1?'I have my eye on you.':o.faction==='royal'?'I know that face. Not on the King\'s ground.':'I know that face.')+'"',3.5)}
       }
@@ -117,9 +119,11 @@ export function createWatch({P,life,rng=Math.random,say=()=>{},shout=()=>{},name
       if(see&&dist(a,me)<WATCH.reach)holding=true;
     }
     W.unseen=sees?0:W.unseen+dt;
-    if(near>WATCH.lose||W.unseen>WATCH.unseen){end('The guard has lost sight of you.');return}
+    if(near>WATCH.lose||W.unseen>WATCH.unseen){end('The guard has lost sight of you.');lost();return}
     W.held=holding?W.held+dt:0;
     if(W.held>=WATCH.hold){stop();W.calm=WATCH.calm;caught()}
   }
-  return {W,update,end,stop,provoke,actorOf,stagger,fell};
+  // another player's to move (street/party.js): let this one go
+  function yield_(id){for(const list of [W.chasers,W.back]){const i=list.findIndex(c=>c.id===id);if(i>=0)release(list.splice(i,1)[0])}}
+  return {W,update,end,stop,provoke,actorOf,stagger,fell,yield:yield_};
 }

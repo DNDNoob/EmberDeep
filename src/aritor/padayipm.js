@@ -2,6 +2,7 @@
 // from one to the next, groom, hang by their feet, squabble over a place, and by day drop onto a market stall, take something and make off with
 // it to eat it somewhere high while the seller shakes a fist. Pure movement over the plan's houses, posts, trees and stalls; life.js draws them.
 //   createPadayipm({P,ground,free,rand,inView,count,onTheft(stall)}) -> {list, update(dt,eye,{out,leapt,first}), reset()}
+//   flee(p,x,z): it gets away from there. dead or puppet (street/hunt.js moves it): left as it is until nobody is looking
 //   list: {on,x,y,z,yaw,rise,clip,f,was,wf,k,food,fx,fy,fz}: clip and frame (PADY_CLIPS), rise: how much lower the ground lies a meter behind,
 //   food: what it holds is at fx,fy,fz
 // A padayipm has a list of legs (ways to go and things to do); when it runs out, think() makes the next. No collision work in a frame.
@@ -16,7 +17,7 @@ import {hash2} from '../lib/rng.js';
 export const STRIDE={walk:0.34,run:0.95,climb:0.42,down:0.42};
 const T0=TAU/11,C0=TAU/8;
 export const PADY_CLIPS=[['sit',48,k=>k*0.3,0,'sit',6],['glide',16,k=>k*TAU/7/16,1,'glide'],['walk',16,k=>k/16*T0,1,'walk'],['run',16,k=>k/16,1,'run'],['climb',16,k=>k/16*C0,1,'climb'],['down',16,k=>k/16*C0,1,'down'],
-  ['cling',32,k=>k*0.2,0,'climb',6],['clingdown',32,k=>k*0.2,0,'down',6],['groom',48,k=>k*0.1,0,'groom',6],['eat',32,k=>k*0.1,0,'eat',5],['hang',40,k=>k*0.12,0,'hang',6],['squab',32,k=>k*0.08,0,'squab',5],['snatch',12,k=>k/11,0,'snatch'],['leap',8,k=>k/7,0,'leap']];
+  ['cling',32,k=>k*0.2,0,'climb',6],['clingdown',32,k=>k*0.2,0,'down',6],['groom',48,k=>k*0.1,0,'groom',6],['eat',32,k=>k*0.1,0,'eat',5],['hang',40,k=>k*0.12,0,'hang',6],['squab',32,k=>k*0.08,0,'squab',5],['snatch',12,k=>k/11,0,'snatch'],['leap',8,k=>k/7,0,'leap'],['dead',2,()=>0,0,'dead']];
 const RATE={sit:3.33,glide:18,cling:5,clingdown:5,groom:10,eat:10,hang:8.33,squab:12.5},N=Object.fromEntries(PADY_CLIPS.map(c=>[c[0],c[1]]));
 const FOOD=/^(food|veg|fish)$/,REACH=60;
 export const TRUNK={oak:[0.70,4.2,()=>[0.05,0]],poplar:[0.33,2.5,y=>[0.012*y,0]],broad:[0.26,2.9,y=>[0.03*y,0.045*y*Math.max(0,y-0.4)*0.9]]};
@@ -105,7 +106,7 @@ export function createPadayipm({P,ground,free,rand,inView,count=10,onTheft=()=>{
     const roll=rand(),q=p.site;
     if(!q){p.legs=refuge(p,p.x,p.z)||[rest('sit',2),then(()=>{if(!inView(p.x,p.z))p.on=false})];return}
     // two on one roof have words about it, and one of them leaves
-    if(roll<0.32&&!(p.quarrel>now))for(const o of list){if(o===p||!o.on||o.site?.k!=='roof'||o.quarrel>now||o.leg?.t!=='rest'||o.food||Math.hypot(o.x-p.x,o.z-p.z)>=28)continue;
+    if(roll<0.32&&!(p.quarrel>now))for(const o of list){if(o===p||!o.on||o.dead||o.puppet||o.site?.k!=='roof'||o.quarrel>now||o.leg?.t!=='rest'||o.food||Math.hypot(o.x-p.x,o.z-p.z)>=28)continue;
       const r=o.site,own=r===q,s=clamp(o.s+(own?(p.s<o.s?-0.62:0.62):o.s>0?-0.62:0.62),-r.len,r.len),b=ridge(r,s),d=Math.hypot(b[0]-p.x,b[2]-p.z);
       if(!own&&(d<=2||b[1]>=p.y+1||over(here(p),b,[q,r])))continue;
       // (o is spoken for until then, whatever becomes of p on the way)
@@ -120,7 +121,7 @@ export function createPadayipm({P,ground,free,rand,inView,count=10,onTheft=()=>{
   function spawn(p,eye,first){
     const all=roofs.length&&rand()<0.62?roofs:rand()<0.6||!trees.length?posts:trees;for(let k=0;k<14;k++){const q=all[rand()*all.length|0];if(!q)return;const s=q.k==='roof'?ra(-1,1)*q.len:rand()*TAU,b=spot(q,s),d=Math.hypot(b[0]-eye.x,b[2]-eye.z);
       if(d<(first?5:18)||d>46||q.y-eye.y>16||list.some(o=>o!==p&&o.on&&o.site===q)||!first&&inView(b[0],b[2]))continue;
-      Object.assign(p,{on:true,x:b[0],y:b[1],z:b[2],site:q,s,yaw:q.k==='tree'?s:rand()*TAU,rise:0,k:1,was:null,f:rand()*48,food:false,quarrel:0,leg:null});p.clip=q.k==='tree'?'cling':'sit';p.legs=[rest(p.clip,ra(1,6))];return}
+      Object.assign(p,{on:true,dead:false,taken:false,puppet:false,hp:undefined,haul:undefined,hid:undefined,x:b[0],y:b[1],z:b[2],site:q,s,yaw:q.k==='tree'?s:rand()*TAU,rise:0,k:1,was:null,f:rand()*48,food:false,quarrel:0,leg:null});p.clip=q.k==='tree'?'cling':'sit';p.legs=[rest(p.clip,ra(1,6))];return}
   }
 
   /* ---------- a frame ---------- */
@@ -142,7 +143,11 @@ export function createPadayipm({P,ground,free,rand,inView,count=10,onTheft=()=>{
     show(p,L.clip,ds,dt);if(k>=1)p.leg=null;return true;
   }
   return {
-    list,survey,raid:(p,st)=>raid(p,st),get sites(){return {roofs,posts,trees,stalls}},
+    list,survey,raid:(p,st)=>raid(p,st),
+    flee(p,x,z){
+      let f=null,far=0;if(p.site)for(let k=0;k<6;k++){const q=flight(p,[...roofs,...posts,...trees],24);if(q){const e=Math.hypot(q.b[0]-x,q.b[2]-z);if(e>far){far=e;f=q}}}
+      p.food=false;p.leg=null;p.legs=f?land(p,f):p.site?.k==='roof'?[run(ridge(p.site,p.s<0?p.site.len:-p.site.len),3.8),then(()=>{p.s=p.s<0?p.site.len:-p.site.len})]:!p.site&&refuge(p,p.x,p.z)||[rest('sit',1)];
+    },get sites(){return {roofs,posts,trees,stalls}},
     reset(){for(const p of list)p.on=false;at=[1e9,1e9]},
     update(dt,eye,{out=4,leapt=false,first=false,day=true}={}){
       now+=dt;if(Math.hypot(eye.x-at[0],eye.z-at[1])>20)survey(eye);
@@ -150,6 +155,7 @@ export function createPadayipm({P,ground,free,rand,inView,count=10,onTheft=()=>{
       if(day&&(theft-=dt)<0){theft=5;const st=stalls.filter(s=>Math.hypot(s.x-eye.x,s.z-eye.z)<32);if(st.length){const s=st[rand()*st.length|0];
         for(const p of [...list].sort((a,b)=>Math.hypot(a.x-s.x,a.z-s.z)-Math.hypot(b.x-s.x,b.z-s.z))){if(!p.on||p.food||!p.site||p.leg?.t!=='rest'||p.y<(s.y??0)+2.8||Math.hypot(p.x-s.x,p.z-s.z)>30)continue;const L=raid(p,s);if(L){p.legs=L;p.leg=null;theft=ra(35,80)}break}}}
       for(const p of list){
+        if(p.on&&(p.dead||p.puppet)){const d=Math.hypot(p.x-eye.x,p.z-eye.z);if(leapt||d>65||d>30&&!inView(p.x,p.z))p.on=false;continue}
         if(p.i>=out&&(!p.on||leapt||!inView(p.x,p.z))){p.on=false;continue}
         if(p.on&&Math.hypot(p.x-eye.x,p.z-eye.z)>65)p.on=false;
         if(!p.on){spawn(p,eye,first);if(!p.on)continue}

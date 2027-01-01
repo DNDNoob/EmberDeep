@@ -6,6 +6,7 @@
 //   nearestPerson(book,x,z,{faction,kind,not}) -> [id, distance] or null
 //   saveBook(book,G) -> the small copy that goes in the save: the people met and those tied to them
 //   savedBook(saved) -> a full, safe book from that copy (for the journal), whatever the copy holds
+//   heir(book,id,n) -> the n-th person to take over a dead one's place (../street/): a new name under the same id, trade and home
 // The wording of what people say is in ./lines.js.
 import {mulberry32} from '../../lib/rng.js';
 import {SHOPS,TAVERNS} from '../signs.js';
@@ -597,7 +598,7 @@ export function keepNames(book,saved,met){
   const ours=f=>HOLY_NAMES.includes(f)||[...FIRST_A,...FIRST_ISLE].some(a=>f.startsWith(a)&&FIRST_B.includes(f.slice(a.length)));
   for(const [id,p] of Object.entries(old)){const now=own(book.people,id)?book.people[id]:null;if(!now||now.name===p.name||taken.has(p.name)||met&&!(met[id]>0))continue;
     if(now.short!==p.short){if(!ours(p.short))continue;now.short=p.short;now.details=p.details}
-    taken.delete(now.name);taken.add(now.name=p.name)}
+    now.born??=now.name;taken.delete(now.name);taken.add(now.name=p.name)}
   return book;
 }
 
@@ -606,6 +607,26 @@ const obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const str=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,n):'';
 const num=(v,d=0)=>typeof v==='number'&&Number.isFinite(v)?v:d;
+// somebody else has the place of one who died (../street/crime.js): the same id, kind, trade and home, so whatever goes by the id goes on. A pure
+// function of the id and how many have gone before. born: what the city's own book called the first of them
+export function heir(book,id,n){
+  const p=book?.people?.[id];if(!p||!(n>0))return null;
+  p.born??=p.name;
+  const named=k=>{
+    const R=diceFor('heir:'+id+':'+k),banned=new Set(BANNED_NAMES),kin=p.isle?p.born.split(' ').at(-1):'';
+    for(let i=0;;i++){const first=R()<0.3?pick(R,HOLY_NAMES):pick(R,p.isle?FIRST_ISLE:FIRST_A)+pick(R,FIRST_B),name=first+' '+(kin||pick(R,SURNAMES));
+      if(i>40||!banned.has(first.toLowerCase())&&name!==p.born)return [name,first,R]}
+  };
+  const old=n>1?named(n-1)[0]:p.born,[name,short,R]=named(n);
+  p.name=name;p.short=short;p.heir=n;delete p.about;delete p.sheet;
+  p.details=[short+' took over here after '+old+'.',pick(R,BY_DISTRICT[p.district]||ANYONE).replaceAll('{n}',short)];
+  p.traits=N(1+((R()+R())*2.5|0),1+((R()+R())*2.5|0),1+((R()+R())*2.5|0),1+((R()+R())*2.5|0),1+((R()+R())*2.5|0));p.base=Math.round(-10+R()*35);
+  // nothing said of the one before goes with the place
+  for(const t of book.ties||[])if(t.a===id||t.b===id){delete t.note;t.plain=true}
+  if(book.habits)for(let i=book.habits.length-1;i>=0;i--)if(book.habits[i].by===id||book.habits[i].to===id)book.habits.splice(i,1);
+  return {old,name};
+}
+
 export const SAVE_PEOPLE=400;
 export function saveBook(book,G){
   const P=book?.people||{},met=Object.keys(obj(G?.met)?G.met:{}).filter(id=>own(P,id)&&G.met[id]>0),keep=new Set(met.slice(-SAVE_PEOPLE));

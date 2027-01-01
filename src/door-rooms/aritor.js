@@ -96,6 +96,8 @@ export default {
     else if(m.kind==='mount'){if(!validMount(d))return}
     // who is at work at a bench (src/aritor/craft/): passed on, not kept
     else if(m.kind==='work'){if(d!==null&&d?.act!=='hammer'&&d?.act!=='mend')return}
+    // the street and the hunt as friends see them (src/aritor/street/party.js): passed on, not kept
+    else if(m.kind==='street'){if(!d||typeof d.op!=='string'||d.op.length>8||JSON.stringify(d).length>4000)return}
     else if(m.kind==='aboard'){if(d!==null&&!validAboard(d)&&!validRider(d))return}   // (or which carriage or cart: carriage-ride.js)
     else return;
     // (handed to whoever walks in later)

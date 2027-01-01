@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2027-01-01',title:'Light feet, steady hands',body:'Life in the great city on the lake has sharper edges now: purses are harder to reach and no two hold the same, and a quarrel can end worse than either side meant. Those who tread softly or know the woods get better at it with practice, and your journal keeps count. Bring friends, and you will all see what the others are up to.'},
   {date:'2026-12-31',title:'Guard your purse',body:'People in the great city on the lake have taken to holding on to their purses, and some of them hit back. Word is that the woods beyond have game for a patient hunter, and the markets will buy what you bring in.'},
   {date:'2026-12-31',title:'Not everybody reads the boards',body:'In trouble with the law in the great city on the lake? Plenty of people there have no idea, and will chat as they always did. Just be careful who you say hello to, and where.'},
   {date:'2026-12-31',title:'An honest day\'s coin',body:'Trade in the great city on the lake is worth your while now, long errands pay better than short ones, and good silk finally earns its price. Quick fingers and endless pit fights earn less than they used to, and talking people round takes patience: if they say no, try again tomorrow. Kind words go further than a pocketful of gems.'},

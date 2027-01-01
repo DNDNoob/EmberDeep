@@ -3,8 +3,9 @@
 // clip off each. Nothing here makes anything new in a frame.
 //   KINDS[kind]   how each moves and what frightens it
 //   createMinds({P,ok,ground,free,rand,call}) -> {wake(haunt,first), step(live,dt,env), scare(live,x,z,which)}
+//     live.told > 0: a friend moves this haunt (../street/party.js): each beast goes to its a.tell {x,z,yaw,clip,v} and thinks of nothing
 //     live: {haunt,beasts:[a],...}; a: {kind,x,y,z,yaw,rise,v,scale,tint,variant,gait:{clip,f,was,wf,k},on}
-//     env: {x,y,z (the eye), pace (its speed), night, halt, dark, hush (somebody creeping)}; call(name,x,z): something was heard
+//     env: {x,y,z (the eye), pace (its speed), night, halt, dark, hush (somebody creeping: true, or how much of its distance is left)}; call(name,x,z): something was heard
 // A foot stands still because a stride is spent only by ground covered (spend() of ../herd.js).
 import {TAU,clamp,lerp,smoothstep} from '../../lib/math.js';
 import {STRIDES} from '../../assets/aritor-beasts.js';
@@ -16,24 +17,24 @@ const loop=(name,n,T,state=name,lean=6)=>[name,n,k=>k*T,0,state,lean],gait=(name
 // runs at; shy: it moves off from somebody this near who walks, who runs, and from what flies over; r: half its width, len: half its length;
 // day, night: what it does, each so often
 export const KINDS={
-  horse:{clips:[...GAITS,loop('stand',72,0.2,'idle',8),loop('graze',72,0.2,'graze',8)],rest:0.2,at:[2.2,4.4],pace:[1.25,3.1,7.4],shy:[3.6,15,55],r:0.42,len:0.95,tall:1.7,spread:5.5,turn:[1.5,2.4],day:{graze:7,stand:2,walk:3},night:{stand:8,graze:1,walk:1},herds:true},
-  bruskav:{clips:[...GAITS,loop('stand',72,0.2,'idle',8),loop('graze',72,0.2,'graze',8)],rest:0.2,at:[1.8,4.6],pace:[0.85,2.4,5.6],shy:[0,8,45],r:0.62,len:1.15,tall:1.8,spread:6,turn:[1.0,1.6],day:{graze:8,stand:2,walk:2},night:{stand:8,graze:1},herds:true},
-  skotter:{clips:[gait('walk',28),gait('trot',24),loop('stand',72,0.2,'idle',8),loop('graze',72,0.2,'graze',8),loop('lie',64,0.2,'lie',8)],rest:0.2,at:[1.6,99],pace:[0.65,2.2,2.2],shy:[0,5,30],r:0.62,len:1.35,tall:1.6,spread:4,turn:[0.8,1.2],day:{graze:5,stand:4,walk:1,lie:3},night:{lie:8,stand:2},herds:true},
+  horse:{clips:[...GAITS,loop('stand',72,0.2,'idle',8),loop('graze',72,0.2,'graze',8),loop('dead',2,1,'dead',0)],rest:0.2,at:[2.2,4.4],pace:[1.25,3.1,7.4],shy:[3.6,15,55],r:0.42,len:0.95,tall:1.7,spread:5.5,turn:[1.5,2.4],day:{graze:7,stand:2,walk:3},night:{stand:8,graze:1,walk:1},herds:true},
+  bruskav:{clips:[...GAITS,loop('stand',72,0.2,'idle',8),loop('graze',72,0.2,'graze',8),loop('dead',2,1,'dead',0)],rest:0.2,at:[1.8,4.6],pace:[0.85,2.4,5.6],shy:[0,8,45],r:0.62,len:1.15,tall:1.8,spread:6,turn:[1.0,1.6],day:{graze:8,stand:2,walk:2},night:{stand:8,graze:1},herds:true},
+  skotter:{clips:[gait('walk',28),gait('trot',24),loop('stand',72,0.2,'idle',8),loop('graze',72,0.2,'graze',8),loop('lie',64,0.2,'lie',8),loop('dead',2,1,'dead',0)],rest:0.2,at:[1.6,99],pace:[0.65,2.2,2.2],shy:[0,5,30],r:0.62,len:1.35,tall:1.6,spread:4,turn:[0.8,1.2],day:{graze:5,stand:4,walk:1,lie:3},night:{lie:8,stand:2},herds:true},
   goat:{clips:[...GAITS,loop('stand',96,0.11,'idle',8),loop('graze',96,0.11,'graze',8),loop('lie',96,0.11,'lie',8),loop('dead',2,1,'dead',0)],rest:0.11,at:[1.2,2.7],pace:[0.75,1.7,4.6],shy:[2.4,9,45],r:0.24,len:0.45,tall:0.95,spread:3,turn:[2.4,4.5],day:{graze:7,stand:2,walk:4,lie:1},night:{lie:9,stand:1},herds:true},
-  dog:{clips:[...GAITS,loop('stand',112,0.075,'idle',8),loop('graze',96,0.06,'graze',8),loop('sit',112,0.075,'sit',8),loop('lie',96,0.09,'lie',8)],rest:0.075,at:[1.3,3.1],pace:[0.95,2.2,5.4],shy:[0,0,30],r:0.18,len:0.4,tall:0.7,spread:3,turn:[4,7],day:{lie:4,sit:2,graze:3,walk:6,stand:1},night:{lie:8,walk:1,sit:1}},
-  cat:{clips:[...GAITS,loop('stand',80,0.09,'idle',8),loop('sit',128,0.09,'sit',8),loop('lie',96,0.1,'lie',8)],rest:0.09,at:[0.85,2.0],pace:[0.5,1.2,4.8],shy:[1.7,6,20],r:0.1,len:0.2,tall:0.35,spread:2,turn:[5,9],day:{lie:6,sit:5,walk:3},night:{sit:4,walk:6,stand:2}},
+  dog:{clips:[...GAITS,loop('stand',112,0.075,'idle',8),loop('graze',96,0.06,'graze',8),loop('sit',112,0.075,'sit',8),loop('lie',96,0.09,'lie',8),loop('dead',2,1,'dead',0)],rest:0.075,at:[1.3,3.1],pace:[0.95,2.2,5.4],shy:[0,0,30],r:0.18,len:0.4,tall:0.7,spread:3,turn:[4,7],day:{lie:4,sit:2,graze:3,walk:6,stand:1},night:{lie:8,walk:1,sit:1}},
+  cat:{clips:[...GAITS,loop('stand',80,0.09,'idle',8),loop('sit',128,0.09,'sit',8),loop('lie',96,0.1,'lie',8),loop('dead',2,1,'dead',0)],rest:0.09,at:[0.85,2.0],pace:[0.5,1.2,4.8],shy:[1.7,6,20],r:0.1,len:0.2,tall:0.35,spread:2,turn:[5,9],day:{lie:6,sit:5,walk:3},night:{sit:4,walk:6,stand:2}},
   pig:{clips:[...GAITS,loop('stand',72,0.12,'idle',8),loop('graze',80,0.11,'graze',8),loop('lie',64,0.15,'lie',8),loop('dead',2,1,'dead',0)],rest:0.12,at:[1.0,2.2],pace:[0.55,1.5,3.6],shy:[0.9,5,25],r:0.24,len:0.45,tall:0.7,spread:2.2,turn:[2.2,4],day:{graze:8,stand:1,walk:4,lie:3},night:{lie:9,stand:1},herds:true},
-  donkey:{clips:[...GAITS,loop('stand',72,0.16,'idle',8),loop('graze',72,0.16,'graze',8),loop('lie',64,0.18,'lie',8)],rest:0.16,at:[1.6,3.6],pace:[0.95,2.3,5.2],shy:[0,6,35],r:0.32,len:0.75,tall:1.3,spread:4,turn:[1.6,2.6],day:{graze:6,stand:5,walk:2},night:{stand:7,lie:2,graze:1},herds:true},
+  donkey:{clips:[...GAITS,loop('stand',72,0.16,'idle',8),loop('graze',72,0.16,'graze',8),loop('lie',64,0.18,'lie',8),loop('dead',2,1,'dead',0)],rest:0.16,at:[1.6,3.6],pace:[0.95,2.3,5.2],shy:[0,6,35],r:0.32,len:0.75,tall:1.3,spread:4,turn:[1.6,2.6],day:{graze:6,stand:5,walk:2},night:{stand:7,lie:2,graze:1},herds:true},
   skizat:{clips:[...GAITS,loop('stand',88,0.16,'idle',8),loop('graze',80,0.14,'graze',8),loop('lie',64,0.18,'lie',8),loop('call',24,0.14,'call',0),loop('dead',2,1,'dead',0),loop('headless',2,1,'headless',0)],rest:0.16,at:[2.2,5.0],pace:[1.3,3.6,8.5],shy:[0,7,40],r:0.38,len:1.0,tall:2.2,spread:5,turn:[1.6,2.8],day:{stand:6,graze:5,lie:1,call:0.5},night:{lie:7,stand:3},herds:true},
   // (only on the sand of the Barbitseum: arena/valley.js moves it)
   panther:{clips:[...GAITS,loop('stand',72,0.12,'idle',8),loop('eat',72,0.09,'eat',8),loop('stalk',72,0.07,'stalk',8),['leap',14,k=>k/13,0,'leap',0],loop('hurt',30,0.055,'hurt',0),loop('dead',2,1,'dead',0),loop('roar',24,0.105,'roar',0)],rest:0.08,at:[2.4,5.2],pace:[1.4,3.5,9.5],shy:[0,0,0],r:0.4,len:1.0,tall:1.5,spread:4,turn:[3,5],day:{stand:1},night:{stand:1}},
   deer:{clips:[...GAITS,loop('stand',80,0.14,'idle',8),loop('graze',80,0.14,'graze',8),loop('lie',64,0.18,'lie',8),loop('dead',2,1,'dead',0)],rest:0.14,at:[2.0,4.4],pace:[1.0,3.3,9.2],shy:[12,27,70],r:0.28,len:0.65,tall:1.3,spread:5,turn:[2.0,3.4],day:{graze:7,stand:4,walk:4,lie:1},night:{lie:5,graze:4,stand:2,walk:1},herds:true,flees:52},
   rabbit:{clips:[gait('walk',20),gait('canter',16),loop('stand',80,0.08,'idle',8),loop('graze',80,0.08,'graze',8),loop('sit',80,0.09,'sit',8),loop('lie',64,0.12,'lie',8),loop('dead',2,1,'dead',0)],rest:0.08,at:[1.2,1.2],pace:[0.38,0.38,5.8],shy:[4.5,11,40],r:0.08,len:0.13,tall:0.25,spread:1.6,turn:[5,8],day:{graze:8,sit:4,walk:5},night:{graze:5,sit:2,walk:3,lie:2},herds:true,bolts:true,flees:20},
   // air: how wide and how high it circles, how fast it goes, seconds to a beat of its wings, how long it stays up and down
-  dragon:{clips:[['fly',16,k=>k/16,1,'fly'],loop('glide',36,0.12),loop('perch',80,0.09),loop('preen',72,0.09),loop('call',36,0.087,'call',0),loop('sleep',64,0.12)],rest:0.09,shy:[7,17,50],r:0.2,len:0.4,tall:0.5,spread:3.5,air:{R:[20,55],h:[8,24],v:11.5,beat:0.62,up:[35,90],down:[25,80]}},
-  flomgogem:{clips:[loop('cling',80,0.13),loop('sleep',56,0.13),loop('call',35,0.13,'call',0),['climb',20,k=>k/20,1,'climb']],rest:0.13},
-  treeosk:{clips:[loop('cling',80,0.13),loop('sleep',56,0.13),['climb',20,k=>k/20,1,'climb']],rest:0.13},
-  vinebug:{clips:[['fly',8,k=>k/8,1,'fly'],loop('rest',2,1),loop('bask',28,0.25,'bask',0)],rest:0.25},
+  dragon:{clips:[['fly',16,k=>k/16,1,'fly'],loop('glide',36,0.12),loop('perch',80,0.09),loop('preen',72,0.09),loop('call',36,0.087,'call',0),loop('sleep',64,0.12),loop('dead',2,1,'dead',0)],rest:0.09,shy:[7,17,50],r:0.2,len:0.4,tall:0.5,spread:3.5,air:{R:[20,55],h:[8,24],v:11.5,beat:0.62,up:[35,90],down:[25,80]}},
+  flomgogem:{clips:[loop('cling',80,0.13),loop('sleep',56,0.13),loop('call',35,0.13,'call',0),['climb',20,k=>k/20,1,'climb'],loop('dead',2,1,'dead',0)],rest:0.13},
+  treeosk:{clips:[loop('cling',80,0.13),loop('sleep',56,0.13),['climb',20,k=>k/20,1,'climb'],loop('dead',2,1,'dead',0)],rest:0.13},
+  vinebug:{clips:[['fly',8,k=>k/8,1,'fly'],loop('rest',2,1),loop('bask',28,0.25,'bask',0),loop('dead',2,1,'dead',0)],rest:0.25},
 };
 const FRAMES=Object.fromEntries(Object.entries(KINDS).map(([k,K])=>[k,Object.fromEntries(K.clips.map(c=>[c[0],c[1]]))]));
 const NOSTRIDE={},CLIMB={climb:.34},strides=kind=>STRIDES[kind]||NOSTRIDE;
@@ -116,7 +117,7 @@ export function createMinds({ok,ground,rand,call=()=>{}}){
     if(env.halt){a.v=0;a.going=false;a.act='stand';a.left=ra(1,5)}
     else{
       // what frightens it. One that bolts takes its herd along, one after another
-      if(a.wary<0&&!L.race){const low=env.y-a.y<5,shy=(!low?(env.y-a.y<45&&env.pace>7?K.shy[2]:0):env.pace>3.4?K.shy[1]:env.pace>.3||e<1?K.shy[0]:K.shy[0]*.5)*(env.hush?.42:1),all=L.alarm>0&&a.i*.09<1.2-L.alarm;
+      if(a.wary<0&&!L.race){const low=env.y-a.y<5,shy=(!low?(env.y-a.y<45&&env.pace>7?K.shy[2]:0):env.pace>3.4?K.shy[1]:env.pace>.3||e<1?K.shy[0]:K.shy[0]*.5)*(env.hush===true?.42:env.hush||1),all=L.alarm>0&&a.i*.09<1.2-L.alarm;
         if(e<shy||all){a.wary=all?2.5:ra(1.2,2);if(bolt(a,L,env.x,env.z,K.flees||Math.min(34,K.pace[2]*3.6))){if(env.pace<=3.4&&low&&!all)a.pace=K.pace[a.kind==='cat'||K.bolts?2:1];else if(K.herds&&L.alarm<=0){L.alarm=1.2;if(a.kind==='horse')call('aritorSnort',a.x,a.z);if(a.kind==='goat')call('aritorBleat',a.x,a.z);if(a.kind==='pig')call('aritorGrunt',a.x,a.z)}}}}
       if(a.kind==='dog'&&dog(a,L,dt,env,e)){/* (it has its own ideas) */}
       else if(!a.going&&(a.left-=dt)<0)think(a,L,env);
@@ -142,7 +143,7 @@ export function createMinds({ok,ground,rand,call=()=>{}}){
     const H=L.haunt,p=H.path,R=L.race;
     if(!R){if((L.next-=dt)<0&&!env.night&&!env.halt){L.end=!L.end;L.race={i:0,t:0,dir:L.end?1:-1,first:nearest(p,L.cx,L.cz)};call('aritorSnort',L.cx,L.cz)}return}
     R.t+=dt;let done=0;const last=R.dir>0?p.length-2:1;
-    for(const a of L.beasts){if(!a.on)continue;
+    for(const a of L.beasts){if(!a.on)continue;if(a.dead){done++;continue}
       if(a.leg===undefined||a.legOf!==R){a.legOf=R;a.leg=nearest(p,a.x,a.z)+R.dir;a.side=((a.i*37)%5-2)*1.15}
       if(R.t<a.i*.22)continue;
       if((last-a.leg)*R.dir<0){done++;continue}
@@ -157,7 +158,7 @@ export function createMinds({ok,ground,rand,call=()=>{}}){
   /* ---------- the wild dragons: on the ground or a rock for a while, then up in wide rings, each its own ---------- */
   function roost(L,dt,env){
     const H=L.haunt;L.t+=dt;
-    for(const a of L.beasts){if(!a.on)continue;const K=KINDS[a.kind],A=K.air,e=Math.hypot(env.x-a.x,env.z-a.z),over=env.y-a.y;
+    for(const a of L.beasts){if(!a.on||a.dead)continue;const K=KINDS[a.kind],A=K.air,e=Math.hypot(env.x-a.x,env.z-a.z),over=env.y-a.y;
       if(a.stay===undefined){a.stay=ra(...A.down)*rand();a.ring=ra(...A.R);a.high=ra(...A.h);a.round=rand()<.5?-1:1;a.flap=rand();a.left=0;
         // (some are already up when one comes by)
         if(!env.night&&rand()<.55){const w=rand()*TAU;a.air=true;a.stay=ra(...A.up);a.x=H.x+Math.sin(w)*a.ring;a.z=H.z+Math.cos(w)*a.ring;a.y=ground(a.x,a.z)+a.high;a.vx=Math.cos(w)*a.round*A.v;a.vz=-Math.sin(w)*a.round*A.v;a.vy=0;a.yaw=Math.atan2(-a.vx,-a.vz)}}
@@ -202,18 +203,29 @@ export function createMinds({ok,ground,rand,call=()=>{}}){
   function bugs(L,dt,env){
     const H=L.haunt,e=Math.hypot(env.x-H.x,env.z-H.z);L.t+=dt;
     if(L.up>0)L.up-=dt;else if(!env.night&&(e<3.4||e<7&&env.pace>3.4||(L.next-=dt)<0)){L.up=e<7?ra(9,15):ra(5,8);L.next=ra(20,70);if(e<8)call('aritorFlutter',H.x,H.z)}
-    for(const a of L.beasts){const s=a.tint*50,on=L.up>0&&L.up>1.5*((a.tint*3.1)%1);a.k=clamp((a.k||0)+dt*(on?.9:-.55),0,1);
+    for(const a of L.beasts){if(a.dead)continue;const s=a.tint*50,on=L.up>0&&L.up>1.5*((a.tint*3.1)%1);a.k=clamp((a.k||0)+dt*(on?.9:-.55),0,1);
       if(a.k<=0){a.x=a.px;a.y=a.py;a.z=a.pz;a.yaw=a.pyaw;const bask=!env.night&&Math.sin(L.t*.21+s)>.3;spend(a.gait,NOSTRIDE,FRAMES.vinebug,bask?'bask':'rest',0,dt,bask?.25:1);continue}
       const k=smoothstep(0,1,a.k),t=L.t*1.1+s,out=1.3+.6*Math.sin(t*.61),w=H.tree.yaw+Math.sin(t*.53+s)*1.5,x=lerp(a.px,H.x+Math.sin(w)*out*1.35+.35*Math.sin(t*3.7),k),y=lerp(a.py,a.py-.35+.75*Math.sin(t*.83+s*2)+.16*Math.sin(t*5.3),k),z=lerp(a.pz,H.z+Math.cos(w)*out*1.35+.35*Math.cos(t*3.1),k);
       const vx=x-a.x,vz=z-a.z;if(Math.hypot(vx,vz)>1e-4)a.yaw+=clamp(near(Math.atan2(-vx,-vz),a.yaw),-7*dt,7*dt);a.x=x;a.y=Math.max(y,ground(x,z)+.25);a.z=z;spend(a.gait,NOSTRIDE,FRAMES.vinebug,'fly',0,dt,1/8/8.5)}
   }
 
   /* ---------- a haunt's turn ---------- */
+  // as a friend's game has them: eased to where they were said to be, the stride spent by the ground covered
+  function follow(L,dt){
+    const H=L.haunt,lead=H.path&&L.beasts.find(a=>a.on&&a.tell);if(lead){L.cx=H.x=lead.x;L.cz=H.z=lead.z}   // (a race takes the haunt along)
+    for(const a of L.beasts){const T=a.tell;if(!a.on||a.dead||!T)continue;
+      const dx=T.x-a.x,dz=T.z-a.z,d=Math.hypot(dx,dz),k=d>6?1:Math.min(1,dt*6),ds=d>6?0:d*k;
+      a.x+=dx*k;a.z+=dz*k;a.yaw+=near(T.yaw,a.yaw)*Math.min(1,dt*6);a.v=T.v;a.going=false;a.act='stand';a.left=1;
+      if(d>1e-3||a.y===0)foot(a);
+      spend(a.gait,strides(a.kind),FRAMES[a.kind],FRAMES[a.kind][T.clip]?T.clip:'stand',ds/a.scale,dt,KINDS[a.kind].rest);
+    }
+  }
   function step(L,dt,env){
     const H=L.haunt;if(!L.beasts.length)return;
-    if(H.kind==='tree'){if(H.hive)bugs(L,dt,env);else for(const a of L.beasts)climber(a,L,dt,env);return}
+    if(H.kind==='tree'){if(H.hive)bugs(L,dt,env);else for(const a of L.beasts)if(!a.dead)climber(a,L,dt,env);return}
     if(H.kind==='roost'){roost(L,dt,env);return}
-    if(H.kind==='stall'){for(const a of L.beasts)stalled(a,L,dt,env);return}
+    if(L.told>0){L.told-=dt;follow(L,dt);return}
+    if(H.kind==='stall'){for(const a of L.beasts)if(!a.dead)stalled(a,L,dt,env);return}
     if(L.alarm>0)L.alarm-=dt;
     if(H.path)race(L,dt,env);
     // the herd works its way about its ground
@@ -224,7 +236,14 @@ export function createMinds({ok,ground,rand,call=()=>{}}){
   }
   // a blow or an arrow from (x,z): those `which` picks of a haunt's get away from it (../street/hunt.js)
   function scare(L,x,z,which){
-    for(const a of L.beasts){const K=KINDS[a.kind];if(a.on&&!a.dead&&K.pace&&which(a)){a.wary=2.5;bolt(a,L,x,z,K.flees||Math.min(34,K.pace[2]*3.6))}}
+    if(L.haunt.kind==='stall')return;   // (shut in: nowhere to go)
+    for(const a of L.beasts){const K=KINDS[a.kind];if(!a.on||a.dead||!which(a))continue;
+      if(K.pace){a.wary=2.5;bolt(a,L,x,z,K.flees||Math.min(34,K.pace[2]*3.6))}
+      // a dragon takes off, a climber goes up its tree, the bugs burst from theirs
+      else if(K.air){if(!a.air){a.air=true;a.stay=ra(...K.air.up);a.vx=-Math.sin(a.yaw)*2.5;a.vz=-Math.cos(a.yaw)*2.5;a.vy=3.4}}
+      else if(L.haunt.hive)L.up=Math.max(L.up,9);
+      else{a.act='climb';a.th=a.h0+0.7;a.left=0}
+    }
   }
   return {wake,step,scare};
 }

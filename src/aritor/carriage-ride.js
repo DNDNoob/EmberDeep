@@ -47,7 +47,7 @@ export function createCarriageRide({P,walk,b,last,seats,watching=()=>false,purse
     // the carriage one could board or hail, looking (fx,fz) from where one stands
     aimed(fx,fz){
       if(k>=0||watching()||seats.seat)return null;let best=null,bd=1e9;
-      for(const c of R.list){if(!c.near)continue;const dx=c.x-b.x,dz=c.z-b.z,d=Math.hypot(dx,dz);if(d>HAIL||d>=bd||Math.abs(b.y-c.y)>1.6)continue;
+      for(const c of R.list){if(!c.near||c.beast.dead)continue;const dx=c.x-b.x,dz=c.z-b.z,d=Math.hypot(dx,dz);if(d>HAIL||d>=bd||Math.abs(b.y-c.y)>1.6)continue;
         // (looking at the carriage or the beast)
         const ex=c.bx-b.x,ez=c.bz-b.z,e=Math.hypot(ex,ez)||1;if((dx*fx+dz*fz)/(d||1)<0.4&&(ex*fx+ez*fz)/e<0.6)continue;
         const board=d<=REACH&&c.v<SLOW;if(!board&&(c.v<0.3))continue;best={c,board};bd=d}
@@ -73,6 +73,7 @@ export function createCarriageRide({P,walk,b,last,seats,watching=()=>false,purse
       for(const c of R.list)if(c.near)place(c);
       if(k<0||watching())return;const c=R.list[k];
       if(seats.seat!==seat){done();return}
+      if(c.beast.dead){api.down(S);say('"The beast is down. You will have to walk from here."',4);return}
       S.yaw+=Math.atan2(Math.sin(yaw-c.yaw),Math.cos(yaw-c.yaw));yaw=c.yaw;
       place(c);b.x=seat.x;b.z=seat.z;b.y=seat.y;b.vx=b.vz=b.vy=0;last.x=b.x;last.z=b.z;
       // (where one stood to get up: kept beside the carriage, so the view does not stretch back to where it was)

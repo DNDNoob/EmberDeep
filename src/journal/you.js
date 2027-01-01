@@ -26,9 +26,10 @@ function inAri({you,visited}){
   if(c?.visits)facts.push(fact('Visits',c.visits));
   if(facts.length)out.push(sub('In Aritor'),'<div class="j-facts">'+facts.join('')+'</div>');
   else out.push('<p><em>The city does not know you yet.</em></p>');
-  if(c?.crafts?.length){
-    out.push(sub('At the workbench'));
-    for(const k of c.crafts)out.push('<div class="j-entry">'+fact(k.name,'rank '+k.rank+', '+k.title)+'<small>'+esc(k.next?k.xp+' of '+k.next.at+'. Next you learn '+k.next.shows+'.':'There is nobody left to teach you.')+'</small></div>');
+  for(const [title,list] of [['At the workbench',c?.crafts],['In the street and the field',c?.street]]){
+    if(!list?.length)continue;
+    out.push(sub(title));
+    for(const k of list)out.push('<div class="j-entry">'+fact(k.name,'rank '+k.rank+', '+k.title)+'<small>'+esc(k.next?k.xp+' of '+k.next.at+'. Next you learn '+k.next.shows+'.':'There is nobody left to teach you.')+'</small></div>');
   }
   return out;
 }
